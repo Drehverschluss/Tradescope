@@ -26,6 +26,7 @@ public enum TradeReason {
     SOLD_OUT,
     NOT_ENOUGH_STOCK,
     ITEMS_MISSING,
+    ITEMS_MOVED,
     WRONG_ITEM,
     SPECIAL_ITEM,
     ONLY_IN_HOTBAR,

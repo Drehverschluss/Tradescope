@@ -5,12 +5,15 @@ import com.drehverschluss.tradescope.trade.TradeReason;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.trading.Merchant;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
 
 /** What the server remembers about one open merchant menu. Server thread only. */
@@ -21,12 +24,19 @@ public final class MerchantSession {
 
     private final ResourceKey<Level> openedIn;
     private final Vec3 openedAt;
+    /** The merchant was in the world when the menu opened. */
+    private final boolean inWorld;
+    /** The block a merchant without a body belongs to (a villager inside a block), if there is one where it stands. */
+    @Nullable
+    private final BlockEntity home;
     private int revision;
     private Set<PriceReason> priceReasons;
 
     private MerchantSession(ServerPlayer player, MerchantMenu menu) {
         openedIn = player.level().dimension();
         openedAt = player.position();
+        inWorld = menu.trader instanceof Entity entity && isInWorld(entity);
+        home = !inWorld && menu.trader instanceof Entity entity && entity.position().closerThan(openedAt, MAX_DISTANCE) ? homeOf(player.level(), entity.blockPosition()) : null;
         pricesCalculated(player, menu);
     }
 
@@ -37,6 +47,12 @@ public final class MerchantSession {
 
     public static MerchantSession of(ServerPlayer player, MerchantMenu menu) {
         return SESSIONS.computeIfAbsent(menu, m -> new MerchantSession(player, menu));
+    }
+
+    /** Forgets the menu. True if anything was carried out in it. */
+    public static boolean closed(MerchantMenu menu) {
+        MerchantSession session = SESSIONS.remove(menu);
+        return session != null && session.revision > 0;
     }
 
     /**
@@ -66,16 +82,36 @@ public final class MerchantSession {
         if (!(player.containerMenu instanceof MerchantMenu menu) || menu.containerId != containerId) return TradeReason.MENU_CLOSED;
         if (!player.isAlive() || player.isSpectator()) return TradeReason.PLAYER_UNABLE;
         MerchantSession session = of(player, menu);
-        if (menu.trader instanceof Entity entity && !entity.isAlive() || !menu.stillValid(player)) return TradeReason.TRADER_GONE;
+        if (!session.isPresent(menu.trader) || !menu.stillValid(player)) return TradeReason.TRADER_GONE;
         if (!session.inReach(player, menu.trader)) return TradeReason.TOO_FAR;
         return session.revision == revision ? TradeReason.OK : TradeReason.OUTDATED;
+    }
+
+    private static boolean isInWorld(Entity entity) {
+        return entity.level().getEntity(entity.getId()) == entity;
+    }
+
+    @Nullable
+    private static BlockEntity homeOf(Level level, BlockPos place) {
+        BlockEntity here = level.getBlockEntity(place);
+        return here != null ? here : level.getBlockEntity(place.below());
+    }
+
+    /**
+     * Is this still the merchant the player opened? If it was picked up, its block was broken or replaced, or it was unloaded,
+     * the menu holds an old copy whose stock exists a second time somewhere else.
+     */
+    private boolean isPresent(Merchant trader) {
+        if (!(trader instanceof Entity entity)) return true;
+        if (!entity.isAlive() || inWorld && !isInWorld(entity)) return false;
+        return home == null || !home.isRemoved() && home.getLevel() != null && home.getLevel().getBlockEntity(home.getBlockPos()) == home;
     }
 
     private boolean inReach(ServerPlayer player, Merchant trader) {
         Vec3 place = openedAt;
         ResourceKey<Level> dimension = openedIn;
         if (trader instanceof Entity entity) {
-            if (entity.level().getEntity(entity.getId()) == entity) {
+            if (isInWorld(entity)) {
                 place = entity.position();
                 dimension = entity.level().dimension();
             } else if (entity.position().closerThan(openedAt, MAX_DISTANCE)) {

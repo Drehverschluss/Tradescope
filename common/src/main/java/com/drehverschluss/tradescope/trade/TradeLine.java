@@ -40,7 +40,7 @@ public record TradeLine(int offer, int pieces, ItemStack costA, ItemStack costB,
     }
 
     /** Some mods have components that are not equal to themselves after a trip over the network: compare what is sent then. */
-    private static boolean same(ItemStack seen, ItemStack now, RegistryAccess registries) {
+    static boolean same(ItemStack seen, ItemStack now, RegistryAccess registries) {
         if (ItemStack.matches(seen, now)) return true;
         return ItemStack.isSameItem(seen, now) && seen.getCount() == now.getCount() && encode(seen, registries).equals(encode(now, registries));
     }

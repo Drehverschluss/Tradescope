@@ -1,0 +1,279 @@
+package com.drehverschluss.tradescope.test;
+
+import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.network.RerollRequest;
+import com.drehverschluss.tradescope.network.TradeRequest;
+import com.drehverschluss.tradescope.network.TraderState;
+import com.drehverschluss.tradescope.trade.TradeLine;
+import com.drehverschluss.tradescope.trade.TradeReason;
+import com.mojang.authlib.GameProfile;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.embedded.EmbeddedChannel;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.ReportedException;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.network.Connection;
+import net.minecraft.network.ConnectionProtocol;
+import net.minecraft.network.DisconnectionDetails;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
+import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
+import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
+import net.minecraft.network.protocol.game.ServerboundSelectTradePacket;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.trading.MerchantOffers;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.network.connection.ConnectionType;
+import net.neoforged.neoforge.network.registration.ChannelAttributes;
+import net.neoforged.neoforge.network.registration.NetworkChannel;
+import net.neoforged.neoforge.network.registration.NetworkPayloadSetup;
+import net.neoforged.neoforge.network.registration.NetworkRegistry;
+
+/** An artificial player: a real server player with a real connection, only that no client is at the other end. */
+final class Bot {
+    private final ServerLevel level;
+    private final GameProfile profile;
+    private final Vec3 place;
+    private EmbeddedChannel channel;
+    private ServerGamePacketListenerImpl listener;
+    private boolean online;
+    Mirror client;
+
+    Bot(ServerLevel level, String name, Vec3 place) {
+        this.level = level;
+        this.place = place;
+        profile = new GameProfile(UUIDUtil.createOfflinePlayerUUID(name), name);
+        forget();
+        join();
+    }
+
+    /** Nobody remembers this player: a test that failed must not leave it with a special item, or every later run fails too. */
+    private void forget() {
+        try {
+            Path players = level.getServer().getWorldPath(LevelResource.PLAYER_DATA_DIR);
+            for (String end : new String[] {".dat", ".dat_old"}) Files.deleteIfExists(players.resolve(profile.getId() + end));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @SuppressWarnings("UnstableApiUsage")
+    void join() {
+        CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
+        ServerPlayer player = new ServerPlayer(level.getServer(), level, profile, cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        channel = new EmbeddedChannel(connection);
+        NetworkRegistry.configureMockConnection(connection);
+        client = new Mirror();
+        level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        listener = player.connection;
+        online = true;
+        player().setGameMode(GameType.SURVIVAL);
+        goHome();
+        read();
+    }
+
+    /** From now on this is a client without Tradescope: its connection does not know the packets. */
+    @SuppressWarnings("UnstableApiUsage")
+    void withoutTradescope() {
+        Connection connection = listener.getConnection();
+        Map<ConnectionProtocol, Map<ResourceLocation, NetworkChannel>> channels = new EnumMap<>(ConnectionProtocol.class);
+        ChannelAttributes.getPayloadSetup(connection).channels().forEach((protocol, known) -> {
+            Map<ResourceLocation, NetworkChannel> others = new HashMap<>(known);
+            others.keySet().removeIf(id -> id.getNamespace().equals(Constants.MOD_ID));
+            channels.put(protocol, others);
+        });
+        ChannelAttributes.setPayloadSetup(connection, new NetworkPayloadSetup(channels));
+    }
+
+    /** Dead players come back as another object. */
+    ServerPlayer player() {
+        return listener.player;
+    }
+
+    boolean online() {
+        return online;
+    }
+
+    void goHome() {
+        player().teleportTo(level, place.x, place.y, place.z, 0, 0);
+    }
+
+    void disconnect() {
+        listener.onDisconnect(new DisconnectionDetails(Component.literal("test")));
+        online = false;
+    }
+
+    /** What the server does for a player every tick, then the client reads its packets. */
+    void tick() {
+        if (!online) return;
+        player().tick();
+        read();
+    }
+
+    void read() {
+        client.learn(player().containerMenu, player());
+        for (Object packet; (packet = channel.outboundMessages().poll()) != null; ) client.receive(packet);
+    }
+
+    // ---------------------------------------------------------------- packets
+
+    /** Once over the wire: exactly what a client could send arrives. */
+    private <T extends CustomPacketPayload> T encoded(StreamCodec<RegistryFriendlyByteBuf, T> codec, T packet) {
+        RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), level.registryAccess(), ConnectionType.NEOFORGE);
+        codec.encode(buffer, packet);
+        return codec.decode(buffer);
+    }
+
+    void send(TradeRequest request) {
+        listener.handleCustomPayload(new ServerboundCustomPayloadPacket(encoded(TradeRequest.STREAM_CODEC, request)));
+    }
+
+    void send(RerollRequest request) {
+        listener.handleCustomPayload(new ServerboundCustomPayloadPacket(encoded(RerollRequest.STREAM_CODEC, request)));
+    }
+
+    /** A packet of another mod. */
+    void send(CustomPacketPayload packet) {
+        listener.handleCustomPayload(new ServerboundCustomPayloadPacket(packet));
+    }
+
+    /** The number the client knows for the next request. */
+    int revision() {
+        read();
+        for (int i = client.answers.size() - 1; i >= 0; i--) { // like the client: answers for other menus do not count
+            TraderState answer = client.answers.get(i);
+            if (answer.containerId() == containerId() && !answer.offers().isEmpty()) return answer.revision();
+        }
+        return 0;
+    }
+
+    int containerId() {
+        return player().containerMenu.containerId;
+    }
+
+    TradeRequest request(List<TradeLine> lines) {
+        return new TradeRequest(containerId(), revision(), lines);
+    }
+
+    /** Sends a trade and returns the answer the client gets. */
+    TradeReason trade(TradeLine... lines) {
+        return answer(request(List.of(lines)));
+    }
+
+    TradeReason answer(TradeRequest request) {
+        read();
+        int before = client.answers.size();
+        send(request);
+        return lastAnswer(before);
+    }
+
+    TradeReason reroll() {
+        RerollRequest request = new RerollRequest(containerId(), revision());
+        int before = client.answers.size();
+        send(request);
+        return lastAnswer(before);
+    }
+
+    private TradeReason lastAnswer(int before) {
+        read();
+        if (client.answers.size() != before + 1) throw new IllegalStateException("expected one answer, got " + (client.answers.size() - before));
+        return client.answers.getLast().reason();
+    }
+
+    void click(int slot, int button, ClickType type) {
+        click(containerId(), slot, button, type);
+    }
+
+    void click(int containerId, int slot, int button, ClickType type) {
+        read();
+        try {
+            listener.handleContainerClick(new ServerboundContainerClickPacket(containerId, player().containerMenu.getStateId(), slot, button, type, client.carried().copy(), Int2ObjectMaps.emptyMap()));
+        } catch (ReportedException e) {
+            // Vanilla fails at some clicks no honest client sends. A real connection logs it and goes on (PacketUtils).
+            player().containerMenu.resumeRemoteUpdates();
+        }
+    }
+
+    void selectOffer(int index) {
+        try {
+            listener.handleSelectTrade(new ServerboundSelectTradePacket(index));
+        } catch (IndexOutOfBoundsException e) {
+            // Quark 4.1-490 fails at offers that do not exist (MerchantMenuMixin). A real connection logs it and goes on.
+        }
+    }
+
+    void close() {
+        client.closed();
+        listener.handleContainerClose(new ServerboundContainerClosePacket(containerId()));
+    }
+
+    /** The drop key. */
+    void drop(boolean all) {
+        player().drop(all);
+        client.predict(player().getInventory().selected, player().getInventory().getSelected());
+    }
+
+    /** Dies for sure, whatever other mods do to save the player. */
+    void die() {
+        player().setHealth(0);
+        player().die(player().damageSources().genericKill());
+        Mods.removeGifts(this); // Tombstone gives the player something for dying
+    }
+
+    void respawn() {
+        listener.handleClientCommand(new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
+        client.closed();
+        goHome();
+    }
+
+    boolean open(Entity merchant) {
+        player().interactOn(merchant, InteractionHand.MAIN_HAND);
+        read();
+        return player().containerMenu instanceof MerchantMenu;
+    }
+
+    MerchantOffers offers() {
+        return ((MerchantMenu) player().containerMenu).trader.getOffers();
+    }
+
+    // ---------------------------------------------------------------- inventory
+
+    ItemStack item(int slot) {
+        return player().getInventory().getItem(slot);
+    }
+
+    Bot set(int slot, ItemStack stack) {
+        player().getInventory().setItem(slot, stack);
+        return this;
+    }
+
+    /** Fills every empty slot, so nothing fits any more. */
+    void fill(ItemStack with) {
+        for (int i = 0; i < 36; i++) if (item(i).isEmpty()) set(i, with.copyWithCount(with.getMaxStackSize()));
+    }
+}

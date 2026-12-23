@@ -59,6 +59,10 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
     private static final int WAITING_TICKS = 10;
     /** Ticks on an item of the inventory before the list moves to its offer. */
     private static final int POINTING_TICKS = 6;
+    /** Ticks an item on the table may be missing: when another mod sorts, the slots arrive one by one. */
+    private static final int MISSING_TICKS = 10;
+    /** How long the notice above the window stays. */
+    private static final int NOTICE_TICKS = 80;
     private static final int GIVE_X = 110, GET_X = 200, TABLE_Y = 32, TABLE_COLUMNS = 4, TABLE_PLACES = 8;
     private static final int SUM_X = 110, SUM_Y = 71, SUM_WIDTH = 94, BOUGHT_Y = SUM_Y + 4, SOLD_Y = SUM_Y + 16, BALANCE_Y = SUM_Y + 32;
     private static final int TRADE_X = 206, CLEAR_X = 255, BUTTON_Y = 71, TRADE_WIDTH = 47, CLEAR_WIDTH = 17, BUTTON_HEIGHT = 18;
@@ -91,6 +95,10 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
     @Nullable
     private TradeReason refusal;
     private int refusalVersion;
+    /** A short message above the window, for example that an item on the table is gone. */
+    @Nullable
+    private Component notice;
+    private int noticeTicks, missingTicks;
 
     private Target hoverTarget;
     /** What a simple click on an offer would do. Holding a key changes nothing, other mods use Shift, Ctrl and Alt for their tooltips. */
@@ -144,7 +152,7 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
     // ---------------------------------------------------------------- state
 
     private void trade() {
-        if (!table.plan().reason().ok() || ClientTrading.isWaiting(menu)) return;
+        if (!table.isComplete() || !table.plan().reason().ok() || ClientTrading.isWaiting(menu)) return;
         refusal = null;
         ClientTrading.trade(menu, table.lines());
     }
@@ -173,7 +181,7 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
         if (refusalVersion != table.version()) refusal = null;
 
         boolean waiting = ClientTrading.isWaiting(menu);
-        trade.active = !waiting && table.plan().reason().ok();
+        trade.active = !waiting && table.isComplete() && table.plan().reason().ok();
         clear.active = !table.isEmpty();
         TradeReason mayReroll = state == null ? TradeReason.REROLL_DISABLED : state.reroll();
         reroll.visible = switch (mayReroll) {
@@ -198,6 +206,14 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
         super.containerTick();
         sync();
         waitingTicks = ClientTrading.isWaiting(menu) ? waitingTicks + 1 : 0;
+        // After a trade the slots arrive before the answer, that is no reason to clear anything.
+        missingTicks = table.isComplete() || waitingTicks > 0 ? 0 : missingTicks + 1;
+        if (missingTicks >= MISSING_TICKS) {
+            notice = text("hint.gone", table.dropMissing().getHoverName());
+            noticeTicks = NOTICE_TICKS;
+            sync();
+        }
+        if (noticeTicks > 0 && --noticeTicks == 0) notice = null;
         if (hoverTarget instanceof Target.Stack && !pointedOffers.isEmpty() && ++pointingTicks == POINTING_TICKS && !list.anyInSight(pointedOffers)) list.glideTo(pointedOffers);
     }
 
@@ -332,6 +348,7 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
         list.glide();
         hover(scrolling ? null : targetAt(mouseX - leftPos, mouseY - topPos));
         super.render(graphics, mouseX, mouseY, partialTick);
+        if (notice != null) graphics.drawCenteredString(font, notice.copy().withStyle(ChatFormatting.RED), width / 2, topPos - 12, 0xFFFFFFFF);
         tooltip(graphics, mouseX, mouseY);
     }
 
@@ -557,15 +574,20 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
         graphics.drawString(font, amount, MONEY_X + MONEY_WIDTH - 4 - font.width(amount), MONEY_Y + 7, style.color(StyleColor.FIELD_TEXT));
     }
 
-    /** The inventory shows what is left without the items on the table. */
+    /** The inventory shows what is left without the items on the table. Other mods draw their own slots with this too (Trash Slot). */
     @Override
     protected void renderSlot(GuiGraphics graphics, Slot slot) {
         if (slot.x == HIDDEN) return;
+        Demand demand = slot.container == minecraft.player.getInventory() && slot.getContainerSlot() < demands.length ? demands[slot.getContainerSlot()] : null;
+        if (demand == null) {
+            super.renderSlot(graphics, slot);
+            return;
+        }
         ItemStack left = table.left(slot.getContainerSlot());
         if (left.isEmpty()) return;
         if (left.getCount() == slot.getItem().getCount()) super.renderSlot(graphics, slot);
         else item(graphics, left, left.getCount(), null, slot.x, slot.y);
-        if (demands[slot.getContainerSlot()].isEmpty()) dim(graphics, Styles.active(), slot.x, slot.y);
+        if (demand.isEmpty()) dim(graphics, Styles.active(), slot.x, slot.y);
     }
 
     // ---------------------------------------------------------------- tooltips

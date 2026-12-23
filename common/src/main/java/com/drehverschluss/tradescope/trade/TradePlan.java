@@ -10,7 +10,6 @@ import java.util.Set;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.trading.ItemCost;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
 
@@ -113,8 +112,6 @@ public record TradePlan(TradeReason reason, int culprit, Fraction bought, Fracti
             if (stack.getCount() < use.count()) return TradeReason.ITEMS_MISSING;
             if (ItemPicker.isProtected(currency, use.slot(), stack)) return TradeReason.ONLY_IN_HOTBAR;
             if (!terms.accepts(cost == 0, stack)) return TradeReason.WRONG_ITEM;
-            ItemCost asked = cost == 0 ? terms.offer().getItemCostA() : terms.offer().getItemCostB().orElseThrow();
-            if (!use.special() && !ItemPicker.isPlain(stack, asked)) return TradeReason.SPECIAL_ITEM;
             if (paid[cost].isEmpty()) paid[cost] = stack.copyWithCount(1);
             slots.take(use.slot(), use.count());
             needed[cost] -= use.count();

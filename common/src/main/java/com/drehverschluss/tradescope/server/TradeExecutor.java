@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.server;
 
 import com.drehverschluss.tradescope.network.TradeRequest;
 import com.drehverschluss.tradescope.trade.Currency;
+import com.drehverschluss.tradescope.trade.SlotUse;
 import com.drehverschluss.tradescope.trade.TradeLine;
 import com.drehverschluss.tradescope.trade.TradePlan;
 import com.drehverschluss.tradescope.trade.TradeReason;
@@ -23,8 +24,14 @@ public final class TradeExecutor {
             boolean known = line.offer() >= 0 && line.offer() < offers.size();
             if (known && !line.matches(offers.get(line.offer()), player.registryAccess())) return TradeReason.OFFERS_CHANGED;
         }
-
         Inventory inventory = player.getInventory();
+        for (TradeLine line : request.lines()) {
+            for (SlotUse use : line.slots()) {
+                boolean known = use.slot() >= 0 && use.slot() < inventory.items.size();
+                if (known && !use.matches(inventory.items.get(use.slot()), player.registryAccess())) return TradeReason.ITEMS_MOVED;
+            }
+        }
+
         TradePlan plan = TradePlan.create(Currency.current(), offers, inventory.items, request.lines());
         if (!plan.reason().ok()) return plan.reason();
 

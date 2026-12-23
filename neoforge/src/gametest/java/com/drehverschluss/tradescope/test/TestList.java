@@ -1,0 +1,57 @@
+package com.drehverschluss.tradescope.test;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.function.Consumer;
+import net.minecraft.gametest.framework.GameTestAssertException;
+import net.minecraft.gametest.framework.GameTestGenerator;
+import net.minecraft.gametest.framework.TestFunction;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+
+/** All tests without a window. The names start with the point of the check list they belong to. */
+@GameTestHolder(TestMod.ID)
+public final class TestList {
+    private static final List<TestFunction> TESTS = new ArrayList<>();
+
+    private TestList() {}
+
+    /** Every test runs within one tick, so no two tests ever see each other. */
+    static void add(String name, Consumer<Scene> test) {
+        TESTS.add(new TestFunction("tradescope", name, TestMod.ID + ":empty", 100, 0, true, helper -> {
+            long start = System.nanoTime();
+            try (Scene scene = new Scene(helper)) {
+                test.accept(scene);
+            } catch (GameTestAssertException e) {
+                TestMod.LOG.error("[FAIL] {}: {}", name, e.getMessage());
+                throw e;
+            } catch (RuntimeException e) {
+                TestMod.LOG.error("[FAIL] {}", name, e);
+                throw e;
+            } finally {
+                TestMod.onTrade = event -> {};
+            }
+            TestMod.LOG.info("[OK] {} ({} ms)", name, (System.nanoTime() - start) / 1_000_000);
+            helper.succeed();
+        }));
+    }
+
+    /** Only with this mod. Without it the test is left out and says so. */
+    static void addWith(String mod, String name, Consumer<Scene> test) {
+        if (Mods.loaded(mod)) add(name, test);
+        else TestMod.LOG.warn("[SKIPPED] {}: {} is not there", name, mod);
+    }
+
+    @GameTestGenerator
+    public static Collection<TestFunction> tests() {
+        TESTS.clear();
+        TimingTests.register();
+        InventoryTests.register();
+        ForgeryTests.register();
+        MerchantTests.register();
+        ItemTests.register();
+        ModTests.register();
+        RandomTests.register();
+        return TESTS;
+    }
+}

@@ -11,7 +11,7 @@ import net.minecraft.world.inventory.MerchantMenu;
 /** Requests of the clients, handled on the server thread one after the other. Every request gets an answer. */
 public final class TradeNetwork {
     /** Raise it when a packet changes. */
-    public static final String VERSION = "2";
+    public static final String VERSION = "3";
 
     private TradeNetwork() {}
 
@@ -27,6 +27,14 @@ public final class TradeNetwork {
     public static void onOpened(ServerPlayer player, MerchantMenu menu) {
         MerchantSession.opened(player, menu);
         answer(player, menu.containerId, TradeReason.OK);
+    }
+
+    /**
+     * The menu was closed. If the player closes it before the slots of the last trade have arrived, the client throws them away
+     * and would show items that are gone. So it gets its whole inventory again.
+     */
+    public static void onClosed(ServerPlayer player, MerchantMenu menu) {
+        if (MerchantSession.closed(menu)) player.inventoryMenu.sendAllDataToRemote();
     }
 
     private static void answer(ServerPlayer player, int containerId, TradeReason reason) {

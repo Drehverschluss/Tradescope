@@ -13,7 +13,9 @@ import com.drehverschluss.tradescope.trade.TradePlan;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import com.drehverschluss.tradescope.trade.UsualAmounts;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,10 +68,13 @@ public final class TradeTable {
     private InventoryDraft left = new InventoryDraft(List.of());
     private TradePlan plan = TradePlan.create(currency, offers, inventory, lines);
     private UsualAmounts usual = new UsualAmounts(Fraction.ZERO, Fraction.ZERO);
+    /** Items on the table that are in no slot any more. */
+    private boolean incomplete;
     private int version;
 
     /**
-     * Takes over the offers and the inventory as they are now.
+     * Takes over the offers and the inventory as they are now. Items that were moved (sorted by another mod, for example) are
+     * found again; see {@link #isComplete} for those that are gone.
      *
      * @return false if the offers on the table are no longer the ones the player chose; the table is empty then
      */
@@ -83,15 +88,90 @@ public final class TradeTable {
         }
         offers = newOffers;
         inventory = newInventory.stream().map(ItemStack::copy).toList();
+        findAgain(false);
         calculate();
         return same;
+    }
+
+    /** Are all items on the table still in the inventory? If not, they may be on their way: the slots arrive one by one. */
+    public boolean isComplete() {
+        return !incomplete;
+    }
+
+    /**
+     * Takes everything off the table that is no longer in the inventory.
+     *
+     * @return the first missing item, empty if nothing was missing
+     */
+    public ItemStack dropMissing() {
+        ItemStack missing = findAgain(true);
+        calculate();
+        return missing;
+    }
+
+    /**
+     * Follows the chosen items to the slots they are in now: exactly the same item with the same data, first in its old slot. A
+     * bundle that cannot be found completely keeps its old slots or is dropped.
+     */
+    private ItemStack findAgain(boolean drop) {
+        int[] free = inventory.stream().mapToInt(ItemStack::getCount).toArray();
+        Set<Part> settled = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (List<List<Part>> bundles : chosen.values()) for (List<Part> bundle : bundles) for (Part part : bundle) {
+            int slot = part.use().slot();
+            if (!holds(slot, part) || free[slot] < part.use().count()) continue;
+            free[slot] -= part.use().count();
+            settled.add(part);
+        }
+        ItemStack missing = ItemStack.EMPTY;
+        for (List<List<Part>> bundles : chosen.values()) for (int i = 0; i < bundles.size(); i++) {
+            List<Part> bundle = bundles.get(i);
+            if (settled.containsAll(bundle)) continue;
+            int[] rest = free.clone();
+            List<Part> found = new ArrayList<>();
+            ItemStack lost = ItemStack.EMPTY;
+            for (Part part : bundle) {
+                if (settled.contains(part)) found.add(part);
+                else if (!find(part, rest, found)) lost = part.stack();
+            }
+            if (lost.isEmpty()) {
+                free = rest;
+                bundles.set(i, found);
+                continue;
+            }
+            if (missing.isEmpty()) missing = lost;
+            if (!drop) continue;
+            for (Part part : bundle) if (settled.contains(part)) free[part.use().slot()] += part.use().count();
+            bundles.remove(i--);
+        }
+        chosen.values().removeIf(List::isEmpty);
+        incomplete = !drop && !missing.isEmpty();
+        return missing;
+    }
+
+    private boolean holds(int slot, Part part) {
+        return slot < inventory.size() && ItemStack.isSameItemSameComponents(inventory.get(slot), part.stack());
+    }
+
+    private boolean find(Part part, int[] free, List<Part> found) {
+        int open = part.use().count();
+        for (int slot = 0; slot < free.length && open > 0; slot++) {
+            if (free[slot] <= 0 || !holds(slot, part) || ItemPicker.isProtected(currency, slot, part.stack())) continue;
+            int count = Math.min(open, free[slot]);
+            free[slot] -= count;
+            open -= count;
+            found.add(new Part(new SlotUse(slot, count, part.use().item()), part.stack()));
+        }
+        return open == 0;
     }
 
     private void calculate() {
         lines = chosen.entrySet().stream().map(e -> line(e.getKey(), e.getValue())).toList();
         left = new InventoryDraft(inventory);
         for (TradeLine line : lines) {
-            for (SlotUse use : line.slots()) left.take(use.slot(), Math.min(use.count(), left.get(use.slot()).getCount()));
+            for (SlotUse use : line.slots()) {
+                ItemStack stack = left.get(use.slot());
+                if (ItemStack.isSameItemSameComponents(stack, use.item())) left.take(use.slot(), Math.min(use.count(), stack.getCount()));
+            }
         }
         plan = TradePlan.create(currency, offers, inventory, lines);
         usual = UsualAmounts.of(currency, offers, lines, plan);
@@ -106,7 +186,7 @@ public final class TradeTable {
             int open = terms.itemsA();
             for (Part part : bundle) {
                 SlotUse use = part.use();
-                (open > 0 ? first : second).merge(use.slot(), use, (a, b) -> new SlotUse(a.slot(), a.count() + b.count(), a.special() || b.special()));
+                (open > 0 ? first : second).merge(use.slot(), use, (a, b) -> new SlotUse(a.slot(), a.count() + b.count(), a.item()));
                 open -= use.count();
             }
         }
@@ -372,6 +452,7 @@ public final class TradeTable {
 
     public void clear() {
         chosen.clear();
+        incomplete = false;
         calculate();
     }
 }

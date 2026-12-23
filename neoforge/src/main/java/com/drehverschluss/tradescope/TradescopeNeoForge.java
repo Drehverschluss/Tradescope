@@ -22,9 +22,14 @@ public class TradescopeNeoForge {
         modContainer.registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC);
         modEventBus.addListener(NeoForgeNetwork::register);
         NeoForge.EVENT_BUS.addListener(TradescopeNeoForge::onMenuOpened);
+        NeoForge.EVENT_BUS.addListener(TradescopeNeoForge::onMenuClosed);
     }
 
     private static void onMenuOpened(PlayerContainerEvent.Open event) {
         if (event.getEntity() instanceof ServerPlayer player && event.getContainer() instanceof MerchantMenu menu) TradeNetwork.onOpened(player, menu);
+    }
+
+    private static void onMenuClosed(PlayerContainerEvent.Close event) {
+        if (event.getEntity() instanceof ServerPlayer player && event.getContainer() instanceof MerchantMenu menu) TradeNetwork.onClosed(player, menu);
     }
 }

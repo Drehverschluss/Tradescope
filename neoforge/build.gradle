@@ -3,8 +3,16 @@ plugins {
     id 'net.neoforged.moddev'
 }
 
+// The tests against made and lost items: a mod of its own (tradescope_tests) that is never part of the jar.
+sourceSets {
+    gametest {
+        compileClasspath += sourceSets.main.output
+    }
+}
+
 neoForge {
     version = neo_version
+    addModdingDependenciesTo(sourceSets.gametest)
     // The access transformer of common also applies here
     def at = project(':common').file('src/main/resources/META-INF/accesstransformer.cfg')
     if (at.exists()) {
@@ -29,12 +37,41 @@ neoForge {
             programArgument '--nogui'
         }
 
+        // ./gradlew :neoforge:runGameTestServer runs all tests without a window and fails if one of them fails.
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = rootProject.file('run/tests/gametest')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'tradescope_tests'
+            // Repeat one random sequence: -Ptradescope.seed=<seed> -Ptradescope.sequences=1
+            ['tradescope.seed', 'tradescope.sequences'].each { if (project.hasProperty(it)) systemProperty it, project.property(it) }
+        }
+        // The tests that need a real client, see tradeTests below. A small game window opens and closes by itself.
+        def testClient = { run, folder, mode ->
+            run.client()
+            run.gameDirectory = rootProject.file("run/tests/$folder")
+            run.systemProperty 'tradescope.test', mode
+            if (project.hasProperty('tradescope.short')) run.systemProperty 'tradescope.short', 'true' // without the slow connections
+            run.programArguments.addAll('--username', 'Dev1', '--width', '940', '--height', '480')
+        }
+        testWindow { testClient(it, 'window', 'window') }
+        testWireClient { testClient(it, 'wire', 'wire'); systemProperty 'tradescope.window', '1' }
+        // The server dies in the middle of the test on purpose, the second run is its restart.
+        ['testServer', 'testServerAgain'].each { name ->
+            create(name) {
+                server()
+                gameDirectory = rootProject.file('run/tests/server')
+                systemProperty 'tradescope.test', 'server'
+                programArgument '--nogui'
+            }
+        }
+        [testWireClient, testServer, testServerAgain].each { it.systemProperty 'tradescope.notes', rootProject.file('run/tests/notes').absolutePath }
+
         configureEach {
             ideName = "NeoForge ${it.name.capitalize()} (${project.path})"
-            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
             // "REGISTRIES": for firing of registry events
             systemProperty 'forge.logging.markers', 'REGISTRIES'
-            logLevel = org.slf4j.event.Level.DEBUG
+            // Some test mods write a line for every trade, that would be the slowest part of the tests.
+            logLevel = it.name.toLowerCase().contains('test') ? org.slf4j.event.Level.INFO : org.slf4j.event.Level.DEBUG
         }
     }
 
@@ -42,7 +79,12 @@ neoForge {
         "${mod_id}" {
             sourceSet sourceSets.main
         }
+        tradescope_tests {
+            sourceSet sourceSets.gametest
+        }
     }
+    // The normal runs start without the tests.
+    [runs.client, runs.server].each { it.loadedMods = [mods."${mod_id}"] }
 }
 
 // 'localRuntime': present in the dev runs only, never pulled by dependents of this mod
@@ -67,7 +109,11 @@ dependencies {
     compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
 
     // Local test mods (git-ignored libs/test), only present in the dev runs
-    localRuntime fileTree(dir: rootProject.file('libs/test'), include: '*.jar')
+    // -PextraMods=test-rarity adds the jars of another folder in libs
+    if (project.hasProperty('extraMods')) localRuntime fileTree(dir: rootProject.file('libs/' + project.property('extraMods')), include: '*.jar')
+    // -PtestMods=none leaves all of them out, -PtestMods=quark,zeta takes only jars whose names contain one of these words
+    def testMods = project.findProperty('testMods')?.toString()?.toLowerCase()?.split(',')
+    localRuntime fileTree(dir: rootProject.file('libs/test'), include: '*.jar').filter { jar -> testMods == null || testMods.any { jar.name.toLowerCase().contains(it) } }
 }
 
 // Separate jar per loader: tradescope-neoforge-<mod_version>+<minecraft_version>.jar
@@ -76,3 +122,42 @@ base {
     archivesName = "${mod_id}-neoforge"
 }
 version = "${mod_version}+${minecraft_version}"
+
+// ---------------------------------------------------------------- tests, see neoforge/src/gametest
+// ./gradlew :neoforge:tradeTests --continue             everything, also with real clients: two game windows open and close by themselves
+// ./gradlew :neoforge:runGameTestServer                 without a window
+// -PtestMods=none                                       without the mods in libs/test; -PtestMods=quark,zeta only with these
+// -Ptradescope.short                                    leaves out the slow connections of runTestWindow
+def prepareTestServer = tasks.register('prepareTestServer') {
+    def folder = rootProject.file('run/tests'), eula = rootProject.file('run/eula.txt')
+    doLast {
+        new File(folder, 'server/world').deleteDir()
+        new File(folder, 'notes').deleteDir()
+        new File(folder, 'server').mkdirs()
+        if (eula.exists()) new File(folder, 'server/eula.txt').text = eula.text
+        new File(folder, 'server/server.properties').text = '''\
+server-ip=127.0.0.1
+server-port=25599
+online-mode=false
+enforce-secure-profile=false
+level-type=minecraft\\:flat
+generate-structures=false
+spawn-monsters=false
+spawn-animals=false
+difficulty=peaceful
+allow-flight=true
+spawn-protection=0
+view-distance=4
+'''
+    }
+}
+tasks.register('tradeTests') {
+    group = 'verification'
+    description = 'Runs all tests against made and lost items.'
+    dependsOn 'runGameTestServer', 'runTestWindow', 'runTestServer', 'runTestServerAgain', 'runTestWireClient'
+}
+afterEvaluate {
+    tasks.named('runTestServer') { dependsOn prepareTestServer }
+    tasks.named('runTestWireClient') { dependsOn prepareTestServer }
+    tasks.named('runTestServerAgain') { dependsOn 'runTestServer' }
+}

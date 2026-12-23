@@ -80,7 +80,7 @@ public final class ItemPicker {
             for (int i : slots) {
                 if (needed == 0) break;
                 int count = (int) Math.min(needed, free(i));
-                uses.add(new SlotUse(i, count, !isPlain(left.get(i), cost)));
+                uses.add(new SlotUse(i, count, left.get(i).copyWithCount(1)));
                 planned[i] += count;
                 needed -= count;
             }

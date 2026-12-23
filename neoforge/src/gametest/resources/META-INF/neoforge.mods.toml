@@ -1,0 +1,12 @@
+# The tests of Tradescope. Only in the dev runs, never in the jar.
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+
+[[mods]]
+modId="tradescope_tests"
+version="1"
+displayName="Tradescope Tests"
+
+[[mixins]]
+config="tradescope_tests.mixins.json"

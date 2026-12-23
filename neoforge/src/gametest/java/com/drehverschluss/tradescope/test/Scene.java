@@ -1,0 +1,284 @@
+package com.drehverschluss.tradescope.test;
+
+import com.drehverschluss.tradescope.network.TradeRequest;
+import com.drehverschluss.tradescope.trade.SlotUse;
+import com.drehverschluss.tradescope.trade.TradeLine;
+import com.drehverschluss.tradescope.trade.TradeReason;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.GameTestAssertException;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.VillagerData;
+import net.minecraft.world.entity.npc.VillagerType;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.trading.Merchant;
+import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.item.trading.MerchantOffers;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+/** One test: players, merchants, and the check after every single step that nothing was made or lost. */
+final class Scene implements AutoCloseable {
+    final ServerLevel level;
+    final BlockPos origin;
+    final List<Bot> bots = new ArrayList<>();
+    final List<Merchant> merchants = new ArrayList<>();
+    /** Items other mods or the test itself add (or take, negative) during the next step. */
+    private final List<Ledger.Booked> foreign = new ArrayList<>();
+    /** Everything a test does happens in here. */
+    private final AABB area;
+    private int players;
+    private boolean vanilla;
+
+    Scene(GameTestHelper helper) {
+        level = helper.getLevel();
+        origin = helper.absolutePos(new BlockPos(1, 1, 1));
+        area = new AABB(origin).inflate(48);
+        clearGround();
+    }
+
+    @Override
+    public void close() {
+        for (Bot bot : bots) if (bot.online()) bot.disconnect();
+        merchants.forEach(this::remove);
+        clearGround();
+    }
+
+    private void remove(Merchant merchant) {
+        if (merchant instanceof Entity entity) entity.discard();
+    }
+
+    void clearGround() {
+        level.getEntitiesOfClass(ItemEntity.class, area).forEach(Entity::discard);
+        level.getEntitiesOfClass(ExperienceOrb.class, area).forEach(Entity::discard); // they pile up and make the test slow
+    }
+
+    List<ItemEntity> ground() {
+        return level.getEntitiesOfClass(ItemEntity.class, area, ItemEntity::isAlive);
+    }
+
+    Ledger count(boolean unpacked) {
+        return Ledger.of(bots, ground(), unpacked);
+    }
+
+    void removeMerchants() {
+        merchants.forEach(this::remove);
+        merchants.clear();
+    }
+
+    Bot bot() {
+        Bot bot = new Bot(level, "Bot" + ++players, Vec3.atBottomCenterOf(origin).add(players % 2, 0, 0));
+        bots.add(bot);
+        return bot;
+    }
+
+    // ---------------------------------------------------------------- merchants
+
+    Villager villager(String profession, int merchantLevel, MerchantOffers offers) {
+        Villager villager = EntityType.VILLAGER.create(level);
+        villager.setVillagerData(new VillagerData(VillagerType.PLAINS, BuiltInRegistries.VILLAGER_PROFESSION.get(ResourceLocation.parse(profession)), merchantLevel));
+        if (offers != null) villager.setOffers(offers);
+        return place(villager);
+    }
+
+    Villager villager() {
+        return villager("minecraft:farmer", 1, Deals.all());
+    }
+
+    /** A merchant of another mod (or a wandering trader), null if the mod is missing. */
+    Mob mob(String type) {
+        ResourceLocation id = ResourceLocation.parse(type);
+        return BuiltInRegistries.ENTITY_TYPE.containsKey(id) ? place((Mob) BuiltInRegistries.ENTITY_TYPE.get(id).create(level)) : null;
+    }
+
+    <T extends Mob> T place(T mob) {
+        mob.setNoAi(true);
+        mob.moveTo(origin.getX() + 0.5, origin.getY(), origin.getZ() + 2.5, 180, 0);
+        level.addFreshEntity(mob);
+        merchants.add((Merchant) mob);
+        return mob;
+    }
+
+    // ---------------------------------------------------------------- checks
+
+    static void fail(String what) {
+        throw new GameTestAssertException(what);
+    }
+
+    static void check(boolean ok, String what) {
+        if (!ok) fail(what);
+    }
+
+    static void same(Object actual, Object expected, String what) {
+        if (!expected.equals(actual)) fail(what + ": " + actual + ", expected " + expected);
+    }
+
+    /** During the next step something else gives the players these items (or takes them, if the number is negative). */
+    void foreign(ItemStack items, int times) {
+        foreign.add(new Ledger.Booked(ItemStack.EMPTY, ItemStack.EMPTY, items.copy(), times));
+    }
+
+    /** Like {@link #step}, for clicks in the vanilla menu: its result slot never hands out more than one stack, the rest of an offer is lost there. */
+    void vanillaStep(String what, Runnable action) {
+        vanilla = true;
+        try {
+            step(what, action);
+        } finally {
+            vanilla = false;
+        }
+    }
+
+    /** Does something and proves that it neither made nor lost anything, whatever it was. */
+    void step(String what, Runnable action) {
+        step(what, null, () -> { action.run(); return null; });
+    }
+
+    /** Stock and first price of an offer. The price is the one before: when a player leaves, the merchant takes back all discounts. */
+    private record State(int uses, ItemStack price) {}
+
+    private record Before(Ledger ledger, Ledger unpacked, Map<MerchantOffer, State> offers, Map<Merchant, Integer> experience) {
+        int bundles(MerchantOffer offer) {
+            return offer.getUses() - (offers.containsKey(offer) ? offers.get(offer).uses : 0);
+        }
+
+        ItemStack price(MerchantOffer offer) {
+            return offers.containsKey(offer) ? offers.get(offer).price : offer.getCostA();
+        }
+    }
+
+    private Before before() {
+        Map<MerchantOffer, State> uses = new IdentityHashMap<>();
+        Map<Merchant, Integer> experience = new IdentityHashMap<>();
+        for (Merchant merchant : merchants) {
+            for (MerchantOffer offer : merchant.getOffers()) uses.put(offer, new State(offer.getUses(), offer.getCostA()));
+            experience.put(merchant, merchant.getVillagerXp());
+        }
+        return new Before(count(false), count(true), uses, experience);
+    }
+
+    private <T> T step(String what, Ledger named, Supplier<T> action) {
+        Before before = before();
+        T result = action.get();
+        for (Bot bot : bots) bot.tick();
+        List<Ledger.Booked> booked = new ArrayList<>(foreign);
+        foreign.clear();
+        for (Merchant merchant : merchants) {
+            int gained = 0;
+            for (MerchantOffer offer : merchant.getOffers()) {
+                int bundles = before.bundles(offer);
+                if (bundles == 0) continue;
+                check(bundles > 0 && offer.getUses() <= offer.getMaxUses(), what + ": stock " + offer.getUses() + " of " + offer.getMaxUses());
+                ItemStack goods = vanilla ? offer.getResult().copyWithCount(Math.min(offer.getResult().getCount(), offer.getResult().getMaxStackSize())) : offer.getResult();
+                booked.add(new Ledger.Booked(before.price(offer), offer.getCostB(), goods, bundles));
+                gained += offer.getXp() * bundles;
+            }
+            if (merchant instanceof Villager) same(merchant.getVillagerXp() - before.experience.get(merchant), gained, what + ": experience of the villager");
+        }
+        String wrong = Ledger.compare(before.ledger, count(false), booked, named);
+        // Another mod may have put items into a box: then the sum with all content is the same.
+        if (wrong != null && Ledger.compare(before.unpacked, count(true), booked, named) != null) fail(what + ": " + wrong);
+        for (Bot bot : bots) if (bot.online()) {
+            String ghost = bot.client.difference(bot.player());
+            if (ghost != null) { // the offhand is not part of a merchant menu, vanilla sends it a tick after closing
+                bot.tick();
+                ghost = bot.client.difference(bot.player());
+            }
+            if (ghost != null) fail(what + ": the client shows something else: " + ghost);
+        }
+        stacks(what);
+        return result;
+    }
+
+    /** No stack object is in two places, none is larger than allowed. */
+    private void stacks(String what) {
+        Map<ItemStack, String> seen = new IdentityHashMap<>();
+        for (Merchant merchant : merchants) for (MerchantOffer offer : merchant.getOffers()) seen.put(offer.getResult(), "an offer");
+        for (Bot bot : bots) {
+            if (!bot.online()) continue;
+            String name = bot.player().getScoreboardName();
+            for (int i = 0; i < bot.player().getInventory().getContainerSize(); i++) stack(seen, bot.item(i), name + " slot " + i, what);
+            AbstractContainerMenu menu = bot.player().containerMenu;
+            stack(seen, menu.getCarried(), name + " cursor", what);
+            if (menu != bot.player().inventoryMenu) for (int i = 0; i < 3 && i < menu.slots.size(); i++) stack(seen, menu.getSlot(i).getItem(), name + " menu slot " + i, what);
+        }
+        for (ItemEntity entity : ground()) stack(seen, entity.getItem(), "the ground", what);
+    }
+
+    private static void stack(Map<ItemStack, String> seen, ItemStack stack, String place, String what) {
+        if (stack.isEmpty()) return;
+        String other = seen.put(stack, place);
+        if (other != null) fail(what + ": the same stack object is in " + other + " and " + place + ": " + stack);
+        if (stack.getCount() > stack.getMaxStackSize()) fail(what + ": stack too large in " + place + ": " + stack);
+    }
+
+    // ---------------------------------------------------------------- trading
+
+    /** Sends a request and checks: carried out exactly as asked and with exactly the named items, or nothing happened at all. */
+    TradeReason trade(String what, Bot bot, TradeRequest request) {
+        MerchantOffers offers = bot.player().containerMenu instanceof net.minecraft.world.inventory.MerchantMenu menu ? menu.trader.getOffers() : new MerchantOffers();
+        List<MerchantOffer> list = List.copyOf(offers); // a trade may sort them
+        int revision = bot.revision();
+        Ledger named = new Ledger(), nothing = new Ledger();
+        for (TradeLine line : request.lines()) for (SlotUse use : line.slots()) named.add(use.item().copyWithCount(1), use.count());
+        TradeReason[] reason = new TradeReason[1];
+        Before before = before();
+        step(what, null, () -> reason[0] = bot.answer(request));
+        Map<MerchantOffer, Integer> expected = new IdentityHashMap<>();
+        if (reason[0].ok()) for (TradeLine line : request.lines()) expected.merge(list.get(line.offer()), line.pieces() / Deals.bundle(list.get(line.offer())), Integer::sum);
+        List<Ledger.Booked> booked = new ArrayList<>();
+        for (Merchant merchant : merchants) for (MerchantOffer offer : merchant.getOffers()) {
+            int bundles = before.bundles(offer);
+            if (bundles != 0) booked.add(new Ledger.Booked(before.price(offer), offer.getCostB(), offer.getResult(), bundles));
+            same(bundles, expected.getOrDefault(offer, 0), what + " (" + reason[0] + "): booked bundles of " + Deals.text(offer));
+        }
+        String wrong = Ledger.compare(before.ledger, count(false), booked, reason[0].ok() ? named : nothing);
+        if (wrong != null) fail(what + " (" + reason[0] + "), other items than named: " + wrong);
+        if (bot.online() && bot.player().containerMenu instanceof net.minecraft.world.inventory.MerchantMenu) same(bot.revision() - revision, reason[0].ok() ? 1 : 0, what + ": counted trades");
+        return reason[0];
+    }
+
+    void trade(String what, Bot bot, TradeReason expected, TradeLine... lines) {
+        same(trade(what, bot, bot.request(List.of(lines))), expected, what);
+    }
+
+    void expect(String what, Bot bot, TradeRequest request, TradeReason expected) {
+        same(trade(what, bot, request), expected, what);
+    }
+
+    /** The usual start: one player with wheat, tools and emeralds in front of a villager with all kinds of offers. */
+    Bot customer() {
+        Bot bot = bot();
+        stock(bot);
+        villager();
+        open(bot);
+        return bot;
+    }
+
+    static void stock(Bot bot) {
+        bot.player().getInventory().clearContent();
+        bot.set(0, new ItemStack(Items.WHEAT, 40)).set(1, new ItemStack(Items.EMERALD, 3)).set(9, new ItemStack(Items.WHEAT, 64)).set(10, new ItemStack(Items.WHEAT, 10))
+            .set(11, new ItemStack(Items.EMERALD, 20)).set(12, new ItemStack(Items.EMERALD_BLOCK, 5)).set(13, new ItemStack(Items.IRON_PICKAXE)).set(14, new ItemStack(Items.COBBLESTONE, 64))
+            .set(15, new ItemStack(Items.BREAD, 30));
+    }
+
+    void open(Bot bot) {
+        check(bot.open((Entity) merchants.getLast()), "the merchant menu did not open");
+        check(bot.client.answers.getLast().reason().ok(), "no state of the merchant after opening");
+        bot.tick();
+    }
+}

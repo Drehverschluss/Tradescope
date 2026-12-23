@@ -1,0 +1,128 @@
+package com.drehverschluss.tradescope.test;
+
+import com.drehverschluss.tradescope.network.TraderState;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import net.minecraft.network.protocol.BundlePacket;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.network.protocol.common.ClientboundDisconnectPacket;
+import net.minecraft.network.protocol.game.ClientboundContainerClosePacket;
+import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
+import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
+import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket;
+import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.network.payload.AdvancedOpenScreenPayload;
+
+/** What the client of an artificial player shows: built only from the packets the server sent. Finds ghost items. */
+final class Mirror {
+    private static final int SIZE = 41;
+
+    private final ItemStack[] inventory = new ItemStack[SIZE];
+    private final ItemStack[] payment = new ItemStack[2];
+    /** The cursor of the inventory and of the open menu: every menu has its own. */
+    private ItemStack ownCarried = ItemStack.EMPTY, menuCarried = ItemStack.EMPTY;
+    private int menu;
+    private boolean merchant;
+    /** Which slot of the inventory each slot of another window shows, -1 for the others: clicks can open windows of other mods (a box with Quark). */
+    private int[] other = {};
+    /** Answers of Tradescope, oldest first. */
+    final List<TraderState> answers = new ArrayList<>();
+    String disconnected;
+
+    Mirror() {
+        Arrays.fill(inventory, ItemStack.EMPTY);
+        Arrays.fill(payment, ItemStack.EMPTY);
+    }
+
+    ItemStack carried() {
+        return menu == 0 ? ownCarried : menuCarried;
+    }
+
+    /** The client changes this slot itself before the server does. */
+    void predict(int slot, ItemStack stack) {
+        inventory[slot] = stack.copy();
+    }
+
+    void learn(AbstractContainerMenu open, ServerPlayer player) {
+        if (open == player.inventoryMenu || open instanceof MerchantMenu) return;
+        other = open.slots.stream().mapToInt(slot -> slot.container == player.getInventory() && slot.getContainerSlot() < SIZE ? slot.getContainerSlot() : -1).toArray();
+    }
+
+    void closed() {
+        menu = 0;
+        merchant = false;
+        menuCarried = ItemStack.EMPTY;
+        Arrays.fill(payment, ItemStack.EMPTY);
+    }
+
+    void receive(Object packet) {
+        switch (packet) {
+            case BundlePacket<?> bundle -> bundle.subPackets().forEach(this::receive);
+            case ClientboundOpenScreenPacket open -> {
+                closed();
+                menu = open.getContainerId();
+                answers.clear(); // menu numbers are used again
+            }
+            case ClientboundContainerClosePacket close -> closed();
+            case ClientboundRespawnPacket respawn -> { // a new player object on the client
+                closed();
+                ownCarried = ItemStack.EMPTY;
+                Arrays.fill(inventory, ItemStack.EMPTY);
+            }
+            case ClientboundContainerSetContentPacket content -> {
+                if (content.getContainerId() != menu && content.getContainerId() != 0) return;
+                if (content.getContainerId() == menu && menu != 0) merchant = content.getItems().size() == 39; // some mods have a menu type of their own
+                for (int i = 0; i < content.getItems().size(); i++) set(content.getContainerId(), i, content.getItems().get(i));
+                if (content.getContainerId() == 0) ownCarried = content.getCarriedItem();
+                else menuCarried = content.getCarriedItem();
+            }
+            case ClientboundContainerSetSlotPacket slot -> {
+                if (slot.getContainerId() == -1 && menu == 0) ownCarried = slot.getItem();
+                else if (slot.getContainerId() == -1) menuCarried = slot.getItem();
+                else if (slot.getContainerId() == -2) inventory[slot.getSlot()] = slot.getItem();
+                else if (slot.getContainerId() == 0 || slot.getContainerId() == menu) set(slot.getContainerId(), slot.getSlot(), slot.getItem());
+            }
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof TraderState state -> answers.add(state);
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof AdvancedOpenScreenPayload open -> { // windows of other mods
+                closed();
+                menu = open.windowId();
+            }
+            case ClientboundDisconnectPacket reason -> disconnected = reason.reason().getString();
+            default -> {}
+        }
+    }
+
+    private void set(int containerId, int slot, ItemStack stack) {
+        ItemStack copy = stack.copy();
+        if (containerId == 0) {
+            if (slot >= 5 && slot <= 8) inventory[44 - slot] = copy;
+            else if (slot >= 9 && slot <= 35) inventory[slot] = copy;
+            else if (slot >= 36 && slot <= 44) inventory[slot - 36] = copy;
+            else if (slot == 45) inventory[40] = copy;
+        } else if (merchant) {
+            if (slot < 2) payment[slot] = copy;
+            else if (slot >= 3 && slot < 30) inventory[slot + 6] = copy;
+            else if (slot >= 30) inventory[slot - 30] = copy;
+        } else if (slot >= 0 && slot < other.length && other[slot] >= 0) inventory[other[slot]] = copy;
+    }
+
+    /** The first difference to the server, null if the client shows what the server has. */
+    String difference(ServerPlayer player) {
+        AbstractContainerMenu open = player.containerMenu;
+        boolean own = open == player.inventoryMenu;
+        if (!own && !(open instanceof MerchantMenu)) return null; // a window this mirror does not know
+        if (own ? menu != 0 : menu != open.containerId) return "client has menu " + menu + ", server " + open.containerId;
+        for (int i = 0; i < (own ? SIZE : 36); i++) {
+            if (!ItemStack.matches(inventory[i], player.getInventory().getItem(i))) return "slot " + i + ": client " + inventory[i] + ", server " + player.getInventory().getItem(i);
+        }
+        if (!own) for (int i = 0; i < 2; i++) {
+            if (!ItemStack.matches(payment[i], open.getSlot(i).getItem())) return "payment " + i + ": client " + payment[i] + ", server " + open.getSlot(i).getItem();
+        }
+        return ItemStack.matches(carried(), open.getCarried()) ? null : "cursor: client " + carried() + ", server " + open.getCarried();
+    }
+}
