@@ -1,0 +1,28 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+        // A fabric module would add the Fabric Maven here (Loom, net.fabricmc), see Stormcaller.
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = 'Sponge'
+                    url = uri('https://repo.spongepowered.org/repository/maven-public')
+                }
+            }
+            filter {
+                includeGroupAndSubgroups('org.spongepowered')
+            }
+        }
+    }
+}
+
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+// MultiLoader layout (jaredlll08/MultiLoader-Template, branch 1.21.1): common code plus one module per loader.
+// For now only NeoForge; a fabric module can be added later.
+rootProject.name = 'Tradescope'
+include('common')
+include('neoforge')

@@ -1,0 +1,63 @@
+plugins {
+    id 'multiloader-loader'
+    id 'net.neoforged.moddev'
+}
+
+neoForge {
+    version = neo_version
+    // The access transformer of common also applies here
+    def at = project(':common').file('src/main/resources/META-INF/accesstransformer.cfg')
+    if (at.exists()) {
+        accessTransformers.from(at.absolutePath)
+    }
+    parchment {
+        minecraftVersion = parchment_minecraft_version
+        mappingsVersion = parchment_mappings_version
+    }
+
+    runs {
+        // Client and server share the run/ folder in the repository root.
+        // No data run: Tradescope has no generated resources yet.
+        client {
+            client()
+            gameDirectory = rootProject.file('run')
+        }
+
+        server {
+            server()
+            gameDirectory = rootProject.file('run')
+            programArgument '--nogui'
+        }
+
+        configureEach {
+            ideName = "NeoForge ${it.name.capitalize()} (${project.path})"
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+            // "REGISTRIES": for firing of registry events
+            systemProperty 'forge.logging.markers', 'REGISTRIES'
+            logLevel = org.slf4j.event.Level.DEBUG
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+// 'localRuntime': present in the dev runs only, never pulled by dependents of this mod
+configurations {
+    runtimeClasspath.extendsFrom localRuntime
+}
+
+dependencies {
+    // Local test mods (git-ignored libs/test), only present in the dev runs
+    localRuntime fileTree(dir: rootProject.file('libs/test'), include: '*.jar')
+}
+
+// Separate jar per loader: tradescope-neoforge-<mod_version>+<minecraft_version>.jar
+// (the metadata keeps the plain mod_version)
+base {
+    archivesName = "${mod_id}-neoforge"
+}
+version = "${mod_version}+${minecraft_version}"

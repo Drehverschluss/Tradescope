@@ -1,0 +1,56 @@
+### Gradle ###
+.gradle
+build/
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/**/build/
+
+### IntelliJ IDEA ###
+.idea/
+*.iws
+*.iml
+*.ipr
+out/
+!**/src/**/out/
+
+.run/
+
+### Eclipse ###
+.apt_generated
+.classpath
+.eclipse/
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+bin/
+!**/src/**/bin/
+*.launch
+
+### VS Code ###
+.vscode/
+
+### Mac OS ###
+.DS_Store
+
+### Minecraft Modding ###
+**/src/generated/**/.cache/
+repo/
+!**/src/**/repo/
+
+### Lokale Projekt-Ordner (nicht im Repo) ###
+CLAUDE.md
+.claude/
+Konzept/
+CurseforgeSachen/
+*-Prompt.txt
+libs/
+local.properties
+
+### Run folders (root and modules: these patterns match on every level)
+run/
+!**/src/**/run/
+run-server/
+runs/
+!**/src/**/runs/
+run-prod*/

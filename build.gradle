@@ -1,0 +1,10 @@
+plugins {
+    // Plugin versions for all modules; the modules apply them via buildSrc (multiloader-common, multiloader-loader).
+    // A fabric module would add the Loom plugin here (Loom 1.15 is the newest Loom that runs on Gradle 9.2).
+    id 'net.neoforged.moddev' version '2.0.148' apply false
+}
+
+tasks.named('wrapper', Wrapper).configure {
+    // Switching this to Wrapper.DistributionType.ALL downloads the full Gradle sources. Run the wrapper task twice afterwards.
+    distributionType = Wrapper.DistributionType.BIN
+}
