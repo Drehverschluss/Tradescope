@@ -2,7 +2,7 @@ package com.drehverschluss.tradescope;
 
 import com.drehverschluss.tradescope.config.ServerConfig;
 import com.drehverschluss.tradescope.network.NeoForgeNetwork;
-import com.drehverschluss.tradescope.server.MerchantSession;
+import com.drehverschluss.tradescope.network.TradeNetwork;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.neoforged.bus.api.IEventBus;
@@ -25,6 +25,6 @@ public class TradescopeNeoForge {
     }
 
     private static void onMenuOpened(PlayerContainerEvent.Open event) {
-        if (event.getEntity() instanceof ServerPlayer player && event.getContainer() instanceof MerchantMenu menu) MerchantSession.opened(player, menu);
+        if (event.getEntity() instanceof ServerPlayer player && event.getContainer() instanceof MerchantMenu menu) TradeNetwork.onOpened(player, menu);
     }
 }

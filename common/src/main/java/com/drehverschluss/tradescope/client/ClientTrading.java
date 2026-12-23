@@ -9,12 +9,14 @@ import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.world.inventory.MerchantMenu;
 
 /** The client side of a trade: sends requests and keeps the open menu up to date with the answers. */
 public final class ClientTrading {
     private static WeakReference<MerchantMenu> menu = new WeakReference<>(null);
     private static TraderState state;
+    private static WeakReference<MerchantMenu> asked = new WeakReference<>(null);
 
     private ClientTrading() {}
 
@@ -23,18 +25,29 @@ public final class ClientTrading {
         return menu.get() == of ? Optional.of(state) : Optional.empty();
     }
 
+    /** True until the server has answered: right after opening and after every request. */
+    public static boolean isWaiting(MerchantMenu of) {
+        return menu.get() != of || asked.get() == of;
+    }
+
+    private static boolean send(MerchantMenu with, CustomPacketPayload request) {
+        if (!Services.NETWORK.sendToServer(request)) return false;
+        asked = new WeakReference<>(with);
+        return true;
+    }
+
     private static int revision(MerchantMenu of) {
         return state(of).map(TraderState::revision).orElse(0);
     }
 
     /** Asks the server to settle the table. False if the server does not have Tradescope. */
     public static boolean trade(MerchantMenu with, List<TradeLine> lines) {
-        return Services.NETWORK.sendToServer(new TradeRequest(with.containerId, revision(with), List.copyOf(lines)));
+        return send(with, new TradeRequest(with.containerId, revision(with), List.copyOf(lines)));
     }
 
     /** Asks the server for new offers. False if the server does not have Tradescope. */
     public static boolean reroll(MerchantMenu with) {
-        return Services.NETWORK.sendToServer(new RerollRequest(with.containerId, revision(with)));
+        return send(with, new RerollRequest(with.containerId, revision(with)));
     }
 
     public static void receive(TraderState answer) {
@@ -42,6 +55,7 @@ public final class ClientTrading {
         if (player == null || !(player.containerMenu instanceof MerchantMenu open) || open.containerId != answer.containerId()) return;
         menu = new WeakReference<>(open);
         state = answer;
+        asked = new WeakReference<>(null);
         if (answer.offers().isEmpty()) return;
         open.setOffers(answer.offers());
         open.setXp(answer.experience());

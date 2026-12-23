@@ -1,7 +1,9 @@
 package com.drehverschluss.tradescope.server;
 
+import com.drehverschluss.tradescope.trade.PriceReason;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
@@ -20,19 +22,21 @@ public final class MerchantSession {
     private final ResourceKey<Level> openedIn;
     private final Vec3 openedAt;
     private int revision;
+    private Set<PriceReason> priceReasons;
 
-    private MerchantSession(ServerPlayer player) {
+    private MerchantSession(ServerPlayer player, MerchantMenu menu) {
         openedIn = player.level().dimension();
         openedAt = player.position();
+        pricesCalculated(player, menu);
     }
 
     /** Call when a merchant menu opens: some merchants have no place in the world, then the player's place counts. */
     public static void opened(ServerPlayer player, MerchantMenu menu) {
-        SESSIONS.put(menu, new MerchantSession(player));
+        SESSIONS.put(menu, new MerchantSession(player, menu));
     }
 
     public static MerchantSession of(ServerPlayer player, MerchantMenu menu) {
-        return SESSIONS.computeIfAbsent(menu, m -> new MerchantSession(player));
+        return SESSIONS.computeIfAbsent(menu, m -> new MerchantSession(player, menu));
     }
 
     /**
@@ -41,6 +45,16 @@ public final class MerchantSession {
      */
     public int revision() {
         return revision;
+    }
+
+    /** Why the special prices of this menu differ from the normal ones. */
+    public Set<PriceReason> priceReasons() {
+        return priceReasons;
+    }
+
+    /** The merchant sets special prices when the menu opens. Effects and reputation may change later, the prices do not. */
+    void pricesCalculated(ServerPlayer player, MerchantMenu menu) {
+        priceReasons = PriceReason.find(player, menu.trader);
     }
 
     void advance() {

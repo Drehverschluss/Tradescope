@@ -1,0 +1,41 @@
+package com.drehverschluss.tradescope.client.style;
+
+import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.client.ClientServices;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import net.minecraft.resources.ResourceLocation;
+
+/**
+ * The loaded styles and the one in use (client config). An unknown id, for example of a resource pack that is switched off,
+ * shows the vanilla style and is reported once. The config keeps the id, so the style comes back with its pack.
+ */
+public final class Styles {
+    private static volatile Map<ResourceLocation, Style> loaded = Map.of();
+    private static volatile boolean reloading = true;
+    private static final Set<String> REPORTED = new HashSet<>();
+
+    private Styles() {}
+
+    /** Until the reload is done the vanilla style is shown: textures of a pack that was just removed are gone already. */
+    static void beginReload() {
+        reloading = true;
+    }
+
+    static void finishReload(Map<ResourceLocation, Style> styles) {
+        loaded = Map.copyOf(styles);
+        REPORTED.clear();
+        reloading = false;
+    }
+
+    public static Style active() {
+        if (reloading) return Style.VANILLA;
+        String wanted = ClientServices.CLIENT.style();
+        ResourceLocation id = ResourceLocation.tryParse(wanted);
+        Style style = id == null ? null : loaded.get(id);
+        if (style != null) return style;
+        if (REPORTED.add(wanted)) Constants.LOG.warn("The style \"{}\" from the client config does not exist, showing the vanilla style. Available: {}", wanted, loaded.keySet());
+        return loaded.getOrDefault(Style.VANILLA.id(), Style.VANILLA);
+    }
+}

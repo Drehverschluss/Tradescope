@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.trading.ItemCost;
@@ -18,12 +19,16 @@ import net.minecraft.world.item.trading.MerchantOffers;
  * outside is changed. The server carries out exactly this plan, the client can use the same calculation as a preview.
  *
  * @param reason   {@link TradeReason#OK} if everything fits
- * @param balance  emeralds the player pays (negative) or gets (positive), already rounded; 0 if a line was refused
+ * @param culprit  position of the refused line, -1 if the reason is not a single line
+ * @param bought   emeralds for everything the player buys
+ * @param sold     emeralds for everything the player sells
+ * @param balance  emeralds the player pays (negative) or gets (positive), already rounded
  * @param missing  emeralds the player is short of
  * @param slots    the inventory after the trade; only complete if the reason is OK
  * @param bookings the offers to book, empty if the plan was refused
  */
-public record TradePlan(TradeReason reason, Fraction balance, Fraction missing, InventoryDraft slots, List<Booking> bookings) {
+public record TradePlan(TradeReason reason, int culprit, Fraction bought, Fraction sold, Fraction balance, Fraction missing, InventoryDraft slots,
+                        List<Booking> bookings) {
     /** One offer to book; the stacks are examples of what was handed over (empty: paid with money). */
     public record Booking(MerchantOffer offer, int bundles, ItemStack paidA, ItemStack paidB) {}
 
@@ -32,39 +37,51 @@ public record TradePlan(TradeReason reason, Fraction balance, Fraction missing, 
      * @param inventory the 36 slots the player trades with
      */
     public static TradePlan create(Currency currency, MerchantOffers offers, List<ItemStack> inventory, List<TradeLine> lines) {
-        InventoryDraft slots = new InventoryDraft(inventory);
+        InventoryDraft slots = new InventoryDraft(inventory, Inventory.getSelectionSize()); // the player does not see the hotbar in the trade window
         try {
             return calculate(currency, offers, slots, lines);
         } catch (ArithmeticException e) {
-            return refused(TradeReason.AMOUNT_TOO_LARGE, slots);
+            return refused(TradeReason.AMOUNT_TOO_LARGE, -1, slots);
         }
     }
 
-    private static TradePlan refused(TradeReason reason, InventoryDraft slots) {
-        return new TradePlan(reason, Fraction.ZERO, Fraction.ZERO, slots, List.of());
+    private static TradePlan refused(TradeReason reason, int line, InventoryDraft slots) {
+        return new TradePlan(reason, line, Fraction.ZERO, Fraction.ZERO, Fraction.ZERO, Fraction.ZERO, slots, List.of());
     }
 
     private static TradePlan calculate(Currency currency, MerchantOffers offers, InventoryDraft slots, List<TradeLine> lines) {
-        if (lines.isEmpty()) return refused(TradeReason.NOTHING_ON_TABLE, slots);
-        Fraction sum = Fraction.ZERO;
+        if (lines.isEmpty()) return refused(TradeReason.NOTHING_ON_TABLE, -1, slots);
+        // First what everything costs, so a preview has the amounts even if a line is refused below.
+        Fraction bought = Fraction.ZERO, sold = Fraction.ZERO;
+        List<OfferTerms> allTerms = new ArrayList<>();
+        Set<Integer> seen = new HashSet<>();
+        for (int i = 0; i < lines.size(); i++) {
+            TradeLine line = lines.get(i);
+            if (line.offer() < 0 || line.offer() >= offers.size() || !seen.add(line.offer())) return refused(TradeReason.INVALID_REQUEST, i, slots);
+            OfferTerms terms = OfferTerms.of(currency, offers.get(line.offer()));
+            if (line.pieces() < 1) return refused(TradeReason.BAD_AMOUNT, i, slots);
+            if (line.pieces() % terms.bundle() != 0) return refused(TradeReason.WHOLE_BUNDLES, i, slots);
+            Fraction amount = terms.balanceFor(line.pieces());
+            if (amount.signum() < 0) bought = bought.minus(amount);
+            else sold = sold.plus(amount);
+            allTerms.add(terms);
+        }
+        // Rounded once, here, in favor of the merchant.
+        Fraction sum = sold.minus(bought);
+        Fraction balance = sum.signum() < 0 ? currency.roundedUp(sum.negate()).negate() : currency.roundedDown(sum);
+
         List<Booking> bookings = new ArrayList<>();
         Map<Item, Long> promised = new HashMap<>();
         List<Booking> goods = new ArrayList<>();
-        Set<Integer> seen = new HashSet<>();
-        for (TradeLine line : lines) {
-            if (line.offer() < 0 || line.offer() >= offers.size() || !seen.add(line.offer())) return refused(TradeReason.INVALID_REQUEST, slots);
-            OfferTerms terms = OfferTerms.of(currency, offers.get(line.offer()));
-            if (line.pieces() < 1) return refused(TradeReason.BAD_AMOUNT, slots);
-            if (line.pieces() % terms.bundle() != 0) return refused(TradeReason.WHOLE_BUNDLES, slots);
+        for (int i = 0; i < lines.size(); i++) {
+            TradeLine line = lines.get(i);
+            OfferTerms terms = allTerms.get(i);
             int bundles = line.pieces() / terms.bundle();
-            if (terms.stock() <= 0) return refused(TradeReason.SOLD_OUT, slots);
-            if (bundles > terms.stock()) return refused(TradeReason.NOT_ENOUGH_STOCK, slots);
-
             ItemStack[] paid = {ItemStack.EMPTY, ItemStack.EMPTY};
-            TradeReason reason = takeItems(terms, bundles, slots, line.slots(), paid);
-            if (!reason.ok()) return refused(reason, slots);
+            TradeReason reason = terms.stock() <= 0 ? TradeReason.SOLD_OUT : bundles > terms.stock() ? TradeReason.NOT_ENOUGH_STOCK
+                : takeItems(currency, terms, bundles, slots, line.slots(), paid);
+            if (!reason.ok()) return new TradePlan(reason, i, bought, sold, balance, Fraction.ZERO, slots, List.of());
 
-            sum = sum.plus(terms.balanceFor(line.pieces()));
             Booking booking = new Booking(terms.offer(), bundles, paid[0], paid[1]);
             bookings.add(booking);
             ItemStack result = terms.offer().getResult();
@@ -72,12 +89,10 @@ public record TradePlan(TradeReason reason, Fraction balance, Fraction missing, 
             else goods.add(booking);
         }
 
-        // Rounded once, here, in favor of the merchant.
-        Fraction balance = sum.signum() < 0 ? currency.roundedUp(sum.negate()).negate() : currency.roundedDown(sum);
         boolean fits = true;
         if (balance.signum() < 0) {
             Fraction missing = balance.negate().minus(currency.owned(slots));
-            if (missing.signum() > 0) return new TradePlan(TradeReason.NOT_ENOUGH_MONEY, balance, missing, slots, List.of());
+            if (missing.signum() > 0) return new TradePlan(TradeReason.NOT_ENOUGH_MONEY, -1, bought, sold, balance, missing, slots, List.of());
             fits = currency.pay(slots, balance.negate());
         }
         for (Booking booking : goods) {
@@ -85,18 +100,18 @@ public record TradePlan(TradeReason reason, Fraction balance, Fraction missing, 
             fits = fits && slots.insert(result, (long) result.getCount() * booking.bundles());
         }
         if (balance.signum() > 0) fits = fits && currency.give(slots, balance, promised);
-        if (!fits) return new TradePlan(TradeReason.INVENTORY_FULL, balance, Fraction.ZERO, slots, List.of());
-        return new TradePlan(TradeReason.OK, balance, Fraction.ZERO, slots, List.copyOf(bookings));
+        return new TradePlan(fits ? TradeReason.OK : TradeReason.INVENTORY_FULL, -1, bought, sold, balance, Fraction.ZERO, slots, fits ? List.copyOf(bookings) : List.of());
     }
 
     /** Takes the named items out of the slots: exactly what the first cost needs, then exactly what the second one needs. */
-    private static TradeReason takeItems(OfferTerms terms, int bundles, InventoryDraft slots, List<SlotUse> uses, ItemStack[] paid) {
+    private static TradeReason takeItems(Currency currency, OfferTerms terms, int bundles, InventoryDraft slots, List<SlotUse> uses, ItemStack[] paid) {
         long[] needed = {(long) terms.itemsA() * bundles, (long) terms.itemsB() * bundles};
         for (SlotUse use : uses) {
             int cost = needed[0] > 0 ? 0 : 1;
             if (use.slot() < 0 || use.slot() >= slots.size() || use.count() < 1 || use.count() > needed[cost]) return TradeReason.INVALID_REQUEST;
             ItemStack stack = slots.get(use.slot());
             if (stack.getCount() < use.count()) return TradeReason.ITEMS_MISSING;
+            if (ItemPicker.isProtected(currency, use.slot(), stack)) return TradeReason.ONLY_IN_HOTBAR;
             if (!terms.accepts(cost == 0, stack)) return TradeReason.WRONG_ITEM;
             ItemCost asked = cost == 0 ? terms.offer().getItemCostA() : terms.offer().getItemCostB().orElseThrow();
             if (!use.special() && !ItemPicker.isPlain(stack, asked)) return TradeReason.SPECIAL_ITEM;

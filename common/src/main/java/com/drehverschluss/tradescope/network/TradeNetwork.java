@@ -1,15 +1,17 @@
 package com.drehverschluss.tradescope.network;
 
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.server.MerchantSession;
 import com.drehverschluss.tradescope.server.Reroll;
 import com.drehverschluss.tradescope.server.TradeExecutor;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.inventory.MerchantMenu;
 
 /** Requests of the clients, handled on the server thread one after the other. Every request gets an answer. */
 public final class TradeNetwork {
     /** Raise it when a packet changes. */
-    public static final String VERSION = "1";
+    public static final String VERSION = "2";
 
     private TradeNetwork() {}
 
@@ -19,6 +21,12 @@ public final class TradeNetwork {
 
     public static void onReroll(ServerPlayer player, RerollRequest request) {
         answer(player, request.containerId(), Reroll.execute(player, request));
+    }
+
+    /** A merchant menu just opened: prices, their reasons and whether rolling new offers is allowed. */
+    public static void onOpened(ServerPlayer player, MerchantMenu menu) {
+        MerchantSession.opened(player, menu);
+        answer(player, menu.containerId, TradeReason.OK);
     }
 
     private static void answer(ServerPlayer player, int containerId, TradeReason reason) {

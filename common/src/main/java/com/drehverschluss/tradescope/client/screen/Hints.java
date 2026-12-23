@@ -1,0 +1,159 @@
+package com.drehverschluss.tradescope.client.screen;
+
+import com.drehverschluss.tradescope.client.TradeTable;
+import com.drehverschluss.tradescope.client.TradeTable.Attempt;
+import com.drehverschluss.tradescope.client.TradeTable.Entry;
+import com.drehverschluss.tradescope.trade.Fraction;
+import com.drehverschluss.tradescope.trade.OfferTerms;
+import com.drehverschluss.tradescope.trade.PriceComparison;
+import com.drehverschluss.tradescope.trade.PriceReason;
+import com.drehverschluss.tradescope.trade.TradeLine;
+import com.drehverschluss.tradescope.trade.TradePlan;
+import com.drehverschluss.tradescope.trade.TradeReason;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import javax.annotation.Nullable;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.trading.MerchantOffer;
+
+/**
+ * The small texts at the mouse. They only appear where no item is: item tooltips stay exactly as the game and other mods
+ * make them.
+ */
+final class Hints {
+    private static final int WRAP = 240, MAX_LINES = 12;
+
+    private Hints() {}
+
+    static MutableComponent text(String key, Object... args) {
+        return Component.translatable("tradescope." + key, args);
+    }
+
+    static MutableComponent bad(Component text) {
+        return text.copy().withStyle(ChatFormatting.RED);
+    }
+
+    static MutableComponent muted(Component text) {
+        return text.copy().withStyle(ChatFormatting.GRAY);
+    }
+
+    /** Breaks long sentences into lines. */
+    static List<Component> wrap(List<Component> sentences) {
+        List<Component> lines = new ArrayList<>();
+        for (Component sentence : sentences) {
+            Minecraft.getInstance().font.getSplitter().splitLines(sentence, WRAP, Style.EMPTY).forEach(line -> {
+                MutableComponent text = Component.empty();
+                line.visit((style, part) -> {
+                    text.append(Component.literal(part).withStyle(style));
+                    return Optional.empty();
+                }, Style.EMPTY);
+                lines.add(text);
+            });
+        }
+        return lines;
+    }
+
+    /** "1 emerald", "4 emeralds" */
+    static MutableComponent emeralds(Fraction amount) {
+        return text(amount.equals(Fraction.of(1)) ? "money.one" : "money.many", amount.toString());
+    }
+
+    /** At most one decimal place. */
+    private static Component decimal(Fraction amount) {
+        long tenths = amount.times(10).rounded();
+        return tenths % 10 == 0 ? Component.literal("" + tenths / 10) : text("money.decimal", tenths / 10, tenths % 10);
+    }
+
+    /** Why the price differs and what a click does, or why it does nothing. The price itself stands in the row. */
+    static List<Component> offer(TradeTable table, Attempt attempt, Set<PriceReason> reasons) {
+        MerchantOffer offer = table.offers().get(attempt.offer());
+        OfferTerms terms = table.terms(attempt.offer());
+        PriceComparison price = PriceComparison.of(offer);
+        List<Component> lines = new ArrayList<>();
+        if (terms.kind() == OfferTerms.Kind.SELL && terms.itemsA() > 0 && price.now() != price.base()) lines.add(text("hint.pieces", price.now(), price.base()));
+        lines.addAll(reasons(reasons, offer.getSpecialPriceDiff()));
+        if (price.usual() > price.base()) lines.add(bad(text("price.demand")));
+        lines.add(attempt.reason().ok() ? muted(text("hint.click")) : bad(refused(table, attempt)));
+        return lines;
+    }
+
+    /** Reasons for a lower (negative difference) or higher price. */
+    private static List<Component> reasons(Set<PriceReason> reasons, int difference) {
+        List<Component> lines = new ArrayList<>();
+        if (difference < 0) {
+            if (reasons.contains(PriceReason.HERO_OF_THE_VILLAGE)) lines.add(text("price.hero"));
+            if (reasons.contains(PriceReason.GOOD_REPUTATION)) lines.add(text("price.good_reputation"));
+            if (reasons.contains(PriceReason.OTHER)) lines.add(text("price.other_bonus"));
+        } else if (difference > 0) {
+            if (reasons.contains(PriceReason.BAD_REPUTATION)) lines.add(text("price.bad_reputation"));
+            if (reasons.contains(PriceReason.OTHER)) lines.add(text("price.other_malus"));
+        }
+        lines.replaceAll(line -> line.copy().withStyle(difference < 0 ? ChatFormatting.GREEN : ChatFormatting.RED));
+        return lines;
+    }
+
+    /** Why a click puts nothing on the table. */
+    static Component refused(TradeTable table, Attempt attempt) {
+        TradeTable.Need need = attempt.reason() == TradeReason.ITEMS_MISSING ? table.need(attempt.offer()) : null;
+        if (need != null) return text("hint.missing_items", need.needed() - need.left(), need.item().getHoverName());
+        return attempt.reason() == TradeReason.NOT_ENOUGH_STOCK ? text("hint.no_more") : attempt.reason().message();
+    }
+
+    /** Why the table cannot be settled. */
+    static List<Component> blocked(TradeTable table) {
+        TradePlan plan = table.plan();
+        if (plan.reason() == TradeReason.NOTHING_ON_TABLE) return List.of(muted(plan.reason().message()));
+        List<Component> lines = new ArrayList<>();
+        if (plan.missing().signum() > 0) lines.add(bad(text("hint.missing_money", emeralds(plan.missing()))));
+        if (plan.culprit() >= 0) {
+            OfferTerms terms = table.terms(table.lines().get(plan.culprit()).offer());
+            lines.add((terms.kind() != OfferTerms.Kind.SELL ? terms.offer().getResult() : terms.itemsA() > 0 ? terms.offer().getCostA() : terms.offer().getCostB()).getHoverName());
+        }
+        lines.add(bad(plan.reason().message()));
+        return lines;
+    }
+
+    /** How far the special prices change one side of the settlement, null if they do not. */
+    @Nullable
+    static List<Component> change(TradeTable table, boolean buying, Set<PriceReason> reasons) {
+        TradePlan plan = table.plan();
+        int percent = buying ? table.usual().boughtPercent(plan) : table.usual().soldPercent(plan);
+        if (percent == 0) return null;
+        List<Component> lines = new ArrayList<>();
+        Component change = Component.literal(Badge.text(percent)).withStyle(percent < 0 == buying ? ChatFormatting.GREEN : ChatFormatting.RED);
+        lines.add(text("hint.change", change, decimal(buying ? plan.bought() : plan.sold()), text("money.many", decimal(buying ? table.usual().bought() : table.usual().sold()))));
+        boolean cheaper = false, dearer = false;
+        for (TradeLine line : table.lines()) {
+            OfferTerms terms = table.terms(line.offer());
+            int difference = terms.offer().getSpecialPriceDiff();
+            if (difference == 0 || terms.balance().signum() == 0 || terms.balance().signum() < 0 != buying) continue;
+            cheaper |= difference < 0;
+            dearer |= difference > 0;
+            PriceComparison price = PriceComparison.of(terms.offer());
+            if (!buying && terms.itemsA() > 0 && price.now() != price.usual() && lines.size() < MAX_LINES) {
+                lines.add(muted(text("hint.pieces_of", terms.offer().getCostA().getHoverName(), price.now(), price.usual())));
+            }
+        }
+        if (cheaper) lines.addAll(reasons(reasons, -1));
+        if (dearer) lines.addAll(reasons(reasons, 1));
+        return lines;
+    }
+
+    /** The items that do not fit on the table. */
+    static List<Component> more(List<Entry> hidden) {
+        List<Component> lines = new ArrayList<>();
+        for (Entry entry : hidden.subList(0, Math.min(MAX_LINES, hidden.size()))) {
+            ItemStack stack = entry.stack();
+            lines.add(text("hint.amount", entry.count(), stack.getHoverName()));
+        }
+        lines.add(muted(text("hint.more")));
+        return lines;
+    }
+}

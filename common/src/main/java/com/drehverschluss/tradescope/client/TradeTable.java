@@ -1,0 +1,377 @@
+package com.drehverschluss.tradescope.client;
+
+import com.drehverschluss.tradescope.inventory.InventoryDraft;
+import com.drehverschluss.tradescope.network.TradeRequest;
+import com.drehverschluss.tradescope.trade.Currency;
+import com.drehverschluss.tradescope.trade.Fraction;
+import com.drehverschluss.tradescope.trade.ItemPicker;
+import com.drehverschluss.tradescope.trade.ItemPicker.Clicked;
+import com.drehverschluss.tradescope.trade.OfferTerms;
+import com.drehverschluss.tradescope.trade.SlotUse;
+import com.drehverschluss.tradescope.trade.TradeLine;
+import com.drehverschluss.tradescope.trade.TradePlan;
+import com.drehverschluss.tradescope.trade.TradeReason;
+import com.drehverschluss.tradescope.trade.UsualAmounts;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+import javax.annotation.Nullable;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.trading.MerchantOffers;
+
+/**
+ * What the player has put on the table. Only a note: all items stay in the inventory until the server settles the trade.
+ * Every amount comes from {@link TradePlan}, the calculation the server uses as well.
+ */
+public final class TradeTable {
+    /** More bundles than fit into an inventory are never offered at once. */
+    private static final int MAX_BUNDLES = Inventory.INVENTORY_SIZE * 64;
+    /** Up to here every amount is tried, above only by halving. */
+    private static final int TRY_ALL = 128;
+
+    /** Items of one bundle, remembered with what was in the slot. */
+    private record Part(SlotUse use, ItemStack stack) {}
+
+    /**
+     * One place on the table.
+     *
+     * @param line  position of the offer among the lines of the trade
+     * @param given an item the player gives (otherwise goods)
+     */
+    public record Entry(int offer, int line, ItemStack stack, long count, boolean given) {}
+
+    /** What a click would put on the table; no bundles if refused. */
+    public record Attempt(int offer, TradeReason reason, List<List<Part>> bundles) {
+        private static Attempt refused(int offer, TradeReason reason) {
+            return new Attempt(offer, reason, List.of());
+        }
+    }
+
+    /** What an offer asks for and how many suitable items are left. */
+    public record Need(ItemStack item, int needed, long left) {}
+
+    private final Currency currency = Currency.current();
+    private final Map<Integer, List<List<Part>>> chosen = new LinkedHashMap<>();
+    private MerchantOffers offers = new MerchantOffers();
+    private List<ItemStack> inventory = List.of();
+    private List<TradeLine> lines = List.of();
+    private InventoryDraft left = new InventoryDraft(List.of());
+    private TradePlan plan = TradePlan.create(currency, offers, inventory, lines);
+    private UsualAmounts usual = new UsualAmounts(Fraction.ZERO, Fraction.ZERO);
+    private int version;
+
+    /**
+     * Takes over the offers and the inventory as they are now.
+     *
+     * @return false if the offers on the table are no longer the ones the player chose; the table is empty then
+     */
+    public boolean update(MerchantOffers newOffers, List<ItemStack> newInventory, RegistryAccess registries) {
+        boolean same = true;
+        if (newOffers != offers) {
+            same = lines.stream().allMatch(line -> line.offer() < newOffers.size() && line.matches(newOffers.get(line.offer()), registries));
+            if (!same) chosen.clear();
+        } else if (inventory.size() == newInventory.size() && IntStream.range(0, inventory.size()).allMatch(i -> ItemStack.matches(inventory.get(i), newInventory.get(i)))) {
+            return true;
+        }
+        offers = newOffers;
+        inventory = newInventory.stream().map(ItemStack::copy).toList();
+        calculate();
+        return same;
+    }
+
+    private void calculate() {
+        lines = chosen.entrySet().stream().map(e -> line(e.getKey(), e.getValue())).toList();
+        left = new InventoryDraft(inventory);
+        for (TradeLine line : lines) {
+            for (SlotUse use : line.slots()) left.take(use.slot(), Math.min(use.count(), left.get(use.slot()).getCount()));
+        }
+        plan = TradePlan.create(currency, offers, inventory, lines);
+        usual = UsualAmounts.of(currency, offers, lines, plan);
+        version++;
+    }
+
+    /** All bundles of one offer as one line: first all items for the first cost, then those for the second one. */
+    private TradeLine line(int offer, List<List<Part>> bundles) {
+        OfferTerms terms = terms(offer);
+        Map<Integer, SlotUse> first = new LinkedHashMap<>(), second = new LinkedHashMap<>();
+        for (List<Part> bundle : bundles) {
+            int open = terms.itemsA();
+            for (Part part : bundle) {
+                SlotUse use = part.use();
+                (open > 0 ? first : second).merge(use.slot(), use, (a, b) -> new SlotUse(a.slot(), a.count() + b.count(), a.special() || b.special()));
+                open -= use.count();
+            }
+        }
+        return TradeLine.of(offer, offers.get(offer), bundles.size() * terms.bundle(), Stream.concat(first.values().stream(), second.values().stream()).toList());
+    }
+
+    // ---------------------------------------------------------------- reading
+
+    /** Changes with every change of the table, the offers or the inventory. */
+    public int version() {
+        return version;
+    }
+
+    public Currency currency() {
+        return currency;
+    }
+
+    public MerchantOffers offers() {
+        return offers;
+    }
+
+    public OfferTerms terms(int offer) {
+        return OfferTerms.of(currency, offers.get(offer));
+    }
+
+    public List<TradeLine> lines() {
+        return lines;
+    }
+
+    public TradePlan plan() {
+        return plan;
+    }
+
+    /** The amounts of the plan without special prices. */
+    public UsualAmounts usual() {
+        return usual;
+    }
+
+    public boolean isEmpty() {
+        return chosen.isEmpty();
+    }
+
+    /** The inventory without the items on the table. */
+    public ItemStack left(int slot) {
+        return left.get(slot);
+    }
+
+    /** All the money the player has. */
+    public Fraction money() {
+        return currency.owned(new InventoryDraft(inventory));
+    }
+
+    /** Experience the merchant gets for this trade. */
+    public int experience() {
+        return chosen.entrySet().stream().mapToInt(e -> offers.get(e.getKey()).getXp() * e.getValue().size()).sum();
+    }
+
+    /** Items the player gives. The money is not listed, it is part of the settlement. */
+    public List<Entry> given() {
+        List<Entry> entries = new ArrayList<>();
+        int line = 0;
+        for (Map.Entry<Integer, List<List<Part>>> e : chosen.entrySet()) {
+            int from = entries.size();
+            for (List<Part> bundle : e.getValue()) for (Part part : bundle) {
+                int i = from;
+                while (i < entries.size() && !ItemStack.isSameItemSameComponents(entries.get(i).stack(), part.stack())) i++;
+                if (i == entries.size()) entries.add(new Entry(e.getKey(), line, part.stack(), part.use().count(), true));
+                else entries.set(i, new Entry(e.getKey(), line, part.stack(), entries.get(i).count() + part.use().count(), true));
+            }
+            line++;
+        }
+        return entries;
+    }
+
+    /** Goods the player gets. */
+    public List<Entry> received() {
+        List<Entry> entries = new ArrayList<>();
+        int line = 0;
+        for (Map.Entry<Integer, List<List<Part>>> e : chosen.entrySet()) {
+            ItemStack result = offers.get(e.getKey()).getResult();
+            if (terms(e.getKey()).kind() != OfferTerms.Kind.SELL) entries.add(new Entry(e.getKey(), line, result, (long) result.getCount() * e.getValue().size(), false));
+            line++;
+        }
+        return entries;
+    }
+
+    /** The first cost of an offer the player has too few items for. */
+    @Nullable
+    public Need need(int offer) {
+        OfferTerms terms = terms(offer);
+        for (boolean first : new boolean[] {true, false}) {
+            int needed = first ? terms.itemsA() : terms.itemsB();
+            if (needed == 0) continue;
+            long owned = IntStream.range(0, left.size())
+                .filter(i -> !left.get(i).isEmpty() && !ItemPicker.isProtected(currency, i, left.get(i)) && terms.accepts(first, left.get(i)))
+                .mapToLong(i -> left.get(i).getCount()).sum();
+            if (owned < needed) return new Need(first ? terms.offer().getCostA() : terms.offer().getCostB(), needed, owned);
+        }
+        return null;
+    }
+
+    // ---------------------------------------------------------------- putting something on the table
+
+    private int bundles(int offer) {
+        return chosen.getOrDefault(offer, List.of()).size();
+    }
+
+    @Nullable
+    private TradeReason refusal(int offer, OfferTerms terms) {
+        if (terms.stock() <= 0) return TradeReason.SOLD_OUT;
+        if (bundles(offer) >= terms.stock()) return TradeReason.NOT_ENOUGH_STOCK;
+        return bundles(offer) == 0 && chosen.size() >= TradeRequest.MAX_LINES ? TradeReason.AMOUNT_TOO_LARGE : null;
+    }
+
+    private ItemPicker.Pick pick(OfferTerms terms, InventoryDraft from, @Nullable Clicked clicked) {
+        return ItemPicker.pick(currency, terms, 1, from, clicked);
+    }
+
+    private List<Part> parts(ItemPicker.Pick pick) {
+        return pick.uses().stream().map(use -> new Part(use, inventory.get(use.slot()).copyWithCount(1))).toList();
+    }
+
+    private InventoryDraft leftCopy() {
+        return new InventoryDraft(IntStream.range(0, left.size()).mapToObj(left::get).toList());
+    }
+
+    /** One more bundle. Money is not checked: the player may sell something afterwards to pay for it. */
+    public Attempt one(int offer, @Nullable Clicked clicked) {
+        OfferTerms terms = terms(offer);
+        TradeReason refusal = refusal(offer, terms);
+        if (refusal != null) return Attempt.refused(offer, refusal);
+        ItemPicker.Pick pick = pick(terms, leftCopy(), clicked);
+        return pick.reason().ok() ? new Attempt(offer, TradeReason.OK, List.of(parts(pick))) : Attempt.refused(offer, pick.reason());
+    }
+
+    /** As many bundles as stock, items, money and room allow. */
+    public Attempt most(int offer, @Nullable Clicked clicked) {
+        OfferTerms terms = terms(offer);
+        TradeReason refusal = refusal(offer, terms);
+        if (refusal != null) return Attempt.refused(offer, refusal);
+        long limit = Math.min(MAX_BUNDLES, terms.stock() - bundles(offer));
+        if (terms.balance().signum() < 0) {
+            Fraction funds = currency.owned(left).plus(plan.balance());
+            limit = funds.signum() < 0 ? 0 : Math.min(limit, funds.dividedBy(terms.balance().negate()).floor());
+            if (limit == 0) return Attempt.refused(offer, TradeReason.NOT_ENOUGH_MONEY);
+        }
+
+        InventoryDraft rest = leftCopy();
+        List<List<Part>> bundles = new ArrayList<>();
+        TradeReason reason = TradeReason.OK;
+        while (bundles.size() < limit) {
+            ItemPicker.Pick pick = pick(terms, rest, clicked);
+            reason = pick.reason();
+            if (!reason.ok()) break;
+            bundles.add(parts(pick));
+        }
+        if (bundles.isEmpty()) return Attempt.refused(offer, reason);
+
+        int high = bundles.size();
+        if (high > TRY_ALL && !improves(offer, bundles)) {
+            int low = 0;
+            while (high - low > 1) {
+                int middle = (low + high) / 2;
+                if (improves(offer, bundles.subList(0, middle))) low = middle;
+                else high = middle;
+            }
+            high = Math.max(1, low);
+        }
+        for (int n = high; n > 0; n--) {
+            if (improves(offer, bundles.subList(0, n))) return new Attempt(offer, TradeReason.OK, List.copyOf(bundles.subList(0, n)));
+        }
+        return Attempt.refused(offer, planWith(offer, bundles.subList(0, 1)).reason());
+    }
+
+    private TradePlan planWith(int offer, List<List<Part>> more) {
+        Map<Integer, List<List<Part>>> all = new LinkedHashMap<>(chosen);
+        all.merge(offer, more, (a, b) -> Stream.concat(a.stream(), b.stream()).toList());
+        return TradePlan.create(currency, offers, inventory, all.entrySet().stream().map(e -> line(e.getKey(), e.getValue())).toList());
+    }
+
+    /** Can the table be settled like this? If money is missing already, it is enough not to need more. */
+    private boolean improves(int offer, List<List<Part>> more) {
+        TradePlan then = planWith(offer, more);
+        return then.reason().ok() || then.reason() == TradeReason.NOT_ENOUGH_MONEY && plan.reason() == TradeReason.NOT_ENOUGH_MONEY
+            && then.missing().compareTo(plan.missing()) <= 0;
+    }
+
+    /**
+     * What the merchant can use an item for. Only offers with stock count.
+     *
+     * @param buys   offers that pay money for it, the best one first
+     * @param swaps  offers that take it for goods, alone or together with money or another item
+     * @param usedUp such offers without stock
+     */
+    public record Demand(List<Integer> buys, List<Integer> swaps, List<Integer> usedUp) {
+        private static final Demand NONE = new Demand(List.of(), List.of(), List.of());
+
+        public boolean isEmpty() {
+            return buys.isEmpty() && swaps.isEmpty();
+        }
+
+        /** The offers to point at; used up ones only if there is no other. */
+        public Set<Integer> offers() {
+            return Stream.of(buys, swaps, isEmpty() ? usedUp : List.<Integer>of()).flatMap(List::stream).collect(Collectors.toSet());
+        }
+    }
+
+    public Demand demand(int slot) {
+        ItemStack stack = left.get(slot);
+        if (stack.isEmpty() || currency.isMoney(stack)) return Demand.NONE;
+        List<Integer> fitting = IntStream.range(0, offers.size()).filter(i -> takes(i, stack) > 0).boxed().toList();
+        List<Integer> buys = fitting.stream().filter(i -> terms(i).stock() > 0 && terms(i).kind() == OfferTerms.Kind.SELL)
+            .sorted(Comparator.<Integer, Fraction>comparing(i -> terms(i).balanceFor(1)).reversed()).toList();
+        List<Integer> swaps = fitting.stream().filter(i -> terms(i).stock() > 0 && terms(i).kind() != OfferTerms.Kind.SELL).toList();
+        return new Demand(buys, swaps, fitting.stream().filter(i -> terms(i).stock() <= 0).toList());
+    }
+
+    /** How many of this item one bundle of an offer takes, 0 if it does not take the item. */
+    private int takes(int offer, ItemStack stack) {
+        OfferTerms terms = terms(offer);
+        if (terms.itemsA() > 0 && terms.accepts(true, stack)) return terms.itemsA();
+        return terms.itemsB() > 0 && terms.accepts(false, stack) ? terms.itemsB() : 0;
+    }
+
+    /**
+     * Uses the item in this slot first, then identical ones: sells it for as much money as possible, otherwise swaps it.
+     *
+     * @return null if there is nothing to do or the player has to choose between several goods
+     */
+    @Nullable
+    public Attempt use(int slot, Demand demand, boolean most) {
+        List<Integer> candidates = !demand.buys().isEmpty() ? demand.buys() : demand.swaps().size() == 1 ? demand.swaps() : List.of();
+        Clicked clicked = new Clicked(slot, left.get(slot).copy());
+        Attempt refused = null;
+        for (int offer : candidates) {
+            Attempt attempt = most ? most(offer, clicked) : one(offer, clicked);
+            if (attempt.reason().ok()) return attempt;
+            if (refused == null) refused = attempt;
+        }
+        return refused;
+    }
+
+    public void put(Attempt attempt) {
+        if (attempt.bundles().isEmpty()) return;
+        chosen.computeIfAbsent(attempt.offer(), i -> new ArrayList<>()).addAll(attempt.bundles());
+        calculate();
+    }
+
+    // ---------------------------------------------------------------- taking back
+
+    /** Takes back one bundle (the last one with this item), or everything of it. */
+    public void takeBack(Entry entry, boolean all) {
+        List<List<Part>> bundles = chosen.get(entry.offer());
+        if (bundles == null) return;
+        for (int i = bundles.size() - 1; i >= 0; i--) {
+            if (entry.given() && bundles.get(i).stream().noneMatch(part -> ItemStack.isSameItemSameComponents(part.stack(), entry.stack()))) continue;
+            bundles.remove(i);
+            if (!all) break;
+        }
+        if (bundles.isEmpty()) chosen.remove(entry.offer());
+        calculate();
+    }
+
+    public void clear() {
+        chosen.clear();
+        calculate();
+    }
+}

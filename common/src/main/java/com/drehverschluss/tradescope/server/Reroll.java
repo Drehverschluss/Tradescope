@@ -40,6 +40,7 @@ public final class Reroll {
         MerchantSession.of(player, menu).advance();
         villager.setOffers(null); // the next getOffers() rolls new ones
         villager.updateSpecialPrices(player);
+        MerchantSession.of(player, menu).pricesCalculated(player, menu);
         TradeExecutor.refresh(player, menu);
         return TradeReason.OK;
     }

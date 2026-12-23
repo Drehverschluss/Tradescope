@@ -13,9 +13,16 @@ import net.minecraft.world.item.ItemStack;
  */
 public final class InventoryDraft {
     private final ItemStack[] slots;
+    private final int fillFrom;
 
     public InventoryDraft(List<ItemStack> source) {
+        this(source, 0);
+    }
+
+    /** @param fillFrom new items go into the slots from this one on; the slots before it are only used when those are full */
+    public InventoryDraft(List<ItemStack> source, int fillFrom) {
         slots = source.stream().map(ItemStack::copy).toArray(ItemStack[]::new);
+        this.fillFrom = fillFrom;
     }
 
     public int size() {
@@ -57,21 +64,26 @@ public final class InventoryDraft {
     /** Puts items in, first onto matching stacks, then into empty slots. False if not everything fits: discard the draft then. */
     public boolean insert(ItemStack what, long count) {
         if (what.isEmpty() || count <= 0) return true;
+        return insert(what, insert(what, count, fillFrom, slots.length), 0, fillFrom) == 0;
+    }
+
+    /** Returns what did not fit into this range. */
+    private long insert(ItemStack what, long count, int from, int to) {
         int max = what.getMaxStackSize();
-        for (ItemStack stack : slots) {
-            if (count == 0) return true;
+        for (int i = from; i < to && count > 0; i++) {
+            ItemStack stack = slots[i];
             if (stack.isEmpty() || stack.getCount() >= max || !ItemStack.isSameItemSameComponents(stack, what)) continue;
             int n = (int) Math.min(count, max - stack.getCount());
             stack.grow(n);
             count -= n;
         }
-        for (int i = 0; i < slots.length && count > 0; i++) {
+        for (int i = from; i < to && count > 0; i++) {
             if (!slots[i].isEmpty()) continue;
             int n = (int) Math.min(count, max);
             slots[i] = what.copyWithCount(n);
             count -= n;
         }
-        return count == 0;
+        return count;
     }
 
     /** Writes the changed slots back. Slot numbers are those of the list the draft was made from. */

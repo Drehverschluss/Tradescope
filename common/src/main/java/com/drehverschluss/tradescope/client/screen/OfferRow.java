@@ -1,0 +1,125 @@
+package com.drehverschluss.tradescope.client.screen;
+
+import com.drehverschluss.tradescope.client.TradeTable;
+import com.drehverschluss.tradescope.client.style.Style;
+import com.drehverschluss.tradescope.client.style.StyleColor;
+import com.drehverschluss.tradescope.client.style.StyleSprite;
+import com.drehverschluss.tradescope.trade.OfferTerms;
+import com.drehverschluss.tradescope.trade.PriceComparison;
+import com.drehverschluss.tradescope.trade.UsualAmounts;
+import java.util.ArrayList;
+import java.util.List;
+import javax.annotation.Nullable;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.trading.MerchantOffer;
+
+/**
+ * One offer in the list on the left: the item, its price, the stock below and a sign with the discount.
+ *
+ * @param countColor green or red if the merchant asks for fewer or more of the item than usual
+ * @param prices  what stands in the upper line
+ * @param stock   what stands in the lower line
+ * @param percent discount or surcharge, 0 for no sign; only if the price is also below or above the normal one
+ * @param low     the sign stands in the lower line because the prices need the whole upper one
+ */
+record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting countColor, List<Price> prices, String stock, int percent, boolean good, boolean low) {
+    static final int WIDTH = 86, HEIGHT = 18;
+    /** Text starts here, right of the slot. */
+    private static final int TEXT_X = 21, BADGE_END = WIDTH - 1, GAP = 4;
+
+    /** @param old the usual amount that is crossed out, or empty */
+    private record Price(String old, String prefix, ItemStack icon, String amount, StyleColor color) {
+        private int width(Font font) {
+            return (old.isEmpty() ? 0 : font.width(old) + GAP - 1) + (prefix.isEmpty() ? 0 : font.width(prefix) + 1) + 9 + font.width(amount) - 1;
+        }
+
+        private Price withoutOld() {
+            return new Price("", prefix, icon, amount, color);
+        }
+    }
+
+    static OfferRow of(TradeTable table, int index) {
+        MerchantOffer offer = table.offers().get(index);
+        OfferTerms terms = table.terms(index);
+        PriceComparison price = PriceComparison.of(offer);
+        List<Price> prices = new ArrayList<>();
+        ItemStack item;
+        ChatFormatting countColor = null;
+        if (terms.kind() == OfferTerms.Kind.SELL) {
+            boolean first = terms.itemsA() > 0;
+            item = first ? offer.getCostA() : offer.getCostB();
+            ItemStack other = first ? offer.getCostB() : offer.getCostA();
+            if (first && price.now() != price.base()) countColor = price.cheaper() ? ChatFormatting.GREEN : ChatFormatting.RED;
+            // Two things are asked for: the one in the slot plus the other one make the payout.
+            if (!other.isEmpty()) prices.add(price("", "+", other, StyleColor.PRICE));
+            prices.add(price("", other.isEmpty() ? "" : "=", offer.getResult(), StyleColor.PRICE));
+        } else {
+            item = offer.getResult();
+            prices.add(price(price.now() == price.base() ? "" : TradeScreen.number(price.base()), "", offer.getCostA(),
+                price.cheaper() ? StyleColor.PRICE_BETTER : price.dearer() ? StyleColor.PRICE_WORSE : StyleColor.PRICE));
+            if (!offer.getCostB().isEmpty()) prices.add(price("", "", offer.getCostB(), StyleColor.PRICE));
+        }
+
+        int percent = UsualAmounts.offerPercent(table.currency(), offer);
+        boolean good = percent < 0 == (terms.kind() != OfferTerms.Kind.SELL);
+        // With high demand a price can be above the normal one in spite of a discount: no sign that contradicts its color.
+        if (good ? !price.cheaper() : !price.dearer()) percent = 0;
+        int room = WIDTH - TEXT_X, besideBadge = percent == 0 ? room : BADGE_END - Badge.width(percent) - 1 - TEXT_X;
+        if (width(prices) > room) prices.replaceAll(Price::withoutOld); // two high prices, the color still tells the difference
+        boolean low = width(prices) > besideBadge;
+
+        String left = TradeScreen.number(terms.stock()), stock = Hints.text("screen.stock", left).getString();
+        if (!TinyFont.canWrite(stock) || TinyFont.width(stock) > (low ? besideBadge : room)) stock = left;
+        return new OfferRow(offer, item, countColor, prices, stock, percent, good, low);
+    }
+
+    private static Price price(String old, String prefix, ItemStack stack, StyleColor color) {
+        return new Price(old, prefix, stack, TradeScreen.number(stack.getCount()), color);
+    }
+
+    private static int width(List<Price> prices) {
+        Font font = Minecraft.getInstance().font;
+        return prices.stream().mapToInt(price -> price.width(font)).sum() + GAP * (prices.size() - 1);
+    }
+
+    /** End of the prices and start of the sign, relative to the row; for checking that they do not touch. */
+    int priceEnd() {
+        return TEXT_X + width(prices);
+    }
+
+    int badgeStart() {
+        return percent == 0 ? WIDTH : BADGE_END - Badge.width(percent);
+    }
+
+    /**
+     * @param pointed the mouse is on an item of the inventory this offer takes
+     * @param hovered the mouse is on this row
+     */
+    void draw(TradeScreen screen, GuiGraphics graphics, Style style, int x, int y, boolean pointed, boolean hovered) {
+        Font font = Minecraft.getInstance().font;
+        if (pointed) graphics.fill(x, y, x + WIDTH, y + HEIGHT, style.color(StyleColor.ROW_POINTED));
+        graphics.blitSprite(style.sprite(StyleSprite.SLOT), x, y, 18, 18);
+        screen.item(graphics, item, item.getCount(), countColor, x + 1, y + 1);
+        if (offer.isOutOfStock()) TradeScreen.dim(graphics, style, x + 1, y + 1);
+        if (hovered) TradeScreen.highlight(graphics, x + 1, y + 1);
+
+        int left = x + TEXT_X, top = low ? y + 1 : y + 2; // one pixel of air above a sign in the lower line
+        for (Price price : prices) {
+            if (!price.old().isEmpty()) {
+                int end = graphics.drawString(font, price.old(), left, top, style.color(StyleColor.PRICE_OLD), false);
+                graphics.fill(left - 1, top + 3, end, top + 4, style.color(StyleColor.PRICE_WORSE));
+                left += font.width(price.old()) + GAP - 1;
+            }
+            if (!price.prefix().isEmpty()) left = graphics.drawString(font, price.prefix(), left, top, style.color(StyleColor.PRICE), false) + 1;
+            TradeScreen.smallItem(graphics, price.icon(), left, top - 1);
+            graphics.drawString(font, price.amount(), left + 9, top, style.color(price.color()), false);
+            left += 9 + font.width(price.amount()) - 1 + GAP;
+        }
+        TinyFont.draw(graphics, stock, x + TEXT_X, y + 12, style.color(offer.isOutOfStock() ? StyleColor.PRICE_WORSE : StyleColor.STOCK));
+        if (percent != 0) Badge.draw(graphics, style, x + badgeStart(), y + (low ? 10 : 5), percent, good);
+    }
+}

@@ -3,7 +3,10 @@ package com.drehverschluss.tradescope.network;
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.server.MerchantSession;
 import com.drehverschluss.tradescope.server.Reroll;
+import com.drehverschluss.tradescope.trade.PriceReason;
 import com.drehverschluss.tradescope.trade.TradeReason;
+import java.util.EnumSet;
+import java.util.Set;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -24,15 +27,18 @@ import net.minecraft.world.item.trading.MerchantOffers;
  * @param experience experience of the merchant
  * @param level      level of a villager, 0 if the merchant is something else (keep what vanilla sent)
  * @param reroll     may the offers be rolled again, or why not
+ * @param prices     why the special prices differ from the normal ones
  */
-public record TraderState(int containerId, int revision, TradeReason reason, MerchantOffers offers, int experience, int level, TradeReason reroll)
+public record TraderState(int containerId, int revision, TradeReason reason, MerchantOffers offers, int experience, int level, TradeReason reroll,
+                          Set<PriceReason> prices)
     implements CustomPacketPayload {
     public static final Type<TraderState> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "trader_state"));
     public static final StreamCodec<RegistryFriendlyByteBuf, TraderState> STREAM_CODEC = StreamCodec.ofMember(TraderState::write, TraderState::read);
 
     private static TraderState read(RegistryFriendlyByteBuf buffer) {
         return new TraderState(buffer.readVarInt(), buffer.readVarInt(), TradeReason.STREAM_CODEC.decode(buffer), MerchantOffers.STREAM_CODEC.decode(buffer),
-            buffer.readVarInt(), buffer.readVarInt(), TradeReason.STREAM_CODEC.decode(buffer));
+            buffer.readVarInt(), buffer.readVarInt(), TradeReason.STREAM_CODEC.decode(buffer),
+            buffer.readEnumSet(PriceReason.class));
     }
 
     private void write(RegistryFriendlyByteBuf buffer) {
@@ -41,11 +47,12 @@ public record TraderState(int containerId, int revision, TradeReason reason, Mer
         MerchantOffers.STREAM_CODEC.encode(buffer, offers);
         buffer.writeVarInt(experience).writeVarInt(level);
         TradeReason.STREAM_CODEC.encode(buffer, reroll);
+        buffer.writeEnumSet(prices.isEmpty() ? EnumSet.noneOf(PriceReason.class) : EnumSet.copyOf(prices), PriceReason.class);
     }
 
     static TraderState of(ServerPlayer player, int containerId, TradeReason reason) {
         if (!(player.containerMenu instanceof MerchantMenu menu) || menu.containerId != containerId) {
-            return new TraderState(containerId, 0, reason, new MerchantOffers(), 0, 0, TradeReason.MENU_CLOSED);
+            return new TraderState(containerId, 0, reason, new MerchantOffers(), 0, 0, TradeReason.MENU_CLOSED, Set.of());
         }
         // Copies: in singleplayer the client gets this very object.
         MerchantOffers offers = new MerchantOffers();
@@ -55,7 +62,8 @@ public record TraderState(int containerId, int revision, TradeReason reason, Mer
             offers.add(copy);
         }
         int level = menu.trader instanceof Villager villager ? villager.getVillagerData().getLevel() : 0;
-        return new TraderState(containerId, MerchantSession.of(player, menu).revision(), reason, offers, menu.trader.getVillagerXp(), level, Reroll.check(menu.trader));
+        MerchantSession session = MerchantSession.of(player, menu);
+        return new TraderState(containerId, session.revision(), reason, offers, menu.trader.getVillagerXp(), level, Reroll.check(menu.trader), session.priceReasons());
     }
 
     @Override

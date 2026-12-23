@@ -1,0 +1,53 @@
+{
+  "name": "tradescope.style.vanilla",
+  "description": "tradescope.style.vanilla.desc",
+  "order": 10,
+  "background": {
+    "texture": "tradescope:textures/gui/styles/vanilla/background.png",
+    "filter": "nearest"
+  },
+  "sprites": {
+    "slot": "minecraft:container/slot",
+    "button": "minecraft:widget/button",
+    "button_hover": "minecraft:widget/button_highlighted",
+    "button_disabled": "minecraft:widget/button_disabled",
+    "search": "minecraft:widget/text_field",
+    "search_focused": "minecraft:widget/text_field_highlighted",
+    "scroller": "minecraft:container/villager/scroller",
+    "scroller_disabled": "minecraft:container/villager/scroller_disabled",
+    "experience_background": "minecraft:container/villager/experience_bar_background",
+    "experience": "minecraft:container/villager/experience_bar_current",
+    "experience_gain": "minecraft:container/villager/experience_bar_result",
+    "icon_reroll": "tradescope:icon/reroll",
+    "icon_clear": "tradescope:icon/clear"
+  },
+  "colors": {
+    "text": "#404040",
+    "price": "#404040",
+    "price_better": "#007A00",
+    "price_worse": "#B01010",
+    "price_old": "#787878",
+    "stock": "#6E6E6E",
+    "row_pointed": "#E2D696",
+    "field_text": "#FFFFFF",
+    "field_cost": "#FF8080",
+    "field_gain": "#80FF80",
+    "field_payout": "#80FF20",
+    "field_problem": "#FF4040",
+    "badge_border": "#373737",
+    "badge_good": "#78DC6E",
+    "badge_good_text": "#144614",
+    "badge_bad": "#F0786E",
+    "badge_bad_text": "#5A0A0A",
+    "button_text": "#FFFFFF",
+    "button_text_disabled": "#A0A0A0",
+    "icon": "#FFFFFF",
+    "icon_disabled": "#A0A0A0",
+    "search_text": "#E0E0E0",
+    "search_hint": "#707070",
+    "search_problem": "#FF5555",
+    "line_dark": "#555555",
+    "line_light": "#FFFFFF",
+    "dim": "#A58B8B8B"
+  }
+}

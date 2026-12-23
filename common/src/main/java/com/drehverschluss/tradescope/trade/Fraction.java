@@ -48,6 +48,17 @@ public record Fraction(long numerator, long denominator) implements Comparable<F
         return of(BigInteger.valueOf(numerator), BigInteger.valueOf(denominator).multiply(BigInteger.valueOf(divisor)));
     }
 
+    /** @param divisor must be positive */
+    public Fraction dividedBy(Fraction divisor) {
+        if (divisor.signum() <= 0) throw new ArithmeticException("divisor must be positive: " + divisor);
+        return of(BigInteger.valueOf(numerator).multiply(BigInteger.valueOf(divisor.denominator)), BigInteger.valueOf(denominator).multiply(BigInteger.valueOf(divisor.numerator)));
+    }
+
+    /** The nearest whole number. */
+    public long rounded() {
+        return plus(new Fraction(1, 2)).floor();
+    }
+
     public int signum() {
         return Long.signum(numerator);
     }

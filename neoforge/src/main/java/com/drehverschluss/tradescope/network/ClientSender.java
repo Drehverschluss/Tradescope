@@ -8,6 +8,11 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 public final class ClientSender {
     private ClientSender() {}
 
+    public static boolean serverHasTradescope() {
+        ClientPacketListener connection = Minecraft.getInstance().getConnection();
+        return connection != null && connection.hasChannel(TradeRequest.TYPE);
+    }
+
     public static boolean send(CustomPacketPayload packet) {
         ClientPacketListener connection = Minecraft.getInstance().getConnection();
         if (connection == null || !connection.hasChannel(packet)) return false;

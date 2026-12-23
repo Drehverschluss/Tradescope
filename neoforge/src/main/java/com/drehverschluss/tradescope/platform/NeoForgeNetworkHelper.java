@@ -14,6 +14,11 @@ public class NeoForgeNetworkHelper implements INetworkHelper {
     }
 
     @Override
+    public boolean serverHasTradescope() {
+        return ClientSender.serverHasTradescope();
+    }
+
+    @Override
     public boolean sendToServer(CustomPacketPayload packet) {
         return ClientSender.send(packet);
     }

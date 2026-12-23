@@ -1,0 +1,55 @@
+package com.drehverschluss.tradescope.client.screen;
+
+import com.drehverschluss.tradescope.client.style.Style;
+import com.drehverschluss.tradescope.client.style.StyleColor;
+import com.drehverschluss.tradescope.client.style.StyleSprite;
+import com.drehverschluss.tradescope.client.style.Styles;
+import com.mojang.blaze3d.systems.RenderSystem;
+import javax.annotation.Nullable;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.network.chat.Component;
+
+/** A button in the active style, with its name or with an icon on it. */
+final class StyledButton extends AbstractButton {
+    @Nullable
+    private final StyleSprite icon;
+    private final int iconSize;
+    private final Runnable action;
+
+    StyledButton(int x, int y, int width, int height, Component name, @Nullable StyleSprite icon, int iconSize, Runnable action) {
+        super(x, y, width, height, name);
+        this.icon = icon;
+        this.iconSize = iconSize;
+        this.action = action;
+    }
+
+    @Override
+    public void onPress() {
+        action.run();
+    }
+
+    @Override
+    protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        Style style = Styles.active();
+        graphics.blitSprite(style.sprite(!active ? StyleSprite.BUTTON_DISABLED : isHoveredOrFocused() ? StyleSprite.BUTTON_HOVER : StyleSprite.BUTTON), getX(), getY(), width, height);
+        if (icon == null) {
+            var font = Minecraft.getInstance().font;
+            String label = font.plainSubstrByWidth(getMessage().getString(), width - 6);
+            graphics.drawString(font, label, getX() + (width - font.width(label) + 1) / 2, getY() + (height - 8) / 2, style.color(active ? StyleColor.BUTTON_TEXT : StyleColor.BUTTON_TEXT_DISABLED));
+            return;
+        }
+        int color = style.color(active ? StyleColor.ICON : StyleColor.ICON_DISABLED);
+        RenderSystem.enableBlend();
+        graphics.setColor((color >> 16 & 255) / 255F, (color >> 8 & 255) / 255F, (color & 255) / 255F, (color >>> 24) / 255F);
+        graphics.blitSprite(style.sprite(icon), getX() + (width - iconSize) / 2, getY() + (height - iconSize) / 2, iconSize, iconSize);
+        graphics.setColor(1, 1, 1, 1);
+    }
+
+    @Override
+    protected void updateWidgetNarration(NarrationElementOutput output) {
+        defaultButtonNarrationText(output);
+    }
+}

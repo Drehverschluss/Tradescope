@@ -50,7 +50,22 @@ configurations {
     runtimeClasspath.extendsFrom localRuntime
 }
 
+repositories {
+    // JEI API (compile only)
+    maven {
+        name = 'BlameJared'
+        url = 'https://maven.blamejared.com'
+        content {
+            includeGroup 'mezz.jei'
+        }
+    }
+}
+
 dependencies {
+    // Optional: goods in the trade window answer the recipe keys of JEI
+    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
+    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
+
     // Local test mods (git-ignored libs/test), only present in the dev runs
     localRuntime fileTree(dir: rootProject.file('libs/test'), include: '*.jar')
 }
