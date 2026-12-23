@@ -10,7 +10,19 @@ public class NeoForgeClientHelper implements IClientHelper {
     }
 
     @Override
+    public void setScreenEnabled(boolean enabled) {
+        ClientConfig.SCREEN_ENABLED.set(enabled);
+        ClientConfig.SPEC.save();
+    }
+
+    @Override
     public String style() {
         return ClientConfig.STYLE.get();
+    }
+
+    @Override
+    public void setStyle(String id) {
+        ClientConfig.STYLE.set(id);
+        ClientConfig.SPEC.save();
     }
 }

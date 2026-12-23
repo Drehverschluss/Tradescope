@@ -1,0 +1,60 @@
+{
+  "name": "tradescope.style.hudscope",
+  "description": "tradescope.style.hudscope.desc",
+  "order": 20,
+  "background": {
+    "texture": "tradescope:textures/gui/styles/hudscope/background.png",
+    "filter": "nearest",
+    "margin": 5
+  },
+  "text_shadow": true,
+  "offsets": {
+    "headings": -1,
+    "search": -2
+  },
+  "sprites": {
+    "slot": "none",
+    "slot_list": "tradescope:style/hudscope/slot",
+    "button": "tradescope:style/hudscope/button",
+    "button_hover": "tradescope:style/hudscope/button_hover",
+    "button_disabled": "tradescope:style/hudscope/button_disabled",
+    "search": "tradescope:style/hudscope/search",
+    "search_focused": "tradescope:style/hudscope/search_focused",
+    "scroller": "tradescope:style/hudscope/scroller",
+    "scroller_disabled": "tradescope:style/hudscope/scroller_disabled",
+    "experience_background": "tradescope:style/hudscope/experience_background",
+    "experience": "tradescope:style/hudscope/experience",
+    "experience_gain": "tradescope:style/hudscope/experience_gain",
+    "icon_reroll": "tradescope:icon/reroll",
+    "icon_clear": "tradescope:icon/clear"
+  },
+  "colors": {
+    "text": "#F0DCCB",
+    "price": "#F0DCCB",
+    "price_better": "#86DE70",
+    "price_worse": "#FF705C",
+    "price_old": "#9A857D",
+    "stock": "#AE978C",
+    "row_pointed": "#4E3522",
+    "field_text": "#F0DCCB",
+    "field_cost": "#FF8674",
+    "field_gain": "#86DE70",
+    "field_payout": "#B0F060",
+    "field_problem": "#FF5A48",
+    "badge_border": "#0A0102",
+    "badge_good": "#70B058",
+    "badge_good_text": "#0E1E0A",
+    "badge_bad": "#CE5C4C",
+    "badge_bad_text": "#320604",
+    "button_text": "#F6E2CC",
+    "button_text_disabled": "#7E6A62",
+    "icon": "#F6E2CC",
+    "icon_disabled": "#7E6A62",
+    "search_text": "#F0DCCB",
+    "search_hint": "#84706A",
+    "search_problem": "#FF705C",
+    "line_dark": "#0A0102",
+    "line_light": "#7B5141",
+    "dim": "#AA1C151C"
+  }
+}

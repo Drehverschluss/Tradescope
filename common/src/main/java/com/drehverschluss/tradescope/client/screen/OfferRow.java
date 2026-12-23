@@ -102,7 +102,7 @@ record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting co
     void draw(TradeScreen screen, GuiGraphics graphics, Style style, int x, int y, boolean pointed, boolean hovered) {
         Font font = Minecraft.getInstance().font;
         if (pointed) graphics.fill(x, y, x + WIDTH, y + HEIGHT, style.color(StyleColor.ROW_POINTED));
-        graphics.blitSprite(style.sprite(StyleSprite.SLOT), x, y, 18, 18);
+        TradeScreen.slots(graphics, style, StyleSprite.SLOT_LIST, x, y, 1, 1);
         screen.item(graphics, item, item.getCount(), countColor, x + 1, y + 1);
         if (offer.isOutOfStock()) TradeScreen.dim(graphics, style, x + 1, y + 1);
         if (hovered) TradeScreen.highlight(graphics, x + 1, y + 1);
@@ -110,13 +110,16 @@ record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting co
         int left = x + TEXT_X, top = low ? y + 1 : y + 2; // one pixel of air above a sign in the lower line
         for (Price price : prices) {
             if (!price.old().isEmpty()) {
-                int end = graphics.drawString(font, price.old(), left, top, style.color(StyleColor.PRICE_OLD), false);
-                graphics.fill(left - 1, top + 3, end, top + 4, style.color(StyleColor.PRICE_WORSE));
+                graphics.drawString(font, price.old(), left, top, style.color(StyleColor.PRICE_OLD), style.textShadow());
+                graphics.fill(left - 1, top + 3, left + font.width(price.old()), top + 4, style.color(StyleColor.PRICE_WORSE));
                 left += font.width(price.old()) + GAP - 1;
             }
-            if (!price.prefix().isEmpty()) left = graphics.drawString(font, price.prefix(), left, top, style.color(StyleColor.PRICE), false) + 1;
+            if (!price.prefix().isEmpty()) {
+                graphics.drawString(font, price.prefix(), left, top, style.color(StyleColor.PRICE), style.textShadow());
+                left += font.width(price.prefix()) + 1;
+            }
             TradeScreen.smallItem(graphics, price.icon(), left, top - 1);
-            graphics.drawString(font, price.amount(), left + 9, top, style.color(price.color()), false);
+            graphics.drawString(font, price.amount(), left + 9, top, style.color(price.color()), style.textShadow());
             left += 9 + font.width(price.amount()) - 1 + GAP;
         }
         TinyFont.draw(graphics, stock, x + TEXT_X, y + 12, style.color(offer.isOutOfStock() ? StyleColor.PRICE_WORSE : StyleColor.STOCK));

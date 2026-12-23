@@ -21,10 +21,12 @@ import net.minecraft.util.profiling.ProfilerFiller;
 
 /**
  * Reads every {@code assets/<namespace>/tradescope/styles/<name>.json}. A file that is no JSON object is left out. A wrong
- * value, an unknown key or a picture that does not exist is reported, and the value of the vanilla style is used instead.
+ * value, an unknown key or a picture that does not exist is reported, and the default is used instead: the value of the
+ * vanilla style, or "slot" for "slot_list".
  */
 public final class StyleLoader extends SimplePreparableReloadListener<Map<ResourceLocation, Style>> {
-    private static final String FOLDER = "tradescope/styles", EXTENSION = ".json";
+    private static final String FOLDER = "tradescope/styles", EXTENSION = ".json", NOT_DRAWN = "none";
+    private static final int MAX_MARGIN = 16, MAX_OFFSET = 4;
 
     @Override
     protected Map<ResourceLocation, Style> prepare(ResourceManager resources, ProfilerFiller profiler) {
@@ -51,14 +53,14 @@ public final class StyleLoader extends SimplePreparableReloadListener<Map<Resour
     private record Reading(ResourceLocation file, ResourceManager resources) {
         Style read(ResourceLocation id, JsonObject root) {
             Component name = text(root, "name");
-            int order = 1000;
-            if (root.has("order")) {
-                if (root.get("order") instanceof JsonPrimitive number && number.isNumber()) order = number.getAsInt();
-                else warn("order", "expected a number");
-            }
+            int order = number(root, "", "order", Integer.MIN_VALUE, Integer.MAX_VALUE, 1000);
 
             Map<StyleSprite, ResourceLocation> sprites = new EnumMap<>(StyleSprite.class);
             entries(root, "sprites", StyleSprite.values(), StyleSprite::key, (sprite, value) -> {
+                if (sprite == StyleSprite.SLOT && string(value).equals(NOT_DRAWN)) {
+                    sprites.put(sprite, null);
+                    return;
+                }
                 ResourceLocation location = picture(value, "sprites." + sprite.key(), s -> s.withPath("textures/gui/sprites/" + s.getPath() + ".png"));
                 if (location != null) sprites.put(sprite, location);
             });
@@ -69,7 +71,32 @@ public final class StyleLoader extends SimplePreparableReloadListener<Map<Resour
                 else warn("colors." + color.key(), "expected \"#RRGGBB\" or \"#AARRGGBB\"");
             });
             return new Style(id, name == null ? Component.literal(id.toString()) : name, text(root, "description"), order,
-                background(root), sprites, colors);
+                background(root), textShadow(root), offsets(root), StyleSprite.withDefaults(sprites), colors);
+        }
+
+        private boolean textShadow(JsonObject root) {
+            if (!root.has("text_shadow")) return false;
+            if (root.get("text_shadow") instanceof JsonPrimitive value && value.isBoolean()) return value.getAsBoolean();
+            warn("text_shadow", "expected true or false");
+            return false;
+        }
+
+        private Style.Offsets offsets(JsonObject root) {
+            JsonObject section = section(root, "offsets");
+            if (section == null) return Style.Offsets.NONE;
+            for (String key : section.keySet()) if (!key.equals("headings") && !key.equals("search")) warn("offsets." + key, "unknown key");
+            return new Style.Offsets(number(section, "offsets.", "headings", -MAX_OFFSET, MAX_OFFSET, 0), number(section, "offsets.", "search", -MAX_OFFSET, MAX_OFFSET, 0));
+        }
+
+        /** A whole number in this range. */
+        private int number(JsonObject section, String path, String key, int min, int max, int fallback) {
+            if (!section.has(key)) return fallback;
+            if (section.get(key) instanceof JsonPrimitive value && value.isNumber()) {
+                double number = value.getAsDouble();
+                if (number == Math.rint(number) && number >= min && number <= max) return (int) number;
+            }
+            warn(path + key, "expected a whole number" + (min == Integer.MIN_VALUE ? "" : " from " + min + " to " + max));
+            return fallback;
         }
 
         private Style.Picture background(JsonObject root) {
@@ -78,7 +105,8 @@ public final class StyleLoader extends SimplePreparableReloadListener<Map<Resour
             ResourceLocation texture = section.has("texture") ? picture(section.get("texture"), "background.texture", location -> location) : null;
             String filter = section.has("filter") ? string(section.get("filter")) : "nearest";
             if (!filter.equals("linear") && !filter.equals("nearest")) warn("background.filter", "expected \"linear\" or \"nearest\"");
-            return new Style.Picture(texture == null ? Style.VANILLA.background().texture() : texture, filter.equals("linear"));
+            return new Style.Picture(texture == null ? Style.VANILLA.background().texture() : texture, filter.equals("linear"),
+                number(section, "background.", "margin", 0, MAX_MARGIN, 0));
         }
 
         private <E extends Enum<E>> void entries(JsonObject root, String name, E[] known, Function<E, String> key, BiConsumer<E, JsonElement> use) {
@@ -123,7 +151,7 @@ public final class StyleLoader extends SimplePreparableReloadListener<Map<Resour
         }
 
         private void warn(String key, String problem) {
-            Constants.LOG.warn("Style file {}: {}: {}, using the vanilla style for it", file, key, problem);
+            Constants.LOG.warn("Style file {}: {}: {}, using the default for it", file, key, problem);
         }
     }
 

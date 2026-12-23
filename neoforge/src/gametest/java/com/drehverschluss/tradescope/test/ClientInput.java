@@ -58,12 +58,15 @@ public final class ClientInput {
         for (int key : keys) HELD.add(key);
     }
 
-    /** Moves the pointer; relative to the window if a container window is open. */
+    /** Moves the pointer; relative to the window if a container window is open. The trade window starts inside the frame of its style. */
     static void move(double x, double y) {
         Minecraft minecraft = Minecraft.getInstance();
         double scale = minecraft.getWindow().getGuiScale();
         double left = x + 0.5, top = y + 0.5;
-        if (minecraft.screen instanceof AbstractContainerScreen<?> screen) {
+        if (minecraft.screen instanceof TradeScreen screen) {
+            left += (int) Mods.get(screen, "left");
+            top += (int) Mods.get(screen, "top");
+        } else if (minecraft.screen instanceof AbstractContainerScreen<?> screen) {
             left += screen.getGuiLeft();
             top += screen.getGuiTop();
         }

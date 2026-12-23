@@ -1,5 +1,7 @@
 package com.drehverschluss.tradescope.client.style;
 
+import java.util.EnumMap;
+import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 
 /**
@@ -7,7 +9,10 @@ import net.minecraft.resources.ResourceLocation;
  * and the sprite of the vanilla style. What the game has is loaded from the game, so it also follows resource packs.
  */
 public enum StyleSprite {
+    /** The places of the table and the inventory. A style whose background already shows them says "none". */
     SLOT("container/slot"),
+    /** The place of an item in the list on the left; without it the list uses "slot". */
+    SLOT_LIST("container/slot"),
     BUTTON("widget/button"),
     BUTTON_HOVER("widget/button_highlighted"),
     BUTTON_DISABLED("widget/button_disabled"),
@@ -32,7 +37,18 @@ public enum StyleSprite {
         return name().toLowerCase(java.util.Locale.ROOT);
     }
 
-    ResourceLocation vanilla() {
-        return vanilla;
+    /**
+     * Fills the gaps with the vanilla style, or with "slot" of the same style for the list.
+     *
+     * @param sprites null as a value stands for a part that is not drawn, it is left out of the result
+     */
+    static Map<StyleSprite, ResourceLocation> withDefaults(Map<StyleSprite, ResourceLocation> sprites) {
+        Map<StyleSprite, ResourceLocation> all = new EnumMap<>(StyleSprite.class);
+        for (StyleSprite sprite : values()) {
+            StyleSprite from = sprite == SLOT_LIST && !sprites.containsKey(sprite) ? SLOT : sprite;
+            ResourceLocation location = sprites.containsKey(from) ? sprites.get(from) : from.vanilla;
+            if (location != null) all.put(sprite, location);
+        }
+        return all;
     }
 }

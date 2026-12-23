@@ -15,7 +15,8 @@ public final class ClientConfig {
             .comment("Show the trade window of Tradescope. Turn it off to get the vanilla window back; it applies the next time you talk to a merchant.")
             .define("tradescopeScreen", true);
         STYLE = builder
-            .comment("Look of the window: the id of a style, for example \"tradescope:vanilla\".",
+            .comment("Look of the window: \"tradescope:vanilla\", \"tradescope:hudscope\", \"tradescope:ashen\" or the id of another style.",
+                "The settings of the mod (Mods -> Tradescope -> Config) show all of them with a preview.",
                 "Resource packs can add their own in assets/<namespace>/tradescope/styles/<name>.json, the id is <namespace>:<name>.")
             .define("style", "tradescope:vanilla");
         builder.pop();

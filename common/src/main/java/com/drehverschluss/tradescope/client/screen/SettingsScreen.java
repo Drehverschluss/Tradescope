@@ -1,0 +1,119 @@
+package com.drehverschluss.tradescope.client.screen;
+
+import com.drehverschluss.tradescope.client.ClientServices;
+import com.drehverschluss.tradescope.client.style.Style;
+import com.drehverschluss.tradescope.client.style.Styles;
+import java.util.List;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.ObjectSelectionList;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.CommonComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
+
+/** The client settings of Tradescope: the style of the trade window and whether it is used at all. Everything applies and is saved at once. */
+public final class SettingsScreen extends Screen {
+    private static final int LIST_TOP = 32, FOOTER_HEIGHT = 32, MAX_ROW_WIDTH = 340, CARD_HEIGHT = 72, PREVIEW_WIDTH = 96;
+    private static final int SWITCH_WIDTH = 190, DONE_WIDTH = 100, GAP = 4, MAX_LINES = 4;
+
+    private final Screen parent;
+    private List<Style> styles = List.of();
+    private StyleList list;
+
+    public SettingsScreen(Screen parent) {
+        super(Component.translatable("tradescope.settings.title"));
+        this.parent = parent;
+    }
+
+    @Override
+    protected void init() {
+        styles = Styles.all();
+        list = addRenderableWidget(new StyleList());
+        int x = (width - SWITCH_WIDTH - GAP - DONE_WIDTH) / 2, y = height - FOOTER_HEIGHT + 6;
+        addRenderableWidget(CycleButton.onOffBuilder(ClientServices.CLIENT.screenEnabled())
+            .withTooltip(on -> Tooltip.create(Component.translatable("tradescope.settings.screen.hint")))
+            .create(x, y, SWITCH_WIDTH, 20, Component.translatable("tradescope.settings.screen"), (button, on) -> ClientServices.CLIENT.setScreenEnabled(on)));
+        addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).bounds(x + SWITCH_WIDTH + GAP, y, DONE_WIDTH, 20).build());
+    }
+
+    /** Resource packs were reloaded or the config file has changed. */
+    @Override
+    public void tick() {
+        if (!Styles.all().equals(styles) || list.getSelected() == null || !list.getSelected().style.equals(Styles.active())) rebuildWidgets();
+    }
+
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
+        graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFFFF);
+        graphics.drawCenteredString(font, Component.translatable("tradescope.settings.style").withStyle(ChatFormatting.GRAY), width / 2, 19, 0xFFFFFFFF);
+    }
+
+    @Override
+    public void onClose() {
+        minecraft.setScreen(parent);
+    }
+
+    /** One card for each style, the active one is selected. */
+    private final class StyleList extends ObjectSelectionList<StyleList.Card> {
+        StyleList() {
+            super(SettingsScreen.this.minecraft, SettingsScreen.this.width, SettingsScreen.this.height - LIST_TOP - FOOTER_HEIGHT, LIST_TOP, CARD_HEIGHT);
+            for (Style style : styles) {
+                Card card = new Card(style);
+                addEntry(card);
+                if (style.equals(Styles.active())) super.setSelected(card);
+            }
+            if (getSelected() != null) centerScrollOn(getSelected());
+        }
+
+        /** The arrow keys end up here. */
+        @Override
+        public void setSelected(Card card) {
+            super.setSelected(card);
+            if (card != null && !card.style.equals(Styles.active())) Styles.select(card.style);
+        }
+
+        @Override
+        public int getRowWidth() {
+            return Math.min(MAX_ROW_WIDTH, width - 24);
+        }
+
+        @Override
+        protected void renderSelection(GuiGraphics graphics, int top, int width, int height, int outerColor, int innerColor) {
+            super.renderSelection(graphics, top, width, height, 0xFFFFFFFF, innerColor); // white even without the focus
+        }
+
+        private final class Card extends ObjectSelectionList.Entry<Card> {
+            private final Style style;
+
+            Card(Style style) {
+                this.style = style;
+            }
+
+            @Override
+            public void render(GuiGraphics graphics, int index, int top, int left, int width, int height, int mouseX, int mouseY, boolean hovering, float partialTick) {
+                StylePreview.draw(graphics, style, left + 2, top + (height - StylePreview.height(style, PREVIEW_WIDTH)) / 2, PREVIEW_WIDTH);
+                int x = left + PREVIEW_WIDTH + 10, y = top + 5;
+                graphics.drawString(font, style.name(), x, y, 0xFFFFFFFF);
+                if (style.description() == null) return;
+                List<FormattedCharSequence> lines = font.split(style.description(), left + width - 6 - x);
+                for (FormattedCharSequence line : lines.subList(0, Math.min(MAX_LINES, lines.size()))) graphics.drawString(font, line, x, y += y == top + 5 ? 13 : 10, 0xFFA0A0A0);
+            }
+
+            @Override
+            public boolean mouseClicked(double mouseX, double mouseY, int button) {
+                Styles.select(style); // also if it is shown only because the chosen one does not exist
+                return true;
+            }
+
+            @Override
+            public Component getNarration() {
+                return Component.translatable("narrator.select", style.name());
+            }
+        }
+    }
+}

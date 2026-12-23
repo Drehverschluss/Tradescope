@@ -7,6 +7,9 @@ import static com.drehverschluss.tradescope.test.TestClient.MC;
 import com.drehverschluss.tradescope.client.ClientTrading;
 import com.drehverschluss.tradescope.client.TradeTable;
 import com.drehverschluss.tradescope.client.screen.TradeScreen;
+import com.drehverschluss.tradescope.client.style.Style;
+import com.drehverschluss.tradescope.client.style.Styles;
+import com.drehverschluss.tradescope.config.ClientConfig;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -48,6 +51,11 @@ final class ClientTests {
         everyClick();
         everyKey();
         hiddenSlots();
+        style("hudscope"); // the only one with a frame around the window
+        hiddenSlots();
+        frame();
+        style("vanilla");
+        changeStyles();
         if (Mods.loaded("inventorysorter")) inventorySorter();
         if (Mods.loaded("trashslot")) trashSlot();
         if (Mods.loaded("sophisticatedbackpacks")) backpack();
@@ -407,12 +415,90 @@ final class ClientTests {
             for (GuiEventListener child : screen.children()) {
                 if (child.getClass().getName().startsWith("com.drehverschluss.")) continue;
                 var place = child.getRectangle();
-                boolean covers = place.left() < screen.getGuiLeft() + 280 && place.right() > screen.getGuiLeft() && place.top() < screen.getGuiTop() + 186 && place.bottom() > screen.getGuiTop();
+                boolean covers = place.left() < screen.getGuiLeft() + screen.getXSize() && place.right() > screen.getGuiLeft() && place.top() < screen.getGuiTop() + screen.getYSize() && place.bottom() > screen.getGuiTop();
                 TestMod.LOG.info("[INFO] button of another mod: {} at {}", child.getClass().getName(), place);
                 s.check("button of another mod covers nothing: " + child.getClass().getName(), !covers);
             }
         });
         close();
+    }
+
+    // ---------------------------------------------------------------- styles
+
+    private static void style(String name) {
+        s.act("style " + name, () -> ClientConfig.STYLE.set("tradescope:" + name));
+    }
+
+    /** The frame belongs to the window: a click on it with an item at the cursor throws nothing away. */
+    private static void frame() {
+        open(ClientTests::stock);
+        s.act("frame", () -> s.same("width of the frame", Styles.active().background().margin(), 5));
+        onServer("item at the cursor", player -> player.containerMenu.setCarried(new ItemStack(Items.DIAMOND, 7)));
+        waitFor("item at the cursor", () -> MC.player.containerMenu.getCarried().getCount() == 7);
+        s.act("count", () -> before = owned());
+        int[][] frame = {{-3, 90}, {282, 90}, {140, -3}, {140, 188}, {-5, -5}, {284, 190}}, outside = {{-15, 60}, {140, 198}};
+        for (int[] place : java.util.stream.Stream.of(frame, outside).flatMap(java.util.Arrays::stream).toList()) {
+            for (int[] held : new int[][] {{}, {GLFW.GLFW_KEY_LEFT_SHIFT}, {GLFW.GLFW_KEY_LEFT_CONTROL}}) {
+                s.act("move", () -> { hold(held); move(place[0], place[1]); watch(); });
+                s.pause(1);
+                s.act("click", () -> {
+                    for (int button = 0; button < 3; button++) { click(button); click(button); }
+                    button(0, true); // drag it into the window
+                    move(slot(14)[0], slot(14)[1]);
+                    button(0, false);
+                });
+                s.pause(1);
+                s.act("check", () -> s.check("clicks at " + place[0] + "," + place[1] + " with an item at the cursor: still " + MC.player.containerMenu.getCarried() + ", sent " + sent(), MC.screen instanceof TradeScreen
+                    && MC.player.containerMenu.getCarried().getCount() == 7 && sent().stream().allMatch(packet -> packet.contains(":") && !packet.startsWith("tradescope:"))));
+            }
+        }
+        s.act("release", ClientInput::hold);
+        quiet(20);
+        agree("after clicks on the frame");
+        s.act("count", () -> s.same("items after clicks on the frame", owned(), before));
+        close();
+        quiet(50);
+        agree("the item is back in the inventory");
+        s.act("count", () -> s.same("items after closing", owned(), before));
+
+        // With a touchscreen the game closes a window when somebody taps next to it. The frame is not next to it.
+        open(ClientTests::stock);
+        s.act("touchscreen", () -> MC.options.touchscreen().set(true));
+        for (int[] place : frame) {
+            clickAt(() -> place, 0);
+            s.act("open", () -> s.check("a tap on the frame at " + place[0] + "," + place[1] + " keeps the window open", MC.screen instanceof TradeScreen));
+        }
+        clickAt(() -> outside[0], 0);
+        s.act("closed", () -> { s.check("a tap next to the frame closes it", MC.screen == null); MC.options.touchscreen().set(false); });
+        close();
+    }
+
+    /** Another style while something is on the table: nothing leaves it, and clicks hit the right places afterwards. */
+    private static void changeStyles() {
+        open(ClientTests::stock);
+        clickAt(() -> slot(26), 0);
+        clickAt(() -> slot(12), 0);
+        for (String name : List.of("hudscope", "ashen", "hudscope", "vanilla", "hudscope")) {
+            style(name);
+            s.pause(3);
+            s.act("table", () -> {
+                Style style = Styles.active();
+                TradeScreen screen = (TradeScreen) MC.screen;
+                s.same("style", style.id().getPath(), name);
+                s.same(name + ": size of the window", screen.getXSize() + "x" + screen.getYSize(), 280 + 2 * style.background().margin() + "x" + (186 + 2 * style.background().margin()));
+                s.same(name + ": the table stays", onTable(), "[1 B, 20 Wheat] > [1 Bow] OK");
+            });
+            clickAt(() -> offer(BUY_CAKE), 0);
+            s.act("table", () -> s.same(name + ": click on goods", onTable(), "[1 B, 20 Wheat] > [1 Bow, 1 Cake] OK"));
+            clickAt(() -> received(1), 0);
+            s.act("table", () -> s.same(name + ": click on the table", onTable(), "[1 B, 20 Wheat] > [1 Bow] OK"));
+        }
+        clickAt(TRADE, 0);
+        waitFor("answer", ClientTests::ready);
+        agree("trade after changing the style");
+        s.act("sold", () -> s.check("the chosen items were traded", server(player -> Ledger.of(player).count(Items.WHEAT) == 114 && player.getInventory().items.stream().noneMatch(stack -> stack.getHoverName().getString().equals("B")))));
+        close();
+        style("vanilla");
     }
 
     // ---------------------------------------------------------------- mods of the inventory

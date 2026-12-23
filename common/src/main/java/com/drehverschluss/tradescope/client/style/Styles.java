@@ -2,7 +2,9 @@ package com.drehverschluss.tradescope.client.style;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.client.ClientServices;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
@@ -27,6 +29,17 @@ public final class Styles {
         loaded = Map.copyOf(styles);
         REPORTED.clear();
         reloading = false;
+    }
+
+    /** All styles in the order of a selection. */
+    public static List<Style> all() {
+        if (reloading) return List.of(Style.VANILLA);
+        return loaded.values().stream().sorted(Comparator.comparingInt(Style::order).thenComparing(Style::id)).toList();
+    }
+
+    /** Uses and saves a style. An open trade window takes it over at once. */
+    public static void select(Style style) {
+        ClientServices.CLIENT.setStyle(style.id().toString());
     }
 
     public static Style active() {

@@ -8,6 +8,7 @@
   },
   "sprites": {
     "slot": "minecraft:container/slot",
+    "slot_list": "minecraft:container/slot",
     "button": "minecraft:widget/button",
     "button_hover": "minecraft:widget/button_highlighted",
     "button_disabled": "minecraft:widget/button_disabled",
