@@ -1,0 +1,50 @@
+package com.drehverschluss.tradescope.client;
+
+import com.drehverschluss.tradescope.network.RerollRequest;
+import com.drehverschluss.tradescope.network.TradeRequest;
+import com.drehverschluss.tradescope.network.TraderState;
+import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.trade.TradeLine;
+import java.lang.ref.WeakReference;
+import java.util.List;
+import java.util.Optional;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.inventory.MerchantMenu;
+
+/** The client side of a trade: sends requests and keeps the open menu up to date with the answers. */
+public final class ClientTrading {
+    private static WeakReference<MerchantMenu> menu = new WeakReference<>(null);
+    private static TraderState state;
+
+    private ClientTrading() {}
+
+    /** The last answer for this menu. */
+    public static Optional<TraderState> state(MerchantMenu of) {
+        return menu.get() == of ? Optional.of(state) : Optional.empty();
+    }
+
+    private static int revision(MerchantMenu of) {
+        return state(of).map(TraderState::revision).orElse(0);
+    }
+
+    /** Asks the server to settle the table. False if the server does not have Tradescope. */
+    public static boolean trade(MerchantMenu with, List<TradeLine> lines) {
+        return Services.NETWORK.sendToServer(new TradeRequest(with.containerId, revision(with), List.copyOf(lines)));
+    }
+
+    /** Asks the server for new offers. False if the server does not have Tradescope. */
+    public static boolean reroll(MerchantMenu with) {
+        return Services.NETWORK.sendToServer(new RerollRequest(with.containerId, revision(with)));
+    }
+
+    public static void receive(TraderState answer) {
+        var player = Minecraft.getInstance().player;
+        if (player == null || !(player.containerMenu instanceof MerchantMenu open) || open.containerId != answer.containerId()) return;
+        menu = new WeakReference<>(open);
+        state = answer;
+        if (answer.offers().isEmpty()) return;
+        open.setOffers(answer.offers());
+        open.setXp(answer.experience());
+        if (answer.level() > 0) open.setMerchantLevel(answer.level());
+    }
+}

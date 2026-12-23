@@ -1,6 +1,8 @@
 package com.drehverschluss.tradescope.platform;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.platform.services.IConfigHelper;
+import com.drehverschluss.tradescope.platform.services.INetworkHelper;
 import com.drehverschluss.tradescope.platform.services.IPlatformHelper;
 import java.util.ServiceLoader;
 
@@ -11,6 +13,8 @@ import java.util.ServiceLoader;
  */
 public final class Services {
     public static final IPlatformHelper PLATFORM = load(IPlatformHelper.class);
+    public static final INetworkHelper NETWORK = load(INetworkHelper.class);
+    public static final IConfigHelper CONFIG = load(IConfigHelper.class);
 
     private Services() {}
 

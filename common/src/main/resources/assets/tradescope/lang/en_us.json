@@ -1,1 +1,26 @@
-{}
+{
+  "tradescope.reason.menu_closed": "The trade window is no longer open. Talk to the merchant again.",
+  "tradescope.reason.player_unable": "You cannot trade right now.",
+  "tradescope.reason.trader_gone": "The merchant is gone.",
+  "tradescope.reason.too_far": "The merchant is too far away. Move closer.",
+  "tradescope.reason.outdated": "The last trade was not finished yet. Try again.",
+  "tradescope.reason.nothing_on_table": "There is nothing on the table yet. Choose something to buy or sell.",
+  "tradescope.reason.invalid_request": "These items do not match the offer. Clear the table and choose again.",
+  "tradescope.reason.offers_changed": "The merchant has changed the offers or prices. Look at them and choose again.",
+  "tradescope.reason.bad_amount": "The amount must be at least 1.",
+  "tradescope.reason.whole_bundles": "The merchant only trades whole bundles here. Adjust the amount.",
+  "tradescope.reason.amount_too_large": "This trade is too large. Split it up.",
+  "tradescope.reason.sold_out": "This offer is used up. The merchant needs time to restock.",
+  "tradescope.reason.not_enough_stock": "The merchant does not trade that many right now. Take fewer.",
+  "tradescope.reason.items_missing": "You no longer have enough of the items for this trade.",
+  "tradescope.reason.wrong_item": "The merchant does not take this item for the offer. Choose another one.",
+  "tradescope.reason.special_item": "This item is special (name, enchantment or content). Click it yourself if you want to give it away.",
+  "tradescope.reason.not_enough_money": "You do not have enough money. Sell something as well or take less.",
+  "tradescope.reason.inventory_full": "Your inventory has no room for this. Free some slots.",
+  "tradescope.reason.reroll_disabled": "Rolling new offers is turned off on this server.",
+  "tradescope.reason.reroll_excluded": "This merchant always keeps the same offers.",
+  "tradescope.reason.reroll_not_villager": "Only villagers can get new offers.",
+  "tradescope.reason.reroll_no_profession": "This villager has no profession. Give them a workstation first.",
+  "tradescope.reason.reroll_has_experience": "This villager already has trading experience and keeps the offers.",
+  "tradescope.reason.reroll_offer_used": "One of these offers was already used, so the villager keeps them."
+}

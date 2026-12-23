@@ -1,1 +1,26 @@
-{}
+{
+  "tradescope.reason.menu_closed": "Das Handelsfenster ist nicht mehr offen. Sprich den Händler noch einmal an.",
+  "tradescope.reason.player_unable": "Du kannst gerade nicht handeln.",
+  "tradescope.reason.trader_gone": "Der Händler ist nicht mehr da.",
+  "tradescope.reason.too_far": "Der Händler ist zu weit weg. Geh näher heran.",
+  "tradescope.reason.outdated": "Der letzte Handel war noch nicht fertig. Versuch es noch einmal.",
+  "tradescope.reason.nothing_on_table": "Es liegt noch nichts auf dem Tisch. Wähle etwas zum Kaufen oder Verkaufen.",
+  "tradescope.reason.invalid_request": "Diese Items passen nicht zum Angebot. Leere den Tisch und wähle neu.",
+  "tradescope.reason.offers_changed": "Der Händler hat Angebote oder Preise geändert. Sieh sie dir an und wähle neu.",
+  "tradescope.reason.bad_amount": "Die Menge muss mindestens 1 sein.",
+  "tradescope.reason.whole_bundles": "Der Händler handelt hier nur ganze Bündel. Passe die Menge an.",
+  "tradescope.reason.amount_too_large": "Dieser Handel ist zu groß. Teile ihn auf.",
+  "tradescope.reason.sold_out": "Dieses Angebot ist aufgebraucht. Der Händler muss erst auffüllen.",
+  "tradescope.reason.not_enough_stock": "So viel handelt der Händler gerade nicht. Nimm weniger.",
+  "tradescope.reason.items_missing": "Du hast nicht mehr genug Items für diesen Handel.",
+  "tradescope.reason.wrong_item": "Dieses Item nimmt der Händler für das Angebot nicht. Wähle ein anderes.",
+  "tradescope.reason.special_item": "Dieses Item ist etwas Besonderes (Name, Verzauberung oder Inhalt). Klicke es selbst an, wenn du es hergeben willst.",
+  "tradescope.reason.not_enough_money": "Dein Geld reicht nicht. Verkaufe etwas dazu oder nimm weniger.",
+  "tradescope.reason.inventory_full": "In deinem Inventar ist dafür kein Platz. Mach ein paar Plätze frei.",
+  "tradescope.reason.reroll_disabled": "Neu würfeln ist auf diesem Server ausgeschaltet.",
+  "tradescope.reason.reroll_excluded": "Dieser Händler behält immer seine Angebote.",
+  "tradescope.reason.reroll_not_villager": "Nur Dorfbewohner können neue Angebote bekommen.",
+  "tradescope.reason.reroll_no_profession": "Dieser Dorfbewohner hat keinen Beruf. Gib ihm zuerst einen Arbeitsblock.",
+  "tradescope.reason.reroll_has_experience": "Dieser Dorfbewohner hat schon Handelserfahrung und behält seine Angebote.",
+  "tradescope.reason.reroll_offer_used": "Eines dieser Angebote wurde schon benutzt, deshalb behält der Dorfbewohner sie."
+}

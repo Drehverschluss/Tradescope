@@ -1,0 +1,55 @@
+package com.drehverschluss.tradescope.trade;
+
+import io.netty.buffer.ByteBuf;
+import java.util.Locale;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.util.ByIdMap;
+
+/** Why something was refused, or {@link #OK}. Every refusal has its own text that says what is wrong and what helps. */
+public enum TradeReason {
+    OK,
+    // the merchant
+    MENU_CLOSED,
+    PLAYER_UNABLE,
+    TRADER_GONE,
+    TOO_FAR,
+    OUTDATED,
+    // the table
+    NOTHING_ON_TABLE,
+    INVALID_REQUEST,
+    OFFERS_CHANGED,
+    BAD_AMOUNT,
+    WHOLE_BUNDLES,
+    AMOUNT_TOO_LARGE,
+    SOLD_OUT,
+    NOT_ENOUGH_STOCK,
+    ITEMS_MISSING,
+    WRONG_ITEM,
+    SPECIAL_ITEM,
+    NOT_ENOUGH_MONEY,
+    INVENTORY_FULL,
+    // rolling new offers
+    REROLL_DISABLED,
+    REROLL_EXCLUDED,
+    REROLL_NOT_VILLAGER,
+    REROLL_NO_PROFESSION,
+    REROLL_HAS_EXPERIENCE,
+    REROLL_OFFER_USED;
+
+    public static final StreamCodec<ByteBuf, TradeReason> STREAM_CODEC =
+        ByteBufCodecs.idMapper(ByIdMap.continuous(TradeReason::ordinal, values(), ByIdMap.OutOfBoundsStrategy.ZERO), TradeReason::ordinal);
+
+    public boolean ok() {
+        return this == OK;
+    }
+
+    public String translationKey() {
+        return "tradescope.reason." + name().toLowerCase(Locale.ROOT);
+    }
+
+    public Component message() {
+        return Component.translatable(translationKey());
+    }
+}
