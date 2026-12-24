@@ -42,6 +42,12 @@ public final class Styles {
         ClientServices.CLIENT.setStyle(style.id().toString());
     }
 
+    /** The style in use, or the vanilla one if that has no window for the editor. */
+    public static Style forEditor() {
+        Style style = active();
+        return style.background().editor() != null ? style : loaded.getOrDefault(Style.VANILLA.id(), Style.VANILLA);
+    }
+
     public static Style active() {
         if (reloading) return Style.VANILLA;
         String wanted = ClientServices.CLIENT.style();

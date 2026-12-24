@@ -48,15 +48,18 @@ neoForge {
             ['tradescope.seed', 'tradescope.sequences', 'tradescope.only'].each { if (project.hasProperty(it)) systemProperty it, project.property(it) }
         }
         // The tests that need a real client, see tradeTests below. A small game window opens and closes by itself.
+        // -Ptradescope.only=saving,looks takes some parts of testEditor, with -Ptradescope.folder and -Ptradescope.window=2 beside others.
         def testClient = { run, folder, mode ->
             run.client()
-            run.gameDirectory = rootProject.file("run/tests/$folder")
+            run.gameDirectory = rootProject.file("run/tests/" + (project.findProperty('tradescope.folder') ?: folder))
+            ['tradescope.only', 'tradescope.window'].each { if (project.hasProperty(it)) run.systemProperty it, project.property(it) }
             run.systemProperty 'tradescope.test', mode
             if (project.hasProperty('tradescope.short')) run.systemProperty 'tradescope.short', 'true' // without the slow connections
             run.programArguments.addAll('--username', 'Dev1', '--width', '940', '--height', '480')
         }
         testWindow { testClient(it, 'window', 'window') }
-        testWireClient { testClient(it, 'wire', 'wire'); systemProperty 'tradescope.window', '1' }
+        testEditor { testClient(it, 'editor', 'editor'); if (!project.hasProperty('tradescope.window')) systemProperty 'tradescope.window', '1' }
+        testWireClient { testClient(it, 'wire', 'wire'); systemProperty 'tradescope.window', '2' }
         // The server dies in the middle of the test on purpose, the second run is its restart.
         ['testServer', 'testServerAgain'].each { name ->
             create(name) {
@@ -126,7 +129,7 @@ base {
 version = "${mod_version}+${minecraft_version}"
 
 // ---------------------------------------------------------------- tests, see neoforge/src/gametest
-// ./gradlew :neoforge:tradeTests --continue             everything, also with real clients: two game windows open and close by themselves
+// ./gradlew :neoforge:tradeTests --continue             everything, also with real clients: small game windows open and close by themselves
 // ./gradlew :neoforge:runGameTestServer                 without a window
 // -PtestMods=none                                       without the mods in libs/test; -PtestMods=quark,zeta only with these
 // -Ptradescope.short                                    leaves out the slow connections of runTestWindow
@@ -156,7 +159,7 @@ view-distance=4
 tasks.register('tradeTests') {
     group = 'verification'
     description = 'Runs all tests against made and lost items.'
-    dependsOn 'runGameTestServer', 'runTestWindow', 'runTestServer', 'runTestServerAgain', 'runTestWireClient'
+    dependsOn 'runGameTestServer', 'runTestWindow', 'runTestEditor', 'runTestServer', 'runTestServerAgain', 'runTestWireClient'
 }
 afterEvaluate {
     tasks.named('runTestServer') { dependsOn prepareTestServer }

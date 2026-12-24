@@ -1,11 +1,15 @@
 package com.drehverschluss.tradescope.test;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.network.EditorAnswer;
+import com.drehverschluss.tradescope.network.EditorDraft;
+import com.drehverschluss.tradescope.network.EditorRequest;
 import com.drehverschluss.tradescope.network.RerollRequest;
 import com.drehverschluss.tradescope.network.TradeRequest;
 import com.drehverschluss.tradescope.network.TraderState;
 import com.drehverschluss.tradescope.trade.TradeLine;
 import com.drehverschluss.tradescope.trade.TradeReason;
+import com.drehverschluss.tradescope.trader.EditorFiles;
 import com.mojang.authlib.GameProfile;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -156,6 +160,33 @@ final class Bot {
 
     void send(RerollRequest request) {
         listener.handleCustomPayload(new ServerboundCustomPayloadPacket(encoded(RerollRequest.STREAM_CODEC, request)));
+    }
+
+    void send(EditorDraft part) {
+        listener.handleCustomPayload(new ServerboundCustomPayloadPacket(encoded(EditorDraft.STREAM_CODEC, part)));
+    }
+
+    /** Asks the editor and returns the answer. */
+    EditorFiles.Result editor(EditorRequest.Action action, String base) {
+        read();
+        client.editor.clear();
+        listener.handleCustomPayload(new ServerboundCustomPayloadPacket(encoded(EditorRequest.STREAM_CODEC, new EditorRequest(containerId(), action, base))));
+        read();
+        return editorAnswer();
+    }
+
+    /** Once over the wire, like the requests. */
+    private EditorFiles.Result editorAnswer() {
+        if (client.editor.size() != 1) throw new IllegalStateException("expected one answer, got " + client.editor);
+        return encoded(EditorAnswer.STREAM_CODEC, new EditorAnswer(containerId(), client.editor.getFirst())).result();
+    }
+
+    EditorFiles.Result save(String base, boolean confirmed, String json) {
+        read();
+        client.editor.clear();
+        EditorDraft.of(containerId(), base, confirmed, json).forEach(this::send);
+        read();
+        return editorAnswer();
     }
 
     /** A packet of another mod. */

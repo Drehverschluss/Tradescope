@@ -14,4 +14,9 @@ public class NeoForgeConfigHelper implements IConfigHelper {
     public List<? extends String> rerollExcluded() {
         return ServerConfig.REROLL_EXCLUDED.get();
     }
+
+    @Override
+    public boolean editorOperatorsOnly() {
+        return ServerConfig.EDITOR_OPERATORS_ONLY.get();
+    }
 }

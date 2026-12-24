@@ -27,7 +27,13 @@ public enum StyleSprite {
     ICON_REROLL("tradescope:icon/reroll"),
     ICON_CLEAR("tradescope:icon/clear"),
     /** On goods that are not unlocked yet. Drawn with its own colors, 8 x 9 pixels. */
-    ICON_LOCK("tradescope:icon/lock");
+    ICON_LOCK("tradescope:icon/lock"),
+    /** The editor: the button that opens it, and those that change a number. */
+    ICON_EDIT("tradescope:icon/edit"),
+    ICON_PLUS("tradescope:icon/plus"),
+    ICON_MINUS("tradescope:icon/minus"),
+    /** Behind a question of the editor. It lies over the window, its text has the color "field_text". */
+    PANEL("popup/background");
 
     private final ResourceLocation vanilla;
 

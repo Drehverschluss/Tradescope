@@ -1,0 +1,340 @@
+package com.drehverschluss.tradescope.client.editor;
+
+import com.drehverschluss.tradescope.trader.DraftReader;
+import com.drehverschluss.tradescope.trader.EditorFile.Sample;
+import com.drehverschluss.tradescope.trader.TraderEntry;
+import com.drehverschluss.tradescope.trader.TraderEntry.Goods;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import java.util.ArrayList;
+import java.util.List;
+import javax.annotation.Nullable;
+import net.minecraft.Util;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.trading.ItemCost;
+
+/**
+ * One entry in the editor. It is the JSON of the file, every change changes just that one value, so nothing the editor does not know
+ * gets lost. A value that is set back to what it was is written exactly as before.
+ */
+public final class DraftEntry {
+    public enum Kind {
+        ITEM,
+        /** All or one of the items of a tag. The item stays, everything else can be changed. */
+        TAG,
+        /** A random offer of the game. The item stays. */
+        ORIGINAL,
+        /** Cannot be read. It stays in the file as it is, or goes as a whole. */
+        BROKEN
+    }
+
+    public static final int MAX_PRICE = 64, MAX_LIMIT = 1_000_000;
+    private static final int TAG_MILLIS = 1000;
+
+    private final Draft draft;
+    private final boolean buys;
+    private JsonElement json;
+    /** As it stands in the file, null for something new. */
+    @Nullable
+    private final JsonElement saved;
+    /** The name offers of this entry have now, null if there cannot be any. */
+    @Nullable
+    final String savedId;
+    @Nullable
+    private final Component rejected;
+    /** The player has decided that it costs no emeralds. */
+    private boolean swap;
+
+    private Kind kind;
+    @Nullable
+    private TraderEntry read;
+    @Nullable
+    private Component problem;
+
+    DraftEntry(Draft draft, boolean buys, JsonElement json, boolean inFile, @Nullable String savedId, @Nullable Component rejected) {
+        this.draft = draft;
+        this.buys = buys;
+        this.json = json;
+        this.saved = inFile ? json.deepCopy() : null;
+        this.savedId = savedId;
+        this.rejected = rejected;
+        refresh();
+        swap = !buys && kind != Kind.ORIGINAL && read != null && !read.extra().isEmpty() && !object().has("price");
+    }
+
+    /** New goods: the item and its count, and no price yet. */
+    static DraftEntry of(Draft draft, boolean buys, JsonObject item) {
+        return new DraftEntry(draft, buys, item, false, null, null);
+    }
+
+    private JsonObject object() {
+        return (JsonObject) json;
+    }
+
+    void refresh() {
+        read = null;
+        problem = null;
+        kind = Kind.BROKEN;
+        JsonElement check = json;
+        // Without a price it is unfinished, not wrong.
+        if (json instanceof JsonObject object && !object.has("price") && !object.has("original")) (check = object.deepCopy()).getAsJsonObject().addProperty("price", 1);
+        DraftReader.Reading reading = DraftReader.readEntry(draft.registries, draft.file.trader(), check, buys);
+        if (reading.entries().isEmpty() && check != json) reading = DraftReader.readEntry(draft.registries, draft.file.trader(), check = json, buys); // two things to give and no price
+        read = reading.entries().get(check);
+        if (read == null) problem = reading.rejected().get(check);
+        else if (rejected != null && check == json && json.equals(saved)) problem = rejected;
+        else kind = switch (read.goods()) {
+            case Goods.Single single -> Kind.ITEM;
+            case Goods.Tag tag -> Kind.TAG;
+            case Goods.Original original -> Kind.ORIGINAL;
+        };
+    }
+
+    public Kind kind() {
+        return kind;
+    }
+
+    public boolean buys() {
+        return buys;
+    }
+
+    JsonElement json() {
+        return json;
+    }
+
+    boolean hasSameGoods(DraftEntry other) {
+        return read != null && other.read != null && buys == other.buys && read.goods().equals(other.read.goods());
+    }
+
+    /** Is this still about what it was in the file? A lock counts for the name whatever is behind it. */
+    boolean keepsId() {
+        return savedId != null && json instanceof JsonObject object && (object.has("requires") || saved instanceof JsonObject before
+            && java.util.Objects.equals(object.get("item"), before.get("item")) && java.util.Objects.equals(object.get("components"), before.get("components"))
+            && java.util.Objects.equals(object.get("tag"), before.get("tag")) && java.util.Objects.equals(object.get("original"), before.get("original")));
+    }
+
+    // ---------------------------------------------------------------- what it is
+
+    /** The item to show, with its count; empty if it cannot be read. For a tag one after the other. */
+    public ItemStack stack() {
+        if (read == null) return ItemStack.EMPTY;
+        return switch (read.goods()) {
+            case Goods.Single single -> new ItemStack(single.item(), read.count(), single.data());
+            case Goods.Tag tag -> {
+                List<Holder<net.minecraft.world.item.Item>> items = BuiltInRegistries.ITEM.getTag(tag.tag()).stream().flatMap(HolderSet::stream).toList();
+                yield items.isEmpty() ? ItemStack.EMPTY : new ItemStack(items.get((int) (Util.getMillis() / TAG_MILLIS % items.size())), read.count(), tag.data());
+            }
+            case Goods.Original original -> sample() == null ? ItemStack.EMPTY : sample().item();
+        };
+    }
+
+    /** The name of the tag, empty for anything else. */
+    public String tag() {
+        return read != null && read.goods() instanceof Goods.Tag tag ? tag.tag().location().toString() : "";
+    }
+
+    @Nullable
+    private Sample sample() {
+        return read != null && read.goods() instanceof Goods.Original original ? draft.file.originals().get(original.key()) : null;
+    }
+
+    public Component name() {
+        if (kind == Kind.TAG) return Component.literal("#" + tag());
+        ItemStack stack = stack();
+        return stack.isEmpty() ? Component.translatable("tradescope.editor.entry") : stack.getHoverName();
+    }
+
+    public boolean isLocked() {
+        return json instanceof JsonObject object && object.has("requires");
+    }
+
+    /** Why it cannot be read, null if it can. */
+    @Nullable
+    public Component problem() {
+        return problem;
+    }
+
+    // ---------------------------------------------------------------- values
+
+    public int count() {
+        return read == null ? 1 : read.count();
+    }
+
+    public int maxCount() {
+        return kind == Kind.ITEM ? stack().getMaxStackSize() : count();
+    }
+
+    public void setCount(int count) {
+        if (kind != Kind.ITEM) return;
+        set("count", Math.clamp(count, 1, maxCount()), 1);
+    }
+
+    /** Null as long as nobody has decided it, or if a random offer keeps its own. */
+    @Nullable
+    public Integer price() {
+        if (json instanceof JsonObject object && object.has("price")) return read == null ? null : read.price();
+        return swap ? (Integer) 0 : null;
+    }
+
+    public String priceText() {
+        if (price() != null) return "" + price();
+        if (kind != Kind.ORIGINAL) return "?";
+        Sample sample = sample();
+        return sample == null || sample.maxPrice() == 0 ? "..." : sample.minPrice() == sample.maxPrice() ? "" + sample.minPrice() : sample.minPrice() + "-" + sample.maxPrice();
+    }
+
+    /** With something else to give there is only room for one stack of emeralds. */
+    public int maxPrice() {
+        return buys || kind != Kind.ORIGINAL && !extras().isEmpty() ? MAX_PRICE : 2 * MAX_PRICE;
+    }
+
+    public int minPrice() {
+        return buys || kind == Kind.ORIGINAL ? 1 : 0;
+    }
+
+    /** @param price null gives a random offer its own price back */
+    public void setPrice(@Nullable Integer price) {
+        if (kind == Kind.BROKEN || price == null && kind != Kind.ORIGINAL) return;
+        if (price != null) price = Math.clamp(price, minPrice(), maxPrice());
+        swap = price != null && price == 0;
+        if (price == null || swap) object().remove("price");
+        else set("price", price, null);
+        refresh();
+    }
+
+    public void stepPrice(int by) {
+        Integer now = price();
+        if (now == null) now = kind == Kind.ORIGINAL && sample() != null ? sample().minPrice() : 0;
+        else if (now + by < minPrice() && kind == Kind.ORIGINAL) {
+            setPrice(null);
+            return;
+        }
+        setPrice(now + by);
+    }
+
+    public int limit() {
+        if (read == null) return 0;
+        return read.limit() != null ? read.limit() : sample() == null ? 0 : sample().limit();
+    }
+
+    public void setLimit(int limit) {
+        if (kind == Kind.BROKEN) return;
+        set("limit", Math.clamp(limit, 1, MAX_LIMIT), kind == Kind.ORIGINAL ? null : (Integer) DraftReader.defaultLimit(buys));
+    }
+
+    /** Back to the usual stock. */
+    public void resetLimit() {
+        if (kind == Kind.BROKEN) return;
+        object().remove("limit");
+        refresh();
+    }
+
+    /** "rare", "normal" or "often". */
+    public String chance() {
+        return json instanceof JsonObject object ? DraftReader.chance(object) : "normal";
+    }
+
+    public void setChance(String chance) {
+        if (kind == Kind.BROKEN) return;
+        if (chance.equals("normal") && !(saved instanceof JsonObject before && before.has("chance"))) object().remove("chance");
+        else object().addProperty("chance", chance);
+        refresh();
+    }
+
+    /** A value that is the usual one is only written if it stood in the file before. */
+    private void set(String key, int value, @Nullable Integer usual) {
+        if (usual != null && value == usual && !(saved instanceof JsonObject before && before.has(key))) object().remove(key);
+        else object().addProperty(key, value);
+        refresh();
+    }
+
+    // ---------------------------------------------------------------- items
+
+    /** Replaces item and count, price and stock stay. False if this item cannot be written down. */
+    public boolean setItem(ItemStack stack) {
+        JsonObject changed = object().deepCopy();
+        changed.remove("count");
+        if (!DraftReader.writeItem(draft.registries, stack, changed)) return false;
+        if (saved instanceof JsonObject before && before.has("item") && ItemStack.isSameItemSameComponents(stack, item(before))) {
+            changed.remove("components");
+            for (String key : List.of("item", "components")) if (before.has(key)) changed.add(key, before.get(key).deepCopy());
+        }
+        json = changed;
+        refresh();
+        setCount(stack.getCount());
+        return true;
+    }
+
+    private ItemStack item(JsonObject written) {
+        JsonObject one = new JsonObject();
+        for (String key : List.of("item", "components")) if (written.has(key)) one.add(key, written.get(key));
+        one.addProperty("price", 1);
+        TraderEntry entry = DraftReader.readEntry(draft.registries, draft.file.trader(), one, true).entries().get(one);
+        return entry != null && entry.goods() instanceof Goods.Single single ? new ItemStack(single.item(), 1, single.data()) : ItemStack.EMPTY;
+    }
+
+    /** What has to be given besides the emeralds. */
+    public List<ItemStack> extras() {
+        if (kind == Kind.ORIGINAL) return sample() == null || sample().extra().isEmpty() ? List.of() : List.of(sample().extra());
+        return read == null ? List.of() : read.extra().stream().map(ItemCost::itemStack).toList();
+    }
+
+    /** Places for something extra: two if there are no emeralds. */
+    public int extraPlaces() {
+        return !buys && swap || extras().size() > 1 ? 2 : 1;
+    }
+
+    /** False if this item cannot be written down. */
+    public boolean setExtras(List<ItemStack> extras) {
+        JsonElement before = saved instanceof JsonObject object ? object.get("extra") : null;
+        if (extras.isEmpty()) object().remove("extra");
+        else if (before != null && matches(extras, before)) object().add("extra", before.deepCopy());
+        else {
+            JsonArray all = new JsonArray();
+            for (ItemStack stack : extras) {
+                JsonObject one = new JsonObject();
+                if (!DraftReader.writeItem(draft.registries, stack, one)) return false;
+                if (stack.getCount() != 1) one.addProperty("count", stack.getCount());
+                all.add(one);
+            }
+            object().add("extra", all.size() == 1 ? all.get(0) : all);
+        }
+        refresh();
+        return true;
+    }
+
+    private boolean matches(List<ItemStack> extras, JsonElement written) {
+        JsonObject one = new JsonObject();
+        one.addProperty("item", "minecraft:stone");
+        one.add("extra", written);
+        TraderEntry entry = DraftReader.readEntry(draft.registries, draft.file.trader(), one, false).entries().get(one);
+        if (entry == null) entry = withPrice(one);
+        if (entry == null || entry.extra().size() != extras.size()) return false;
+        List<ItemStack> before = new ArrayList<>(entry.extra().stream().map(ItemCost::itemStack).toList());
+        for (int i = 0; i < before.size(); i++) if (!ItemStack.matches(before.get(i), extras.get(i))) return false;
+        return true;
+    }
+
+    @Nullable
+    private TraderEntry withPrice(JsonObject one) {
+        one.add("price", new JsonPrimitive(1));
+        return DraftReader.readEntry(draft.registries, draft.file.trader(), one, false).entries().get(one);
+    }
+
+    // ---------------------------------------------------------------- is it finished?
+
+    /** What is missing before it can be saved, null if nothing is. What the file had before does not stop anyone. */
+    @Nullable
+    public Component missing() {
+        if (kind == Kind.BROKEN || kind == Kind.ORIGINAL || json.equals(saved)) return null;
+        if (price() == null) return Component.translatable("tradescope.editor.missing.price", name());
+        if (price() == 0 && extras().isEmpty()) return Component.translatable("tradescope.editor.missing.extra", name());
+        return null;
+    }
+}

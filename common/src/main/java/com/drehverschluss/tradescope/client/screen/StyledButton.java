@@ -5,6 +5,7 @@ import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
 import com.drehverschluss.tradescope.client.style.Styles;
 import com.mojang.blaze3d.systems.RenderSystem;
+import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -18,6 +19,12 @@ final class StyledButton extends AbstractButton {
     private final StyleSprite icon;
     private final int iconSize;
     private final Runnable action;
+    Supplier<Style> style = Styles::active;
+    /** Stands for what is shown at the moment, for example the present level. */
+    boolean selected;
+    /** Color of the name, null for the usual one. */
+    @Nullable
+    StyleColor color;
 
     StyledButton(int x, int y, int width, int height, Component name, @Nullable StyleSprite icon, int iconSize, Runnable action) {
         super(x, y, width, height, name);
@@ -33,12 +40,12 @@ final class StyledButton extends AbstractButton {
 
     @Override
     protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        Style style = Styles.active();
-        graphics.blitSprite(style.sprite(!active ? StyleSprite.BUTTON_DISABLED : isHoveredOrFocused() ? StyleSprite.BUTTON_HOVER : StyleSprite.BUTTON), getX(), getY(), width, height);
+        Style style = this.style.get();
+        graphics.blitSprite(style.sprite(!active ? StyleSprite.BUTTON_DISABLED : selected || isHoveredOrFocused() ? StyleSprite.BUTTON_HOVER : StyleSprite.BUTTON), getX(), getY(), width, height);
         if (icon == null) {
             var font = Minecraft.getInstance().font;
             String label = font.plainSubstrByWidth(getMessage().getString(), width - 6);
-            graphics.drawString(font, label, getX() + (width - font.width(label) + 1) / 2, getY() + (height - 8) / 2, style.color(active ? StyleColor.BUTTON_TEXT : StyleColor.BUTTON_TEXT_DISABLED));
+            graphics.drawString(font, label, getX() + (width - font.width(label) + 1) / 2, getY() + (height - 8) / 2, style.color(active ? color != null ? color : StyleColor.BUTTON_TEXT : StyleColor.BUTTON_TEXT_DISABLED));
             return;
         }
         int color = style.color(active ? StyleColor.ICON : StyleColor.ICON_DISABLED);

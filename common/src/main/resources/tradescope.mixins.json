@@ -4,6 +4,7 @@
   "package": "com.drehverschluss.tradescope.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "AbstractVillagerAccessor",
     "AbstractVillagerMixin",
     "MerchantContainerMixin",
     "MerchantOfferMixin",

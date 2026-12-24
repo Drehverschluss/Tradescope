@@ -118,7 +118,7 @@ final class FileTests {
         return "{ 'trader': 'minecraft:farmer', 'levels': { '1': { " + level + " } } }";
     }
 
-    private static Report good(Scene scene, String... files) {
+    static Report good(Scene scene, String... files) {
         Report report = Files.use(scene, files);
         check(report.problems().isEmpty(), "problems: " + report.problems());
         return report;

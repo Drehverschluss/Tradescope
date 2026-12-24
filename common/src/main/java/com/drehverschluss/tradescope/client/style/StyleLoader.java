@@ -103,9 +103,10 @@ public final class StyleLoader extends SimplePreparableReloadListener<Map<Resour
             JsonObject section = section(root, "background");
             if (section == null) return Style.VANILLA.background();
             ResourceLocation texture = section.has("texture") ? picture(section.get("texture"), "background.texture", location -> location) : null;
+            ResourceLocation editor = section.has("editor") ? picture(section.get("editor"), "background.editor", location -> location) : null;
             String filter = section.has("filter") ? string(section.get("filter")) : "nearest";
             if (!filter.equals("linear") && !filter.equals("nearest")) warn("background.filter", "expected \"linear\" or \"nearest\"");
-            return new Style.Picture(texture == null ? Style.VANILLA.background().texture() : texture, filter.equals("linear"),
+            return new Style.Picture(texture == null ? Style.VANILLA.background().texture() : texture, texture == null ? Style.VANILLA.background().editor() : editor, filter.equals("linear"),
                 number(section, "background.", "margin", 0, MAX_MARGIN, 0));
         }
 

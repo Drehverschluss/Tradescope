@@ -25,10 +25,11 @@ public record Style(ResourceLocation id, Component name, @Nullable Component des
     /**
      * A picture in any resolution.
      *
+     * @param editor the same window for the editor, null if the style has none: then the editor uses the vanilla style
      * @param linear smooth it when it is scaled (paintings), or keep hard pixels (pixel art)
      * @param margin how far the picture extends beyond the window on every side
      */
-    public record Picture(ResourceLocation texture, boolean linear, int margin) {}
+    public record Picture(ResourceLocation texture, @Nullable ResourceLocation editor, boolean linear, int margin) {}
 
     /** Down is positive. The headings are those above the list, the table and the inventory. */
     public record Offsets(int headings, int search) {
@@ -37,7 +38,8 @@ public record Style(ResourceLocation id, Component name, @Nullable Component des
 
     /** Used if not even the file of the vanilla style can be read. Its values also fill the gaps in other style files. */
     static final Style VANILLA = new Style(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "vanilla"), Component.translatable("tradescope.style.vanilla"), null, 10,
-        new Picture(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/styles/vanilla/background.png"), false, 0), false, Offsets.NONE, StyleSprite.withDefaults(Map.of()), Map.of());
+        new Picture(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/styles/vanilla/background.png"),
+            ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/styles/vanilla/editor.png"), false, 0), false, Offsets.NONE, StyleSprite.withDefaults(Map.of()), Map.of());
 
     public Style {
         Map<StyleColor, Integer> allColors = new EnumMap<>(StyleColor.class);

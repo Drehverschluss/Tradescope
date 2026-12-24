@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope;
 
+import com.drehverschluss.tradescope.client.ClientEditing;
 import com.drehverschluss.tradescope.client.ClientTrading;
 import com.drehverschluss.tradescope.client.TradeScreens;
 import com.drehverschluss.tradescope.client.screen.SettingsScreen;
@@ -23,7 +24,7 @@ public class TradescopeNeoForgeClient {
     public TradescopeNeoForgeClient(IEventBus modEventBus, ModContainer modContainer) {
         modContainer.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         modContainer.registerExtensionPoint(IConfigScreenFactory.class, (container, parent) -> new SettingsScreen(parent));
-        NeoForgeNetwork.setClientReceiver(ClientTrading::receive);
+        NeoForgeNetwork.setClientReceivers(ClientTrading::receive, ClientEditing::receive);
         modEventBus.addListener(RegisterClientReloadListenersEvent.class, event -> event.registerReloadListener(new StyleLoader()));
         // Low priority: another mod may swap or cancel the window first.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOW, ScreenEvent.Opening.class, event -> {

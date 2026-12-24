@@ -5,7 +5,6 @@ import com.drehverschluss.tradescope.platform.Services;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
-import com.google.gson.stream.MalformedJsonException;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.file.Files;
@@ -83,23 +82,25 @@ public final class TraderFiles {
 
     // ---------------------------------------------------------------- reading
 
-    private record Source(String name, JsonElement json) {}
+    /** How a file in the config folder is called in messages. */
+    static String shown(Path path) {
+        return "config/" + FOLDER + "/" + folder().relativize(path).toString().replace('\\', '/');
+    }
+
+    record Source(String name, JsonElement json) {}
 
     private static List<Source> config(Report report, boolean[] broken) {
         List<Source> sources = new ArrayList<>();
         if (!Files.isDirectory(folder())) return sources;
         try (Stream<Path> files = Files.walk(folder())) {
-            for (Path path : files.filter(file -> file.toString().endsWith(".json")).sorted().toList()) {
-                String name = "config/" + FOLDER + "/" + folder().relativize(path).toString().replace('\\', '/');
-                parse(name, () -> Files.newBufferedReader(path), report, broken, sources);
-            }
+            for (Path path : files.filter(file -> file.toString().endsWith(".json")).sorted().toList()) parse(shown(path), () -> Files.newBufferedReader(path), report, broken, sources);
         } catch (IOException e) {
-            report.problem("config/" + FOLDER, "", "cannot be read: " + e);
+            report.problem("config/" + FOLDER, "", new Message("cannot_read", "cannot be read: %s", e));
         }
         return sources;
     }
 
-    private static List<Source> dataPacks(MinecraftServer server, Report report, boolean[] broken) {
+    static List<Source> dataPacks(MinecraftServer server, Report report, boolean[] broken) {
         List<Source> sources = new ArrayList<>();
         FileToIdConverter.json(FOLDER).listMatchingResources(server.getResourceManager()).entrySet().stream().sorted(Map.Entry.comparingByKey())
             .forEach(file -> parse("data/" + file.getKey().getNamespace() + "/" + file.getKey().getPath(), file.getValue()::openAsReader, report, broken, sources));
@@ -117,9 +118,12 @@ public final class TraderFiles {
             sources.add(new Source(name, JsonParser.parseReader(reader)));
         } catch (IOException | JsonParseException e) {
             broken[0] = true;
-            Throwable cause = e.getCause() instanceof MalformedJsonException ? e.getCause() : e;
-            report.problem(name, "", "is no valid JSON, the whole file is left out: " + cause.getMessage());
+            report.problem(name, "", noJson(e));
         }
+    }
+
+    static Message noJson(Exception e) {
+        return new Message("json", "is no valid JSON, the whole file is left out: %s", (e.getCause() == null ? e : e.getCause()).getMessage());
     }
 
     private static void read(MinecraftServer server, List<Source> sources, Report report, Map<ResourceLocation, Active> next, String kind) {
@@ -129,15 +133,15 @@ public final class TraderFiles {
                 file = new TraderFileReader(source.name(), server.registryAccess(), id -> server.getAdvancements().get(id) != null, report).read(source.json());
             } catch (RuntimeException e) { // nothing known does this, but a file must never stop the server
                 Constants.LOG.error("Cannot read {}", source.name(), e);
-                report.problem(source.name(), "", "cannot be read: " + e);
+                report.problem(source.name(), "", new Message("cannot_read", "cannot be read: %s", e));
             }
             if (file == null) continue;
             Active other = next.get(file.trader());
             if (other != null) {
-                if (kind.isEmpty() || !other.file().source().startsWith("config/")) report.problem(source.name(), "trader", file.trader() + " has a file already, " + other.file().source() + " is used");
+                if (kind.isEmpty() || !other.file().source().startsWith("config/")) report.problem(source.name(), "trader", new Message("file_twice", "%s has a file already, %s is used", file.trader(), other.file().source()));
                 else Constants.LOG.info("{}: {} is used, {}{} is not", file.trader(), other.file().source(), kind, source.name());
             } else if (file.size() == 0) {
-                if (!report.isOnlySkipped(source.name())) report.problem(source.name(), "", "nothing to trade is left, " + file.trader() + " keeps the normal offers");
+                if (!report.isOnlySkipped(source.name())) report.problem(source.name(), "", new Message("nothing_left", "nothing to trade is left, %s keeps the normal offers", file.trader()));
             } else {
                 next.put(file.trader(), new Active(file, file.entries()));
             }
@@ -148,7 +152,7 @@ public final class TraderFiles {
     private static void checkOriginals(MinecraftServer server, Active used, Report report) {
         for (TraderEntry entry : used.entries().values()) {
             if (entry.goods() instanceof TraderEntry.Goods.Original original && OriginalOffers.find(used.file().trader(), server.getWorldData().enabledFeatures(), original.key()).isEmpty()) {
-                report.problem(used.file().source(), entry.id(), used.file().trader() + " has no original offer \"" + original.key() + "\" (any more), the entry is skipped");
+                report.problem(used.file().source(), entry.id(), new Message("no_original", "%s has no original offer \"%s\" (any more), the entry is skipped", used.file().trader(), original.key()));
             }
         }
     }

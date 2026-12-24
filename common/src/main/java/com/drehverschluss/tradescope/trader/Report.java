@@ -9,13 +9,24 @@ import java.util.TreeSet;
 
 /** What happened while the trader files were read. */
 public final class Report {
-    private final List<String> problems = new ArrayList<>();
+    private final List<Problem> problems = new ArrayList<>();
     /** Files with entries of mods that are not there, by mod. */
     private final Map<String, Set<String>> skipped = new TreeMap<>();
     int files, entries;
 
-    void problem(String source, String place, String message) {
-        problems.add(source + (place.isEmpty() ? "" : ", " + place) + ": " + message);
+    record Problem(String source, String place, Message message) {
+        @Override
+        public String toString() {
+            return source + (place.isEmpty() ? "" : ", " + place) + ": " + message;
+        }
+    }
+
+    void problem(String source, String place, Message message) {
+        problems.add(new Problem(source, place, message));
+    }
+
+    List<Problem> details() {
+        return problems;
     }
 
     void skipped(String source, String mod) {
@@ -24,12 +35,12 @@ public final class Report {
 
     /** Is everything that is wrong with this file only that mods are not there? */
     boolean isOnlySkipped(String source) {
-        return skipped.values().stream().anyMatch(files -> files.contains(source)) && problems.stream().noneMatch(problem -> problem.startsWith(source));
+        return skipped.values().stream().anyMatch(files -> files.contains(source)) && problems.stream().noneMatch(problem -> problem.source().equals(source));
     }
 
     /** Each one names the file, the place and what was expected. */
     public List<String> problems() {
-        return List.copyOf(problems);
+        return problems.stream().map(Problem::toString).toList();
     }
 
     /** Mods that are not there and the files that mention them. That is no problem, only good to know. */

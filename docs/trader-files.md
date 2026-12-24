@@ -28,6 +28,19 @@ A short file looks like this. The farmer sells bread or cake on level 1 and buys
 }
 ```
 
+## The editor in the game
+
+Without any JSON: in creative mode a merchant shows a small pencil at the top right of the trade window. It opens the editor for the professions of the game and for the wandering trader.
+
+- **Goods:** take an item from your inventory and put it into the empty place with the "+". Its count is used too. A left click puts in everything, a right click one, dragging works as well, and Shift and a click makes new goods at once. The item is only a pattern, your inventory never changes. Potions, books, names and other data are kept.
+- **Numbers:** count, price, stock and chance are in the middle. Hold Shift for steps of 10, or click a number to type it in. The price 0 is a swap: the player gives the items at "Extra" and no emeralds.
+- **Levels:** click the number of a level to set how many offers are drawn, or to restore the default for the whole merchant.
+- **Saving:** nothing counts until you press Save. Then the file is written and used at once, no `/reload` needed. A red dot marks everything that is not saved yet.
+
+The editor writes the file that is in use. Without one it writes `config/tradescope/traders/minecraft_<profession>.json`, with only the levels you have changed. A file from a data pack is copied to the config folder first. Before a file is replaced, a copy goes to `config/tradescope/backup/<trader>/`, the last 10 are kept. If someone else has changed the file in the meantime, the editor asks. Everything it does not show, like locks, own texts and settings of other versions, stays in the file.
+
+The server checks the creative mode and the whole file again for every save. To allow the editor only for operators, set `editorOperatorsOnly` in `tradescope-server.toml`.
+
 ## Where the files are
 
 | Place | For |
@@ -101,6 +114,7 @@ If the same item is in one list several times, the ids also depend on price, cou
 
 - New goods come when the villager rolls new offers or reaches the next level.
 - A new price, count or limit applies at once. Used stock, demand and discounts stay.
+- Offers from before there was a file for the trader know nothing about it. They stay as they are until the villager rolls new ones.
 - If someone is trading, the window shows the new state, and a trade with the old price is refused.
 - An entry you remove from the file stays with villagers that have it until they roll again. It is not locked any more.
 

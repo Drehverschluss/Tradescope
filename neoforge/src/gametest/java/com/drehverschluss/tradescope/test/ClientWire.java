@@ -4,6 +4,7 @@ import static com.drehverschluss.tradescope.test.TestClient.MC;
 
 import com.drehverschluss.tradescope.client.ClientTrading;
 import com.drehverschluss.tradescope.client.TradeTable;
+import com.drehverschluss.tradescope.client.screen.EditorScreen;
 import com.drehverschluss.tradescope.client.screen.TradeScreen;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
@@ -21,6 +22,7 @@ final class ClientWire {
 
     static void script(Script script) {
         s = script;
+        editor();
         for (int round = 1; round <= Wire.ROUNDS; round++) {
             int number = round;
             trade(number);
@@ -33,6 +35,57 @@ final class ClientWire {
         s.step("the server is gone", 60_000, () -> {}, () -> MC.level == null);
         join();
         s.step("the server is done", 240_000, () -> {}, () -> Wire.has("done"));
+    }
+
+    /** Real packets there and back: opening, a draft in several parts, and one that survives the end of the connection. */
+    private static void editor() {
+        ClientTests.use(s);
+        Mods.set(EditorClientTests.class, EditorClientTests.class, "s", s);
+        join();
+        openEditor();
+        for (int slot : new int[] {9, 10}) {
+            s.act("hold shift", () -> ClientInput.hold(org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_SHIFT));
+            ClientTests.clickAt(() -> ClientInput.slot(slot), 0);
+            s.act("release", () -> ClientInput.hold());
+            price(7);
+        }
+        ClientTests.clickAt(EditorClientTests.SAVE, 0);
+        EditorClientTests.answer("answer.saved", 0);
+        s.step("rolled", () -> {}, () -> !com.drehverschluss.tradescope.client.ClientEditing.isWaiting(((EditorScreen) MC.screen).getMenu()));
+        s.act("items", () -> {
+            var goods = EditorClientTests.draft().pools().getFirst().entries(false);
+            s.check("the book and the sword come back as they were", net.minecraft.world.item.ItemStack.matches(goods.getLast().stack(), MC.player.getInventory().getItem(10)) && goods.get(goods.size() - 2).stack().getHoverName().getString().equals("B"));
+            s.check("a random book has a price", goods.stream().anyMatch(entry -> entry.priceText().matches("\\d+-\\d+")));
+            Wire.write("editor_saved", "");
+        });
+        price(8);
+        ClientTests.clickAt(() -> ClientInput.slot(11), 0);
+        s.pause(20);
+        s.act("cut", ClientWire::cut);
+        s.step("offline", () -> {}, () -> MC.level == null);
+        join();
+        openEditor();
+        EditorClientTests.answer("ask.kept", 1);
+        s.act("hold shift", () -> ClientInput.hold(org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_SHIFT));
+        ClientTests.clickAt(() -> ClientInput.slot(11), 0);
+        s.act("release", () -> ClientInput.hold());
+        price(3);
+        ClientTests.clickAt(EditorClientTests.SAVE, 0);
+        EditorClientTests.answer("answer.saved", 1);
+        s.act("tell", () -> Wire.write("editor_again", ""));
+        s.step("closed by the server", () -> {}, () -> MC.screen == null);
+    }
+
+    private static void openEditor() {
+        s.step("trade window", 60_000, () -> {}, () -> MC.screen instanceof TradeScreen screen && !ClientTrading.isWaiting(screen.getMenu()));
+        s.pause(20);
+        EditorClientTests.edit();
+    }
+
+    private static void price(int price) {
+        ClientTests.clickAt(EditorClientTests.number(1), 0);
+        s.act("price", () -> { ClientInput.type("" + price); ClientInput.key(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER); });
+        s.pause(2);
     }
 
     private static void join() {

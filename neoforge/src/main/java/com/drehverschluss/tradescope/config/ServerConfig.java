@@ -9,6 +9,7 @@ public final class ServerConfig {
     public static final ModConfigSpec SPEC;
     public static final ModConfigSpec.BooleanValue REROLL_ENABLED;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> REROLL_EXCLUDED;
+    public static final ModConfigSpec.BooleanValue EDITOR_OPERATORS_ONLY;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -19,6 +20,11 @@ public final class ServerConfig {
         REROLL_EXCLUDED = builder
             .comment("Merchants that keep their offers: ids of professions or entity types, for example [\"minecraft:librarian\", \"minecraft:villager\"].")
             .defineListAllowEmpty("rerollExcluded", List.of(), () -> "minecraft:librarian", o -> o instanceof String id && id.contains(":") && ResourceLocation.tryParse(id) != null);
+        builder.pop();
+        builder.comment("The editor for merchants in the trade window").push("editor");
+        EDITOR_OPERATORS_ONLY = builder
+            .comment("Only operators can use the editor. Off: everyone in creative mode.")
+            .define("editorOperatorsOnly", false);
         builder.pop();
         SPEC = builder.build();
     }

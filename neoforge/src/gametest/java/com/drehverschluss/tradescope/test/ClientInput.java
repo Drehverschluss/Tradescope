@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.test;
 
+import com.drehverschluss.tradescope.client.screen.MerchantWindow;
 import com.drehverschluss.tradescope.client.screen.TradeScreen;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
@@ -63,7 +64,7 @@ public final class ClientInput {
         Minecraft minecraft = Minecraft.getInstance();
         double scale = minecraft.getWindow().getGuiScale();
         double left = x + 0.5, top = y + 0.5;
-        if (minecraft.screen instanceof TradeScreen screen) {
+        if (minecraft.screen instanceof MerchantWindow screen) {
             left += (int) Mods.get(screen, "left");
             top += (int) Mods.get(screen, "top");
         } else if (minecraft.screen instanceof AbstractContainerScreen<?> screen) {
@@ -107,6 +108,12 @@ public final class ClientInput {
             minecraft.keyboardHandler.keyPress(window, key, GLFW.glfwGetKeyScancode(key), InputConstants.PRESS, modifiers());
             minecraft.keyboardHandler.keyPress(window, key, GLFW.glfwGetKeyScancode(key), InputConstants.RELEASE, modifiers());
         });
+    }
+
+    /** Letters and digits for a text field. */
+    static void type(String text) {
+        Minecraft minecraft = Minecraft.getInstance();
+        act(() -> { for (char c : text.toCharArray()) Mods.call(minecraft.keyboardHandler, "charTyped", minecraft.getWindow().getWindow(), (int) c, 0); });
     }
 
     // ---------------------------------------------------------------- places in the trade window

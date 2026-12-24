@@ -4,6 +4,7 @@ import static com.drehverschluss.tradescope.client.screen.Hints.bad;
 import static com.drehverschluss.tradescope.client.screen.Hints.muted;
 import static com.drehverschluss.tradescope.client.screen.Hints.text;
 
+import com.drehverschluss.tradescope.client.ClientEditing;
 import com.drehverschluss.tradescope.client.ClientTrading;
 import com.drehverschluss.tradescope.client.TradeTable.Attempt;
 import com.drehverschluss.tradescope.client.TradeTable.Demand;
@@ -51,32 +52,24 @@ import net.minecraft.world.item.trading.MerchantOffers;
 /**
  * The trade window: buy on the left, sell below, the table on the right. It uses the vanilla menu but never moves an item
  * itself, everything on the table is only a note until the server settles the trade. Item tooltips are those of the game,
- * the {@link Hints} of Tradescope only appear where no item is. All places are relative to the window and the same in every
- * style. A style may put a frame around the window: for the game and other mods the frame is a part of the window
- * ({@code leftPos}, {@code imageWidth}), so nothing covers it and a click on it is no click outside.
+ * the {@link Hints} of Tradescope only appear where no item is.
  */
-public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
-    static final int WIDTH = 280, HEIGHT = 186;
+public class TradeScreen extends MerchantWindow {
     /** Ticks without an answer of the server before a hint mentions it. */
     private static final int WAITING_TICKS = 10;
     /** Ticks on an item of the inventory before the list moves to its offer. */
     private static final int POINTING_TICKS = 6;
     /** Ticks an item on the table may be missing: when another mod sorts, the slots arrive one by one. */
     private static final int MISSING_TICKS = 10;
-    /** How long the notice above the window stays. */
-    private static final int NOTICE_TICKS = 80;
     static final int GIVE_X = 110, GET_X = 200, TABLE_Y = 32, TABLE_COLUMNS = 4, TABLE_PLACES = 8;
     private static final int SUM_X = 110, SUM_Y = 71, SUM_WIDTH = 94, BOUGHT_Y = SUM_Y + 4, SOLD_Y = SUM_Y + 16, BALANCE_Y = SUM_Y + 32;
     static final int TRADE_X = 206, CLEAR_X = 255, BUTTON_Y = 71, TRADE_WIDTH = 47, CLEAR_WIDTH = 17, BUTTON_HEIGHT = 18;
-    private static final int REROLL_X = 258, REROLL_Y = 5, REROLL_SIZE = 14;
+    static final int EDIT_X = 241, REROLL_X = 258, REROLL_Y = 5, REROLL_SIZE = 14;
     static final int INVENTORY_X = 110, INVENTORY_Y = 126;
     private static final int MONEY_X = 206, MONEY_Y = 91, MONEY_WIDTH = 66, MONEY_HEIGHT = 23;
     private static final int EXPERIENCE_X = 104, EXPERIENCE_MAX_X = 152, EXPERIENCE_Y = 9, EXPERIENCE_WIDTH = 102, EXPERIENCE_HEIGHT = 5;
     static final int SEARCH_X = 47, SEARCH_Y = 20, SEARCH_WIDTH = 53, SEARCH_HEIGHT = 12, HEADING_Y = 22;
     static final int SCROLLER_X = 97, SCROLLER_Y = 35, SCROLLER_WIDTH = 6, SCROLLER_HEIGHT = 27, SCROLL_TRACK = 143;
-    private static final int LOCK_WIDTH = 8, LOCK_HEIGHT = 9;
-    private static final int HIDDEN = -10000;
-    private static final ItemStack EMERALD = new ItemStack(Items.EMERALD);
 
     /** What the mouse is on. */
     private sealed interface Target {
@@ -99,10 +92,7 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
     @Nullable
     private TradeReason refusal;
     private int refusalVersion;
-    /** A short message above the window, for example that an item on the table is gone. */
-    @Nullable
-    private Component notice;
-    private int noticeTicks, missingTicks;
+    private int missingTicks;
 
     private Target hoverTarget;
     /** What a simple click on an offer would do. Holding a key changes nothing, other mods use Shift, Ctrl and Alt for their tooltips. */
@@ -119,17 +109,8 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
     @Nullable
     private Slot displaySlot;
     private boolean scrolling;
-    /** Names that did not fit; the hint shows them in full. */
-    private final List<Shortened> shortened = new ArrayList<>();
-
-    private record Shortened(int x, int y, int width, Component full) {}
-
-    /** The upper left corner of the window inside the frame, on the screen. */
-    private int left, top;
-    private int margin;
-    private Style.Offsets offsets;
     private SearchBox search;
-    private StyledButton trade, clear, reroll;
+    private StyledButton trade, clear, reroll, edit;
 
     public TradeScreen(MerchantMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -137,13 +118,7 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
 
     @Override
     protected void init() {
-        margin = Styles.active().background().margin();
-        offsets = Styles.active().offsets();
-        imageWidth = WIDTH + 2 * margin;
-        imageHeight = HEIGHT + 2 * margin;
         super.init();
-        left = leftPos + margin;
-        top = topPos + margin;
         for (Slot slot : menu.slots) {
             int i = slot.container == minecraft.player.getInventory() ? slot.getContainerSlot() - Inventory.getSelectionSize() : -1;
             slot.x = i < 0 ? HIDDEN : margin + INVENTORY_X + 1 + i % 9 * 18;
@@ -159,6 +134,7 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
         trade = addRenderableWidget(new StyledButton(left + TRADE_X, top + BUTTON_Y, TRADE_WIDTH, BUTTON_HEIGHT, text("screen.trade"), null, 0, this::trade));
         clear = addRenderableWidget(new StyledButton(left + CLEAR_X, top + BUTTON_Y, CLEAR_WIDTH, BUTTON_HEIGHT, text("screen.clear"), StyleSprite.ICON_CLEAR, 6, table::clear));
         reroll = addRenderableWidget(new StyledButton(left + REROLL_X, top + REROLL_Y, REROLL_SIZE, REROLL_SIZE, text("screen.reroll"), StyleSprite.ICON_REROLL, 8, () -> ClientTrading.reroll(menu)));
+        edit = addRenderableWidget(new StyledButton(left + EDIT_X, top + REROLL_Y, REROLL_SIZE, REROLL_SIZE, text("editor.open"), StyleSprite.ICON_EDIT, 8, () -> ClientEditing.open(menu)));
         sync();
     }
 
@@ -166,10 +142,9 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
         search.setNothingFound(list.rows().isEmpty() && !search.getValue().isBlank());
     }
 
-    /** Another style can have another frame. Everything is placed again like after a change of the window size, also what other mods added. */
-    private void followStyle() {
-        Style style = Styles.active();
-        if (style.background().margin() != margin || !style.offsets().equals(offsets)) resize(minecraft, width, height);
+    @Override
+    Style style() {
+        return Styles.active();
     }
 
     // ---------------------------------------------------------------- state
@@ -214,16 +189,14 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
             default -> true;
         };
         reroll.active = !waiting && mayReroll.ok();
+        edit.visible = ClientEditing.isPossible(menu);
+        edit.active = !ClientEditing.isWaiting(menu);
     }
 
     private void refuse(TradeReason reason) {
         refusal = reason;
         refusalVersion = -1; // the version the table has after this update
         play(SoundEvents.VILLAGER_NO);
-    }
-
-    private void play(SoundEvent sound) {
-        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(sound, 1));
     }
 
     @Override
@@ -234,19 +207,13 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
         // After a trade the slots arrive before the answer, that is no reason to clear anything.
         missingTicks = table.isComplete() || waitingTicks > 0 ? 0 : missingTicks + 1;
         if (missingTicks >= MISSING_TICKS) {
-            notice = text("hint.gone", table.dropMissing().getHoverName());
-            noticeTicks = NOTICE_TICKS;
+            showNotice(text("hint.gone", table.dropMissing().getHoverName()));
             sync();
         }
-        if (noticeTicks > 0 && --noticeTicks == 0) notice = null;
         if (hoverTarget instanceof Target.Stack && !pointedOffers.isEmpty() && ++pointingTicks == POINTING_TICKS && !list.anyInSight(pointedOffers)) list.glideTo(pointedOffers);
     }
 
     // ---------------------------------------------------------------- mouse and keys
-
-    private static boolean inside(double x, double y, int left, int top, int width, int height) {
-        return x >= left && x < left + width && y >= top && y < top + height;
-    }
 
     /** Coordinates relative to the window. */
     @Nullable
@@ -355,10 +322,6 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
         return true;
     }
 
-    /** Clicks, dragging, number keys, the drop key and other mods all end up here. This window never moves an item. */
-    @Override
-    protected void slotClicked(Slot slot, int slotId, int mouseButton, ClickType type) {}
-
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (search.canConsumeInput() && keyCode != 256) { // everything but Escape belongs to the search
@@ -377,7 +340,7 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
         list.glide();
         hover(scrolling ? null : targetAt(mouseX - left, mouseY - top));
         super.render(graphics, mouseX, mouseY, partialTick);
-        if (notice != null) graphics.drawCenteredString(font, notice.copy().withStyle(ChatFormatting.RED), width / 2, topPos - 12, 0xFFFFFFFF);
+        notice(graphics);
         tooltip(graphics, mouseX, mouseY);
     }
 
@@ -399,9 +362,6 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
         pointedOffers = target instanceof Target.Stack stack ? demands[stack.slot().getContainerSlot()].offers() : Set.of();
     }
 
-    /** An item and its place, relative to the upper left corner of the frame like the places of slots. */
-    public record ShownItem(ItemStack stack, int x, int y) {}
-
     /** Goods or an item on the table at this place of the screen. The items of the inventory are in real slots. */
     public Optional<ShownItem> shownItemAt(double mouseX, double mouseY) {
         double x = mouseX - left, y = mouseY - top;
@@ -422,15 +382,12 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
     }
 
     @Override
-    protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {}
-
-    @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         Style style = Styles.active();
         shortened.clear();
         graphics.pose().pushPose();
         graphics.pose().translate(left, top, 0);
-        background(graphics, style, style.background().linear());
+        background(graphics, style, style.background().texture(), style.background().linear());
         header(graphics, style);
         offers(graphics, style);
         table(graphics, style, true);
@@ -440,32 +397,6 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
         label(graphics, style, text("screen.sell"), INVENTORY_X + 1, INVENTORY_Y - 9 + offsets.headings(), 160);
         slots(graphics, style, StyleSprite.SLOT, INVENTORY_X, INVENTORY_Y, 9, 3);
         graphics.pose().popPose();
-    }
-
-    /** The picture of the style with its frame. The origin is the corner of the window inside the frame. */
-    static void background(GuiGraphics graphics, Style style, boolean smooth) {
-        Style.Picture picture = style.background();
-        Minecraft.getInstance().getTextureManager().getTexture(picture.texture()).setFilter(smooth, false);
-        graphics.blit(picture.texture(), -picture.margin(), -picture.margin(), WIDTH + 2 * picture.margin(), HEIGHT + 2 * picture.margin(), 0, 0, 1, 1, 1, 1);
-    }
-
-    /** Empty places; nothing if the background of the style already shows them. */
-    static void slots(GuiGraphics graphics, Style style, StyleSprite part, int x, int y, int columns, int rows) {
-        ResourceLocation sprite = style.sprite(part);
-        if (sprite == null) return;
-        for (int i = 0; i < columns * rows; i++) graphics.blitSprite(sprite, x + i % columns * 18, y + i / columns * 18, 18, 18);
-    }
-
-    /** Text that is shortened if it does not fit; the whole text is in the hint then. */
-    private void label(GuiGraphics graphics, Style style, Component text, int x, int y, int width) {
-        graphics.drawString(font, fit(text, x, y, width), x, y, style.color(StyleColor.TEXT), style.textShadow());
-    }
-
-    private String fit(Component text, int x, int y, int width) {
-        String whole = text.getString();
-        if (font.width(whole) <= width) return whole;
-        shortened.add(new Shortened(x, y, width, text));
-        return font.plainSubstrByWidth(whole, width - font.width("...")) + "...";
     }
 
     private boolean showsExperience() {
@@ -480,12 +411,12 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
 
     /** Next to the name, further right if the name is long. */
     private int experienceX() {
-        return Mth.clamp(8 + font.width(name()) + 6, EXPERIENCE_X, EXPERIENCE_MAX_X);
+        return Mth.clamp(8 + font.width(name()) + 6, EXPERIENCE_X, edit.visible ? EDIT_X - 4 - EXPERIENCE_WIDTH : EXPERIENCE_MAX_X);
     }
 
     private void header(GuiGraphics graphics, Style style) {
         int x = experienceX();
-        label(graphics, style, name(), 8, 8, (showsExperience() ? x : REROLL_X) - 4 - 8);
+        label(graphics, style, name(), 8, 8, (showsExperience() ? x : edit.visible ? EDIT_X : REROLL_X) - 4 - 8);
         if (!showsExperience()) return;
         int from = VillagerData.getMinXpPerLevel(menu.getTraderLevel()), needed = VillagerData.getMaxXpPerLevel(menu.getTraderLevel()) - from;
         int now = Mth.clamp(EXPERIENCE_WIDTH * (menu.getTraderXp() - from) / needed, 0, EXPERIENCE_WIDTH);
@@ -519,54 +450,6 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
         graphics.disableScissor();
         int offset = list.maxScroll() == 0 ? 0 : (SCROLL_TRACK - SCROLLER_HEIGHT) * list.scroll() / list.maxScroll();
         graphics.blitSprite(style.sprite(list.maxScroll() == 0 ? StyleSprite.SCROLLER_DISABLED : StyleSprite.SCROLLER), SCROLLER_X, SCROLLER_Y + offset, SCROLLER_WIDTH, SCROLLER_HEIGHT);
-    }
-
-    /** Item with half its size, without number and without what other mods draw behind items in slots. */
-    static void smallItem(GuiGraphics graphics, ItemStack stack, int x, int y) {
-        graphics.pose().pushPose();
-        graphics.pose().translate(x, y, 0);
-        graphics.pose().scale(0.5F, 0.5F, 1);
-        graphics.renderItem(stack, 0, 0);
-        graphics.pose().popPose();
-    }
-
-    /**
-     * The one place that draws items with 16 x 16 pixels. The game itself does it, in the same way as for the slots of every
-     * inventory, so whatever other mods draw there (the rarity colors of RarityCore) looks the same here.
-     *
-     * @param color color of the number, null for the usual one
-     */
-    void item(GuiGraphics graphics, ItemStack stack, long count, @Nullable ChatFormatting color, int x, int y) {
-        boolean ownNumber = color != null || count >= 1000;
-        super.renderSlot(graphics, new DisplaySlot(stack.copyWithCount(ownNumber ? 1 : (int) count), x, y));
-        if (!ownNumber) return;
-        String number = (color == null ? "" : color.toString()) + number(count);
-        graphics.pose().pushPose();
-        graphics.pose().translate(0, 0, 300); // like the number of the game
-        graphics.drawString(font, number, x + 17 - font.width(number), y + 9, 0xFFFFFFFF);
-        graphics.pose().popPose();
-    }
-
-    /** In the lower left corner of a dimmed item, so the item and its number stay visible. */
-    static void lock(GuiGraphics graphics, Style style, int x, int y) {
-        graphics.pose().pushPose();
-        graphics.pose().translate(0, 0, 350);
-        graphics.blitSprite(style.sprite(StyleSprite.ICON_LOCK), x, y + 16 - LOCK_HEIGHT, LOCK_WIDTH, LOCK_HEIGHT);
-        graphics.pose().popPose();
-    }
-
-    static void highlight(GuiGraphics graphics, int x, int y) {
-        renderSlotHighlight(graphics, x, y, 0);
-    }
-
-    /** Also over the number, which lies in front of the item. */
-    static void dim(GuiGraphics graphics, Style style, int x, int y) {
-        graphics.fill(RenderType.guiOverlay(), x, y, x + 16, y + 16, style.color(StyleColor.DIM));
-    }
-
-    /** Short enough for a slot or a row. */
-    static String number(long value) {
-        return value < 1000 ? "" + value : value < 1_000_000 ? value / 1000 + "k" : value / 1_000_000 + "M";
     }
 
     private void table(GuiGraphics graphics, Style style, boolean given) {
@@ -651,28 +534,10 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
         switch (hoverTarget) {
             case Target.Stack stack -> renderTooltip(graphics, mouseX, mouseY); // the one of the game
             case Target.Offer offer when !onItem(x) -> hint(graphics, Hints.offer(table, hoverAttempt, priceReasons()), mouseX, mouseY);
-            case Target.Offer offer -> itemTooltip(graphics, mouseX, mouseY);
-            case Target.OnTable onTable -> itemTooltip(graphics, mouseX, mouseY);
+            case Target.Offer offer -> itemTooltip(graphics, displaySlot, shownItemAt(mouseX, mouseY).orElse(null), mouseX, mouseY);
+            case Target.OnTable onTable -> itemTooltip(graphics, displaySlot, shownItemAt(mouseX, mouseY).orElse(null), mouseX, mouseY);
             case Target.More more -> hint(graphics, Hints.more(more.hidden()), mouseX, mouseY);
             case null -> hint(graphics, fieldHint(x, y, mouseX, mouseY), mouseX, mouseY);
-        }
-    }
-
-    /**
-     * The tooltip of an item that is in no real slot, drawn by the game like in every inventory. The slot that stands for it
-     * exists only here: before and after, and so for every click and key, other mods find no slot under the mouse and cannot
-     * send its number to the server.
-     */
-    private void itemTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
-        ShownItem shown = shownItemAt(mouseX, mouseY).orElse(null);
-        if (shown == null || displaySlot == null) return;
-        displaySlot.x = shown.x();
-        displaySlot.y = shown.y();
-        hoveredSlot = displaySlot;
-        try {
-            renderTooltip(graphics, mouseX, mouseY);
-        } finally {
-            hoveredSlot = null;
         }
     }
 
@@ -685,11 +550,6 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
         lines = new ArrayList<>(lines);
         lines.addAll(table.info(offer).lines());
         return lines;
-    }
-
-    /** Plain text without an item. */
-    private void hint(GuiGraphics graphics, @Nullable List<Component> lines, int mouseX, int mouseY) {
-        if (lines != null && !lines.isEmpty()) graphics.renderComponentTooltip(font, Hints.wrap(lines), mouseX, mouseY);
     }
 
     private Set<PriceReason> priceReasons() {
@@ -710,6 +570,7 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
         if (reroll.visible && inside(x, y, REROLL_X, REROLL_Y, REROLL_SIZE, REROLL_SIZE)) {
             return List.of(reroll.getMessage(), state.reroll().ok() ? muted(text("hint.reroll")) : bad(state.reroll().message()));
         }
+        if (edit.visible && inside(x, y, EDIT_X, REROLL_Y, REROLL_SIZE, REROLL_SIZE)) return List.of(edit.getMessage(), muted(text("editor.open.hint")));
         if (inside(x, y, SUM_X, BOUGHT_Y - 2, SUM_WIDTH, 12)) return Hints.change(table, true, priceReasons());
         if (inside(x, y, SUM_X, SOLD_Y - 2, SUM_WIDTH, 12)) return Hints.change(table, false, priceReasons());
         if (inside(x, y, MONEY_X, MONEY_Y, MONEY_WIDTH, MONEY_HEIGHT)) return List.of(Hints.emeralds(table.money()), muted(text("hint.money")));
@@ -719,6 +580,6 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
             return table.experience() > 0 ? List.of(experience, muted(text("hint.experience_gain", table.experience()))) : List.of(experience);
         }
         if (search.isMouseOver(mouseX, mouseY) && list.rows().isEmpty() && !search.getValue().isBlank()) return List.of(bad(text("hint.nothing_found")));
-        return shortened.stream().filter(label -> inside(x, y, label.x(), label.y() - 1, label.width(), 10)).findFirst().map(label -> List.of(label.full())).orElse(null);
+        return shortenedAt(x, y);
     }
 }

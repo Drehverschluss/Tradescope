@@ -1,0 +1,959 @@
+package com.drehverschluss.tradescope.client.screen;
+
+import static com.drehverschluss.tradescope.client.screen.Hints.bad;
+import static com.drehverschluss.tradescope.client.screen.Hints.muted;
+import static com.drehverschluss.tradescope.client.screen.Hints.text;
+
+import com.drehverschluss.tradescope.client.ClientEditing;
+import com.drehverschluss.tradescope.client.editor.Draft;
+import com.drehverschluss.tradescope.client.editor.DraftEntry;
+import com.drehverschluss.tradescope.client.editor.DraftPool;
+import com.drehverschluss.tradescope.client.editor.DraftPool.Side;
+import com.drehverschluss.tradescope.client.screen.EditorDialog.Choice;
+import com.drehverschluss.tradescope.client.style.Style;
+import com.drehverschluss.tradescope.client.style.StyleColor;
+import com.drehverschluss.tradescope.client.style.StyleSprite;
+import com.drehverschluss.tradescope.client.style.Styles;
+import com.drehverschluss.tradescope.trader.EditorFile;
+import com.drehverschluss.tradescope.trader.EditorFiles.Kind;
+import com.drehverschluss.tradescope.trader.EditorFiles.Result;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import javax.annotation.Nullable;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import org.lwjgl.glfw.GLFW;
+
+/**
+ * The editor for merchants, in the place of the trade window. Whatever is changed is only a {@link Draft} until the server has saved
+ * it. Items are taken from the inventory as a pattern: what is at the mouse pointer exists in this window alone, the inventory never
+ * changes. No slot of the menu is reachable while the window is open, so other mods find none to click, sort or empty either.
+ */
+public class EditorScreen extends MerchantWindow {
+    private static final int LEVELS_X = 37, LEVELS_Y = 20, LEVEL_SIZE = 12, LEVELS_SHOWN = 5;
+    private static final int FIELD_X = 110, FIELD_WIDTH = 94, VALUES_X = 113, ITEM_Y = 34, GOODS_X = 113, EXTRA_X = 159;
+    private static final int[] VALUES_Y = {55, 68, 81};
+    private static final int MINUS_X = 154, PLUS_X = 190, STEP_SIZE = 11, NUMBER_X = 165, NUMBER_WIDTH = 25, NUMBER_MIDDLE = 178;
+    private static final int CHANCE_X = 152, CHANCE_Y = 93, CHANCE_WIDTH = 50, STATUS_Y = 107;
+    private static final int WIDE_WIDTH = 88, MODE_Y = 34, RESTORE_Y = 97, NOTE_Y = 49, WHOLE_Y = 86;
+    private static final int RIGHT_X = 206, RIGHT_WIDTH = 66, NAME_Y = 38, DELETE_Y = 57, SAVE_Y = 76, BACK_Y = 97, BUTTON_HEIGHT = 16;
+    private static final int COLUMNS = 9, HOTBAR = 9, ROWS = 3;
+    private static final int LARGE_STEP = 10, MAX_DIGITS = 7;
+    private static final int GLOW = 0xFFFFD678, GLOW_FILL = 0x32FFD678, GLOW_WEAK = 0xFFB08054, GLOW_FILLED = 0x80B08054, TINY_GROUND = 0x90000000;
+    private static final List<String> CHANCES = List.of("rare", "normal", "often");
+
+    /**
+     * A place an item can be put into. The inventory uses them, and any other source of items can: a mod with a list of all items only
+     * has to ask for the places and hand over what was dropped there. The item is copied, nothing is ever used up.
+     *
+     * @param x      on the screen, like the other three
+     * @param filled there is something in it already, it would be replaced
+     * @param put    takes the item; true puts in or adds a single one, false all of them
+     */
+    public record ItemTarget(int x, int y, int width, int height, boolean filled, BiConsumer<ItemStack, Boolean> put) {
+        public boolean contains(double mouseX, double mouseY) {
+            return inside(mouseX, mouseY, x, y, width, height);
+        }
+    }
+
+    /** One number with its two buttons. */
+    private record Value(Component name, String shown, boolean enabled, boolean problem, IntConsumer step, Consumer<String> typed, List<Component> hint) {}
+
+    private enum Asked { NOTHING, SAVE, RESTORE }
+
+    private final TradeScreen parent;
+    private final EditorList list = new EditorList();
+    private final Deque<EditorDialog> dialogs = new ArrayDeque<>();
+    private Draft draft;
+    private DraftPool pool;
+    /** Null shows the page of the level. */
+    @Nullable
+    private DraftEntry selected;
+    private int firstPool;
+
+    /** At the mouse pointer. Only a picture of what is in the inventory. */
+    private ItemStack held = ItemStack.EMPTY;
+    private int heldFrom = -1;
+    /** The slot the present click has started on, -1 for none. */
+    private int pressedSlot = -1, pressedButton;
+    private boolean hotbar, scrolling;
+
+    private Asked asked = Asked.NOTHING;
+    private boolean confirmed, leaveWhenDone, leaving;
+
+    private final StyledButton[] levels = new StyledButton[LEVELS_SHOWN], minus = new StyledButton[VALUES_Y.length], plus = new StyledButton[VALUES_Y.length];
+    private StyledButton chance, together, restore, delete, save, back, edit, reroll;
+    /** Open while a number is typed in. */
+    @Nullable
+    private SearchBox number;
+    private int numberRow;
+    @Nullable
+    private Slot displaySlot;
+
+    public EditorScreen(TradeScreen parent, EditorFile file) {
+        super(parent.getMenu(), Minecraft.getInstance().player.getInventory(), parent.getTitle());
+        this.parent = parent;
+        load(file);
+        int level = draft.hasLevels() ? Math.clamp(menu.getTraderLevel(), 1, draft.pools().size()) - 1 : 0;
+        choose(draft.pools().get(level));
+        selected = first();
+        ClientEditing.takeKept(file).ifPresent(kept -> ask(text("editor.ask.kept"),
+            new Choice(text("editor.discard"), this::closeDialog),
+            new Choice(text("editor.continue"), () -> { closeDialog(); continueWith(kept); })));
+        file.broken().ifPresent(why -> ask(text(file.json().isEmpty() ? "editor.ask.broken_file" : "editor.ask.broken_parts", file.source(), why), new Choice(text("editor.ok"), this::closeDialog)));
+    }
+
+    @Override
+    Style style() {
+        return Styles.forEditor();
+    }
+
+    private void load(EditorFile file) {
+        draft = new Draft(file, Minecraft.getInstance().level.registryAccess());
+    }
+
+    private void continueWith(Draft kept) {
+        kept.continueWith(minecraft.level.registryAccess());
+        draft = kept;
+        choose(draft.pools().stream().filter(DraftPool::isChanged).findFirst().orElse(draft.pools().getFirst()));
+        selected = pool.entries(false).stream().filter(pool::isChanged).findFirst().orElse(first());
+    }
+
+    private int poolIndex() {
+        return Math.max(0, draft.pools().indexOf(pool));
+    }
+
+    /** The new state after saving, still at the same place. */
+    private void reload(EditorFile file) {
+        int level = poolIndex(), index = selected == null ? -1 : pool.entries(selected.buys()).indexOf(selected);
+        boolean buys = selected != null && selected.buys();
+        load(file);
+        choose(draft.pools().get(Math.min(level, draft.pools().size() - 1)));
+        if (index >= 0 && index < pool.entries(buys).size()) selected = pool.entries(buys).get(index);
+    }
+
+    @Nullable
+    private DraftEntry first() {
+        return !pool.entries(false).isEmpty() ? pool.entries(false).getFirst() : !pool.entries(true).isEmpty() ? pool.entries(true).getFirst() : null;
+    }
+
+    /** Shows the page of a level. */
+    private void choose(DraftPool pool) {
+        if (this.pool != pool) list.scrollTo(0);
+        this.pool = pool;
+        selected = null;
+        list.show(pool);
+    }
+
+    // ---------------------------------------------------------------- widgets
+
+    @Override
+    protected void init() {
+        super.init();
+        ClientEditing.forget(draft); // another window was in front of this one
+        for (Slot slot : menu.slots) slot.x = slot.y = HIDDEN;
+        for (int i = 0; i < LEVELS_SHOWN; i++) {
+            int index = i;
+            levels[i] = button(LEVELS_X + i * (LEVEL_SIZE + 1), LEVELS_Y + offsets.search(), LEVEL_SIZE, LEVEL_SIZE, Component.literal(""), null, 0, () -> level(index));
+        }
+        for (int i = 0; i < VALUES_Y.length; i++) {
+            int row = i;
+            minus[i] = button(MINUS_X, VALUES_Y[i], STEP_SIZE, STEP_SIZE, text("editor.less"), StyleSprite.ICON_MINUS, 5, () -> step(row, -1));
+            plus[i] = button(PLUS_X, VALUES_Y[i], STEP_SIZE, STEP_SIZE, text("editor.more"), StyleSprite.ICON_PLUS, 5, () -> step(row, 1));
+        }
+        chance = button(CHANCE_X, CHANCE_Y, CHANCE_WIDTH, LEVEL_SIZE, Component.literal(""), null, 0, () -> selected.setChance(CHANCES.get((CHANCES.indexOf(selected.chance()) + 1) % CHANCES.size())));
+        together = button(VALUES_X, MODE_Y, WIDE_WIDTH, 14, Component.literal(""), null, 0, () -> pool.drawTogether(!pool.drawsTogether()));
+        restore = button(VALUES_X, RESTORE_Y, WIDE_WIDTH, 14, text("editor.restore"), null, 0, this::askRestore);
+        delete = button(RIGHT_X, DELETE_Y, RIGHT_WIDTH, BUTTON_HEIGHT, text("editor.delete"), null, 0, this::delete);
+        save = button(RIGHT_X, SAVE_Y, RIGHT_WIDTH, BUTTON_HEIGHT, text("editor.save"), null, 0, () -> { if (draft.isChanged()) save(); });
+        back = button(RIGHT_X, BACK_Y, RIGHT_WIDTH, BUTTON_HEIGHT + 1, text("editor.back"), null, 0, this::leave);
+        edit = button(TradeScreen.EDIT_X, TradeScreen.REROLL_Y, TradeScreen.REROLL_SIZE, TradeScreen.REROLL_SIZE, text("editor.close"), StyleSprite.ICON_EDIT, 8, this::leave);
+        edit.selected = true;
+        reroll = button(TradeScreen.REROLL_X, TradeScreen.REROLL_Y, TradeScreen.REROLL_SIZE, TradeScreen.REROLL_SIZE, text("screen.reroll"), StyleSprite.ICON_REROLL, 8, () -> ClientEditing.roll(menu));
+        number = null;
+        if (!dialogs.isEmpty()) dialogs.getFirst().layout(font, width, height, this::style);
+        update();
+    }
+
+    private StyledButton button(int x, int y, int width, int height, Component name, @Nullable StyleSprite icon, int iconSize, Runnable action) {
+        StyledButton button = addRenderableWidget(new StyledButton(left + x, top + y, width, height, name, icon, iconSize, action));
+        button.style = this::style;
+        return button;
+    }
+
+    private boolean isBusy() {
+        return ClientEditing.isWaiting(menu);
+    }
+
+    private boolean canSave() {
+        return draft.isChanged() && draft.unfinished() == null && !draft.isEmpty();
+    }
+
+    /** Everything that depends on the draft. */
+    private void update() {
+        boolean busy = isBusy();
+        list.show(pool);
+        for (int i = 0; i < LEVELS_SHOWN; i++) {
+            boolean more = draft.pools().size() > LEVELS_SHOWN && i == LEVELS_SHOWN - 1;
+            levels[i].visible = more || firstPool + i < draft.pools().size();
+            levels[i].setMessage(Component.literal(more ? ">" : draft.hasLevels() ? "" + (i + 1) : "" + (firstPool + i + 1)));
+            levels[i].selected = !more && levels[i].visible && draft.pools().get(firstPool + i) == pool;
+        }
+        List<Value> values = values();
+        for (int i = 0; i < VALUES_Y.length; i++) {
+            minus[i].visible = plus[i].visible = i < values.size();
+            minus[i].active = plus[i].active = i < values.size() && values.get(i).enabled() && !busy;
+        }
+        boolean readable = selected != null && selected.kind() != DraftEntry.Kind.BROKEN;
+        chance.visible = readable;
+        chance.active = readable && pool.isDrawn(selected.buys()) && !busy;
+        if (readable) chance.setMessage(text("editor.chance." + selected.chance()));
+        together.visible = restore.visible = selected == null;
+        together.active = !busy;
+        together.setMessage(text(pool.drawsTogether() ? "editor.together" : "editor.apart"));
+        restore.active = !busy && (draft.isChanged() || !draft.file().source().isEmpty() && !draft.file().dataPack());
+        delete.active = selected != null && !busy;
+        boolean changed = draft.isChanged();
+        save.active = !busy && (!changed || canSave());
+        save.color = changed ? StyleColor.FIELD_PROBLEM : StyleColor.FIELD_GAIN;
+        save.setMessage(text(busy && asked == Asked.SAVE ? "editor.saving" : changed ? "editor.save" : "editor.saved"));
+        reroll.active = !busy && !changed;
+    }
+
+    private void level(int button) {
+        if (draft.pools().size() > LEVELS_SHOWN && button == LEVELS_SHOWN - 1) {
+            firstPool = firstPool + LEVELS_SHOWN - 1 >= draft.pools().size() ? 0 : firstPool + LEVELS_SHOWN - 1;
+            return;
+        }
+        choose(draft.pools().get(firstPool + button));
+    }
+
+    // ---------------------------------------------------------------- numbers
+
+    private List<Value> values() {
+        if (selected == null) {
+            if (pool.drawsTogether()) return List.of(pick(Side.BOTH, "editor.draws"));
+            return List.of(pick(Side.SELLS, "editor.goods"), pick(Side.BUYS, "screen.wants"));
+        }
+        DraftEntry entry = selected;
+        if (entry.kind() == DraftEntry.Kind.BROKEN) return List.of();
+        boolean item = entry.kind() == DraftEntry.Kind.ITEM, random = entry.kind() == DraftEntry.Kind.ORIGINAL;
+        List<Component> steps = List.of(muted(text("editor.hint.steps")));
+        List<Component> price = new ArrayList<>(List.of(text(entry.buys() ? "editor.hint.price_buys" : random ? "editor.hint.price_random" : "editor.hint.price")));
+        price.addAll(steps);
+        return List.of(
+            new Value(text("editor.count"), random ? "-" : "" + entry.count(), item, false, by -> entry.setCount(entry.count() + by), typed -> number(typed, entry::setCount),
+                item ? steps : List.of(text(random ? "editor.hint.random" : "editor.hint.tag", entry.tag()))),
+            new Value(text("editor.price"), entry.priceText(), true, entry.missing() != null, by -> price(() -> entry.stepPrice(by)), typed -> price(() -> {
+                if (typed.isEmpty()) entry.setPrice(null);
+                else number(typed, entry::setPrice);
+            }), price),
+            new Value(text("editor.stock"), entry.limit() == 0 ? "..." : TradeScreen.number(entry.limit()), true, false, by -> entry.setLimit(entry.limit() + by), typed -> {
+                if (typed.isEmpty()) entry.resetLimit();
+                else number(typed, entry::setLimit);
+            }, List.of(text("editor.hint.stock"), steps.getFirst())));
+    }
+
+    private Value pick(Side side, String name) {
+        int[] now = pool.pick(side);
+        String shown = now == null ? text("editor.all").getString() : now[0] == now[1] ? "" + now[0] : now[0] + "-" + now[1];
+        return new Value(text(name), shown, true, false, by -> pool.stepPick(side, by), typed -> {
+            if (typed.isEmpty()) pool.setPick(side, null);
+            String[] parts = typed.split("-");
+            if (parts.length == 1) number(parts[0], n -> pool.setPick(side, new int[] {n, n}));
+            else if (parts.length == 2) number(parts[0], from -> number(parts[1], to -> pool.setPick(side, new int[] {Math.min(from, to), Math.max(from, to)})));
+        }, List.of(text(side == Side.BOTH ? "editor.hint.draws" : "editor.hint.draws_one"), muted(text("editor.hint.steps"))));
+    }
+
+    private static void number(String typed, IntConsumer use) {
+        if (typed.matches("\\d{1,9}")) use.accept(Integer.parseInt(typed));
+    }
+
+    /** Emeralds need one of the two places for things to give. */
+    private void price(Runnable change) {
+        int before = selected.extras().size();
+        if (before > 1 && selected.kind() == DraftEntry.Kind.ITEM) {
+            refuse(text("editor.notice.two_extras"));
+            return;
+        }
+        change.run();
+    }
+
+    private void step(int row, int by) {
+        List<Value> values = values();
+        if (row < values.size() && values.get(row).enabled()) values.get(row).step().accept(hasShiftDown() ? by * LARGE_STEP : by);
+    }
+
+    private void openNumber(int row) {
+        closeNumber(true);
+        Value value = values().get(row);
+        if (!value.enabled()) return;
+        numberRow = row;
+        number = addRenderableWidget(new SearchBox(font, left + NUMBER_X, top + VALUES_Y[row], NUMBER_WIDTH, STEP_SIZE, null));
+        number.style = this::style;
+        number.setMaxLength(MAX_DIGITS);
+        number.setFilter(typed -> typed.matches(selected == null ? "[\\d-]*" : "\\d*"));
+        if (value.shown().matches("[\\d-]+")) number.setValue(value.shown());
+        number.moveCursorToEnd(false);
+        number.setHighlightPos(0);
+        setFocused(number);
+    }
+
+    private void closeNumber(boolean use) {
+        if (number == null) return;
+        SearchBox box = number;
+        number = null;
+        removeWidget(box);
+        setFocused(null);
+        List<Value> values = values();
+        if (use && numberRow < values.size() && !box.getValue().equals(values.get(numberRow).shown())) values.get(numberRow).typed().accept(box.getValue());
+    }
+
+    // ---------------------------------------------------------------- items
+
+    /** Every place this item can be put into right now. */
+    public List<ItemTarget> itemTargets() {
+        List<ItemTarget> targets = new ArrayList<>();
+        if (isBusy() || !dialogs.isEmpty()) return targets;
+        for (EditorList.Row row : list.rows()) {
+            if (!list.isVisible(row)) continue;
+            DraftEntry entry = row.entry();
+            if (entry == null) targets.add(target(OfferList.ROW_X, row.y() - list.scroll(), false, (stack, one) -> create(row.buys(), stack, one)));
+            else if (entry.kind() == DraftEntry.Kind.ITEM) targets.add(target(OfferList.ROW_X, row.y() - list.scroll(), true, (stack, one) -> replace(entry, stack, one)));
+        }
+        if (selected == null) return targets;
+        DraftEntry entry = selected;
+        if (entry.kind() == DraftEntry.Kind.ITEM) targets.add(target(GOODS_X, ITEM_Y, true, (stack, one) -> replace(entry, stack, one)));
+        if (entry.kind() == DraftEntry.Kind.ITEM || entry.kind() == DraftEntry.Kind.TAG) {
+            for (int i = 0; i < entry.extraPlaces(); i++) {
+                int place = i;
+                targets.add(target(EXTRA_X + i * 18, ITEM_Y, i < entry.extras().size(), (stack, one) -> extra(entry, place, stack, one)));
+            }
+        }
+        return targets;
+    }
+
+    private ItemTarget target(int x, int y, boolean filled, BiConsumer<ItemStack, Boolean> put) {
+        return new ItemTarget(left + x, top + y, 18, 18, filled, put);
+    }
+
+    /** What is in a place after a click: everything, a single one, or one more of the same. */
+    private static ItemStack put(ItemStack before, ItemStack stack, boolean one) {
+        int most = stack.getMaxStackSize();
+        if (!one) return stack.copyWithCount(Math.min(most, stack.getCount()));
+        return stack.copyWithCount(ItemStack.isSameItemSameComponents(before, stack) ? Math.min(most, before.getCount() + 1) : 1);
+    }
+
+    private void create(boolean buys, ItemStack stack, boolean one) {
+        DraftEntry entry = pool.add(buys, put(ItemStack.EMPTY, stack, one));
+        if (entry == null) {
+            refuse(text("editor.notice.item"));
+            return;
+        }
+        selected = entry;
+        list.show(pool);
+        list.reveal(entry);
+        play(SoundEvents.UI_BUTTON_CLICK.value());
+    }
+
+    private void replace(DraftEntry entry, ItemStack stack, boolean one) {
+        if (entry.setItem(put(entry.stack(), stack, one))) play(SoundEvents.UI_BUTTON_CLICK.value());
+        else refuse(text("editor.notice.item"));
+        selected = entry;
+    }
+
+    private void extra(DraftEntry entry, int place, ItemStack stack, boolean one) {
+        if (entry.price() != null && entry.price() > DraftEntry.MAX_PRICE) {
+            refuse(text("editor.notice.high_price", DraftEntry.MAX_PRICE));
+            return;
+        }
+        List<ItemStack> extras = new ArrayList<>(entry.extras());
+        ItemStack now = put(place < extras.size() ? extras.get(place) : ItemStack.EMPTY, stack, one);
+        if (place < extras.size()) extras.set(place, now);
+        else extras.add(now);
+        if (entry.setExtras(extras)) play(SoundEvents.UI_BUTTON_CLICK.value());
+        else refuse(text("editor.notice.item"));
+    }
+
+    /** With an empty hand: takes something extra out again, or changes its number. */
+    private void changeExtra(int place, int by) {
+        List<ItemStack> extras = new ArrayList<>(selected.extras());
+        if (by == 0) extras.remove(place);
+        else extras.set(place, extras.get(place).copyWithCount(Math.clamp(extras.get(place).getCount() + by, 1, extras.get(place).getMaxStackSize())));
+        selected.setExtras(extras);
+    }
+
+    private void refuse(Component why) {
+        showNotice(why);
+        play(SoundEvents.VILLAGER_NO);
+    }
+
+    /** What the inventory shows in this slot: without what is at the pointer. */
+    private ItemStack inventory(int slot) {
+        ItemStack stack = minecraft.player.getInventory().getItem(slot);
+        if (slot != heldFrom || held.isEmpty() || !ItemStack.isSameItemSameComponents(stack, held)) return stack;
+        return stack.getCount() <= held.getCount() ? ItemStack.EMPTY : stack.copyWithCount(stack.getCount() - held.getCount());
+    }
+
+    private void take(int slot, boolean half) {
+        ItemStack stack = minecraft.player.getInventory().getItem(slot);
+        putBack();
+        if (stack.isEmpty()) return;
+        held = stack.copyWithCount(half ? Math.ceilDiv(stack.getCount(), 2) : stack.getCount());
+        heldFrom = slot;
+    }
+
+    private void putBack() {
+        held = ItemStack.EMPTY;
+        heldFrom = -1;
+    }
+
+    private void drop(ItemTarget target, boolean one) {
+        target.put().accept(held.copy(), one);
+        if (one) held.shrink(1);
+        if (!one || held.isEmpty()) putBack();
+    }
+
+    /** The slot of the inventory at this place of the window, -1 if there is none. */
+    private int slotAt(double x, double y) {
+        if (!inside(x, y, TradeScreen.INVENTORY_X, TradeScreen.INVENTORY_Y, COLUMNS * 18, ROWS * 18)) return -1;
+        int slot = (int) (x - TradeScreen.INVENTORY_X) / 18 + (int) (y - TradeScreen.INVENTORY_Y) / 18 * COLUMNS;
+        return !hotbar ? slot + HOTBAR : slot < HOTBAR ? slot : -1;
+    }
+
+    @Nullable
+    private ItemTarget targetAt(double mouseX, double mouseY) {
+        return itemTargets().stream().filter(target -> target.contains(mouseX, mouseY)).findFirst().orElse(null);
+    }
+
+    // ---------------------------------------------------------------- saving and leaving
+
+    private void ask(Component text, Choice... choices) {
+        dialogs.add(new EditorDialog(text, choices));
+        if (minecraft != null) dialogs.getFirst().layout(font, width, height, this::style);
+    }
+
+    private void closeDialog() {
+        dialogs.poll();
+        if (!dialogs.isEmpty()) dialogs.getFirst().layout(font, width, height, this::style);
+    }
+
+    private Choice goOn(String label) {
+        return new Choice(text(label), () -> { closeDialog(); leaveWhenDone = false; confirmed = false; });
+    }
+
+    private void delete() {
+        List<DraftEntry> entries = pool.entries(selected.buys());
+        int index = entries.indexOf(selected);
+        pool.remove(selected);
+        selected = entries.isEmpty() ? first() : entries.get(Math.min(index, entries.size() - 1));
+    }
+
+    private void save() {
+        if (isBusy() || !canSave()) return;
+        asked = Asked.SAVE;
+        if (!ClientEditing.save(menu, draft, confirmed)) {
+            asked = Asked.NOTHING;
+            leaveWhenDone = confirmed = false;
+            refuse(text("editor.answer.too_large"));
+        }
+    }
+
+    private void restore() {
+        asked = Asked.RESTORE;
+        ClientEditing.restore(menu, draft.base());
+    }
+
+    private void askRestore() {
+        EditorFile file = draft.file();
+        boolean hasFile = !file.source().isEmpty() && !file.dataPack();
+        ask(text(hasFile ? "editor.ask.restore" : "editor.ask.restore_draft", draft.trader()), new Choice(text("editor.restore.yes"), () -> {
+            closeDialog();
+            if (hasFile) restore();
+            else reload(file);
+        }), goOn("editor.cancel"));
+    }
+
+    /** Back to the trade window, with a question if something would be lost. */
+    private void leave() {
+        closeNumber(true);
+        if (!draft.isChanged()) {
+            close();
+            return;
+        }
+        Choice discard = new Choice(text("editor.discard"), this::close), stay = goOn("editor.stay");
+        if (!canSave()) ask(text("editor.ask.unfinished", problem()), discard, stay);
+        else ask(text("editor.ask.unsaved"), new Choice(text("editor.save"), () -> { closeDialog(); leaveWhenDone = true; save(); }), discard, stay);
+    }
+
+    private void close() {
+        leaving = true;
+        minecraft.setScreen(parent);
+    }
+
+    /** Escape, the inventory key and other mods. The menu stays open, the trade window is back. */
+    @Override
+    public void onClose() {
+        if (dialogs.isEmpty()) leave();
+    }
+
+    /** Also if the merchant is gone, the player is hurt or the connection breaks. */
+    @Override
+    public void removed() {
+        super.removed();
+        if (!leaving && draft.isChanged()) ClientEditing.keep(draft);
+    }
+
+    /** What keeps the draft from being saved. */
+    private Component problem() {
+        Draft.Unfinished unfinished = draft.unfinished();
+        return unfinished != null ? unfinished.entry().missing() : text("editor.missing.everything");
+    }
+
+    public void receive(Result result) {
+        Asked before = asked;
+        asked = Asked.NOTHING;
+        switch (result.kind()) {
+            case OPENED -> result.file().ifPresent(this::reload);
+            case SAVED, RESTORED -> {
+                confirmed = false;
+                result.file().ifPresent(this::reload);
+                play(SoundEvents.VILLAGER_YES);
+                Runnable next = leaveWhenDone ? this::close : this::closeDialog;
+                Component done = text(result.kind() == Kind.SAVED ? "editor.answer.saved" : "editor.answer.restored");
+                Component more = result.message().<Component>map(message -> done.copy().append(" ").append(message)).orElse(done);
+                if (result.rollNeeded()) {
+                    ask(more.copy().append(" ").append(text(menu.getTraderXp() > 0 ? "editor.ask.roll_experienced" : "editor.ask.roll")),
+                        new Choice(text("screen.reroll"), () -> { ClientEditing.roll(menu); next.run(); }), new Choice(text("editor.later"), next));
+                } else if (result.message().isPresent()) ask(more, new Choice(text("editor.ok"), next));
+                else {
+                    (leaveWhenDone ? parent : this).showNotice(done, ChatFormatting.GREEN);
+                    if (leaveWhenDone) close();
+                }
+                leaveWhenDone = false;
+            }
+            case ROLLED -> {
+                showNotice(text("editor.answer.rolled"), ChatFormatting.GREEN);
+                play(SoundEvents.VILLAGER_YES);
+            }
+            case CHANGED -> result.file().ifPresent(file -> ask(text("editor.ask.changed"),
+                new Choice(text(before == Asked.RESTORE ? "editor.restore.yes" : "editor.overwrite"), () -> {
+                    closeDialog();
+                    draft.replaces(file.base());
+                    if (before == Asked.RESTORE) restore();
+                    else save();
+                }),
+                new Choice(text("editor.reload"), () -> { closeDialog(); leaveWhenDone = confirmed = false; reload(file); }), goOn("editor.stay")));
+            case BROKEN -> ask(text("editor.ask.replace_broken"), new Choice(text("editor.overwrite"), () -> { closeDialog(); confirmed = true; save(); }), goOn("editor.stay"));
+            case REFUSED -> {
+                play(SoundEvents.VILLAGER_NO);
+                leaveWhenDone = confirmed = false;
+                ask(result.message().orElse(Component.empty()), new Choice(text("editor.ok"), this::closeDialog));
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- mouse and keys
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (!dialogs.isEmpty()) {
+            dialogs.getFirst().click(mouseX, mouseY, button);
+            return true;
+        }
+        update();
+        if (number != null) {
+            if (number.isMouseOver(mouseX, mouseY)) return super.mouseClicked(mouseX, mouseY, button);
+            closeNumber(true);
+            update();
+        }
+        double x = mouseX - left, y = mouseY - top;
+        boolean overButton = children().stream().anyMatch(child -> child.isMouseOver(mouseX, mouseY));
+        if (button == 0 && !isBusy() && inside(x, y, RIGHT_X, SAVE_Y, RIGHT_WIDTH, BUTTON_HEIGHT) && draft.unfinished() != null) jump(draft.unfinished()); // it is grey then
+        else if (!isBusy() && !overButton && (button == 0 || button == 1)) clickPlace(x, y, mouseX, mouseY, button);
+        else if (overButton) super.mouseClicked(mouseX, mouseY, button);
+        if (number == null) setFocused(null); // or Enter would press the button again
+        return true;
+    }
+
+    private void jump(Draft.Unfinished unfinished) {
+        choose(unfinished.pool());
+        if (!draft.hasLevels()) firstPool = draft.pools().size() > LEVELS_SHOWN ? poolIndex() / (LEVELS_SHOWN - 1) * (LEVELS_SHOWN - 1) : 0;
+        selected = unfinished.entry();
+        list.reveal(selected);
+        play(SoundEvents.UI_BUTTON_CLICK.value());
+    }
+
+    /** A click on anything that is no button. */
+    private void clickPlace(double x, double y, double mouseX, double mouseY, int button) {
+        if (button == 0 && list.maxScroll() > 0 && inside(x, y, TradeScreen.SCROLLER_X, TradeScreen.SCROLLER_Y, TradeScreen.SCROLLER_WIDTH, TradeScreen.SCROLL_TRACK)) {
+            scrolling = true;
+            dragScroller(y);
+            return;
+        }
+        int tab = tabAt(x, y);
+        if (tab >= 0) {
+            hotbar = tab == 1;
+            return;
+        }
+        int slot = slotAt(x, y);
+        if (!held.isEmpty()) {
+            ItemTarget target = targetAt(mouseX, mouseY);
+            if (target != null) drop(target, button == 1);
+            else if (slot >= 0 && slot != heldFrom) take(slot, button == 1);
+            else putBack();
+            return;
+        }
+        if (slot >= 0) {
+            if (hasShiftDown()) {
+                ItemStack stack = minecraft.player.getInventory().getItem(slot);
+                if (!stack.isEmpty()) create(false, stack, button == 1);
+                return;
+            }
+            take(slot, button == 1);
+            pressedSlot = slot;
+            pressedButton = button;
+            return;
+        }
+        var row = list.rowAt(x, y);
+        if (row.isPresent()) {
+            if (row.get().entry() != null) {
+                selected = row.get().entry();
+                play(SoundEvents.UI_BUTTON_CLICK.value());
+            }
+            return;
+        }
+        int extra = extraAt(x, y);
+        if (extra >= 0) changeExtra(extra, 0);
+        else if (button == 0 && valueAt(x, y) >= 0 && x >= NUMBER_X) openNumber(valueAt(x, y));
+    }
+
+    /** Number of the filled place for something extra, -1 if the mouse is on none. */
+    private int extraAt(double x, double y) {
+        if (selected == null || selected.kind() != DraftEntry.Kind.ITEM && selected.kind() != DraftEntry.Kind.TAG) return -1;
+        for (int i = 0; i < selected.extras().size(); i++) if (inside(x, y, EXTRA_X + i * 18, ITEM_Y, 18, 18)) return i;
+        return -1;
+    }
+
+    private int valueAt(double x, double y) {
+        for (int i = 0; i < values().size(); i++) if (inside(x, y, VALUES_X, VALUES_Y[i], PLUS_X + STEP_SIZE - VALUES_X, STEP_SIZE)) return i;
+        return -1;
+    }
+
+    /** 0 for the inventory, 1 for the hotbar, -1 for none of the two words. */
+    private int tabAt(double x, double y) {
+        if (!inside(x, y, TradeScreen.INVENTORY_X, tabsY() - 1, COLUMNS * 18, 9)) return -1;
+        int first = font.width(text("editor.inventory")), second = tabX();
+        return x < TradeScreen.INVENTORY_X + 1 + first ? 0 : x >= second && x < second + font.width(text("editor.hotbar")) ? 1 : -1;
+    }
+
+    private int tabX() {
+        return TradeScreen.INVENTORY_X + 1 + font.width(text("editor.inventory")) + 10;
+    }
+
+    private int tabsY() {
+        return TradeScreen.INVENTORY_Y - 9 + offsets.headings();
+    }
+
+    private void dragScroller(double y) {
+        double share = (y - TradeScreen.SCROLLER_Y - TradeScreen.SCROLLER_HEIGHT / 2.0) / (TradeScreen.SCROLL_TRACK - TradeScreen.SCROLLER_HEIGHT);
+        list.scrollTo((int) Math.round(share * list.maxScroll()));
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (scrolling) dragScroller(mouseY - top);
+        else if (number != null) number.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return true;
+    }
+
+    /** Letting go somewhere else than in the slot where the click started: the item was dragged there. */
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        scrolling = false;
+        int from = pressedSlot;
+        pressedSlot = -1;
+        if (from < 0 || button != pressedButton || held.isEmpty() || !dialogs.isEmpty() || slotAt(mouseX - left, mouseY - top) == from) return true;
+        ItemTarget target = targetAt(mouseX, mouseY);
+        if (target != null) drop(target, false);
+        putBack();
+        return true;
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (!dialogs.isEmpty() || isBusy() || scrollY == 0) return true;
+        double x = mouseX - left, y = mouseY - top;
+        int by = (scrollY > 0 ? 1 : -1) * (hasShiftDown() ? LARGE_STEP : 1);
+        if (inside(x, y, 0, 0, TradeScreen.SCROLLER_X + TradeScreen.SCROLLER_WIDTH + 1, HEIGHT)) list.scrollBy(scrollY);
+        else if (extraAt(x, y) >= 0) changeExtra(extraAt(x, y), by);
+        else if (valueAt(x, y) >= 0 && number == null && values().get(valueAt(x, y)).enabled()) values().get(valueAt(x, y)).step().accept(by);
+        return true;
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (!dialogs.isEmpty()) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) dialogs.getFirst().dismiss();
+            return true;
+        }
+        if (number != null) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) closeNumber(false);
+            else if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER || keyCode == GLFW.GLFW_KEY_TAB) closeNumber(true);
+            else number.keyPressed(keyCode, scanCode, modifiers);
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE && !held.isEmpty()) {
+            putBack();
+            return true;
+        }
+        for (int i = 0; i < HOTBAR && !isBusy(); i++) {
+            if (!minecraft.options.keyHotbarSlots[i].matches(keyCode, scanCode)) continue;
+            take(i, false);
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_TAB || keyCode >= GLFW.GLFW_KEY_RIGHT && keyCode <= GLFW.GLFW_KEY_UP) return true; // no button has the focus here
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    // ---------------------------------------------------------------- drawing
+
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        followStyle();
+        update();
+        boolean covered = !dialogs.isEmpty();
+        int x = covered ? HIDDEN : mouseX, y = covered ? HIDDEN : mouseY;
+        super.render(graphics, x, y, partialTick);
+        notice(graphics);
+        if (covered) dialogs.getFirst().render(graphics, font, style(), mouseX, mouseY, partialTick);
+        else if (held.isEmpty()) tooltip(graphics, mouseX, mouseY);
+        else {
+            graphics.pose().pushPose();
+            graphics.pose().translate(0, 0, 370); // in front of everything, like the item at the pointer in the game
+            graphics.renderItem(held, mouseX - 8, mouseY - 8);
+            graphics.renderItemDecorations(font, held, mouseX - 8, mouseY - 8);
+            graphics.pose().popPose();
+        }
+    }
+
+    @Override
+    protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
+        Style style = style();
+        shortened.clear();
+        graphics.pose().pushPose();
+        graphics.pose().translate(left, top, 0);
+        background(graphics, style, style.background().editor(), style.background().linear());
+        int headings = TradeScreen.HEADING_Y + offsets.headings(), x = mouseX - left, y = mouseY - top;
+        label(graphics, style, text("editor.title", draft.trader()), 8, 8, TradeScreen.EDIT_X - 12);
+        label(graphics, style, text(draft.hasLevels() ? "editor.levels" : "editor.groups"), 8, headings, LEVELS_X - 10);
+        list.draw(this, graphics, style, pool, selected, list.rowAt(x, y).orElse(null));
+        if (selected != null) entry(graphics, style, headings, x, y);
+        else pool(graphics, style, headings);
+        values(graphics, style);
+        label(graphics, style, text("editor.for_all"), RIGHT_X + 1, headings, RIGHT_WIDTH);
+        traderName(graphics, style);
+        inventory(graphics, style, x, y);
+        graphics.pose().popPose();
+    }
+
+    /** In two lines if one is too short. */
+    private void traderName(GuiGraphics graphics, Style style) {
+        String name = draft.trader().getString();
+        int space = name.indexOf(' ');
+        List<String> lines = font.width(name) > RIGHT_WIDTH - 4 && space > 0 ? List.of(name.substring(0, space), name.substring(space + 1)) : List.of(name);
+        for (int i = 0; i < lines.size(); i++) {
+            int y = NAME_Y + i * 9 - (lines.size() - 1) * 4;
+            String line = fit(Component.literal(lines.get(i)), RIGHT_X + 2, y, RIGHT_WIDTH - 4);
+            graphics.drawString(font, line, RIGHT_X + (RIGHT_WIDTH - font.width(line) + 1) / 2, y, style.color(StyleColor.FIELD_TEXT));
+        }
+    }
+
+    private void slot(GuiGraphics graphics, Style style, ItemStack stack, int slotX, int slotY, int x, int y) {
+        slots(graphics, style, StyleSprite.SLOT_LIST, slotX, slotY, 1, 1);
+        if (!stack.isEmpty()) item(graphics, stack, stack.getCount(), null, slotX + 1, slotY + 1);
+        if (inside(x, y, slotX, slotY, 18, 18)) highlight(graphics, slotX + 1, slotY + 1);
+    }
+
+    /** The middle: one entry. */
+    private void entry(GuiGraphics graphics, Style style, int headings, int x, int y) {
+        label(graphics, style, text(selected.buys() ? "screen.wants" : "editor.goods"), FIELD_X + 1, headings, EXTRA_X - FIELD_X - 4);
+        slot(graphics, style, EditorList.shown(selected), GOODS_X, ITEM_Y, x, y);
+        if (selected.isLocked()) lock(graphics, style, GOODS_X + 1, ITEM_Y + 1);
+        if (selected.kind() == DraftEntry.Kind.BROKEN) {
+            List<FormattedCharSequence> lines = font.split(selected.problem() == null ? text("editor.entry") : selected.problem(), FIELD_WIDTH - 8);
+            for (int i = 0; i < Math.min(6, lines.size()); i++) graphics.drawString(font, lines.get(i), VALUES_X, VALUES_Y[0] + i * 10, style.color(StyleColor.FIELD_PROBLEM));
+            return;
+        }
+        if (selected.kind() != DraftEntry.Kind.ITEM) tiny(graphics, style, selected.kind() == DraftEntry.Kind.TAG ? "editor.tiny.tag" : "editor.tiny.random", GOODS_X + 20, ITEM_Y + 7, StyleColor.FIELD_TEXT);
+        label(graphics, style, text("editor.extra"), EXTRA_X, headings, FIELD_X + FIELD_WIDTH - EXTRA_X);
+        if (selected.kind() != DraftEntry.Kind.ORIGINAL || !selected.extras().isEmpty()) {
+            List<ItemStack> extras = selected.extras();
+            for (int i = 0; i < Math.max(selected.extraPlaces(), extras.size()); i++) slot(graphics, style, i < extras.size() ? extras.get(i) : ItemStack.EMPTY, EXTRA_X + i * 18, ITEM_Y, x, y);
+        }
+        graphics.drawString(font, text("editor.chance"), VALUES_X, CHANCE_Y + 2, style.color(StyleColor.FIELD_TEXT));
+        boolean swap = selected.price() != null && selected.price() == 0;
+        if (selected.missing() != null) tiny(graphics, style, swap ? "editor.tiny.no_extra" : "editor.tiny.no_price", VALUES_X, STATUS_Y, StyleColor.FIELD_PROBLEM);
+        else if (swap) tiny(graphics, style, "editor.tiny.swap", VALUES_X, STATUS_Y, StyleColor.FIELD_PAYOUT);
+    }
+
+    /** The middle: the page of a level. */
+    private void pool(GuiGraphics graphics, Style style, int headings) {
+        label(graphics, style, pool.title(), FIELD_X + 1, headings, FIELD_WIDTH - 2);
+        if (draft.addsOnly()) tiny(graphics, style, "editor.tiny.adds", VALUES_X, NOTE_Y, StyleColor.FIELD_TEXT);
+        else if (!pool.isInFile() && !pool.isChanged()) tiny(graphics, style, "editor.tiny.normal", VALUES_X, NOTE_Y, StyleColor.FIELD_TEXT);
+        graphics.drawString(font, fit(text("editor.whole_trader"), VALUES_X, WHOLE_Y, WIDE_WIDTH), VALUES_X, WHOLE_Y, style.color(StyleColor.FIELD_TEXT));
+    }
+
+    /** Small capital letters. Their own dark ground makes them readable on every style. */
+    private static void tiny(GuiGraphics graphics, Style style, String key, int x, int y, StyleColor color) {
+        String text = text(key, "").getString().trim();
+        if (!TinyFont.canWrite(text)) return;
+        graphics.fill(x - 1, y - 1, x + TinyFont.width(text) + 1, y + 6, TINY_GROUND);
+        TinyFont.draw(graphics, text, x, y, style.color(color));
+    }
+
+    private void values(GuiGraphics graphics, Style style) {
+        List<Value> values = values();
+        for (int i = 0; i < values.size(); i++) {
+            Value value = values.get(i);
+            graphics.drawString(font, fit(value.name(), VALUES_X, VALUES_Y[i] + 2, MINUS_X - VALUES_X - 2), VALUES_X, VALUES_Y[i] + 2, style.color(StyleColor.FIELD_TEXT));
+            if (number != null && numberRow == i) continue;
+            int color = style.color(value.problem() ? StyleColor.FIELD_PROBLEM : StyleColor.FIELD_TEXT);
+            if (font.width(value.shown()) <= NUMBER_WIDTH) graphics.drawString(font, value.shown(), NUMBER_MIDDLE - font.width(value.shown()) / 2, VALUES_Y[i] + 2, color);
+            else if (TinyFont.canWrite(value.shown())) TinyFont.draw(graphics, value.shown(), NUMBER_MIDDLE - TinyFont.width(value.shown()) / 2, VALUES_Y[i] + 3, color);
+        }
+    }
+
+    private void inventory(GuiGraphics graphics, Style style, int x, int y) {
+        for (int tab = 0; tab < 2; tab++) {
+            boolean shown = hotbar == (tab == 1);
+            graphics.drawString(font, text(tab == 0 ? "editor.inventory" : "editor.hotbar"), tab == 0 ? TradeScreen.INVENTORY_X + 1 : tabX(), tabsY(),
+                style.color(shown || tabAt(x, y) == tab ? StyleColor.TEXT : StyleColor.PRICE_OLD), style.textShadow());
+        }
+        slots(graphics, style, StyleSprite.SLOT, TradeScreen.INVENTORY_X, TradeScreen.INVENTORY_Y, COLUMNS, hotbar ? 1 : ROWS);
+        for (int i = 0; i < (hotbar ? HOTBAR : COLUMNS * ROWS); i++) {
+            ItemStack stack = inventory(hotbar ? i : i + HOTBAR);
+            int slotX = TradeScreen.INVENTORY_X + i % COLUMNS * 18, slotY = TradeScreen.INVENTORY_Y + i / COLUMNS * 18;
+            if (!stack.isEmpty()) item(graphics, stack, stack.getCount(), null, slotX + 1, slotY + 1);
+            if (inside(x, y, slotX, slotY, 18, 18)) highlight(graphics, slotX + 1, slotY + 1);
+        }
+    }
+
+    /** In front of the buttons: unsaved levels, and the places the item at the pointer fits into. */
+    @Override
+    protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
+        Style style = style();
+        for (int i = 0; i < LEVELS_SHOWN; i++) {
+            StyledButton button = levels[i];
+            boolean isLevel = button.visible && !(draft.pools().size() > LEVELS_SHOWN && i == LEVELS_SHOWN - 1);
+            if (isLevel && draft.pools().get(firstPool + i).isChanged()) EditorList.dot(graphics, style, button.getX() - leftPos + LEVEL_SIZE - 3, button.getY() - topPos - 1);
+        }
+        if (held.isEmpty()) return;
+        graphics.pose().pushPose();
+        graphics.pose().translate(-leftPos, -topPos, 300);
+        for (ItemTarget target : itemTargets()) {
+            boolean hovered = target.contains(mouseX, mouseY);
+            graphics.renderOutline(target.x(), target.y(), target.width(), target.height(), hovered ? GLOW : target.filled() ? GLOW_FILLED : GLOW_WEAK);
+            if (hovered) graphics.fill(target.x() + 1, target.y() + 1, target.x() + 17, target.y() + 17, GLOW_FILL);
+        }
+        graphics.pose().popPose();
+    }
+
+    @Override
+    protected void renderSlot(GuiGraphics graphics, Slot slot) {
+        if (slot.x != HIDDEN) super.renderSlot(graphics, slot); // another mod draws one of its own
+    }
+
+    // ---------------------------------------------------------------- tooltips
+
+    /** An item that lies in some place of the window, null if the mouse is on none. */
+    @Nullable
+    private ShownItem shownItemAt(int x, int y) {
+        int slot = slotAt(x, y);
+        if (slot >= 0) {
+            int place = hotbar ? slot : slot - HOTBAR;
+            return shown(inventory(slot), TradeScreen.INVENTORY_X + place % COLUMNS * 18, TradeScreen.INVENTORY_Y + place / COLUMNS * 18);
+        }
+        var row = list.rowAt(x, y);
+        if (row.isPresent()) return x >= OfferList.ROW_X + 18 || row.get().entry() == null ? null : shown(row.get().entry().stack(), OfferList.ROW_X, row.get().y() - list.scroll());
+        if (selected == null) return null;
+        if (inside(x, y, GOODS_X, ITEM_Y, 18, 18)) return shown(selected.stack(), GOODS_X, ITEM_Y);
+        for (int i = 0; i < selected.extras().size(); i++) if (inside(x, y, EXTRA_X + i * 18, ITEM_Y, 18, 18)) return shown(selected.extras().get(i), EXTRA_X + i * 18, ITEM_Y);
+        return null;
+    }
+
+    @Nullable
+    private ShownItem shown(ItemStack stack, int slotX, int slotY) {
+        return stack.isEmpty() ? null : new ShownItem(stack, margin + slotX + 1, margin + slotY + 1);
+    }
+
+    private void tooltip(GuiGraphics graphics, int mouseX, int mouseY) {
+        int x = mouseX - left, y = mouseY - top;
+        if (scrolling) return;
+        ShownItem shown = shownItemAt(x, y);
+        if (shown == null) {
+            displaySlot = null;
+            hint(graphics, fieldHint(x, y), mouseX, mouseY);
+            return;
+        }
+        // The same slot as long as the mouse stays on the same item: other mods measure the time with it.
+        if (displaySlot == null || displaySlot.x != shown.x() || displaySlot.y != shown.y() || !ItemStack.matches(displaySlot.getItem(), shown.stack())) displaySlot = new DisplaySlot(shown.stack(), shown.x(), shown.y());
+        itemTooltip(graphics, displaySlot, shown, mouseX, mouseY);
+    }
+
+    /** What a place is for, null if there is nothing to say. */
+    @Nullable
+    private List<Component> fieldHint(int x, int y) {
+        for (int i = 0; i < LEVELS_SHOWN; i++) {
+            if (levels[i].visible && inside(x, y, levels[i].getX() - left, levels[i].getY() - top, LEVEL_SIZE, LEVEL_SIZE)) {
+                boolean more = draft.pools().size() > LEVELS_SHOWN && i == LEVELS_SHOWN - 1;
+                return more ? List.of(text("editor.hint.more_groups")) : List.of(draft.pools().get(firstPool + i).title(), muted(text("editor.hint.level")));
+            }
+        }
+        var row = list.rowAt(x, y);
+        if (row.isPresent()) return rowHint(row.get());
+        if (inside(x, y, edit.getX() - left, edit.getY() - top, edit.getWidth(), edit.getHeight())) return List.of(edit.getMessage());
+        if (inside(x, y, reroll.getX() - left, reroll.getY() - top, reroll.getWidth(), reroll.getHeight())) return List.of(reroll.getMessage(), muted(text(draft.isChanged() ? "editor.hint.save_first" : "editor.hint.roll")));
+        if (inside(x, y, RIGHT_X, SAVE_Y, RIGHT_WIDTH, BUTTON_HEIGHT)) {
+            if (isBusy() || !draft.isChanged()) return null;
+            if (!canSave()) return draft.unfinished() == null ? List.of(bad(problem())) : List.of(bad(problem()), muted(text("editor.hint.jump")));
+            return List.of(text("editor.hint.save", draft.trader()));
+        }
+        if (inside(x, y, RIGHT_X, 30, RIGHT_WIDTH, 24)) return List.of(text("editor.hint.for_all", draft.trader()), muted(draft.file().source().isEmpty() ? text("editor.hint.no_file") : text("editor.hint.file", draft.file().source())));
+        if (selected != null && y >= ITEM_Y - 14 && y < ITEM_Y + 18 && x >= EXTRA_X && x < FIELD_X + FIELD_WIDTH && selected.kind() != DraftEntry.Kind.ORIGINAL && selected.kind() != DraftEntry.Kind.BROKEN) {
+            return List.of(text("editor.hint.extra"), muted(text("editor.hint.extra_use")));
+        }
+        int value = valueAt(x, y);
+        if (value >= 0) return values().get(value).hint();
+        if (chance.visible && inside(x, y, VALUES_X, CHANCE_Y, CHANCE_X + CHANCE_WIDTH - VALUES_X, LEVEL_SIZE)) return List.of(text("editor.hint.chance"), chance.active ? muted(text("editor.hint.chance_use")) : muted(text("editor.hint.chance_all")));
+        if (selected != null && selected.problem() != null && inside(x, y, FIELD_X, ITEM_Y, FIELD_WIDTH, 80)) return List.of(bad(selected.problem()));
+        if (selected == null && inside(x, y, VALUES_X, MODE_Y, WIDE_WIDTH, 14)) return List.of(text(pool.drawsTogether() ? "editor.hint.together" : "editor.hint.apart"));
+        if (selected == null && inside(x, y, VALUES_X, WHOLE_Y, WIDE_WIDTH, RESTORE_Y + 14 - WHOLE_Y)) return List.of(text("editor.hint.restore"));
+        if (tabAt(x, y) == 1) return List.of(text("editor.hint.hotbar"));
+        return shortenedAt(x, y);
+    }
+
+    private List<Component> rowHint(EditorList.Row row) {
+        DraftEntry entry = row.entry();
+        if (entry == null) return List.of(text(row.buys() ? "editor.hint.new_wish" : "editor.hint.new_goods"));
+        List<Component> lines = new ArrayList<>(List.of(entry.name()));
+        if (entry.kind() == DraftEntry.Kind.BROKEN) lines.add(bad(entry.problem() == null ? text("editor.entry") : entry.problem()));
+        if (entry.kind() == DraftEntry.Kind.ORIGINAL) lines.add(text("editor.hint.random", ""));
+        if (entry.kind() == DraftEntry.Kind.TAG) lines.add(text(entry.buys() ? "editor.hint.tag_all" : "editor.hint.tag_one"));
+        if (entry.isLocked()) lines.add(text("editor.hint.locked"));
+        if (entry.missing() != null) lines.add(bad(entry.missing()));
+        return lines;
+    }
+}

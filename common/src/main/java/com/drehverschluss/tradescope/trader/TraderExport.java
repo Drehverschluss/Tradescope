@@ -52,7 +52,7 @@ public final class TraderExport {
     public static Result write(ServerPlayer player, ResourceLocation trader) {
         TraderFile used = TraderFiles.file(trader);
         if (used != null) return new Result(trader, Outcome.HAS_FILE, used.source(), 0, 0);
-        Path path = TraderFiles.folder().resolve(trader.toString().replace(':', '_').replace('/', '_') + ".json");
+        Path path = TraderFiles.folder().resolve(EditorFiles.fileName(trader) + ".json");
         String shown = "config/tradescope/traders/" + path.getFileName();
         if (Files.exists(path)) return new Result(trader, Outcome.HAS_FILE, shown, 0, 0);
         int[] counts = new int[2];
@@ -113,7 +113,7 @@ public final class TraderExport {
     }
 
     /** What this entry offers to traders of all kinds; fewer than asked for if it sometimes offers nothing. */
-    private static List<MerchantOffer> samples(ServerPlayer player, ResourceLocation trader, int level, Original original) {
+    static List<MerchantOffer> samples(ServerPlayer player, ResourceLocation trader, int level, Original original) {
         List<VillagerType> types = BuiltInRegistries.VILLAGER_TYPE.stream().toList();
         List<MerchantOffer> samples = new ArrayList<>();
         RandomSource random = RandomSource.create();

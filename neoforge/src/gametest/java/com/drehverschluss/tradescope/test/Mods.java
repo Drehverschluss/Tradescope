@@ -55,7 +55,9 @@ final class Mods {
     /** The target is a class for static fields. */
     static Object get(Object target, String name) {
         return run(() -> {
-            var field = (target instanceof Class<?> type ? type : target.getClass()).getDeclaredField(name);
+            Class<?> type = target instanceof Class<?> c ? c : target.getClass();
+            while (type.getSuperclass() != null && java.util.Arrays.stream(type.getDeclaredFields()).noneMatch(field -> field.getName().equals(name))) type = type.getSuperclass();
+            var field = type.getDeclaredField(name);
             field.setAccessible(true);
             return field.get(target);
         });

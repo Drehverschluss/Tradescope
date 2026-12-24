@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
 import com.drehverschluss.tradescope.client.style.Styles;
+import java.util.function.Supplier;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
@@ -15,6 +16,7 @@ final class SearchBox extends EditBox {
 
     private final Font font;
     private boolean nothingFound;
+    Supplier<Style> style = Styles::active;
 
     SearchBox(Font font, int x, int y, int width, int height, SearchBox before) {
         super(font, x, y, width, height, Component.translatable("tradescope.screen.search"));
@@ -39,7 +41,7 @@ final class SearchBox extends EditBox {
 
     @Override
     public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        Style style = Styles.active();
+        Style style = this.style.get();
         graphics.blitSprite(style.sprite(isFocused() ? StyleSprite.SEARCH_FOCUSED : StyleSprite.SEARCH), getX(), getY(), width, height);
         setTextColor(style.color(nothingFound ? StyleColor.SEARCH_PROBLEM : StyleColor.SEARCH_TEXT));
         graphics.pose().pushPose();

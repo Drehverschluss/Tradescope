@@ -48,9 +48,41 @@ final class Files {
         return TraderFiles.apply(server);
     }
 
+    /** The folder with everything of Tradescope that the editor writes. */
+    static Path folder() {
+        return TraderFiles.folder().getParent();
+    }
+
+    /** Every file in there with its content. */
+    static Map<String, String> all() {
+        Map<String, String> all = new TreeMap<>();
+        if (!java.nio.file.Files.isDirectory(folder())) return all;
+        try (Stream<Path> files = java.nio.file.Files.walk(folder())) {
+            for (Path file : files.filter(java.nio.file.Files::isRegularFile).toList()) all.put(folder().relativize(file).toString().replace('\\', '/'), java.nio.file.Files.readString(file));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return all;
+    }
+
+    /** Changes a file without telling the game, like somebody with a text editor. */
+    static void write(String name, String text) {
+        try {
+            java.nio.file.Files.createDirectories(TraderFiles.folder());
+            java.nio.file.Files.writeString(TraderFiles.folder().resolve(name), text.replace('\'', '"'));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     static void delete() {
-        if (!java.nio.file.Files.isDirectory(TraderFiles.folder())) return;
-        try (Stream<Path> files = java.nio.file.Files.walk(TraderFiles.folder())) {
+        delete(TraderFiles.folder());
+        delete(folder().resolve("backup"));
+    }
+
+    private static void delete(Path folder) {
+        if (!java.nio.file.Files.isDirectory(folder)) return;
+        try (Stream<Path> files = java.nio.file.Files.walk(folder)) {
             for (Path file : files.sorted(java.util.Comparator.reverseOrder()).toList()) java.nio.file.Files.delete(file);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

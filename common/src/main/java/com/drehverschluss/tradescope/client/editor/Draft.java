@@ -1,0 +1,178 @@
+package com.drehverschluss.tradescope.client.editor;
+
+import com.drehverschluss.tradescope.trader.DraftReader;
+import com.drehverschluss.tradescope.trader.EditorFile;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
+import javax.annotation.Nullable;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.network.chat.Component;
+
+/**
+ * What the player has changed in the editor. Only a note on this side until the server has checked and saved it. Everything the
+ * editor does not show stays in the file.
+ */
+public final class Draft {
+    private static final int LEVELS = 5;
+
+    HolderLookup.Provider registries;
+    final EditorFile file;
+    /** The file as it was, an empty one if there was none. */
+    private final JsonObject root;
+    private final List<DraftPool> pools = new ArrayList<>();
+    /** Replaces the state it was made from if somebody else has changed the file and the player wants to go on anyway. */
+    private String base;
+
+    public Draft(EditorFile file, HolderLookup.Provider registries) {
+        this.file = file;
+        this.registries = registries;
+        base = file.base();
+        root = file.json().isEmpty() ? new JsonObject() : JsonParser.parseString(file.json()).getAsJsonObject();
+        JsonObject normal = file.normal().isEmpty() ? new JsonObject() : JsonParser.parseString(file.normal()).getAsJsonObject();
+        boolean isNew = file.json().isEmpty();
+        if (isNew) {
+            root.addProperty("trader", file.trader().toString());
+            root.addProperty("mode", "replace");
+        }
+        DraftReader.Reading written = DraftReader.read(registries, root), usual = DraftReader.read(registries, normal);
+        String key = hasLevels() ? "levels" : "groups";
+        JsonObject inFile = root.get(key) instanceof JsonObject object ? object : new JsonObject(), others = normal.get(key) instanceof JsonObject object ? object : new JsonObject();
+        if (hasLevels()) {
+            for (int i = 1; i <= LEVELS; i++) {
+                String level = "" + i;
+                boolean known = inFile.get(level) instanceof JsonObject;
+                pools.add(new DraftPool(this, level, known ? inFile.getAsJsonObject(level) : others.get(level) instanceof JsonObject json ? json : new JsonObject(), known, known ? written : usual));
+            }
+        } else {
+            if (root.has("sells") || root.has("buys")) pools.add(new DraftPool(this, "", root, true, written));
+            for (Map.Entry<String, JsonElement> group : inFile.entrySet()) if (group.getValue() instanceof JsonObject json) pools.add(new DraftPool(this, group.getKey(), json, true, written));
+            if (pools.isEmpty()) for (Map.Entry<String, JsonElement> group : others.entrySet()) pools.add(new DraftPool(this, group.getKey(), group.getValue().getAsJsonObject(), false, usual));
+        }
+    }
+
+    public EditorFile file() {
+        return file;
+    }
+
+    public boolean hasLevels() {
+        return DraftReader.hasLevels(file.trader());
+    }
+
+    /** Does the file only add to the normal offers? */
+    public boolean addsOnly() {
+        return root.has("mode") && root.get("mode").isJsonPrimitive() && root.get("mode").getAsString().equals("add");
+    }
+
+    public List<DraftPool> pools() {
+        return pools;
+    }
+
+    public boolean isChanged() {
+        return pools.stream().anyMatch(DraftPool::isChanged);
+    }
+
+    public String base() {
+        return base;
+    }
+
+    /** From now on the draft replaces that state of the file. */
+    public void replaces(String base) {
+        this.base = base;
+    }
+
+    /** The draft of an earlier connection: the server has sent its registries again since then. */
+    public void continueWith(HolderLookup.Provider registries) {
+        this.registries = registries;
+        for (DraftPool pool : pools) for (boolean buys : new boolean[] {false, true}) pool.entries(buys).forEach(DraftEntry::refresh);
+    }
+
+    // ---------------------------------------------------------------- saving
+
+    /** An entry that has to be finished first. */
+    public record Unfinished(DraftPool pool, DraftEntry entry) {}
+
+    @Nullable
+    public Unfinished unfinished() {
+        for (DraftPool pool : pools) {
+            DraftEntry entry = pool.unfinished();
+            if (entry != null) return new Unfinished(pool, entry);
+        }
+        return null;
+    }
+
+    /** Is there anything left to trade? A file without an entry would not be used at all. */
+    public boolean isEmpty() {
+        return pools.stream().allMatch(DraftPool::isEmpty);
+    }
+
+    /** The whole file with the changes. Only levels that are changed or stand in it already are written, the others stay normal. */
+    public JsonObject write() {
+        List<DraftPool> used = pools.stream().filter(pool -> !hasLevels() || pool.isInFile() || pool.isChanged()).toList();
+        if (used.stream().allMatch(DraftPool::isEmpty)) used = pools; // or nothing at all would be left in the file, and it would not count
+        JsonObject out = root.deepCopy();
+        Map<DraftEntry, JsonElement> written = new IdentityHashMap<>();
+        Map<String, JsonObject> named = new LinkedHashMap<>();
+        for (DraftPool pool : used) {
+            if (pool.name().isEmpty()) {
+                pool.write(out, written);
+                continue;
+            }
+            JsonObject json = new JsonObject();
+            pool.write(json, written);
+            named.put(pool.name(), json);
+        }
+        if (!named.isEmpty()) {
+            String key = hasLevels() ? "levels" : "groups";
+            JsonObject before = out.get(key) instanceof JsonObject object ? object : new JsonObject(), all = new JsonObject();
+            named.forEach(all::add);
+            before.entrySet().stream().filter(other -> !named.containsKey(other.getKey())).forEach(other -> all.add(other.getKey(), other.getValue())); // what cannot be read
+            out.add(key, all);
+        }
+        nameEntries(out, written);
+        return out;
+    }
+
+    /**
+     * Villagers find the entry of an offer by its name. Without one of its own it comes from the item, and as soon as the same item is
+     * in the list twice also from the price. So names are written down where they would become others: a new price still reaches
+     * the villagers, and a lock stays shut.
+     */
+    private void nameEntries(JsonObject out, Map<DraftEntry, JsonElement> written) {
+        Set<String> names = new HashSet<>();
+        written.values().forEach(json -> {
+            if (json instanceof JsonObject object && object.has("id") && object.get("id").isJsonPrimitive()) names.add(object.get("id").getAsString());
+        });
+        written.keySet().forEach(entry -> { if (entry.savedId != null) names.add(entry.savedId); });
+        for (DraftPool pool : pools) {
+            for (DraftEntry entry : Stream.concat(pool.entries(false).stream(), pool.entries(true).stream()).toList()) {
+                if (entry.savedId != null || !(written.get(entry) instanceof JsonObject json) || json.has("id") || entry.kind() != DraftEntry.Kind.ITEM) continue;
+                if (pool.entries(entry.buys()).stream().noneMatch(other -> other != entry && other.hasSameGoods(entry))) continue;
+                String name = pool.name() + "/" + (entry.buys() ? "buys" : "sells") + "/" + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(entry.stack().getItem()).getPath() + "_";
+                int number = 1;
+                while (!names.add(name + number)) number++;
+                json.addProperty("id", name + number);
+            }
+        }
+        Map<JsonElement, com.drehverschluss.tradescope.trader.TraderEntry> read = DraftReader.read(registries, out).entries();
+        written.forEach((entry, json) -> {
+            if (!entry.keepsId() || !(json instanceof JsonObject object)) return;
+            var now = read.get(json);
+            if (now == null || !now.id().equals(entry.savedId)) object.addProperty("id", entry.savedId);
+        });
+    }
+
+    /** "Cleric" */
+    public Component trader() {
+        String type = file.trader().getPath();
+        return Component.translatable(hasLevels() ? "entity.minecraft.villager." + type : "entity.minecraft." + type);
+    }
+}

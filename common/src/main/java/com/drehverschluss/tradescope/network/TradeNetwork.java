@@ -4,14 +4,16 @@ import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.MerchantSession;
 import com.drehverschluss.tradescope.server.Reroll;
 import com.drehverschluss.tradescope.server.TradeExecutor;
+import com.drehverschluss.tradescope.server.TraderEditing;
 import com.drehverschluss.tradescope.trade.TradeReason;
+import com.drehverschluss.tradescope.trader.EditorFiles.Kind;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.MerchantMenu;
 
 /** Requests of the clients, handled on the server thread one after the other. Every request gets an answer. */
 public final class TradeNetwork {
     /** Raise it when a packet changes. */
-    public static final String VERSION = "4";
+    public static final String VERSION = "5";
 
     private TradeNetwork() {}
 
@@ -21,6 +23,17 @@ public final class TradeNetwork {
 
     public static void onReroll(ServerPlayer player, RerollRequest request) {
         answer(player, request.containerId(), Reroll.execute(player, request));
+    }
+
+    public static void onEditor(ServerPlayer player, EditorRequest request) {
+        EditorAnswer answer = new EditorAnswer(request.containerId(), TraderEditing.execute(player, request));
+        if (answer.result().kind() == Kind.ROLLED) sendUpdate(player);
+        Services.NETWORK.sendToPlayer(player, answer);
+    }
+
+    /** Large drafts come in parts, only the last one is answered. */
+    public static void onDraft(ServerPlayer player, EditorDraft part) {
+        TraderEditing.receive(player, part).ifPresent(result -> Services.NETWORK.sendToPlayer(player, new EditorAnswer(part.containerId(), result)));
     }
 
     /** A merchant menu just opened: prices, their reasons and whether rolling new offers is allowed. */
@@ -34,6 +47,7 @@ public final class TradeNetwork {
      * and would show items that are gone. So it gets its whole inventory again.
      */
     public static void onClosed(ServerPlayer player, MerchantMenu menu) {
+        TraderEditing.closed(menu);
         if (MerchantSession.closed(menu)) player.inventoryMenu.sendAllDataToRemote();
     }
 

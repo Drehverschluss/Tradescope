@@ -2,8 +2,11 @@ package com.drehverschluss.tradescope.test;
 
 import com.drehverschluss.tradescope.test.Ledger.Booked;
 import java.util.List;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.Filterable;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.npc.Villager;
@@ -11,6 +14,7 @@ import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.item.component.WrittenBookContent;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 
@@ -34,6 +38,7 @@ final class WireServer {
             started = true;
             if (Wire.has(CRASHED)) afterTheCrash();
             else {
+                editor();
                 for (int round = 1; round <= Wire.ROUNDS; round++) connectionLost(round);
                 crash();
             }
@@ -68,6 +73,61 @@ final class WireServer {
             before = Ledger.of(player);
         });
         SCRIPT.pause(20);
+    }
+
+    /** The editor over a real connection: a draft in several parts, a connection that ends with a draft and an item in the hand, and the draft afterwards. */
+    private static void editor() {
+        joined();
+        SCRIPT.act("editor", () -> {
+            Files.use(server);
+            ServerPlayer player = player();
+            player.setGameMode(GameType.CREATIVE);
+            player.getInventory().clearContent();
+            player.getInventory().setItem(9, InventoryTests.named("B"));
+            player.getInventory().setItem(10, largeBook());
+            player.getInventory().setItem(11, new ItemStack(Items.DIAMOND, 5));
+            librarian(player);
+        });
+        for (String step : new String[] {"saved", "again"}) {
+            SCRIPT.act("open", () -> { before = Ledger.of(player()); player().interactOn(villager, InteractionHand.MAIN_HAND); });
+            if (step.equals("saved")) {
+                SCRIPT.step("the first draft", 120_000, () -> {}, () -> Wire.has("editor_saved"));
+                SCRIPT.act("file", () -> SCRIPT.check("a draft in several parts has arrived: " + size(), size() > 60_000 && file().contains("\"price\": 7")));
+                SCRIPT.step("the connection ends", 60_000, () -> {}, () -> player() == null);
+                joined();
+                SCRIPT.act("inventory", () -> SCRIPT.check("nothing made or lost with a draft and an item in the hand", Ledger.compare(before, Ledger.of(player()), List.of(), null) == null));
+            } else {
+                SCRIPT.step("the kept draft", 120_000, () -> {}, () -> Wire.has("editor_again"));
+                SCRIPT.act("file", () -> SCRIPT.check("the draft was saved after coming back", file().contains("\"price\": 8") && file().contains("minecraft:diamond\"")));
+                SCRIPT.act("close", () -> { player().closeContainer(); Files.use(server); });
+            }
+        }
+        SCRIPT.pause(20);
+    }
+
+    private static void librarian(ServerPlayer player) {
+        player.serverLevel().getEntitiesOfClass(Villager.class, new AABB(player.blockPosition()).inflate(20)).forEach(Villager::discard);
+        villager = EntityType.VILLAGER.create(player.serverLevel());
+        villager.setVillagerData(villager.getVillagerData().setProfession(VillagerProfession.LIBRARIAN));
+        villager.setNoAi(true);
+        villager.setPersistenceRequired();
+        villager.moveTo(player.getX(), player.getY(), player.getZ() + 2);
+        player.serverLevel().addFreshEntity(villager);
+    }
+
+    private static ItemStack largeBook() {
+        ItemStack book = new ItemStack(Items.WRITTEN_BOOK);
+        List<Filterable<Component>> pages = java.util.stream.IntStream.range(0, 100).mapToObj(page -> Filterable.<Component>passThrough(Component.literal(("Page " + page + " ").repeat(80)))).toList();
+        book.set(DataComponents.WRITTEN_BOOK_CONTENT, new WrittenBookContent(Filterable.passThrough("Long"), "Me", 0, pages, true));
+        return book;
+    }
+
+    private static String file() {
+        return Files.all().getOrDefault("traders/minecraft_librarian.json", "");
+    }
+
+    private static int size() {
+        return file().length();
     }
 
     /** Before plus what was booked is what the player has now, and the client shows the same. */

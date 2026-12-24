@@ -1,6 +1,8 @@
 package com.drehverschluss.tradescope.test;
 
+import com.drehverschluss.tradescope.network.EditorAnswer;
 import com.drehverschluss.tradescope.network.TraderState;
+import com.drehverschluss.tradescope.trader.EditorFiles;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -38,6 +40,8 @@ final class Mirror {
     /** The merchant as Tradescope sees it now, also from messages nobody asked for. */
     TraderState state;
     int updates;
+    /** Answers of the editor, oldest first. */
+    final List<EditorFiles.Result> editor = new ArrayList<>();
     /** What the vanilla window shows. */
     MerchantOffers vanilla = new MerchantOffers();
     final List<String> chat = new ArrayList<>();
@@ -101,6 +105,7 @@ final class Mirror {
                 if (now.update()) updates++;
                 else answers.add(now);
             }
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof EditorAnswer answer -> editor.add(answer.result());
             case ClientboundMerchantOffersPacket offers -> vanilla = offers.getOffers();
             case ClientboundSystemChatPacket message -> chat.add(message.content().getString());
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof AdvancedOpenScreenPayload open -> { // windows of other mods

@@ -1,17 +1,21 @@
 package com.drehverschluss.tradescope.server;
 
+import com.drehverschluss.tradescope.mixin.AbstractVillagerAccessor;
 import com.drehverschluss.tradescope.network.RerollRequest;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import java.util.List;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.VillagerData;
 import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.trading.Merchant;
+import net.minecraft.world.item.trading.MerchantOffers;
 
-/** Rolls new offers for a villager nobody has traded with yet. */
+/** Rolls new offers: for players only as long as nobody has traded with a villager, for the editor always. */
 public final class Reroll {
     private Reroll() {}
 
@@ -43,5 +47,29 @@ public final class Reroll {
         MerchantSession.of(player, menu).pricesCalculated(player, menu);
         TradeExecutor.refresh(player, menu);
         return TradeReason.OK;
+    }
+
+    /**
+     * New offers for the editor, whoever has traded before. A villager gets those of every level it has reached, one level after the
+     * other like it has learned them. Level and experience stay, stock and demand start again.
+     */
+    static void everything(ServerPlayer player, MerchantMenu menu) {
+        if (!(menu.trader instanceof AbstractVillager merchant)) return;
+        AbstractVillagerAccessor access = (AbstractVillagerAccessor) merchant;
+        MerchantSession.of(player, menu).advance();
+        access.tradescope$offers(new MerchantOffers());
+        if (merchant instanceof Villager villager) {
+            VillagerData reached = villager.getVillagerData();
+            for (int level = VillagerData.MIN_VILLAGER_LEVEL; level <= reached.getLevel(); level++) {
+                villager.setVillagerData(reached.setLevel(level));
+                access.tradescope$updateTrades();
+            }
+            villager.setVillagerData(reached);
+            villager.updateSpecialPrices(player);
+        } else {
+            access.tradescope$updateTrades();
+        }
+        MerchantSession.of(player, menu).pricesCalculated(player, menu);
+        TradeExecutor.refresh(player, menu);
     }
 }

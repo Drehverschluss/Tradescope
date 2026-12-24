@@ -4,6 +4,7 @@
   "order": 40,
   "background": {
     "texture": "tradescope:textures/gui/styles/ashen/background.png",
+    "editor": "tradescope:textures/gui/styles/ashen/editor.png",
     "filter": "nearest"
   },
   "text_shadow": true,
@@ -22,7 +23,11 @@
     "experience_gain": "tradescope:style/ashen/experience_gain",
     "icon_reroll": "tradescope:icon/reroll",
     "icon_clear": "tradescope:icon/clear",
-    "icon_lock": "tradescope:icon/lock"
+    "icon_lock": "tradescope:icon/lock",
+    "icon_edit": "tradescope:icon/edit",
+    "icon_plus": "tradescope:icon/plus",
+    "icon_minus": "tradescope:icon/minus",
+    "panel": "tradescope:style/ashen/panel"
   },
   "colors": {
     "text": "#EDEBE4",

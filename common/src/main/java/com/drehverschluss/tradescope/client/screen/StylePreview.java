@@ -20,7 +20,7 @@ final class StylePreview {
         graphics.pose().translate(x, y, 0);
         graphics.pose().scale(scale, scale, 1);
         graphics.pose().translate(margin, margin, 0);
-        TradeScreen.background(graphics, style, true); // the trade window sets its own filter again
+        TradeScreen.background(graphics, style, style.background().texture(), true); // the trade window sets its own filter again
         TradeScreen.slots(graphics, style, StyleSprite.SLOT_LIST, OfferList.ROW_X, OfferList.Y + 1, 1, OfferList.HEIGHT / OfferRow.HEIGHT);
         TradeScreen.slots(graphics, style, StyleSprite.SLOT, TradeScreen.GIVE_X, TradeScreen.TABLE_Y, TradeScreen.TABLE_COLUMNS, 2);
         TradeScreen.slots(graphics, style, StyleSprite.SLOT, TradeScreen.GET_X, TradeScreen.TABLE_Y, TradeScreen.TABLE_COLUMNS, 2);

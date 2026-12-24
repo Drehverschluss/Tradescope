@@ -99,14 +99,15 @@ record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting co
     }
 
     /**
+     * @param window  draws the item
      * @param pointed the mouse is on an item of the inventory this offer takes
      * @param hovered the mouse is on this row
      */
-    void draw(TradeScreen screen, GuiGraphics graphics, Style style, int x, int y, boolean pointed, boolean hovered) {
+    void draw(MerchantWindow window, GuiGraphics graphics, Style style, int x, int y, boolean pointed, boolean hovered) {
         Font font = Minecraft.getInstance().font;
         if (pointed) graphics.fill(x, y, x + WIDTH, y + HEIGHT, style.color(StyleColor.ROW_POINTED));
         TradeScreen.slots(graphics, style, StyleSprite.SLOT_LIST, x, y, 1, 1);
-        screen.item(graphics, item, item.getCount(), countColor, x + 1, y + 1);
+        window.item(graphics, item, item.getCount(), countColor, x + 1, y + 1);
         if (locked || offer.isOutOfStock()) TradeScreen.dim(graphics, style, x + 1, y + 1);
         if (hovered) TradeScreen.highlight(graphics, x + 1, y + 1);
         if (locked) TradeScreen.lock(graphics, style, x + 1, y + 1);

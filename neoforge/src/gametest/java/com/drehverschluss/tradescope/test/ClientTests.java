@@ -46,8 +46,13 @@ final class ClientTests {
 
     private ClientTests() {}
 
-    static void script(Script script) {
+    /** The helpers in here also work for other scripts. */
+    static void use(Script script) {
         s = script;
+    }
+
+    static void script(Script script) {
+        use(script);
         s.pause(100);
         followsItems();
         missingItems();
@@ -74,12 +79,12 @@ final class ClientTests {
     // ---------------------------------------------------------------- helpers
 
     /** Runs on the server and waits for it. */
-    private static <T> T server(Function<ServerPlayer, T> action) {
+    static <T> T server(Function<ServerPlayer, T> action) {
         var server = MC.getSingleplayerServer();
         return server.submit(() -> action.apply(server.getPlayerList().getPlayer(MC.player.getUUID()))).join();
     }
 
-    private static void onServer(String name, Consumer<ServerPlayer> action) {
+    static void onServer(String name, Consumer<ServerPlayer> action) {
         s.act(name, () -> server(player -> { action.accept(player); return null; }));
     }
 
@@ -87,7 +92,7 @@ final class ClientTests {
         return (TradeTable) Mods.get(MC.screen, "table");
     }
 
-    private static boolean ready() {
+    static boolean ready() {
         return MC.screen instanceof TradeScreen screen && !ClientTrading.isWaiting(screen.getMenu());
     }
 
@@ -96,7 +101,7 @@ final class ClientTests {
     }
 
     /** Client and server slot by slot, null if they agree. */
-    private static String ghosts() {
+    static String ghosts() {
         List<ItemStack> client = new ArrayList<>();
         for (int i = 0; i < 41; i++) client.add(MC.player.getInventory().getItem(i).copy());
         return server(player -> {
@@ -105,13 +110,13 @@ final class ClientTests {
         });
     }
 
-    private static String slots() {
+    static String slots() {
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < 41; i++) text.append(MC.player.getInventory().getItem(i)).append(i == 8 ? " | " : ", ");
         return text.toString();
     }
 
-    private static String owned() {
+    static String owned() {
         return server(player -> { Ledger ledger = Ledger.of(player); return ledger.money() + " " + ledger; });
     }
 
@@ -124,32 +129,32 @@ final class ClientTests {
         });
     }
 
-    private static void waitFor(String what, BooleanSupplier until) {
+    static void waitFor(String what, BooleanSupplier until) {
         s.step(what, () -> {}, until);
     }
 
-    private static void quiet(int delay) {
+    static void quiet(int delay) {
         long[] end = new long[1];
         s.step("wait for the connection", () -> end[0] = System.currentTimeMillis() + 5L * delay + 400, () -> System.currentTimeMillis() >= end[0]);
     }
 
-    private static void agree(String what) {
+    static void agree(String what) {
         waitFor("client and server agree: " + what, () -> ghosts() == null);
         s.act(what, () -> { String ghost = ghosts(); s.check(what + ": client and server show the same" + (ghost == null ? "" : ", but " + ghost), ghost == null); });
     }
 
-    private static void shot(String name) {
+    static void shot(String name) {
         s.pause(6);
         s.act("picture", () -> Screenshot.grab(MC.gameDirectory, name + ".png", MC.getMainRenderTarget(), message -> {}));
         s.pause(3);
     }
 
-    private static void at(Supplier<int[]> place) {
+    static void at(Supplier<int[]> place) {
         s.act("move", () -> { int[] at = place.get(); move(at[0], at[1]); });
         s.pause(2);
     }
 
-    private static void clickAt(Supplier<int[]> place, int button) {
+    static void clickAt(Supplier<int[]> place, int button) {
         at(place);
         s.act("click", () -> click(button));
         s.pause(1);
@@ -317,7 +322,7 @@ final class ClientTests {
         return places;
     }
 
-    private static int[][] modifiers() {
+    static int[][] modifiers() {
         int shift = GLFW.GLFW_KEY_LEFT_SHIFT, control = GLFW.GLFW_KEY_LEFT_CONTROL, alt = GLFW.GLFW_KEY_LEFT_ALT;
         return new int[][] {{}, {shift}, {control}, {alt}, {shift, control}, {shift, alt}, {control, alt}, {shift, control, alt}};
     }
@@ -432,7 +437,7 @@ final class ClientTests {
 
     // ---------------------------------------------------------------- styles
 
-    private static void style(String name) {
+    static void style(String name) {
         s.act("style " + name, () -> ClientConfig.STYLE.set("tradescope:" + name));
     }
 

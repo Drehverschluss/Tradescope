@@ -4,6 +4,7 @@
   "order": 10,
   "background": {
     "texture": "tradescope:textures/gui/styles/vanilla/background.png",
+    "editor": "tradescope:textures/gui/styles/vanilla/editor.png",
     "filter": "nearest"
   },
   "sprites": {
@@ -21,7 +22,11 @@
     "experience_gain": "minecraft:container/villager/experience_bar_result",
     "icon_reroll": "tradescope:icon/reroll",
     "icon_clear": "tradescope:icon/clear",
-    "icon_lock": "tradescope:icon/lock"
+    "icon_lock": "tradescope:icon/lock",
+    "icon_edit": "tradescope:icon/edit",
+    "icon_plus": "tradescope:icon/plus",
+    "icon_minus": "tradescope:icon/minus",
+    "panel": "minecraft:popup/background"
   },
   "colors": {
     "text": "#404040",

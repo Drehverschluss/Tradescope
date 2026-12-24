@@ -8,4 +8,7 @@ public interface IConfigHelper {
 
     /** Ids of professions and entity types whose offers cannot be rolled again. */
     List<? extends String> rerollExcluded();
+
+    /** Is the editor only for operators, and not for everyone in creative mode? */
+    boolean editorOperatorsOnly();
 }

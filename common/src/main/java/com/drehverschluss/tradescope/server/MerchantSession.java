@@ -77,14 +77,20 @@ public final class MerchantSession {
         revision++;
     }
 
-    /** May this player deal with the merchant of the open menu right now? */
+    /** May this player deal with the merchant of the open menu right now, and does the client know about everything carried out in it? */
     static TradeReason check(ServerPlayer player, int containerId, int revision) {
+        TradeReason reason = check(player, containerId);
+        return !reason.ok() || of(player, (MerchantMenu) player.containerMenu).revision == revision ? reason : TradeReason.OUTDATED;
+    }
+
+    /** May this player deal with the merchant of the open menu right now? */
+    static TradeReason check(ServerPlayer player, int containerId) {
         if (!(player.containerMenu instanceof MerchantMenu menu) || menu.containerId != containerId) return TradeReason.MENU_CLOSED;
         if (!player.isAlive() || player.isSpectator()) return TradeReason.PLAYER_UNABLE;
         MerchantSession session = of(player, menu);
         if (!session.isPresent(menu.trader) || !menu.stillValid(player)) return TradeReason.TRADER_GONE;
         if (!session.inReach(player, menu.trader)) return TradeReason.TOO_FAR;
-        return session.revision == revision ? TradeReason.OK : TradeReason.OUTDATED;
+        return TradeReason.OK;
     }
 
     private static boolean isInWorld(Entity entity) {

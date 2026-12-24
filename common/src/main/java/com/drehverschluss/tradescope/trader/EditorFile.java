@@ -1,0 +1,52 @@
+package com.drehverschluss.tradescope.trader;
+
+import com.drehverschluss.tradescope.Constants;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+
+/**
+ * Everything the editor needs to know about one trader.
+ *
+ * @param source    where the file in use is, empty if there is none
+ * @param dataPack  that file is in a data pack, saving makes a copy in the config folder
+ * @param base      stands for the content of the files as they are now; saving is refused if it is another one by then
+ * @param json      the file as it is written, empty if there is none or if it is no valid JSON
+ * @param normal    what the trader offers without a file, written like a start file; only the levels that are not in the file
+ * @param originals examples for everything random that is mentioned in one of the two, by key
+ * @param broken    the file cannot be read or parts of it are wrong, with the first reason
+ */
+public record EditorFile(ResourceLocation trader, String source, boolean dataPack, String base, String json, String normal, Map<String, Sample> originals, Optional<Component> broken) {
+    /** Largest trader file the editor opens and saves, in bytes. */
+    public static final int MAX_SIZE = 1 << 19;
+    static final String FOLDER = Constants.MOD_ID + "/backup";
+
+    /**
+     * An example of an offer that is random.
+     *
+     * @param item     what is sold or wanted
+     * @param extra    what has to be given besides the emeralds
+     * @param minPrice lowest price that was seen, 0 if it is not known
+     * @param limit    usual stock, 0 if it is not known
+     */
+    public record Sample(ItemStack item, ItemStack extra, int minPrice, int maxPrice, int limit) {
+        static final StreamCodec<RegistryFriendlyByteBuf, Sample> STREAM_CODEC = StreamCodec.composite(ItemStack.OPTIONAL_STREAM_CODEC, Sample::item, ItemStack.OPTIONAL_STREAM_CODEC, Sample::extra,
+            ByteBufCodecs.VAR_INT, Sample::minPrice, ByteBufCodecs.VAR_INT, Sample::maxPrice, ByteBufCodecs.VAR_INT, Sample::limit, Sample::new);
+    }
+
+    private static final StreamCodec<RegistryFriendlyByteBuf, Map<String, Sample>> ORIGINALS = ByteBufCodecs.map(HashMap::new, ByteBufCodecs.STRING_UTF8, Sample.STREAM_CODEC);
+    private static final StreamCodec<RegistryFriendlyByteBuf, Optional<Component>> TEXT = ComponentSerialization.OPTIONAL_STREAM_CODEC;
+    public static final StreamCodec<RegistryFriendlyByteBuf, EditorFile> STREAM_CODEC = StreamCodec.of((buffer, file) -> {
+        buffer.writeResourceLocation(file.trader).writeUtf(file.source).writeBoolean(file.dataPack);
+        buffer.writeUtf(file.base).writeUtf(file.json, MAX_SIZE).writeUtf(file.normal, MAX_SIZE);
+        ORIGINALS.encode(buffer, file.originals);
+        TEXT.encode(buffer, file.broken);
+    }, buffer -> new EditorFile(buffer.readResourceLocation(), buffer.readUtf(), buffer.readBoolean(), buffer.readUtf(), buffer.readUtf(MAX_SIZE), buffer.readUtf(MAX_SIZE), ORIGINALS.decode(buffer), TEXT.decode(buffer)));
+}

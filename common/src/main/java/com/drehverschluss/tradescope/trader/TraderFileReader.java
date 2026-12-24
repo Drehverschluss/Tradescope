@@ -74,8 +74,15 @@ final class TraderFileReader {
 
     /** Leaves out the entry it happens in. */
     private static final class Wrong extends Exception {
-        Wrong(String message) {
-            super(message, null, false, false);
+        private final Message message;
+
+        Wrong(String key, String english, Object... args) {
+            super(key, null, false, false);
+            message = new Message(key, english, args);
+        }
+
+        Message message() {
+            return message;
         }
     }
 
@@ -90,6 +97,7 @@ final class TraderFileReader {
     private final Predicate<ResourceLocation> advancements;
     private final Report report;
     private final String source;
+    private final List<Rejected> rejected = new ArrayList<>();
     private boolean damaged;
 
     TraderFileReader(String source, HolderLookup.Provider registries, Predicate<ResourceLocation> advancements, Report report) {
@@ -99,46 +107,68 @@ final class TraderFileReader {
         this.report = report;
     }
 
-    private void problem(String place, String message) {
+    /** A part of the file that is not used: an entry, a level or a number. */
+    record Rejected(JsonElement json, String place, Message message) {}
+
+    /** Everything that was left out, in the order of the file. */
+    List<Rejected> rejected() {
+        return rejected;
+    }
+
+    private void problem(String place, String key, String english, Object... args) {
+        report.problem(source, place, new Message(key, english, args));
+    }
+
+    private void reject(JsonElement json, String place, String key, String english, Object... args) {
+        reject(json, place, new Message(key, english, args));
+    }
+
+    private void reject(JsonElement json, String place, Message message) {
         report.problem(source, place, message);
+        rejected.add(new Rejected(json, place, message));
+    }
+
+    private void skip(JsonElement json, String place, MissingMod missing) {
+        report.skipped(source, missing.getMessage());
+        rejected.add(new Rejected(json, place, new Message("missing_mod", "belongs to the mod %s, which is not there", missing.getMessage())));
     }
 
     /** Null if the file is of no use, for example because it is for a mod that is not there. */
     @Nullable
     TraderFile read(JsonElement file) {
         try {
-            if (!(file instanceof JsonObject root)) throw new Wrong("expected { ... } around everything");
+            if (!(file instanceof JsonObject root)) throw new Wrong("no_object", "expected { ... } around everything");
             ResourceLocation trader = id(root, "trader", true);
             if (!Traders.exists(trader)) {
                 if (isMissingMod(trader)) throw new MissingMod(trader.getNamespace());
-                problem("trader", "expected a profession like \"minecraft:farmer\" or an entity like \"minecraft:wandering_trader\", there is no " + trader);
+                problem("trader", "unknown_trader", "expected a profession like \"minecraft:farmer\" or an entity like \"minecraft:wandering_trader\", there is no %s", trader);
                 return null;
             }
             String mode = text(root, "mode");
             if (mode != null && !mode.equals("replace") && !mode.equals("add")) {
-                problem("mode", "expected \"replace\" or \"add\", found \"" + mode + "\"; using \"replace\"");
+                reject(root.get("mode"), "mode", "mode", "expected \"replace\" or \"add\", found \"%s\"; using \"replace\"", mode);
             }
             Map<String, Pool> pools = new LinkedHashMap<>();
             Set<String> ids = new HashSet<>();
             if (Traders.isProfession(trader)) {
-                unknown(root, FILE_KEYS, "", Set.of("groups"), "a profession has \"levels\"");
+                unknown(root, FILE_KEYS, "", Set.of("groups"), new Message("use_levels", "a profession has \"levels\""));
                 JsonObject levels = object(root, "levels");
-                if (levels == null) throw new Wrong("expected \"levels\": { \"1\": { ... } }");
+                if (levels == null) throw new Wrong("no_levels", "expected \"levels\": { \"1\": { ... } }");
                 for (String level : levels.keySet()) {
                     if (level.matches("[1-5]")) pool(levels, level, "levels." + level, trader, pools, ids);
-                    else problem("levels." + level, "expected a level from \"1\" to \"5\"");
+                    else reject(levels.get(level), "levels." + level, "level", "expected a level from \"1\" to \"5\"");
                 }
             } else {
                 Set<String> keys = new HashSet<>(FILE_KEYS);
                 keys.addAll(POOL_KEYS);
-                unknown(root, keys, "", Set.of("levels"), "only professions have levels, use \"groups\" or put \"sells\" and \"buys\" right into the file");
+                unknown(root, keys, "", Set.of("levels"), new Message("use_groups", "only professions have levels, use \"groups\" or put \"sells\" and \"buys\" right into the file"));
                 JsonObject groups = object(root, "groups");
                 if (groups != null) for (String group : groups.keySet()) pool(groups, group, "groups." + group, trader, pools, ids);
                 if (root.has("sells") || root.has("buys")) pool(root, null, "", trader, pools, ids);
             }
             return new TraderFile(source, trader, "add".equals(mode), pools, damaged, root);
         } catch (Wrong e) {
-            problem("", e.getMessage());
+            report.problem(source, "", e.message());
             return null;
         } catch (MissingMod e) {
             report.skipped(source, e.getMessage());
@@ -151,22 +181,22 @@ final class TraderFileReader {
         JsonObject json = parent;
         if (name != null) {
             if (!(parent.get(name) instanceof JsonObject own)) {
-                problem(place, "expected { \"sells\": [ ... ], \"buys\": [ ... ] }");
+                reject(parent.get(name), place, "pool", "expected { \"sells\": [ ... ], \"buys\": [ ... ] }");
                 damaged = true;
                 return;
             }
             json = own;
-            unknown(json, POOL_KEYS, prefix, Set.of(), "");
+            unknown(json, POOL_KEYS, prefix, Set.of(), null);
         }
         double chance = 1;
         if (json.has("group_chance")) {
             Double value = json.get("group_chance") instanceof JsonPrimitive number && number.isNumber() ? number.getAsDouble() : null;
             if (value != null && value >= 0 && value <= 1) chance = value;
-            else problem(prefix + "group_chance", "expected a number from 0 to 1, found " + json.get("group_chance"));
+            else reject(json.get("group_chance"), prefix + "group_chance", "group_chance", "expected a number from 0 to 1, found %s", json.get("group_chance"));
         }
         Pick both = pick(json, "pick", prefix), sellsPick = pick(json, "pick_sells", prefix), buysPick = pick(json, "pick_buys", prefix);
         if (both != null && (sellsPick != null || buysPick != null)) {
-            problem(prefix + "pick", "use either \"pick\" for both lists together or \"pick_sells\" and \"pick_buys\"; \"pick\" is not used");
+            problem(prefix + "pick", "pick_twice", "use either \"pick\" for both lists together or \"pick_sells\" and \"pick_buys\"; \"pick\" is not used");
             both = null;
         }
         String id = name == null ? "" : name + "/";
@@ -190,7 +220,7 @@ final class TraderFileReader {
             int number = whole(value, 0, MAX_NUMBER);
             return new Pick(number, number);
         } catch (Wrong e) {
-            problem(prefix + key, "expected a whole number like 2 or a range like [2, 4], found " + value + "; everything is offered");
+            reject(value, prefix + key, "pick", "expected a whole number like 2 or a range like [2, 4], found %s; everything is offered", value);
             return null;
         }
     }
@@ -205,7 +235,7 @@ final class TraderFileReader {
         JsonElement list = pool.get(side);
         if (list == null) return List.of();
         if (!(list instanceof JsonArray array)) {
-            problem(prefix + side, "expected a list [ ... ]");
+            reject(list, prefix + side, "list", "expected a list [ ... ]");
             damaged = true;
             return List.of();
         }
@@ -213,16 +243,16 @@ final class TraderFileReader {
         for (int i = 0; i < array.size(); i++) {
             String place = prefix + side + "[" + (i + 1) + "]";
             try {
-                if (!(array.get(i) instanceof JsonObject json)) throw new Wrong("expected { \"item\": ..., \"price\": ... }, found " + array.get(i));
+                if (!(array.get(i) instanceof JsonObject json)) throw new Wrong("entry", "expected { \"item\": ..., \"price\": ... }, found %s", array.get(i));
                 drafts.add(entry(json, buys, place, id + side + "/", defaults, drawn));
             } catch (Wrong e) {
-                problem(place, e.getMessage());
+                reject(array.get(i), place, e.message());
                 damaged = true;
             } catch (MissingMod e) {
-                report.skipped(source, e.getMessage());
+                skip(array.get(i), place, e);
                 damaged = true;
             } catch (RuntimeException e) { // data of a mod that does not check its values
-                problem(place, "cannot be read: " + e);
+                reject(array.get(i), place, "cannot_read", "cannot be read: %s", e);
                 damaged = true;
             }
         }
@@ -242,7 +272,7 @@ final class TraderFileReader {
             String id = entry.id();
             if (draft.named()) {
                 if (!ids.add(id)) {
-                    problem(draft.place() + ".id", "expected an id of its own, \"" + id + "\" is used twice; the entry is left out");
+                    reject(entry.raw(), draft.place() + ".id", "same_id", "expected an id of its own, \"%s\" is used twice; the entry is left out", id);
                     damaged = true;
                     continue;
                 }
@@ -259,9 +289,9 @@ final class TraderFileReader {
 
     private Draft entry(JsonObject json, boolean buys, String place, String idBase, Defaults defaults, boolean drawn) throws Wrong, MissingMod {
         int kinds = (json.has("item") ? 1 : 0) + (json.has("tag") ? 1 : 0) + (json.has("original") ? 1 : 0);
-        if (kinds != 1) throw new Wrong("expected exactly one of \"item\", \"tag\" or \"original\"");
+        if (kinds != 1) throw new Wrong("one_kind", "expected exactly one of \"item\", \"tag\" or \"original\"");
         boolean original = json.has("original");
-        unknown(json, ENTRY_KEYS, place + ".", original ? Set.of("count", "components", "extra") : Set.of(), "not possible together with \"original\"");
+        unknown(json, ENTRY_KEYS, place + ".", original ? Set.of("count", "components", "extra") : Set.of(), new Message("not_with_original", "not possible together with \"original\""));
 
         Goods goods;
         String what;
@@ -269,7 +299,7 @@ final class TraderFileReader {
         List<ItemCost> extra = List.of();
         if (original) {
             String key = text(json, "original");
-            if (key == null || key.isBlank()) throw new Wrong("expected the name of an original offer, as /tradescope export writes it");
+            if (key == null || key.isBlank()) throw new Wrong("original", "expected the name of an original offer, as /tradescope export writes it");
             goods = new Goods.Original(key);
             what = "original:" + key;
         } else {
@@ -291,21 +321,22 @@ final class TraderFileReader {
         Integer price = null;
         if (json.has("price")) price = whole(json, "price", 1, buys || !extra.isEmpty() ? MAX_PRICE : 2 * MAX_PRICE);
         if (!original) {
-            if (buys && price == null) throw new Wrong("expected \"price\": the emeralds the trader pays, from 1 to " + MAX_PRICE);
-            if (price == null && extra.isEmpty()) throw new Wrong("expected \"price\" in emeralds or \"extra\" for a swap");
+            if (buys && price == null) throw new Wrong("price_buys", "expected \"price\": the emeralds the trader pays, from 1 to %s", MAX_PRICE);
+            if (price == null && extra.isEmpty()) throw new Wrong("price_sells", "expected \"price\" in emeralds or \"extra\" for a swap");
             int costs = extra.size() + (buys || price != null ? 1 : 0);
             if (costs > 2) {
-                throw new Wrong("too many things to give, an offer of the game has room for two: " + (buys ? "the wanted item and one \"extra\"" : "emeralds and one \"extra\", or two \"extra\" without \"price\""));
+                if (buys) throw new Wrong("costs_buys", "too many things to give, an offer of the game has room for two: the wanted item and one \"extra\"");
+                throw new Wrong("costs_sells", "too many things to give, an offer of the game has room for two: emeralds and one \"extra\", or two \"extra\" without \"price\"");
             }
         }
 
         String chance = text(json, "chance");
         Integer weight = chance == null ? CHANCES.get("normal") : CHANCES.get(chance);
         if (weight == null) {
-            problem(place + ".chance", "expected \"rare\", \"normal\" or \"often\", found \"" + chance + "\"; using \"normal\"");
+            problem(place + ".chance", "chance", "expected \"rare\", \"normal\" or \"often\", found \"%s\"; using \"normal\"", chance);
             weight = CHANCES.get("normal");
         } else if (chance != null && !drawn) {
-            problem(place + ".chance", "has no effect, because nothing is drawn here: \"" + (buys ? "pick_buys" : "pick_sells") + "\" is missing");
+            problem(place + ".chance", "chance_no_effect", "has no effect, because nothing is drawn here: \"%s\" is missing", buys ? "pick_buys" : "pick_sells");
         }
 
         String name = text(json, "name");
@@ -314,12 +345,12 @@ final class TraderFileReader {
         else if (json.has("tooltip")) lines.add(text(json, "tooltip"));
 
         ResourceLocation requires = id(json, "requires", false);
-        if (requires != null && !advancements.test(requires)) problem(place + ".requires", "there is no advancement " + requires + "; the entry stays locked for everyone");
+        if (requires != null && !advancements.test(requires)) problem(place + ".requires", "no_advancement", "there is no advancement %s; the entry stays locked for everyone", requires);
         String requiresText = text(json, "requires_text");
-        if (requiresText != null && requires == null) problem(place + ".requires_text", "has no effect without \"requires\"");
+        if (requiresText != null && requires == null) problem(place + ".requires_text", "requires_text", "has no effect without \"requires\"");
 
         String id = text(json, "id");
-        if (id != null && id.isBlank()) throw new Wrong("\"id\" must not be empty");
+        if (id != null && id.isBlank()) throw new Wrong("empty_id", "\"id\" must not be empty");
         TraderEntry entry = new TraderEntry(id == null ? idBase + what : id, buys, goods, count, price, extra,
             json.has("limit") ? (Integer) whole(json, "limit", 1, MAX_NUMBER) : original ? null : (Integer) Defaults.limit(buys),
             json.has("xp") ? (Integer) whole(json, "xp", 0, MAX_NUMBER) : original ? null : (Integer) defaults.xp(buys),
@@ -332,39 +363,39 @@ final class TraderFileReader {
 
     private Goods.Single item(JsonObject json) throws Wrong, MissingMod {
         String text = text(json, "item");
-        if (text == null) throw new Wrong("expected \"item\": \"minecraft:bread\"");
+        if (text == null) throw new Wrong("item", "expected \"item\": \"minecraft:bread\"");
         int bracket = text.indexOf('[');
         String name = bracket < 0 ? text : text.substring(0, bracket);
         ResourceLocation id = ResourceLocation.tryParse(name);
-        if (id == null) throw new Wrong("\"item\": expected a name like \"minecraft:bread\", found \"" + name + "\"");
+        if (id == null) throw new Wrong("item_name", "\"item\": expected a name like \"minecraft:bread\", found \"%s\"", name);
         if (!BuiltInRegistries.ITEM.containsKey(id)) {
             if (isMissingMod(id)) throw new MissingMod(id.getNamespace());
-            throw new Wrong("\"item\": there is no item " + id);
+            throw new Wrong("no_item", "\"item\": there is no item %s", id);
         }
         Holder<Item> item = BuiltInRegistries.ITEM.getHolder(id).orElseThrow();
-        if (item.value() == Items.AIR) throw new Wrong("\"item\": air cannot be traded");
+        if (item.value() == Items.AIR) throw new Wrong("air", "\"item\": air cannot be traded");
         if (bracket < 0) return new Goods.Single(item, checked(item, components(json)));
-        if (json.has("components")) throw new Wrong("use either \"components\" or [ ... ] behind the item, not both");
+        if (json.has("components")) throw new Wrong("components_twice", "use either \"components\" or [ ... ] behind the item, not both");
         try {
             StringReader reader = new StringReader(text);
             DataComponentPatch data = new ItemParser(registries).parse(reader).components();
-            if (reader.canRead()) throw new Wrong("\"item\": unexpected \"" + reader.getRemaining() + "\" at the end");
+            if (reader.canRead()) throw new Wrong("item_rest", "\"item\": unexpected \"%s\" at the end", reader.getRemaining());
             return new Goods.Single(item, data);
         } catch (CommandSyntaxException e) {
-            throw new Wrong("\"item\": " + e.getMessage());
+            throw new Wrong("at", "\"%s\": %s", "item", e.getMessage());
         }
     }
 
     private static DataComponentPatch checked(Holder<Item> item, DataComponentPatch data) throws Wrong {
         DataResult<?> valid = ItemStack.validateComponents(new ItemStack(item, 1, data).getComponents());
-        if (valid.isError()) throw new Wrong("\"components\": " + valid.error().orElseThrow().message());
+        if (valid.isError()) throw new Wrong("at", "\"%s\": %s", "components", valid.error().orElseThrow().message());
         return data;
     }
 
     private DataComponentPatch components(JsonObject json) throws Wrong {
         if (!json.has("components")) return DataComponentPatch.EMPTY;
         DataResult<DataComponentPatch> data = DataComponentPatch.CODEC.parse(registries.createSerializationContext(JsonOps.INSTANCE), json.get("components"));
-        return data.result().orElseThrow(() -> new Wrong("\"components\": " + data.error().orElseThrow().message()));
+        return data.result().orElseThrow(() -> new Wrong("at", "\"%s\": %s", "components", data.error().orElseThrow().message()));
     }
 
     private static String name(Holder<Item> item) {
@@ -373,25 +404,25 @@ final class TraderFileReader {
 
     private static void limitStack(Goods.Single single, int count, String key) throws Wrong {
         int most = new ItemStack(single.item(), 1, single.data()).getMaxStackSize();
-        if (count > most) throw new Wrong("\"" + key + "\": expected a whole number from 1 to " + most + ", more of " + name(single.item()) + " do not fit into one slot");
+        if (count > most) throw new Wrong("stack", "\"%s\": expected a whole number from 1 to %s, more of %s do not fit into one slot", key, most, name(single.item()));
     }
 
     private TagKey<Item> tag(JsonObject json, String place, int count, boolean buys) throws Wrong, MissingMod {
         String text = text(json, "tag");
         ResourceLocation id = text == null ? null : ResourceLocation.tryParse(text.startsWith("#") ? text.substring(1) : text);
-        if (id == null) throw new Wrong("\"tag\": expected a name like \"c:crops\", found " + json.get("tag"));
+        if (id == null) throw new Wrong("tag_name", "\"tag\": expected a name like \"c:crops\", found %s", json.get("tag"));
         TagKey<Item> tag = TagKey.create(Registries.ITEM, id);
         long all = BuiltInRegistries.ITEM.getTag(tag).map(items -> items.stream().count()).orElse(0L);
         if (all == 0) {
             if (!id.getNamespace().equals("c") && isMissingMod(id)) throw new MissingMod(id.getNamespace());
-            throw new Wrong("\"tag\": there is no item tag " + id + ", or it is empty");
+            throw new Wrong("no_tag", "\"tag\": there is no item tag %s, or it is empty", id);
         }
         int fitting = TraderEntry.items(tag, count).size();
-        if (fitting == 0) throw new Wrong("\"count\": no item of the tag " + id + " stacks up to " + count);
+        if (fitting == 0) throw new Wrong("tag_count", "\"count\": no item of the tag %s stacks up to %s", id, count);
         if (buys && fitting > TraderEntry.MAX_TAG_ITEMS) {
-            problem(place + ".tag", "the tag " + id + " has " + fitting + " items, only the first " + TraderEntry.MAX_TAG_ITEMS + " are bought; use a smaller tag");
+            problem(place + ".tag", "tag_large", "the tag %s has %s items, only the first %s are bought; use a smaller tag", id, fitting, TraderEntry.MAX_TAG_ITEMS);
         }
-        if (fitting < all) problem(place + ".count", (all - fitting) + " items of the tag " + id + " are left out, they do not stack up to " + count);
+        if (fitting < all) problem(place + ".count", "tag_left_out", "%s items of the tag %s are left out, they do not stack up to %s", all - fitting, id, count);
         return tag;
     }
 
@@ -405,8 +436,8 @@ final class TraderFileReader {
             else if (one instanceof JsonPrimitive name && name.isString()) {
                 cost = new JsonObject();
                 cost.add("item", name);
-            } else throw new Wrong("\"extra\": expected { \"item\": \"minecraft:gold_ingot\", \"count\": 2 }, found " + one);
-            for (String key : cost.keySet()) if (!COST_KEYS.contains(key)) throw new Wrong("\"extra\": only \"item\", \"count\" and \"components\" are possible, found \"" + key + "\"");
+            } else throw new Wrong("extra", "\"extra\": expected { \"item\": \"minecraft:gold_ingot\", \"count\": 2 }, found %s", one);
+            for (String key : cost.keySet()) if (!COST_KEYS.contains(key)) throw new Wrong("extra_key", "\"extra\": only \"item\", \"count\" and \"components\" are possible, found \"%s\"", key);
             Goods.Single single = item(cost);
             int count = cost.has("count") ? whole(cost, "count", 1, 99) : 1;
             limitStack(single, count, "extra.count");
@@ -422,10 +453,10 @@ final class TraderFileReader {
     // ---------------------------------------------------------------- values
 
     /** Reports settings that mean nothing here. They stay in the file, a newer version may know them. */
-    private void unknown(JsonObject json, Set<String> known, String prefix, Set<String> wrongHere, String why) {
+    private void unknown(JsonObject json, Set<String> known, String prefix, Set<String> wrongHere, @Nullable Message why) {
         for (String key : new TreeSet<>(json.keySet())) {
-            if (wrongHere.contains(key)) problem(prefix + key, "not used: " + why);
-            else if (!known.contains(key)) problem(prefix + key, "unknown setting, not used");
+            if (wrongHere.contains(key)) problem(prefix + key, "not_used", "not used: %s", why);
+            else if (!known.contains(key)) problem(prefix + key, "unknown", "unknown setting, not used");
         }
     }
 
@@ -433,7 +464,7 @@ final class TraderFileReader {
     private static JsonObject object(JsonObject json, String key) throws Wrong {
         JsonElement value = json.get(key);
         if (value == null || value instanceof JsonObject) return (JsonObject) value;
-        throw new Wrong("\"" + key + "\": expected { ... }");
+        throw new Wrong("object", "\"%s\": expected { ... }", key);
     }
 
     @Nullable
@@ -443,7 +474,7 @@ final class TraderFileReader {
 
     private static String text(JsonElement value, String key) throws Wrong {
         if (value instanceof JsonPrimitive text && text.isString()) return text.getAsString();
-        throw new Wrong("\"" + key + "\": expected text in quotes, found " + value);
+        throw new Wrong("text", "\"%s\": expected text in quotes, found %s", key, value);
     }
 
     @Nullable
@@ -451,7 +482,9 @@ final class TraderFileReader {
         String text = text(json, key);
         if (text == null && !needed) return null;
         ResourceLocation id = text == null ? null : ResourceLocation.tryParse(text);
-        if (id == null) throw new Wrong("\"" + key + "\": expected a name like \"minecraft:" + (key.equals("trader") ? "farmer" : "nether/root") + "\"" + (text == null ? "" : ", found \"" + text + "\""));
+        String example = key.equals("trader") ? "farmer" : "nether/root";
+        if (text == null) throw new Wrong("name", "\"%s\": expected a name like \"minecraft:%s\"", key, example);
+        if (id == null) throw new Wrong("name_found", "\"%s\": expected a name like \"minecraft:%s\", found \"%s\"", key, example, text);
         return id;
     }
 
@@ -459,7 +492,7 @@ final class TraderFileReader {
         try {
             return whole(json.get(key), min, max);
         } catch (Wrong e) {
-            throw new Wrong("\"" + key + "\": " + e.getMessage());
+            throw new Wrong("at", "\"%s\": %s", key, e.message());
         }
     }
 
@@ -468,12 +501,12 @@ final class TraderFileReader {
             double exact = number.getAsDouble();
             if (exact == Math.rint(exact) && exact >= min && exact <= max) return (int) exact;
         }
-        throw new Wrong("expected a whole number from " + min + " to " + max + ", found " + value);
+        throw new Wrong("whole", "expected a whole number from %s to %s, found %s", min, max, value);
     }
 
     private static float decimal(JsonObject json, String key) throws Wrong {
         if (json.get(key) instanceof JsonPrimitive number && number.isNumber() && number.getAsFloat() >= 0 && number.getAsFloat() <= 100) return number.getAsFloat();
-        throw new Wrong("\"" + key + "\": expected a number from 0 to 100, found " + json.get(key));
+        throw new Wrong("decimal", "\"%s\": expected a number from 0 to 100, found %s", key, json.get(key));
     }
 
     // ---------------------------------------------------------------- ids
