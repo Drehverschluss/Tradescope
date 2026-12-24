@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.mixin.AbstractVillagerAccessor;
 import com.drehverschluss.tradescope.network.RerollRequest;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.trade.TradeReason;
+import com.drehverschluss.tradescope.trader.Rerollable;
 import java.util.List;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
@@ -54,9 +55,21 @@ public final class Reroll {
      * other like it has learned them. Level and experience stay, stock and demand start again.
      */
     static void everything(ServerPlayer player, MerchantMenu menu) {
-        if (!(menu.trader instanceof AbstractVillager merchant)) return;
+        MerchantSession session = MerchantSession.of(player, menu);
+        session.advance();
+        if (menu.trader instanceof Rerollable other) {
+            other.tradescope$forgetOffers();
+            menu.trader.getOffers();
+        } else if (menu.trader instanceof AbstractVillager merchant) {
+            roll(player, merchant);
+        }
+        session.pricesCalculated(player, menu);
+        session.merchantChanged();
+        TradeExecutor.refresh(player, menu);
+    }
+
+    private static void roll(ServerPlayer player, AbstractVillager merchant) {
         AbstractVillagerAccessor access = (AbstractVillagerAccessor) merchant;
-        MerchantSession.of(player, menu).advance();
         access.tradescope$offers(new MerchantOffers());
         if (merchant instanceof Villager villager) {
             VillagerData reached = villager.getVillagerData();
@@ -69,7 +82,5 @@ public final class Reroll {
         } else {
             access.tradescope$updateTrades();
         }
-        MerchantSession.of(player, menu).pricesCalculated(player, menu);
-        TradeExecutor.refresh(player, menu);
     }
 }

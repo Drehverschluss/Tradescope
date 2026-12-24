@@ -75,6 +75,7 @@ public final class ClientInput {
         Mods.set(minecraft.mouseHandler, MouseHandler.class, "ypos", top * scale);
         if (pressed >= 0 && minecraft.screen != null) { // what MouseHandler.handleAccumulatedMovement does while a button is down
             minecraft.screen.mouseMoved(left, top);
+            if (Mods.loaded("emi")) Mods.call(Mods.type("dev.emi.emi.screen.EmiScreenManager"), "mouseDragged", left, top, pressed, 1.0, 1.0); // its mixin sits in that method
             if (!ClientHooks.onScreenMouseDragPre(minecraft.screen, left, top, pressed, 1, 1) && !minecraft.screen.mouseDragged(left, top, pressed, 1, 1)) {
                 ClientHooks.onScreenMouseDragPost(minecraft.screen, left, top, pressed, 1, 1);
             }

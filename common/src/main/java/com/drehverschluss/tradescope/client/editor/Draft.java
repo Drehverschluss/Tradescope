@@ -15,7 +15,10 @@ import java.util.Set;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * What the player has changed in the editor. Only a note on this side until the server has checked and saved it. Everything the
@@ -156,7 +159,7 @@ public final class Draft {
             for (DraftEntry entry : Stream.concat(pool.entries(false).stream(), pool.entries(true).stream()).toList()) {
                 if (entry.savedId != null || !(written.get(entry) instanceof JsonObject json) || json.has("id") || entry.kind() != DraftEntry.Kind.ITEM) continue;
                 if (pool.entries(entry.buys()).stream().noneMatch(other -> other != entry && other.hasSameGoods(entry))) continue;
-                String name = pool.name() + "/" + (entry.buys() ? "buys" : "sells") + "/" + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(entry.stack().getItem()).getPath() + "_";
+                String name = pool.name() + "/" + (entry.buys() ? "buys" : "sells") + "/" + BuiltInRegistries.ITEM.getKey(entry.stack().getItem()).getPath() + "_";
                 int number = 1;
                 while (!names.add(name + number)) number++;
                 json.addProperty("id", name + number);
@@ -172,7 +175,10 @@ public final class Draft {
 
     /** "Cleric" */
     public Component trader() {
-        String type = file.trader().getPath();
-        return Component.translatable(hasLevels() ? "entity.minecraft.villager." + type : "entity.minecraft." + type);
+        ResourceLocation id = file.trader();
+        if (!hasLevels()) return BuiltInRegistries.ENTITY_TYPE.get(id).getDescription();
+        // The way the game names a villager. Not every mod has a text for it.
+        String type = id.getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE) ? id.getPath() : id.getNamespace() + "." + id.getPath();
+        return Component.translatableWithFallback("entity.minecraft.villager." + type, StringUtils.capitalize(id.getPath().replace('_', ' ')));
     }
 }

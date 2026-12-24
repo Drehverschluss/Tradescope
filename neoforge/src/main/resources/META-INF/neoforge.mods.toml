@@ -38,3 +38,17 @@ config="${mod_id}.compat.mixins.json"
     versionRange="[${jei_version},)"
     ordering="NONE"
     side="CLIENT"
+
+[[dependencies.${mod_id}]]
+    modId="roughlyenoughitems"
+    type="optional"
+    versionRange="[${rei_version},)"
+    ordering="NONE"
+    side="CLIENT"
+
+[[dependencies.${mod_id}]]
+    modId="emi"
+    type="optional"
+    versionRange="[${emi_version},)"
+    ordering="NONE"
+    side="CLIENT"

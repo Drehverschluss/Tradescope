@@ -3,6 +3,7 @@ package com.drehverschluss.tradescope;
 import com.drehverschluss.tradescope.client.ClientEditing;
 import com.drehverschluss.tradescope.client.ClientTrading;
 import com.drehverschluss.tradescope.client.TradeScreens;
+import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.screen.SettingsScreen;
 import com.drehverschluss.tradescope.client.style.StyleLoader;
 import com.drehverschluss.tradescope.config.ClientConfig;
@@ -13,10 +14,12 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
+import org.lwjgl.glfw.GLFW;
 
 /** NeoForge client entry point (trade window, settings, styles). This class is never loaded on a dedicated server. */
 @Mod(value = Constants.MOD_ID, dist = Dist.CLIENT)
@@ -30,6 +33,16 @@ public class TradescopeNeoForgeClient {
         NeoForge.EVENT_BUS.addListener(EventPriority.LOW, ScreenEvent.Opening.class, event -> {
             var screen = TradeScreens.replace(event.getNewScreen());
             if (screen != event.getNewScreen()) event.setNewScreen(screen);
+        });
+        // This event comes before everything else that reacts to a click, also before the mixins of EMI.
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, InputEvent.MouseButton.Pre.class, event -> {
+            ItemLists.mouseDone(); // if the event after the last one never came
+            boolean caught = event.getAction() == GLFW.GLFW_PRESS ? ItemLists.mousePressed(event.getButton()) : event.getAction() == GLFW.GLFW_RELEASE && ItemLists.mouseReleased(event.getButton());
+            if (caught) event.setCanceled(true);
+        });
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, InputEvent.MouseButton.Post.class, event -> ItemLists.mouseDone());
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ScreenEvent.KeyPressed.Pre.class, event -> {
+            if (ItemLists.keyPressed(event.getKeyCode(), event.getScanCode(), event.getModifiers())) event.setCanceled(true);
         });
     }
 }

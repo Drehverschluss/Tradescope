@@ -8,6 +8,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.entity.npc.VillagerTrades;
 import net.minecraft.world.item.trading.Merchant;
 
@@ -32,13 +33,21 @@ public final class Traders {
         return isProfession(trader) || BuiltInRegistries.ENTITY_TYPE.containsKey(trader);
     }
 
+    /** Are the normal offers of this trader known? */
+    static boolean isKnown(ResourceLocation trader) {
+        if (isProfession(trader)) return hasOffers(BuiltInRegistries.VILLAGER_PROFESSION.get(trader));
+        return trader.equals(WANDERING_TRADER) || !GoblinTraders.pools(trader).isEmpty();
+    }
+
+    private static boolean hasOffers(VillagerProfession profession) {
+        var levels = VillagerTrades.TRADES.get(profession);
+        return levels != null && levels.values().stream().anyMatch(listings -> listings.length > 0);
+    }
+
     /** Every trader whose normal offers are known. */
     public static List<ResourceLocation> known() {
         List<ResourceLocation> known = new ArrayList<>();
-        BuiltInRegistries.VILLAGER_PROFESSION.forEach(profession -> {
-            var levels = VillagerTrades.TRADES.get(profession);
-            if (levels != null && levels.values().stream().anyMatch(listings -> listings.length > 0)) known.add(BuiltInRegistries.VILLAGER_PROFESSION.getKey(profession));
-        });
+        BuiltInRegistries.VILLAGER_PROFESSION.forEach(profession -> { if (hasOffers(profession)) known.add(BuiltInRegistries.VILLAGER_PROFESSION.getKey(profession)); });
         known.add(WANDERING_TRADER);
         known.addAll(GoblinTraders.types());
         return known;

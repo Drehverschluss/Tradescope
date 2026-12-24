@@ -77,6 +77,11 @@ public final class MerchantSession {
         revision++;
     }
 
+    /** A merchant inside a block is saved with it, and only if the block says that something has changed. */
+    void merchantChanged() {
+        if (home != null) home.setChanged();
+    }
+
     /** May this player deal with the merchant of the open menu right now, and does the client know about everything carried out in it? */
     static TradeReason check(ServerPlayer player, int containerId, int revision) {
         TradeReason reason = check(player, containerId);

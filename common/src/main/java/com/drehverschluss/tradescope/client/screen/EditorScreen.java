@@ -9,6 +9,10 @@ import com.drehverschluss.tradescope.client.editor.Draft;
 import com.drehverschluss.tradescope.client.editor.DraftEntry;
 import com.drehverschluss.tradescope.client.editor.DraftPool;
 import com.drehverschluss.tradescope.client.editor.DraftPool.Side;
+import com.drehverschluss.tradescope.client.items.ItemLists;
+import com.drehverschluss.tradescope.client.items.ItemTarget;
+import com.drehverschluss.tradescope.client.items.ItemTarget.Amount;
+import com.drehverschluss.tradescope.client.items.ItemTargetScreen;
 import com.drehverschluss.tradescope.client.screen.EditorDialog.Choice;
 import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
@@ -21,7 +25,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
-import java.util.function.BiConsumer;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import javax.annotation.Nullable;
@@ -40,7 +44,7 @@ import org.lwjgl.glfw.GLFW;
  * it. Items are taken from the inventory as a pattern: what is at the mouse pointer exists in this window alone, the inventory never
  * changes. No slot of the menu is reachable while the window is open, so other mods find none to click, sort or empty either.
  */
-public class EditorScreen extends MerchantWindow {
+public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
     private static final int LEVELS_X = 37, LEVELS_Y = 20, LEVEL_SIZE = 12, LEVELS_SHOWN = 5;
     private static final int FIELD_X = 110, FIELD_WIDTH = 94, VALUES_X = 113, ITEM_Y = 34, GOODS_X = 113, EXTRA_X = 159;
     private static final int[] VALUES_Y = {55, 68, 81};
@@ -50,25 +54,20 @@ public class EditorScreen extends MerchantWindow {
     private static final int RIGHT_X = 206, RIGHT_WIDTH = 66, NAME_Y = 38, DELETE_Y = 57, SAVE_Y = 76, BACK_Y = 97, BUTTON_HEIGHT = 16;
     private static final int COLUMNS = 9, HOTBAR = 9, ROWS = 3;
     private static final int LARGE_STEP = 10, MAX_DIGITS = 7;
-    private static final int GLOW = 0xFFFFD678, GLOW_FILL = 0x32FFD678, GLOW_WEAK = 0xFFB08054, GLOW_FILLED = 0x80B08054, TINY_GROUND = 0x90000000;
+    private static final int TINY_GROUND = 0x90000000;
+    /** Where a click has started that has put something into the hand, besides the number of a slot. */
+    private static final int NOWHERE = -1, IN_LIST = -2;
+    /** The mouse may move that far during a click. */
+    private static final int CLICK_DISTANCE = 8;
     private static final List<String> CHANCES = List.of("rare", "normal", "often");
 
-    /**
-     * A place an item can be put into. The inventory uses them, and any other source of items can: a mod with a list of all items only
-     * has to ask for the places and hand over what was dropped there. The item is copied, nothing is ever used up.
-     *
-     * @param x      on the screen, like the other three
-     * @param filled there is something in it already, it would be replaced
-     * @param put    takes the item; true puts in or adds a single one, false all of them
-     */
-    public record ItemTarget(int x, int y, int width, int height, boolean filled, BiConsumer<ItemStack, Boolean> put) {
-        public boolean contains(double mouseX, double mouseY) {
-            return inside(mouseX, mouseY, x, y, width, height);
+    /** One number with its two buttons. */
+    private record Value(Component name, String shown, boolean enabled, boolean problem, IntConsumer step, Consumer<String> typed, List<Component> hint) {
+        /** What stands in the field when it is typed in. */
+        String plain() {
+            return shown.replace("%", "");
         }
     }
-
-    /** One number with its two buttons. */
-    private record Value(Component name, String shown, boolean enabled, boolean problem, IntConsumer step, Consumer<String> typed, List<Component> hint) {}
 
     private enum Asked { NOTHING, SAVE, RESTORE }
 
@@ -82,15 +81,20 @@ public class EditorScreen extends MerchantWindow {
     private DraftEntry selected;
     private int firstPool;
 
-    /** At the mouse pointer. Only a picture of what is in the inventory. */
+    /** At the mouse pointer. Only a picture of what is in the inventory, or of an item in the list of another mod. */
     private ItemStack held = ItemStack.EMPTY;
     private int heldFrom = -1;
-    /** The slot the present click has started on, -1 for none. */
-    private int pressedSlot = -1, pressedButton;
+    private boolean heldFromList;
+    /** The slot the present click has started on, or one of the two other values. */
+    private int pressedSlot = NOWHERE, pressedButton;
+    private double pressedX, pressedY;
     private boolean hotbar, scrolling;
 
     private Asked asked = Asked.NOTHING;
     private boolean confirmed, leaveWhenDone, leaving;
+    /** An answer that came while recipes were in front of this window. */
+    @Nullable
+    private Result missed;
 
     private final StyledButton[] levels = new StyledButton[LEVELS_SHOWN], minus = new StyledButton[VALUES_Y.length], plus = new StyledButton[VALUES_Y.length];
     private StyledButton chance, together, restore, delete, save, back, edit, reroll;
@@ -152,6 +156,9 @@ public class EditorScreen extends MerchantWindow {
     private void choose(DraftPool pool) {
         if (this.pool != pool) list.scrollTo(0);
         this.pool = pool;
+        int size = draft.pools().size();
+        if (size <= LEVELS_SHOWN) firstPool = 0;
+        else if (poolIndex() < firstPool || poolIndex() >= firstPool + LEVELS_SHOWN - 1) firstPool = poolIndex() / (LEVELS_SHOWN - 1) * (LEVELS_SHOWN - 1);
         selected = null;
         list.show(pool);
     }
@@ -161,7 +168,8 @@ public class EditorScreen extends MerchantWindow {
     @Override
     protected void init() {
         super.init();
-        ClientEditing.forget(draft); // another window was in front of this one
+        ClientEditing.shown(this, draft); // another window may have been in front of this one
+        ItemLists.opened(this);
         for (Slot slot : menu.slots) slot.x = slot.y = HIDDEN;
         for (int i = 0; i < LEVELS_SHOWN; i++) {
             int index = i;
@@ -243,8 +251,9 @@ public class EditorScreen extends MerchantWindow {
 
     private List<Value> values() {
         if (selected == null) {
-            if (pool.drawsTogether()) return List.of(pick(Side.BOTH, "editor.draws"));
-            return List.of(pick(Side.SELLS, "editor.goods"), pick(Side.BUYS, "screen.wants"));
+            List<Value> values = new ArrayList<>(pool.drawsTogether() ? List.of(pick(Side.BOTH, "editor.draws")) : List.of(pick(Side.SELLS, "editor.goods"), pick(Side.BUYS, "screen.wants")));
+            if (pool.hasChance()) values.add(poolChance());
+            return values;
         }
         DraftEntry entry = selected;
         if (entry.kind() == DraftEntry.Kind.BROKEN) return List.of();
@@ -273,7 +282,21 @@ public class EditorScreen extends MerchantWindow {
             String[] parts = typed.split("-");
             if (parts.length == 1) number(parts[0], n -> pool.setPick(side, new int[] {n, n}));
             else if (parts.length == 2) number(parts[0], from -> number(parts[1], to -> pool.setPick(side, new int[] {Math.min(from, to), Math.max(from, to)})));
-        }, List.of(text(side == Side.BOTH ? "editor.hint.draws" : "editor.hint.draws_one"), muted(text("editor.hint.steps"))));
+        }, List.of(text((side == Side.BOTH ? "editor.hint.draws" : "editor.hint.draws_one") + (draft.hasLevels() ? "" : "_group")), muted(text("editor.hint.steps"))));
+    }
+
+    /** How often a trader has this group at all. */
+    private Value poolChance() {
+        String percent = percent(pool.chance());
+        return new Value(text("editor.chance"), percent + "%", true, false, by -> pool.setChance(pool.chance() + by), typed -> {
+            String number = typed.replace(',', '.');
+            if (number.matches("\\d{1,3}(\\.\\d{0,3})?")) pool.setChance(Double.parseDouble(number));
+        }, List.of(text("editor.hint.group_chance", percent), muted(text("editor.hint.group_chance_use")), muted(text("editor.hint.steps"))));
+    }
+
+    /** "40" or "12.5" */
+    private static String percent(double value) {
+        return value == Math.rint(value) ? "" + (int) value : "" + value;
     }
 
     private static void number(String typed, IntConsumer use) {
@@ -303,8 +326,8 @@ public class EditorScreen extends MerchantWindow {
         number = addRenderableWidget(new SearchBox(font, left + NUMBER_X, top + VALUES_Y[row], NUMBER_WIDTH, STEP_SIZE, null));
         number.style = this::style;
         number.setMaxLength(MAX_DIGITS);
-        number.setFilter(typed -> typed.matches(selected == null ? "[\\d-]*" : "\\d*"));
-        if (value.shown().matches("[\\d-]+")) number.setValue(value.shown());
+        number.setFilter(typed -> typed.matches(selected == null ? "[\\d.,-]*" : "\\d*"));
+        if (value.plain().matches("[\\d.-]+")) number.setValue(value.plain());
         number.moveCursorToEnd(false);
         number.setHighlightPos(0);
         setFocused(number);
@@ -317,46 +340,39 @@ public class EditorScreen extends MerchantWindow {
         removeWidget(box);
         setFocused(null);
         List<Value> values = values();
-        if (use && numberRow < values.size() && !box.getValue().equals(values.get(numberRow).shown())) values.get(numberRow).typed().accept(box.getValue());
+        if (use && numberRow < values.size() && !box.getValue().equals(values.get(numberRow).plain())) values.get(numberRow).typed().accept(box.getValue());
     }
 
     // ---------------------------------------------------------------- items
 
-    /** Every place this item can be put into right now. */
+    @Override
     public List<ItemTarget> itemTargets() {
         List<ItemTarget> targets = new ArrayList<>();
-        if (isBusy() || !dialogs.isEmpty()) return targets;
+        if (isBusy() || !dialogs.isEmpty() || number != null) return targets;
         for (EditorList.Row row : list.rows()) {
             if (!list.isVisible(row)) continue;
             DraftEntry entry = row.entry();
-            if (entry == null) targets.add(target(OfferList.ROW_X, row.y() - list.scroll(), false, (stack, one) -> create(row.buys(), stack, one)));
-            else if (entry.kind() == DraftEntry.Kind.ITEM) targets.add(target(OfferList.ROW_X, row.y() - list.scroll(), true, (stack, one) -> replace(entry, stack, one)));
+            if (entry == null) targets.add(target(OfferList.ROW_X, row.y() - list.scroll(), false, (stack, amount) -> create(row.buys(), stack, amount)));
+            else if (entry.kind() == DraftEntry.Kind.ITEM) targets.add(target(OfferList.ROW_X, row.y() - list.scroll(), true, (stack, amount) -> replace(entry, stack, amount)));
         }
         if (selected == null) return targets;
         DraftEntry entry = selected;
-        if (entry.kind() == DraftEntry.Kind.ITEM) targets.add(target(GOODS_X, ITEM_Y, true, (stack, one) -> replace(entry, stack, one)));
+        if (entry.kind() == DraftEntry.Kind.ITEM) targets.add(target(GOODS_X, ITEM_Y, true, (stack, amount) -> replace(entry, stack, amount)));
         if (entry.kind() == DraftEntry.Kind.ITEM || entry.kind() == DraftEntry.Kind.TAG) {
             for (int i = 0; i < entry.extraPlaces(); i++) {
                 int place = i;
-                targets.add(target(EXTRA_X + i * 18, ITEM_Y, i < entry.extras().size(), (stack, one) -> extra(entry, place, stack, one)));
+                targets.add(target(EXTRA_X + i * 18, ITEM_Y, i < entry.extras().size(), (stack, amount) -> extra(entry, place, stack, amount)));
             }
         }
         return targets;
     }
 
-    private ItemTarget target(int x, int y, boolean filled, BiConsumer<ItemStack, Boolean> put) {
+    private ItemTarget target(int x, int y, boolean filled, ItemTarget.Acceptor put) {
         return new ItemTarget(left + x, top + y, 18, 18, filled, put);
     }
 
-    /** What is in a place after a click: everything, a single one, or one more of the same. */
-    private static ItemStack put(ItemStack before, ItemStack stack, boolean one) {
-        int most = stack.getMaxStackSize();
-        if (!one) return stack.copyWithCount(Math.min(most, stack.getCount()));
-        return stack.copyWithCount(ItemStack.isSameItemSameComponents(before, stack) ? Math.min(most, before.getCount() + 1) : 1);
-    }
-
-    private void create(boolean buys, ItemStack stack, boolean one) {
-        DraftEntry entry = pool.add(buys, put(ItemStack.EMPTY, stack, one));
+    private void create(boolean buys, ItemStack stack, Amount amount) {
+        DraftEntry entry = pool.add(buys, ItemTarget.put(ItemStack.EMPTY, stack, amount));
         if (entry == null) {
             refuse(text("editor.notice.item"));
             return;
@@ -367,19 +383,19 @@ public class EditorScreen extends MerchantWindow {
         play(SoundEvents.UI_BUTTON_CLICK.value());
     }
 
-    private void replace(DraftEntry entry, ItemStack stack, boolean one) {
-        if (entry.setItem(put(entry.stack(), stack, one))) play(SoundEvents.UI_BUTTON_CLICK.value());
+    private void replace(DraftEntry entry, ItemStack stack, Amount amount) {
+        if (entry.setItem(ItemTarget.put(entry.stack(), stack, amount))) play(SoundEvents.UI_BUTTON_CLICK.value());
         else refuse(text("editor.notice.item"));
         selected = entry;
     }
 
-    private void extra(DraftEntry entry, int place, ItemStack stack, boolean one) {
+    private void extra(DraftEntry entry, int place, ItemStack stack, Amount amount) {
         if (entry.price() != null && entry.price() > DraftEntry.MAX_PRICE) {
             refuse(text("editor.notice.high_price", DraftEntry.MAX_PRICE));
             return;
         }
         List<ItemStack> extras = new ArrayList<>(entry.extras());
-        ItemStack now = put(place < extras.size() ? extras.get(place) : ItemStack.EMPTY, stack, one);
+        ItemStack now = ItemTarget.put(place < extras.size() ? extras.get(place) : ItemStack.EMPTY, stack, amount);
         if (place < extras.size()) extras.set(place, now);
         else extras.add(now);
         if (entry.setExtras(extras)) play(SoundEvents.UI_BUTTON_CLICK.value());
@@ -417,10 +433,30 @@ public class EditorScreen extends MerchantWindow {
     private void putBack() {
         held = ItemStack.EMPTY;
         heldFrom = -1;
+        heldFromList = false;
+    }
+
+    @Override
+    public boolean isHolding() {
+        return !held.isEmpty();
+    }
+
+    @Override
+    public void hold(ItemStack stack, double mouseX, double mouseY, int button) {
+        if (isBusy() || !dialogs.isEmpty()) return;
+        closeNumber(true);
+        putBack();
+        if (stack.isEmpty()) return;
+        held = stack.copy();
+        heldFromList = true;
+        pressedSlot = IN_LIST;
+        pressedButton = button;
+        pressedX = mouseX;
+        pressedY = mouseY;
     }
 
     private void drop(ItemTarget target, boolean one) {
-        target.put().accept(held.copy(), one);
+        target.acceptor().put(held.copy(), one ? Amount.ONE : heldFromList ? Amount.LISTED : Amount.ALL);
         if (one) held.shrink(1);
         if (!one || held.isEmpty()) putBack();
     }
@@ -512,7 +548,28 @@ public class EditorScreen extends MerchantWindow {
     @Override
     public void removed() {
         super.removed();
-        if (!leaving && draft.isChanged()) ClientEditing.keep(draft);
+        if (leaving) return;
+        closeNumber(true);
+        if (draft.isChanged()) ClientEditing.keep(draft);
+    }
+
+    @Override
+    public boolean isBehind() {
+        return !leaving && minecraft != null && minecraft.screen != this && minecraft.player != null && minecraft.player.containerMenu == menu;
+    }
+
+    /** The answer waits until this window is in front again. */
+    public void receiveLater(Result result) {
+        missed = result;
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        if (missed == null) return;
+        Result result = missed;
+        missed = null;
+        receive(result);
     }
 
     /** What keeps the draft from being saved. */
@@ -589,7 +646,6 @@ public class EditorScreen extends MerchantWindow {
 
     private void jump(Draft.Unfinished unfinished) {
         choose(unfinished.pool());
-        if (!draft.hasLevels()) firstPool = draft.pools().size() > LEVELS_SHOWN ? poolIndex() / (LEVELS_SHOWN - 1) * (LEVELS_SHOWN - 1) : 0;
         selected = unfinished.entry();
         list.reveal(selected);
         play(SoundEvents.UI_BUTTON_CLICK.value());
@@ -618,7 +674,7 @@ public class EditorScreen extends MerchantWindow {
         if (slot >= 0) {
             if (hasShiftDown()) {
                 ItemStack stack = minecraft.player.getInventory().getItem(slot);
-                if (!stack.isEmpty()) create(false, stack, button == 1);
+                if (!stack.isEmpty()) create(false, stack, button == 1 ? Amount.ONE : Amount.ALL);
                 return;
             }
             take(slot, button == 1);
@@ -683,8 +739,9 @@ public class EditorScreen extends MerchantWindow {
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         scrolling = false;
         int from = pressedSlot;
-        pressedSlot = -1;
-        if (from < 0 || button != pressedButton || held.isEmpty() || !dialogs.isEmpty() || slotAt(mouseX - left, mouseY - top) == from) return true;
+        pressedSlot = NOWHERE;
+        if (from == NOWHERE || button != pressedButton || held.isEmpty() || !dialogs.isEmpty()) return true;
+        if (from == IN_LIST ? Math.hypot(mouseX - pressedX, mouseY - pressedY) < CLICK_DISTANCE : slotAt(mouseX - left, mouseY - top) == from) return true; // a click: it stays in the hand
         ItemTarget target = targetAt(mouseX, mouseY);
         if (target != null) drop(target, false);
         putBack();
@@ -738,6 +795,7 @@ public class EditorScreen extends MerchantWindow {
         super.render(graphics, x, y, partialTick);
         notice(graphics);
         if (covered) dialogs.getFirst().render(graphics, font, style(), mouseX, mouseY, partialTick);
+        else if (ItemLists.isDragging()) displaySlot = null; // no text over what is on its way
         else if (held.isEmpty()) tooltip(graphics, mouseX, mouseY);
         else {
             graphics.pose().pushPose();
@@ -756,7 +814,7 @@ public class EditorScreen extends MerchantWindow {
         graphics.pose().translate(left, top, 0);
         background(graphics, style, style.background().editor(), style.background().linear());
         int headings = TradeScreen.HEADING_Y + offsets.headings(), x = mouseX - left, y = mouseY - top;
-        label(graphics, style, text("editor.title", draft.trader()), 8, 8, TradeScreen.EDIT_X - 12);
+        label(graphics, style, draft.hasLevels() || pool.name().isEmpty() ? text("editor.title", draft.trader()) : text("editor.title_group", draft.trader(), pool.title()), 8, 8, TradeScreen.EDIT_X - 12);
         label(graphics, style, text(draft.hasLevels() ? "editor.levels" : "editor.groups"), 8, headings, LEVELS_X - 10);
         list.draw(this, graphics, style, pool, selected, list.rowAt(x, y).orElse(null));
         if (selected != null) entry(graphics, style, headings, x, y);
@@ -813,7 +871,7 @@ public class EditorScreen extends MerchantWindow {
         label(graphics, style, pool.title(), FIELD_X + 1, headings, FIELD_WIDTH - 2);
         if (draft.addsOnly()) tiny(graphics, style, "editor.tiny.adds", VALUES_X, NOTE_Y, StyleColor.FIELD_TEXT);
         else if (!pool.isInFile() && !pool.isChanged()) tiny(graphics, style, "editor.tiny.normal", VALUES_X, NOTE_Y, StyleColor.FIELD_TEXT);
-        graphics.drawString(font, fit(text("editor.whole_trader"), VALUES_X, WHOLE_Y, WIDE_WIDTH), VALUES_X, WHOLE_Y, style.color(StyleColor.FIELD_TEXT));
+        if (values().size() < VALUES_Y.length) graphics.drawString(font, fit(text("editor.whole_trader"), VALUES_X, WHOLE_Y, WIDE_WIDTH), VALUES_X, WHOLE_Y, style.color(StyleColor.FIELD_TEXT)); // the button explains itself as well
     }
 
     /** Small capital letters. Their own dark ground makes them readable on every style. */
@@ -860,14 +918,10 @@ public class EditorScreen extends MerchantWindow {
             boolean isLevel = button.visible && !(draft.pools().size() > LEVELS_SHOWN && i == LEVELS_SHOWN - 1);
             if (isLevel && draft.pools().get(firstPool + i).isChanged()) EditorList.dot(graphics, style, button.getX() - leftPos + LEVEL_SIZE - 3, button.getY() - topPos - 1);
         }
-        if (held.isEmpty()) return;
+        if (held.isEmpty() && !ItemLists.isDragging()) return;
         graphics.pose().pushPose();
         graphics.pose().translate(-leftPos, -topPos, 300);
-        for (ItemTarget target : itemTargets()) {
-            boolean hovered = target.contains(mouseX, mouseY);
-            graphics.renderOutline(target.x(), target.y(), target.width(), target.height(), hovered ? GLOW : target.filled() ? GLOW_FILLED : GLOW_WEAK);
-            if (hovered) graphics.fill(target.x() + 1, target.y() + 1, target.x() + 17, target.y() + 17, GLOW_FILL);
-        }
+        ItemTarget.glow(graphics, itemTargets(), mouseX, mouseY);
         graphics.pose().popPose();
     }
 
@@ -878,9 +932,15 @@ public class EditorScreen extends MerchantWindow {
 
     // ---------------------------------------------------------------- tooltips
 
+    /** Every item in the window: none of them is in a real slot. */
+    @Override
+    public Optional<ShownItem> shownItemAt(double mouseX, double mouseY) {
+        return dialogs.isEmpty() && !scrolling ? Optional.ofNullable(itemAt((int) Math.floor(mouseX) - left, (int) Math.floor(mouseY) - top)) : Optional.empty();
+    }
+
     /** An item that lies in some place of the window, null if the mouse is on none. */
     @Nullable
-    private ShownItem shownItemAt(int x, int y) {
+    private ShownItem itemAt(int x, int y) {
         int slot = slotAt(x, y);
         if (slot >= 0) {
             int place = hotbar ? slot : slot - HOTBAR;
@@ -902,7 +962,7 @@ public class EditorScreen extends MerchantWindow {
     private void tooltip(GuiGraphics graphics, int mouseX, int mouseY) {
         int x = mouseX - left, y = mouseY - top;
         if (scrolling) return;
-        ShownItem shown = shownItemAt(x, y);
+        ShownItem shown = itemAt(x, y);
         if (shown == null) {
             displaySlot = null;
             hint(graphics, fieldHint(x, y), mouseX, mouseY);
@@ -919,7 +979,7 @@ public class EditorScreen extends MerchantWindow {
         for (int i = 0; i < LEVELS_SHOWN; i++) {
             if (levels[i].visible && inside(x, y, levels[i].getX() - left, levels[i].getY() - top, LEVEL_SIZE, LEVEL_SIZE)) {
                 boolean more = draft.pools().size() > LEVELS_SHOWN && i == LEVELS_SHOWN - 1;
-                return more ? List.of(text("editor.hint.more_groups")) : List.of(draft.pools().get(firstPool + i).title(), muted(text("editor.hint.level")));
+                return more ? List.of(text("editor.hint.more_groups")) : List.of(draft.pools().get(firstPool + i).title(), muted(text(draft.hasLevels() ? "editor.hint.level" : "editor.hint.group")));
             }
         }
         var row = list.rowAt(x, y);
@@ -947,7 +1007,10 @@ public class EditorScreen extends MerchantWindow {
 
     private List<Component> rowHint(EditorList.Row row) {
         DraftEntry entry = row.entry();
-        if (entry == null) return List.of(text(row.buys() ? "editor.hint.new_wish" : "editor.hint.new_goods"));
+        if (entry == null) {
+            Component use = text(row.buys() ? "editor.hint.new_wish" : "editor.hint.new_goods");
+            return ItemLists.isEmpty() ? List.of(use) : List.of(use, muted(text("editor.hint.from_list")));
+        }
         List<Component> lines = new ArrayList<>(List.of(entry.name()));
         if (entry.kind() == DraftEntry.Kind.BROKEN) lines.add(bad(entry.problem() == null ? text("editor.entry") : entry.problem()));
         if (entry.kind() == DraftEntry.Kind.ORIGINAL) lines.add(text("editor.hint.random", ""));

@@ -31,6 +31,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.inventory.Slot;
@@ -48,18 +49,23 @@ final class EditorClientTests {
           'buys': [ { 'item': 'minecraft:wheat', 'count': 20, 'price': 1 } ] }, '2': { 'sells': [ { 'item': 'minecraft:apple', 'price': 2 } ] } } }""";
     private static Script s;
     private static Villager villager; // on the server
-    private static String before;
+    static String before;
 
     private EditorClientTests() {}
 
+    static void use(Script script) {
+        s = script;
+    }
+
     static void script(Script script) {
         s = script;
-        use(script);
+        ClientTests.use(script);
         s.pause(100);
         Map<String, Runnable> parts = new LinkedHashMap<>();
         parts.put("using", () -> { pencil(); putIn(); rightClicks(); dragging(); hotbar(); numbers(); levelPage(); });
         parts.put("saving", () -> { savingShowsItsState(); leaving(); keptDraft(); gameMode(); changedFile(); brokenFile(); restoring(); leaveTheWorld(); });
         parts.put("looks", () -> { for (String style : List.of("hudscope", "ashen", "vanilla")) hiddenSlots(style); otherStyle(); wanderingTrader(); sameTradeWindow(); });
+        parts.put("groups", () -> { manyGroups(); groupChance(); if (Mods.loaded("goblintraders")) goblin(); if (Mods.loaded("morevillagers")) hunter(); if (Mods.loaded("easy_villagers")) traderBlock(); });
         for (String hand : List.of("empty", "full")) parts.put("clicks_" + hand, () -> everythingAnywhere(hand.equals("full")));
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
         parts.forEach((name, part) -> { if (only.stream().anyMatch(name::startsWith)) part.run(); });
@@ -151,15 +157,15 @@ final class EditorClientTests {
         return (Draft) Mods.get(MC.screen, "draft");
     }
 
-    private static DraftPool pool() {
+    static DraftPool pool() {
         return (DraftPool) Mods.get(MC.screen, "pool");
     }
 
-    private static String entries(boolean buys) {
+    static String entries(boolean buys) {
         return pool().entries(buys).stream().map(entry -> entry.stack() + " " + entry.priceText() + " " + entry.limit() + (entry.extras().isEmpty() ? "" : " " + entry.extras())).toList().toString();
     }
 
-    private static ItemStack held() {
+    static ItemStack held() {
         return (ItemStack) Mods.get(MC.screen, "held");
     }
 
@@ -167,7 +173,7 @@ final class EditorClientTests {
         return (ArrayDeque<?>) Mods.get(MC.screen, "dialogs");
     }
 
-    private static String dialog() {
+    static String dialog() {
         return MC.screen instanceof EditorScreen && !dialogs().isEmpty() ? textKey((Component) Mods.get(dialogs().getFirst(), "text")) : "none";
     }
 
@@ -186,19 +192,19 @@ final class EditorClientTests {
         s.pause(2);
     }
 
-    private static String saveButton() {
+    static String saveButton() {
         AbstractWidget save = (AbstractWidget) Mods.get(MC.screen, "save");
         return textKey(save.getMessage()) + " " + save.active + " " + Mods.get(save, "color");
     }
 
     private static final String RED = "save true FIELD_PROBLEM", GREY = "save false FIELD_PROBLEM", GREEN = "saved true FIELD_GAIN";
 
-    private static void see(String what, Supplier<Object> actual, Object expected) {
+    static void see(String what, Supplier<Object> actual, Object expected) {
         s.act(what, () -> s.same(what, actual.get(), expected));
     }
 
     /** Nothing in the inventory has changed, and no packet could have changed it. */
-    private static void untouched(String what) {
+    static void untouched(String what) {
         s.pause(3);
         s.act(what, () -> {
             s.same(what + ": inventory", owned() + slots(), before);
@@ -208,7 +214,7 @@ final class EditorClientTests {
         });
     }
 
-    private static String file(String name) {
+    static String file(String name) {
         return Files.all().getOrDefault("traders/" + name + ".json", "").replace('"', '\'');
     }
 
@@ -858,6 +864,195 @@ final class EditorClientTests {
         onServer("away", player -> player.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.npc.WanderingTrader.class, new AABB(player.blockPosition()).inflate(20)).forEach(net.minecraft.world.entity.Entity::discard));
     }
 
+    // ---------------------------------------------------------------- merchants of other mods, and groups instead of levels
+
+    /** Any merchant, and the editor for it. */
+    static void editorFor(String type, String... files) {
+        trade(1);
+        s.step("close", () -> MC.player.closeContainer(), () -> MC.screen == null && server(player -> player.containerMenu == player.inventoryMenu));
+        onServer(type, player -> {
+            Files.use(player.server, files);
+            villager.discard();
+            clearMobs(player);
+            var id = ResourceLocation.parse(type);
+            Mob mob;
+            if (net.minecraft.core.registries.BuiltInRegistries.VILLAGER_PROFESSION.containsKey(id)) {
+                Villager other = EntityType.VILLAGER.create(player.serverLevel());
+                other.setVillagerData(other.getVillagerData().setProfession(net.minecraft.core.registries.BuiltInRegistries.VILLAGER_PROFESSION.get(id)));
+                mob = other;
+            } else mob = (Mob) net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.get(id).create(player.serverLevel());
+            mob.setNoAi(true);
+            mob.moveTo(player.getX(), player.getY(), player.getZ() + 2);
+            player.serverLevel().addFreshEntity(mob);
+            player.interactOn(mob, InteractionHand.MAIN_HAND);
+        });
+        waitFor("trade window", ClientTests::ready);
+        s.pause(5);
+        s.act("remember", () -> { before = owned() + slots(); watch(); });
+        edit();
+    }
+
+    static void clearMobs(ServerPlayer player) {
+        player.serverLevel().getEntitiesOfClass(Mob.class, new AABB(player.blockPosition()).inflate(20)).forEach(Mob::discard);
+    }
+
+    private static String shownGroups() {
+        StringBuilder text = new StringBuilder();
+        for (AbstractWidget button : (AbstractWidget[]) Mods.get(MC.screen, "levels")) if (button.visible) text.append((boolean) Mods.get(button, "selected") ? "[" : "").append(button.getMessage().getString()).append((boolean) Mods.get(button, "selected") ? "] " : " ");
+        return text.toString().trim();
+    }
+
+    /** More groups than there is room for. */
+    private static void manyGroups() {
+        StringBuilder file = new StringBuilder("{ 'trader': 'minecraft:wandering_trader', 'groups': { ");
+        for (int i = 1; i <= 11; i++) file.append(i > 1 ? ", " : "").append("'g").append(i).append("': { 'sells': [ { 'item': 'minecraft:stick', 'count': ").append(i).append(", 'price': 1 } ] }");
+        editorFor("minecraft:wandering_trader", "many", file.append(" } }").toString());
+        see("first page", EditorClientTests::shownGroups, "[1] 2 3 4 >");
+        clickAt(level(5), 0);
+        see("second page", EditorClientTests::shownGroups, "5 6 7 8 >");
+        clickAt(level(2), 0);
+        see("group 6", () -> shownGroups() + " " + pool().name() + " " + entries(false), "5 [6] 7 8 > g6 [6 minecraft:stick 1 12]");
+        clickAt(level(5), 0);
+        see("last page", EditorClientTests::shownGroups, "9 10 11 >");
+        clickAt(level(3), 0);
+        see("group 11", () -> shownGroups() + " " + pool().name(), "9 10 [11] > g11");
+        clickAt(() -> slot(9), 0);
+        clickAt(row(1), 0);
+        see("new goods in the last group", () -> entries(false), "[11 minecraft:stick 1 12, 5 minecraft:diamond ? 12]");
+        clickAt(level(5), 0);
+        see("round again", EditorClientTests::shownGroups, "1 2 3 4 >");
+        clickAt(level(1), 0);
+        clickAt(SAVE, 0);
+        see("the grey button jumps to the right page", () -> shownGroups() + " " + pool().name() + " " + ((DraftEntry) Mods.get(MC.screen, "selected")).stack(), "9 10 [11] > g11 5 minecraft:diamond");
+        clickAt(plus(1), 0);
+        clickAt(SAVE, 0);
+        answer("answer.saved", 1);
+        see("still there after saving", () -> shownGroups() + " " + saveButton(), "9 10 [11] > " + GREEN);
+        s.act("file", () -> s.check("all groups are in the file", java.util.stream.IntStream.rangeClosed(1, 11).allMatch(i -> file("many").contains("'g" + i + "'"))));
+        untouched("many groups");
+    }
+
+    private static void groupChance() {
+        editorFor("minecraft:wandering_trader", "w", "{ 'trader': 'minecraft:wandering_trader', 'groups': { 'common': { 'pick': 1, 'sells': [ { 'item': 'minecraft:stick', 'price': 1 } ] }, 'rare': { 'group_chance': 0.4, 'sells': [ { 'item': 'minecraft:apple', 'price': 1 } ] } } }");
+        clickAt(level(2), 0);
+        Supplier<Object> shown = () -> ((List<?>) Mods.call(MC.screen, "values")).stream().map(value -> (String) Mods.get(value, "shown")).toList();
+        see("goods, wants and the chance", shown, List.of("all", "all", "40%"));
+        clickAt(plus(2), 0);
+        see("plus", shown, List.of("all", "all", "41%"));
+        s.act("hold shift", () -> hold(SHIFT));
+        clickAt(minus(2), 0);
+        s.act("release", () -> hold());
+        see("shift and minus", shown, List.of("all", "all", "31%"));
+        type(2, "12.5", GLFW.GLFW_KEY_ENTER);
+        see("typed", shown, List.of("all", "all", "12.5%"));
+        at(number(2));
+        shot("editor_group_chance");
+        type(2, "33,3", GLFW.GLFW_KEY_ENTER);
+        see("with a comma", shown, List.of("all", "all", "33.3%"));
+        type(2, "900", GLFW.GLFW_KEY_ENTER);
+        see("not more than always", shown, List.of("all", "all", "100%"));
+        type(2, "x-", GLFW.GLFW_KEY_ENTER);
+        see("nonsense changes nothing", shown, List.of("all", "all", "100%"));
+        type(2, "40", GLFW.GLFW_KEY_ENTER);
+        see("as it was", () -> draft().isChanged() + " " + shown.get(), "false [all, all, 40%]");
+        clickAt(level(1), 0);
+        see("always there", shown, List.of("1", "100%"));
+        type(1, "0", GLFW.GLFW_KEY_ENTER);
+        clickAt(level(2), 0);
+        type(2, "0", GLFW.GLFW_KEY_ENTER);
+        clickAt(SAVE, 0);
+        answer("answer.saved", 0);
+        waitFor("rolled", () -> ((AbstractWidget) Mods.get(MC.screen, "reroll")).active && dialogs().isEmpty());
+        s.pause(5);
+        see("a merchant without any offer", () -> ((EditorScreen) MC.screen).getMenu().getOffers().size(), 0);
+        clickAt(BACK, 0);
+        waitFor("trade window", ClientTests::ready);
+        shot("trade_without_offers");
+        s.act("still open", () -> s.check("the empty trade window works", MC.screen instanceof TradeScreen));
+        untouched("chance of a group");
+    }
+
+    private static void goblin() {
+        editorFor("goblintraders:goblin_trader");
+        see("its groups", () -> draft().pools().stream().map(DraftPool::name).toList(), List.of("common", "uncommon", "rare", "epic", "legendary"));
+        clickAt(level(5), 0);
+        clickAt(level(5), 0);
+        at(level(5));
+        shot("editor_goblin");
+        see("names", () -> draft().pools().stream().map(pool -> pool.title().getString()).toList(), List.of("Common", "Uncommon", "Rare", "Epic", "Legendary"));
+        clickAt(ROLL, 0);
+        waitFor("rolled", () -> ((AbstractWidget) Mods.get(MC.screen, "reroll")).active);
+        s.pause(5);
+        s.act("offers", () -> {
+            int client = ((EditorScreen) MC.screen).getMenu().getOffers().size();
+            s.same("offers of the goblin", server(player -> ((net.minecraft.world.inventory.MerchantMenu) player.containerMenu).trader.getOffers().size()), client);
+        });
+        clickAt(minus(1), 0);
+        clickAt(SAVE, 0);
+        answer("answer.saved", 1);
+        s.act("file", () -> s.check("saved with every group", file("goblintraders_goblin_trader").contains("'legendary'") && file("goblintraders_goblin_trader").contains("'group_chance': 0.74")));
+        untouched("goblin");
+    }
+
+    private static void hunter() {
+        editorFor("morevillagers:hunter");
+        see("levels", EditorClientTests::shownGroups, "[1] 2 3 4 5");
+        see("its name", () -> draft().trader().getString(), "Hunter");
+        clickAt(() -> slot(9), 0);
+        clickAt(() -> row(pool().entries(false).size()).get(), 0);
+        clickAt(plus(1), 0);
+        shot("editor_hunter");
+        clickAt(SAVE, 0);
+        answer("answer.saved", 0);
+        waitFor("rolled", () -> ((AbstractWidget) Mods.get(MC.screen, "reroll")).active && dialogs().isEmpty());
+        s.act("file", () -> s.check("only the first level", file("morevillagers_hunter").contains("'1'") && !file("morevillagers_hunter").contains("'2'")));
+        untouched("hunter");
+    }
+
+    /** A villager inside a block: a real click on it, the editor, a roll, and the block is broken while the editor is open. */
+    private static void traderBlock() {
+        trade(1);
+        s.step("close", () -> MC.player.closeContainer(), () -> MC.screen == null && server(player -> player.containerMenu == player.inventoryMenu));
+        net.minecraft.core.BlockPos[] pos = new net.minecraft.core.BlockPos[1];
+        onServer("block", player -> {
+            Files.use(player.server);
+            pos[0] = player.blockPosition().offset(0, 0, 2);
+            ItemStack item = new ItemStack(Mods.item("easy_villagers:villager"));
+            Mods.call(Mods.type("de.maxhenkel.easyvillagers.datacomponents.VillagerData"), "applyToItem", item, villager);
+            clearMobs(player);
+            player.serverLevel().setBlock(pos[0], net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(ResourceLocation.parse("easy_villagers:trader")).defaultBlockState(), 3);
+            Mods.call(player.serverLevel().getBlockEntity(pos[0]), "setVillager", item);
+        });
+        s.pause(20);
+        onServer("empty hand", player -> player.getInventory().selected = 1);
+        onServer("open", player -> player.gameMode.useItemOn(player, player.level(), ItemStack.EMPTY, InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos[0]), net.minecraft.core.Direction.NORTH, pos[0], false)));
+        waitFor("trade window", ClientTests::ready);
+        s.pause(5);
+        s.act("remember", () -> { before = owned() + slots(); watch(); });
+        edit();
+        clickAt(() -> slot(9), 0);
+        clickAt(() -> row(pool().entries(false).size()).get(), 0);
+        clickAt(plus(1), 0);
+        clickAt(SAVE, 0);
+        answer("answer.saved", 0);
+        waitFor("rolled", () -> ((AbstractWidget) Mods.get(MC.screen, "reroll")).active && dialogs().isEmpty());
+        s.act("offers", () -> {
+            int client = ((EditorScreen) MC.screen).getMenu().getOffers().size();
+            s.same("offers in the block", server(player -> Mods.inside(player.serverLevel().getBlockEntity(pos[0])).getOffers().size()), client);
+        });
+        shot("editor_trader_block");
+        String[] saved = new String[1];
+        s.act("remember the file", () -> saved[0] = file("minecraft_farmer"));
+        clickAt(plus(1), 0);
+        onServer("the block is gone", player -> player.serverLevel().destroyBlock(pos[0], false));
+        s.pause(20);
+        clickAt(SAVE, 0);
+        waitFor("answer or closed", () -> MC.screen == null || MC.screen instanceof EditorScreen && !dialogs().isEmpty());
+        s.act("not saved", () -> s.check("nothing is saved without the block", !saved[0].isEmpty() && file("minecraft_farmer").equals(saved[0])));
+        untouched("trader block");
+        onServer("away", player -> player.getInventory().selected = 0);
+    }
+
     // ---------------------------------------------------------------- outside of the editor
 
     private static NativeImage picture;
@@ -903,6 +1098,15 @@ final class EditorClientTests {
     }
 
     /** Leaves the world with a draft and an item in the hand, and comes back: other registries, the same draft. */
+    static void leave() {
+        s.step("leave", 60_000, () -> { MC.level.disconnect(); MC.disconnect(new GenericMessageScreen(Component.literal(""))); MC.setScreen(new TitleScreen()); }, () -> MC.level == null && MC.getSingleplayerServer() == null && MC.screen instanceof TitleScreen);
+    }
+
+    static void comeBack() {
+        s.step("come back", 60_000, () -> MC.createWorldOpenFlows().openWorld("tests", () -> {}), () -> confirmed() && MC.player != null && MC.level != null && MC.screen == null && MC.getSingleplayerServer() != null && !MC.getSingleplayerServer().getPlayerList().getPlayers().isEmpty());
+        s.pause(100);
+    }
+
     private static void leaveTheWorld() {
         trade(1, "farmer", FARMER);
         edit();
@@ -911,9 +1115,8 @@ final class EditorClientTests {
         clickAt(row(1), 0);
         clickAt(() -> slot(9), 0);
         see("in the hand", () -> "" + held(), "5 minecraft:diamond");
-        s.step("leave", 60_000, () -> { MC.level.disconnect(); MC.disconnect(new GenericMessageScreen(Component.literal(""))); MC.setScreen(new TitleScreen()); }, () -> MC.level == null && MC.getSingleplayerServer() == null && MC.screen instanceof TitleScreen);
-        s.step("come back", 60_000, () -> MC.createWorldOpenFlows().openWorld("tests", () -> {}), () -> confirmed() && MC.player != null && MC.level != null && MC.screen == null && MC.getSingleplayerServer() != null && !MC.getSingleplayerServer().getPlayerList().getPlayers().isEmpty());
-        s.pause(100);
+        leave();
+        comeBack();
         s.act("items", () -> s.same("items after coming back", owned() + slots(), before));
         onServer("the villager again", player -> meet(player, 1));
         s.pause(3);

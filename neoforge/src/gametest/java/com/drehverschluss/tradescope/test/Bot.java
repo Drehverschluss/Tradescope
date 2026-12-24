@@ -197,6 +197,7 @@ final class Bot {
     /** The number the client knows for the next request. */
     int revision() {
         read();
+        if (client.state != null && client.state.containerId() == containerId() && client.state.reroll() != TradeReason.MENU_CLOSED) return client.state.revision(); // also from a message nobody asked for
         for (int i = client.answers.size() - 1; i >= 0; i--) { // like the client: answers for other menus do not count
             TraderState answer = client.answers.get(i);
             if (answer.containerId() == containerId() && !answer.offers().isEmpty()) return answer.revision();

@@ -207,10 +207,8 @@ final class EditorTests {
             scene.removeMerchants();
             scene.mob(type);
             scene.open(bot);
-            boolean possible = type.startsWith("minecraft:");
-            same(bot.client.answers.getLast().editor(), possible, "button for " + type);
-            same(bot.editor(Action.OPEN, "").kind(), possible ? Kind.OPENED : Kind.REFUSED, "editor for " + type);
-            if (!possible) refused(bot.save("", true, "{ \"trader\": \"" + type + "\" }"), "editor.answer.not_supported");
+            check(bot.client.answers.getLast().editor(), "button for " + type);
+            same(bot.editor(Action.OPEN, "").kind(), Kind.OPENED, "editor for " + type);
             scene.step("close", bot::close);
         }
         // The villager changes its profession while the editor is open.
@@ -338,7 +336,7 @@ final class EditorTests {
         bot.player().setGameMode(GameType.CREATIVE);
         int traders = 0;
         for (ResourceLocation trader : Traders.known()) {
-            if (!EditorFiles.isSupported(trader)) continue;
+            if (!trader.getNamespace().equals("minecraft")) continue; // the others: EditorModTests
             Result result = EditorFiles.open(bot.player(), trader);
             same(result.kind(), Kind.OPENED, "" + trader);
             EditorFile file = result.file().orElseThrow();

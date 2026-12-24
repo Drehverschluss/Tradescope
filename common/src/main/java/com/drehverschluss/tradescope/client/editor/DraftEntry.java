@@ -146,6 +146,7 @@ public final class DraftEntry {
 
     public Component name() {
         if (kind == Kind.TAG) return Component.literal("#" + tag());
+        if (read != null && read.goods() instanceof Goods.Original original && stack().isEmpty()) return Component.literal(original.key()); // nothing to show, but it is still there
         ItemStack stack = stack();
         return stack.isEmpty() ? Component.translatable("tradescope.editor.entry") : stack.getHoverName();
     }

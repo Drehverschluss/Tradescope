@@ -27,6 +27,8 @@ public final class ClientEditing {
     /** Until the game is closed, by server and trader. */
     private static final Map<String, Draft> KEPT = new HashMap<>();
     private static WeakReference<MerchantMenu> asked = new WeakReference<>(null);
+    /** The last editor that was in front. */
+    private static WeakReference<EditorScreen> editor = new WeakReference<>(null);
     /** On its way to the server. */
     @Nullable
     private static Draft sent;
@@ -78,7 +80,9 @@ public final class ClientEditing {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null || !(minecraft.player.containerMenu instanceof MerchantMenu menu) || menu.containerId != answer.containerId()) return;
         asked = new WeakReference<>(null);
+        EditorScreen behind = ClientEditing.editor.get();
         if (minecraft.screen instanceof EditorScreen editor) editor.receive(result);
+        else if (behind != null && behind.isBehind()) behind.receiveLater(result);
         else if (minecraft.screen instanceof TradeScreen window) {
             if (result.kind() == Kind.OPENED) result.file().ifPresent(file -> minecraft.setScreen(new EditorScreen(window, file)));
             else result.message().ifPresent(window::showNotice);
@@ -97,8 +101,9 @@ public final class ClientEditing {
         KEPT.put(key(draft.file().trader()), draft);
     }
 
-    /** The window of this draft is open again. */
-    public static void forget(Draft draft) {
+    /** The window of this draft is in front, for the first time or again. */
+    public static void shown(EditorScreen window, Draft draft) {
+        editor = new WeakReference<>(window);
         KEPT.values().remove(draft);
     }
 

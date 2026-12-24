@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.mixin.compat;
 
+import com.drehverschluss.tradescope.trader.Rerollable;
 import com.drehverschluss.tradescope.trader.TraderOffers;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -19,12 +20,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /** Goblin Traders: its merchants are no villagers and have a method of their own for their offers. Without the mod nothing happens. */
 @Pseudo
 @Mixin(targets = "com.mrcrayfish.goblintraders.entity.AbstractGoblinEntity", remap = false)
-abstract class GoblinEntityMixin {
+abstract class GoblinEntityMixin implements Rerollable {
     @Shadow
     private MerchantOffers offers;
 
     @Unique
     private int tradescope$checked;
+
+    @Override
+    public void tradescope$forgetOffers() {
+        offers = null;
+    }
 
     @Dynamic
     @Inject(method = "getOffers", at = @At("HEAD"))

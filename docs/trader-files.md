@@ -30,14 +30,16 @@ A short file looks like this. The farmer sells bread or cake on level 1 and buys
 
 ## The editor in the game
 
-Without any JSON: in creative mode a merchant shows a small pencil at the top right of the trade window. It opens the editor for the professions of the game and for the wandering trader.
+Without any JSON: in creative mode a merchant shows a small pencil at the top right of the trade window. It opens the editor for every trader whose normal offers Tradescope knows: the professions of the game and of other mods (More Villagers), the wandering trader and the goblins of Goblin Traders. A villager in the trader block of Easy Villagers works as well.
 
 - **Goods:** take an item from your inventory and put it into the empty place with the "+". Its count is used too. A left click puts in everything, a right click one, dragging works as well, and Shift and a click makes new goods at once. The item is only a pattern, your inventory never changes. Potions, books, names and other data are kept.
+- **From JEI, REI or EMI:** drag an item from the list or the bookmarks into any place that takes one. The places light up. A single item from a list only means the item: if it replaces something, the old count stays. Fluids are not taken. In the cheat mode of these mods a click that would give you an item puts a pattern at the mouse pointer instead, so no real item appears while the editor is open. The recipe keys work on every item in the editor, and afterwards you are back at the same place.
 - **Numbers:** count, price, stock and chance are in the middle. Hold Shift for steps of 10, or click a number to type it in. The price 0 is a swap: the player gives the items at "Extra" and no emeralds.
 - **Levels:** click the number of a level to set how many offers are drawn, or to restore the default for the whole merchant.
+- **Pools:** merchants without levels have pools instead, for goblins from common to legendary. Their page also shows the chance that a merchant has offers from this pool at all, this is `group_chance` in the file.
 - **Saving:** nothing counts until you press Save. Then the file is written and used at once, no `/reload` needed. A red dot marks everything that is not saved yet.
 
-The editor writes the file that is in use. Without one it writes `config/tradescope/traders/minecraft_<profession>.json`, with only the levels you have changed. A file from a data pack is copied to the config folder first. Before a file is replaced, a copy goes to `config/tradescope/backup/<trader>/`, the last 10 are kept. If someone else has changed the file in the meantime, the editor asks. Everything it does not show, like locks, own texts and settings of other versions, stays in the file.
+The editor writes the file that is in use. Without one it writes `config/tradescope/traders/<mod>_<trader>.json`, for example `minecraft_farmer.json`. For a profession only the levels you have changed are in it, for a trader without levels everything. A file from a data pack is copied to the config folder first. Before a file is replaced, a copy goes to `config/tradescope/backup/<trader>/`, the last 10 are kept. If someone else has changed the file in the meantime, the editor asks. Everything it does not show, like locks, own texts and settings of other versions, stays in the file.
 
 The server checks the creative mode and the whole file again for every save. To allow the editor only for operators, set `editorOperatorsOnly` in `tradescope-server.toml`.
 

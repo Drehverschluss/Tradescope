@@ -59,6 +59,9 @@ neoForge {
         }
         testWindow { testClient(it, 'window', 'window') }
         testEditor { testClient(it, 'editor', 'editor'); if (!project.hasProperty('tradescope.window')) systemProperty 'tradescope.window', '1' }
+        // The editor with a list of all items beside it, needs one of: -PtestMods=jei,mezz_config   -PtestMods=architectury -PextraMods=test-rei
+        // -PtestMods=none -PextraMods=test-emi   -PtestMods=jei,mezz_config -PextraMods=test-emi
+        testLists { testClient(it, 'lists', 'lists') }
         testWireClient { testClient(it, 'wire', 'wire'); systemProperty 'tradescope.window', '2' }
         // The server dies in the middle of the test on purpose, the second run is its restart.
         ['testServer', 'testServerAgain'].each { name ->
@@ -98,7 +101,7 @@ configurations {
 }
 
 repositories {
-    // JEI API (compile only)
+    // JEI, REI and EMI (compile only)
     maven {
         name = 'BlameJared'
         url = 'https://maven.blamejared.com'
@@ -106,12 +109,27 @@ repositories {
             includeGroup 'mezz.jei'
         }
     }
+    maven {
+        name = 'Shedaniel'
+        url = 'https://maven.shedaniel.me'
+        content {
+            includeGroup 'me.shedaniel'
+        }
+    }
+    maven {
+        name = 'TerraformersMC'
+        url = 'https://maven.terraformersmc.com/releases'
+        content {
+            includeGroup 'dev.emi'
+        }
+    }
 }
 
 dependencies {
-    // Optional: goods in the trade window answer the recipe keys of JEI
-    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
-    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
+    // Optional: items of the windows answer the recipe keys, and items from the lists can be dragged into the editor
+    compileOnly("mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}") { transitive = false }
+    compileOnly("me.shedaniel:RoughlyEnoughItems-neoforge:${rei_version}") { transitive = false }
+    compileOnly("dev.emi:emi-neoforge:${emi_version}+${minecraft_version}") { transitive = false }
 
     // Local test mods (git-ignored libs/test), only present in the dev runs
     // -PextraMods=test-rarity adds the jars of another folder in libs

@@ -1,35 +1,97 @@
 package com.drehverschluss.tradescope.compat.jei;
 
 import com.drehverschluss.tradescope.Constants;
-import com.drehverschluss.tradescope.client.screen.TradeScreen;
+import com.drehverschluss.tradescope.client.items.ItemLists;
+import com.drehverschluss.tradescope.client.items.ItemTargetScreen;
+import com.drehverschluss.tradescope.client.screen.MerchantWindow;
+import com.drehverschluss.tradescope.platform.Services;
+import java.util.List;
 import java.util.Optional;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
+import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.builder.IClickableIngredientFactory;
+import mezz.jei.api.gui.handlers.IGhostIngredientHandler;
 import mezz.jei.api.gui.handlers.IGuiContainerHandler;
+import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.registration.IGuiHandlerRegistration;
 import mezz.jei.api.runtime.IClickableIngredient;
+import mezz.jei.api.runtime.IJeiRuntime;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
 
 /**
- * Only loaded by JEI itself. Tells JEI which goods or which item on the table is under the mouse, for the recipe keys. They
- * are in no slot, so JEI cannot find them alone.
+ * Only loaded by JEI itself. Tells JEI which item of a window is under the mouse, for the recipe keys, and where an item from its
+ * list can be dropped.
  */
 @JeiPlugin
 public class TradescopeJeiPlugin implements IModPlugin {
+    /** EMI shows its own list then and asks JEI for everything it knows, so each window would be there twice. */
+    private static boolean isReplaced() {
+        return Services.PLATFORM.isModLoaded("emi");
+    }
+
     @Override
     public ResourceLocation getPluginUid() {
         return ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "jei_plugin");
     }
 
     @Override
+    public void onRuntimeAvailable(IJeiRuntime runtime) {
+        if (!isReplaced()) ItemLists.add(new JeiList(runtime));
+    }
+
+    @Override
     public void registerGuiHandlers(IGuiHandlerRegistration registration) {
-        registration.addGuiContainerHandler(TradeScreen.class, new IGuiContainerHandler<TradeScreen>() {
+        if (isReplaced()) return;
+        registration.addGuiContainerHandler(MerchantWindow.class, new IGuiContainerHandler<MerchantWindow>() {
             @Override
-            public Optional<? extends IClickableIngredient<?>> getClickableIngredientUnderMouse(IClickableIngredientFactory factory, TradeScreen screen, double mouseX, double mouseY) {
+            public Optional<? extends IClickableIngredient<?>> getClickableIngredientUnderMouse(IClickableIngredientFactory factory, MerchantWindow screen, double mouseX, double mouseY) {
                 return screen.shownItemAt(mouseX, mouseY)
                     .flatMap(shown -> factory.createBuilder(shown.stack()).buildWithArea(screen.getGuiLeft() + shown.x(), screen.getGuiTop() + shown.y(), 16, 16));
             }
         });
+        for (Class<? extends AbstractContainerScreen<?>> window : ItemLists.WINDOWS) addDropping(registration, window);
+    }
+
+    private static <T extends Screen> void addDropping(IGuiHandlerRegistration registration, Class<T> window) {
+        registration.addGhostIngredientHandler(window, new Dropping<>());
+    }
+
+    private static final class Dropping<T extends Screen> implements IGhostIngredientHandler<T> {
+        /**
+         * One place as large as the screen: where the item really goes is only decided when it is dropped. The list of the window may
+         * have been scrolled until then, or a question may have come up.
+         */
+        @Override
+        public <I> List<Target<I>> getTargetsTyped(T screen, ITypedIngredient<I> ingredient, boolean start) {
+            if (!start || !(screen instanceof ItemTargetScreen window) || window.itemTargets().isEmpty() || ingredient.getIngredient(VanillaTypes.ITEM_STACK).isEmpty()) return List.of();
+            JeiList.dragging = true;
+            return List.of(new Target<>() {
+                @Override
+                public Rect2i getArea() {
+                    return new Rect2i(0, 0, screen.width, screen.height);
+                }
+
+                @Override
+                public void accept(I dropped) {
+                    if (dropped instanceof ItemStack stack) ItemLists.drop(window, stack, ItemLists.mouseX(), ItemLists.mouseY());
+                }
+            });
+        }
+
+        @Override
+        public void onComplete() {
+            JeiList.dragging = false;
+        }
+
+        /** The window does it, like for items from the inventory. */
+        @Override
+        public boolean shouldHighlightTargets() {
+            return false;
+        }
     }
 }

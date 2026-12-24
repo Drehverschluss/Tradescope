@@ -39,7 +39,7 @@ public final class TraderEditing {
     /** Why there is no editor for this player and this merchant, apart from the game mode. */
     @Nullable
     public static Component refusal(ServerPlayer player, Merchant merchant) {
-        if (!EditorFiles.isSupported(Traders.idOf(merchant))) return Component.translatable("tradescope.editor.answer.not_supported");
+        if (!EditorFiles.isSupported(merchant)) return Component.translatable("tradescope.editor.answer.not_supported");
         if (Services.CONFIG.editorOperatorsOnly() && !player.hasPermissions(OPERATOR)) return Component.translatable("tradescope.editor.answer.operators_only");
         return null;
     }

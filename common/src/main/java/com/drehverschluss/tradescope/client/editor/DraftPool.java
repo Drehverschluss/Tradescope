@@ -5,6 +5,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +26,7 @@ public final class DraftPool {
         }
     }
 
+    private static final String CHANCE = "group_chance";
     private static final int MAX_PICK = 999;
 
     private final Draft draft;
@@ -176,6 +178,35 @@ public final class DraftPool {
         }
     }
 
+    // ---------------------------------------------------------------- how likely the whole group is
+
+    /** A level is always there, unless the file says something else. */
+    public boolean hasChance() {
+        return !draft.hasLevels() || settings.has(CHANCE);
+    }
+
+    /** In percent. */
+    public double chance() {
+        return chance(settings);
+    }
+
+    private static double chance(JsonObject pool) {
+        return pool.get(CHANCE) instanceof JsonPrimitive number && number.isNumber() ? Math.clamp(percent(number.getAsDouble() * 100), 0, 100) : 100;
+    }
+
+    /** Without the tiny mistakes of decimal numbers. */
+    private static double percent(double value) {
+        return Math.round(value * 1000) / 1000.0;
+    }
+
+    public void setChance(double percent) {
+        percent = percent(Math.clamp(percent, 0, 100));
+        if (percent == chance(saved)) {
+            if (saved.has(CHANCE)) settings.add(CHANCE, saved.get(CHANCE).deepCopy());
+            else settings.remove(CHANCE);
+        } else settings.addProperty(CHANCE, new BigDecimal(Double.toString(percent)).movePointLeft(2).stripTrailingZeros());
+    }
+
     // ---------------------------------------------------------------- comparing and writing
 
     private static List<JsonElement> list(JsonObject pool, String key) {
@@ -206,6 +237,7 @@ public final class DraftPool {
      */
     void write(JsonObject into, Map<DraftEntry, JsonElement> written) {
         for (Side side : Side.values()) if (!settings.has(side.key)) into.remove(side.key);
+        if (!settings.has(CHANCE)) into.remove(CHANCE);
         for (Map.Entry<String, JsonElement> value : settings.entrySet()) into.add(value.getKey(), value.getValue().deepCopy());
         for (boolean wanted : new boolean[] {false, true}) {
             String key = wanted ? "buys" : "sells";

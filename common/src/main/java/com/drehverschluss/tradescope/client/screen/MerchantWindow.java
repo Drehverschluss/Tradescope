@@ -5,6 +5,7 @@ import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -183,6 +184,9 @@ public abstract class MerchantWindow extends AbstractContainerScreen<MerchantMen
 
     /** An item and its place, relative to the upper left corner of the frame like the places of slots. */
     public record ShownItem(ItemStack stack, int x, int y) {}
+
+    /** An item at this place of the screen that is in no real slot, so other mods cannot find it alone. */
+    public abstract Optional<ShownItem> shownItemAt(double mouseX, double mouseY);
 
     // ---------------------------------------------------------------- tooltips
 

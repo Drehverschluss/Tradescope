@@ -6,6 +6,7 @@ import com.drehverschluss.tradescope.network.TraderState;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.trade.OfferInfo;
 import com.drehverschluss.tradescope.trade.TradeLine;
+import com.drehverschluss.tradescope.trade.TradeReason;
 import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Optional;
@@ -58,7 +59,7 @@ public final class ClientTrading {
         menu = new WeakReference<>(open);
         state = answer;
         if (!answer.update()) asked = new WeakReference<>(null);
-        if (answer.offers().isEmpty()) return;
+        if (answer.reroll() == TradeReason.MENU_CLOSED) return; // no offers at all is something else: a goblin can roll none
         // The vanilla window is in use if the player has turned ours off. It knows no locks.
         open.setOffers(Minecraft.getInstance().screen instanceof MerchantScreen ? OfferInfo.forVanilla(answer.offers(), answer.infos()) : answer.offers());
         open.setXp(answer.experience());

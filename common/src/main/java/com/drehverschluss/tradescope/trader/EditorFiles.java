@@ -38,6 +38,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -79,9 +80,10 @@ public final class EditorFiles {
         }
     }
 
-    /** Traders the editor can handle: the professions of the game and the wandering trader. */
-    public static boolean isSupported(@Nullable ResourceLocation trader) {
-        return trader != null && trader.getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE) && (Traders.isProfession(trader) && Traders.known().contains(trader) || trader.equals(Traders.WANDERING_TRADER));
+    /** Can the editor handle this merchant? Its normal offers have to be known, and it has to be possible to roll new ones. */
+    public static boolean isSupported(Merchant merchant) {
+        ResourceLocation trader = Traders.idOf(merchant);
+        return trader != null && (merchant instanceof AbstractVillager || merchant instanceof Rerollable) && Traders.isKnown(trader);
     }
 
     // ---------------------------------------------------------------- finding the file

@@ -363,6 +363,7 @@ public class TradeScreen extends MerchantWindow {
     }
 
     /** Goods or an item on the table at this place of the screen. The items of the inventory are in real slots. */
+    @Override
     public Optional<ShownItem> shownItemAt(double mouseX, double mouseY) {
         double x = mouseX - left, y = mouseY - top;
         return switch (targetAt(x, y)) {
