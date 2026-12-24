@@ -37,7 +37,7 @@ public record TradePlan(TradeReason reason, int culprit, Fraction bought, Fracti
      * @param inventory the 36 slots the player trades with
      */
     public static TradePlan create(Currency currency, MerchantOffers offers, Set<Integer> locked, List<ItemStack> inventory, List<TradeLine> lines) {
-        InventoryDraft slots = new InventoryDraft(inventory, Inventory.getSelectionSize()); // the player does not see the hotbar in the trade window
+        InventoryDraft slots = new InventoryDraft(inventory, Inventory.getSelectionSize()); // the hotbar stays as it is as long as there is room elsewhere
         try {
             return calculate(currency, offers, locked, slots, lines);
         } catch (ArithmeticException e) {
@@ -111,7 +111,6 @@ public record TradePlan(TradeReason reason, int culprit, Fraction bought, Fracti
             if (use.slot() < 0 || use.slot() >= slots.size() || use.count() < 1 || use.count() > needed[cost]) return TradeReason.INVALID_REQUEST;
             ItemStack stack = slots.get(use.slot());
             if (stack.getCount() < use.count()) return TradeReason.ITEMS_MISSING;
-            if (ItemPicker.isProtected(currency, use.slot(), stack)) return TradeReason.ONLY_IN_HOTBAR;
             if (!terms.accepts(cost == 0, stack)) return TradeReason.WRONG_ITEM;
             if (paid[cost].isEmpty()) paid[cost] = stack.copyWithCount(1);
             slots.take(use.slot(), use.count());

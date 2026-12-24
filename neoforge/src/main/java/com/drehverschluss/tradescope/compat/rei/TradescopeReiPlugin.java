@@ -3,7 +3,7 @@ package com.drehverschluss.tradescope.compat.rei;
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.items.ItemTargetScreen;
-import com.drehverschluss.tradescope.client.screen.MerchantWindow;
+import com.drehverschluss.tradescope.client.screen.ItemWindow;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -54,7 +54,7 @@ public class TradescopeReiPlugin implements REIClientPlugin {
         Method found = result.getMethod("interruptTrue", Object.class), nothing = result.getMethod("pass");
         InvocationHandler provider = (proxy, method, args) -> switch (method.getName()) {
             case "provide" -> {
-                var shown = args[0] instanceof MerchantWindow window ? window.shownItemAt(ItemLists.mouseX(), ItemLists.mouseY()).orElse(null) : null;
+                var shown = args[0] instanceof ItemWindow<?> window ? window.shownItemAt(ItemLists.mouseX(), ItemLists.mouseY()).orElse(null) : null;
                 yield shown == null ? nothing.invoke(null) : found.invoke(null, EntryStack.of(VanillaEntryTypes.ITEM, shown.stack().copy()));
             }
             case "equals" -> proxy == args[0];

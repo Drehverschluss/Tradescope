@@ -7,6 +7,8 @@ import net.minecraft.server.level.ServerPlayer;
 public interface INetworkHelper {
     boolean sendToPlayer(ServerPlayer player, CustomPacketPayload packet);
 
+    boolean playerHasTradescope(ServerPlayer player);
+
     /** Client only: does the server have Tradescope? */
     boolean serverHasTradescope();
 

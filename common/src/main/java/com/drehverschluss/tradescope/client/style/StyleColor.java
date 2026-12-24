@@ -26,6 +26,20 @@ public enum StyleColor {
     BADGE_GOOD_TEXT(0xFF144614),
     BADGE_BAD(0xFFF0786E),
     BADGE_BAD_TEXT(0xFF5A0A0A),
+    /** The sign of a player who is still choosing. */
+    BADGE_OPEN(0xFFF4C448),
+    BADGE_OPEN_TEXT(0xFF4A2C04),
+    /** Trading with another player: what is said, who says it, and what was put down or taken away. */
+    CHAT_TEXT(0xFFF0F0F0),
+    CHAT_YOU(0xFF96E278),
+    CHAT_OTHER(0xFF78C8FF),
+    MORE(0xFFFFCE5A),
+    LESS(0xFFFF6054),
+    /** Around the offer of a player who has agreed. */
+    READY(0xFF70C858),
+    /** The button that finishes a trade at once, because the other player has agreed already: laid over the usual button, and its text. */
+    BUTTON_GO(0x783CBE3C),
+    BUTTON_GO_TEXT(0xFFBEFFA0),
     BUTTON_TEXT(0xFFFFFFFF),
     BUTTON_TEXT_DISABLED(0xFFA0A0A0),
     ICON(0xFFFFFFFF),

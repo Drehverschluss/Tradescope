@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.client.ClientServices;
 import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.Styles;
 import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -17,8 +18,8 @@ import net.minecraft.util.FormattedCharSequence;
 
 /** The client settings of Tradescope: the style of the trade window and whether it is used at all. Everything applies and is saved at once. */
 public final class SettingsScreen extends Screen {
-    private static final int LIST_TOP = 32, FOOTER_HEIGHT = 56, MAX_ROW_WIDTH = 340, CARD_HEIGHT = 72, PREVIEW_WIDTH = 96;
-    private static final int SWITCH_WIDTH = 180, ALL_WIDTH = 120, DONE_WIDTH = 200, GAP = 4, MAX_LINES = 4;
+    private static final int LIST_TOP = 32, FOOTER_HEIGHT = 80, MAX_ROW_WIDTH = 340, CARD_HEIGHT = 72, PREVIEW_WIDTH = 96;
+    private static final int BUTTON_WIDTH = 152, GAP = 4, MAX_LINES = 4;
 
     private final Screen parent;
     private List<Style> styles = List.of();
@@ -33,13 +34,24 @@ public final class SettingsScreen extends Screen {
     protected void init() {
         styles = Styles.all();
         list = addRenderableWidget(new StyleList());
-        int x = (width - SWITCH_WIDTH - GAP - ALL_WIDTH) / 2, y = height - FOOTER_HEIGHT + 6;
-        addRenderableWidget(CycleButton.onOffBuilder(ClientServices.CLIENT.screenEnabled())
-            .withTooltip(on -> Tooltip.create(Component.translatable("tradescope.settings.screen.hint")))
-            .create(x, y, SWITCH_WIDTH, 20, Component.translatable("tradescope.settings.screen"), (button, on) -> ClientServices.CLIENT.setScreenEnabled(on)));
+        int y = height - FOOTER_HEIGHT + 6;
+        addSwitch(0, y, "screen", ClientServices.CLIENT.screenEnabled(), ClientServices.CLIENT::setScreenEnabled);
+        addSwitch(1, y, "hotbar", ClientServices.CLIENT.hotbarShown(), ClientServices.CLIENT::setHotbarShown);
+        addSwitch(0, y + 24, "requests", ClientServices.CLIENT.tradeRequests(), ClientServices.CLIENT::setTradeRequests);
+        addSwitch(1, y + 24, "inventory", ClientServices.CLIENT.showsInventory(), ClientServices.CLIENT::setShowsInventory);
         addRenderableWidget(Button.builder(Component.translatable("tradescope.settings.all"), button -> minecraft.setScreen(ClientServices.CLIENT.allSettings(this)))
-            .tooltip(Tooltip.create(Component.translatable("tradescope.settings.all.hint"))).bounds(x + SWITCH_WIDTH + GAP, y, ALL_WIDTH, 20).build());
-        addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).bounds((width - DONE_WIDTH) / 2, y + 24, DONE_WIDTH, 20).build());
+            .tooltip(Tooltip.create(Component.translatable("tradescope.settings.all.hint"))).bounds(column(0), y + 48, BUTTON_WIDTH, 20).build());
+        addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).bounds(column(1), y + 48, BUTTON_WIDTH, 20).build());
+    }
+
+    private int column(int column) {
+        return width / 2 + (column == 0 ? -BUTTON_WIDTH - GAP / 2 : GAP / 2);
+    }
+
+    private void addSwitch(int column, int y, String name, boolean on, Consumer<Boolean> change) {
+        Tooltip hint = Tooltip.create(Component.translatable("tradescope.settings." + name + ".hint"));
+        addRenderableWidget(CycleButton.onOffBuilder(on).withTooltip(now -> hint)
+            .create(column(column), y, BUTTON_WIDTH, 20, Component.translatable("tradescope.settings." + name), (button, now) -> change.accept(now)));
     }
 
     /** Resource packs were reloaded or the config file has changed. */

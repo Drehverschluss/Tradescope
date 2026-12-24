@@ -184,7 +184,7 @@ final class RandomTests {
         if (line == null || line.slots().isEmpty()) return line;
         SlotUse first = line.slots().getFirst();
         for (int i = 0; i < 10; i++) {
-            int slot = 9 + random.nextInt(27);
+            int slot = random.nextInt(36);
             if (!bot.item(slot).is(first.item().getItem()) || bot.item(slot).getCount() - used[slot] < first.count() || line.slots().stream().skip(1).anyMatch(use -> use.slot() == slot)) continue;
             List<SlotUse> uses = new ArrayList<>(line.slots());
             uses.set(0, Deals.use(bot, slot, first.count()));
@@ -270,8 +270,14 @@ final class RandomTests {
         int slot = random.nextInt(10) == 0 && type != ClickType.QUICK_CRAFT ? -999 : random.nextInt(3) == 0 ? random.nextInt(3) : random.nextInt(bot.player().containerMenu.slots.size());
         int button = type == ClickType.SWAP ? random.nextInt(10) == 0 ? 40 : random.nextInt(9) : type == ClickType.QUICK_CRAFT ? random.nextInt(11) : random.nextInt(2);
         if (type == ClickType.QUICK_MOVE && slot == 2 && MerchantTests.vanillaLosesGoods(bot)) return;
+        if (type == ClickType.PICKUP && button == 1 && slot == 2 && quarkFillsThePreview(bot)) return;
         log.add(name(bot) + " clicks " + type + " " + button + " on slot " + slot);
         scene.vanillaStep("click", () -> bot.click(slot, button, type));
+    }
+
+    /** Quark 4.1-490 puts the content of a box at the cursor into a box in the result slot of the vanilla window, which is only a preview. Our window never sends such a click. */
+    private static boolean quarkFillsThePreview(Bot bot) {
+        return Mods.loaded("quark") && bot.player().containerMenu instanceof MerchantMenu menu && menu.getCarried().is(Items.SHULKER_BOX) && menu.getSlot(2).getItem().is(Items.SHULKER_BOX);
     }
 
     private void reroll(Bot bot) {

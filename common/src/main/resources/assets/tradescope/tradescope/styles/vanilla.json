@@ -5,6 +5,9 @@
   "background": {
     "texture": "tradescope:textures/gui/styles/vanilla/background.png",
     "editor": "tradescope:textures/gui/styles/vanilla/editor.png",
+    "hotbar": "tradescope:textures/gui/styles/vanilla/hotbar.png",
+    "editor_hotbar": "tradescope:textures/gui/styles/vanilla/editor_hotbar.png",
+    "players": "tradescope:textures/gui/styles/vanilla/players.png",
     "filter": "nearest"
   },
   "sprites": {
@@ -46,6 +49,16 @@
     "badge_good_text": "#144614",
     "badge_bad": "#F0786E",
     "badge_bad_text": "#5A0A0A",
+    "badge_open": "#F4C448",
+    "badge_open_text": "#4A2C04",
+    "chat_text": "#F0F0F0",
+    "chat_you": "#96E278",
+    "chat_other": "#78C8FF",
+    "more": "#FFCE5A",
+    "less": "#FF6054",
+    "ready": "#70C858",
+    "button_go": "#783CBE3C",
+    "button_go_text": "#BEFFA0",
     "button_text": "#FFFFFF",
     "button_text_disabled": "#A0A0A0",
     "icon": "#FFFFFF",

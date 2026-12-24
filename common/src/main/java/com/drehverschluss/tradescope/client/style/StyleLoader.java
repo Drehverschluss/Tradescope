@@ -102,12 +102,19 @@ public final class StyleLoader extends SimplePreparableReloadListener<Map<Resour
         private Style.Picture background(JsonObject root) {
             JsonObject section = section(root, "background");
             if (section == null) return Style.VANILLA.background();
-            ResourceLocation texture = section.has("texture") ? picture(section.get("texture"), "background.texture", location -> location) : null;
-            ResourceLocation editor = section.has("editor") ? picture(section.get("editor"), "background.editor", location -> location) : null;
+            ResourceLocation texture = window(section, "texture");
             String filter = section.has("filter") ? string(section.get("filter")) : "nearest";
             if (!filter.equals("linear") && !filter.equals("nearest")) warn("background.filter", "expected \"linear\" or \"nearest\"");
-            return new Style.Picture(texture == null ? Style.VANILLA.background().texture() : texture, texture == null ? Style.VANILLA.background().editor() : editor, filter.equals("linear"),
-                number(section, "background.", "margin", 0, MAX_MARGIN, 0));
+            int margin = number(section, "background.", "margin", 0, MAX_MARGIN, 0);
+            Style.Picture vanilla = Style.VANILLA.background();
+            if (texture == null) return new Style.Picture(vanilla.texture(), vanilla.editor(), vanilla.hotbar(), vanilla.editorHotbar(), vanilla.players(), filter.equals("linear"), margin);
+            return new Style.Picture(texture, window(section, "editor"), window(section, "hotbar"), window(section, "editor_hotbar"), window(section, "players"), filter.equals("linear"), margin);
+        }
+
+        /** The picture of one of the windows, null if the style has none. */
+        @Nullable
+        private ResourceLocation window(JsonObject section, String key) {
+            return section.has(key) ? picture(section.get(key), "background." + key, location -> location) : null;
         }
 
         private <E extends Enum<E>> void entries(JsonObject root, String name, E[] known, Function<E, String> key, BiConsumer<E, JsonElement> use) {

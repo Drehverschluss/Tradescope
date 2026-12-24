@@ -3,6 +3,7 @@ package com.drehverschluss.tradescope.client.screen;
 import com.drehverschluss.tradescope.client.TradeTable;
 import com.drehverschluss.tradescope.client.TradeTable.Attempt;
 import com.drehverschluss.tradescope.client.TradeTable.Entry;
+import com.drehverschluss.tradescope.client.style.Styles;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trade.OfferTerms;
 import com.drehverschluss.tradescope.trade.PriceComparison;
@@ -102,8 +103,9 @@ final class Hints {
     /** Why a click puts nothing on the table. */
     static Component refused(TradeTable table, Attempt attempt) {
         if (attempt.reason() == TradeReason.LOCKED && table.info(attempt.offer()).isLocked()) return table.info(attempt.offer()).lock().get();
-        TradeTable.Need need = attempt.reason() == TradeReason.ITEMS_MISSING ? table.need(attempt.offer()) : null;
+        TradeTable.Need need = attempt.reason() == TradeReason.ITEMS_MISSING ? table.need(attempt.offer(), attempt.clicked()) : null;
         if (need != null) return text("hint.missing_items", need.needed() - need.left(), need.item().getHoverName());
+        if (attempt.reason() == TradeReason.CLICK_IN_HOTBAR && !Styles.showsHotbar()) return TradeReason.ONLY_IN_HOTBAR.message();
         return attempt.reason() == TradeReason.NOT_ENOUGH_STOCK ? text("hint.no_more") : attempt.reason().message();
     }
 

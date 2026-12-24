@@ -3,7 +3,7 @@ package com.drehverschluss.tradescope.compat.jei;
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.items.ItemTargetScreen;
-import com.drehverschluss.tradescope.client.screen.MerchantWindow;
+import com.drehverschluss.tradescope.client.screen.ItemWindow;
 import com.drehverschluss.tradescope.platform.Services;
 import java.util.List;
 import java.util.Optional;
@@ -44,12 +44,17 @@ public class TradescopeJeiPlugin implements IModPlugin {
         if (!isReplaced()) ItemLists.add(new JeiList(runtime));
     }
 
+    @SuppressWarnings({"unchecked", "rawtypes"}) // one handler for the windows with all kinds of menus
+    private static Class<ItemWindow<?>> windows() {
+        return (Class) ItemWindow.class;
+    }
+
     @Override
     public void registerGuiHandlers(IGuiHandlerRegistration registration) {
         if (isReplaced()) return;
-        registration.addGuiContainerHandler(MerchantWindow.class, new IGuiContainerHandler<MerchantWindow>() {
+        registration.addGuiContainerHandler(windows(), new IGuiContainerHandler<ItemWindow<?>>() {
             @Override
-            public Optional<? extends IClickableIngredient<?>> getClickableIngredientUnderMouse(IClickableIngredientFactory factory, MerchantWindow screen, double mouseX, double mouseY) {
+            public Optional<? extends IClickableIngredient<?>> getClickableIngredientUnderMouse(IClickableIngredientFactory factory, ItemWindow<?> screen, double mouseX, double mouseY) {
                 return screen.shownItemAt(mouseX, mouseY)
                     .flatMap(shown -> factory.createBuilder(shown.stack()).buildWithArea(screen.getGuiLeft() + shown.x(), screen.getGuiTop() + shown.y(), 16, 16));
             }

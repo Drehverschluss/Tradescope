@@ -2,7 +2,7 @@ package com.drehverschluss.tradescope.compat.emi;
 
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.items.ItemTargetScreen;
-import com.drehverschluss.tradescope.client.screen.MerchantWindow;
+import com.drehverschluss.tradescope.client.screen.ItemWindow;
 import dev.emi.emi.api.EmiEntrypoint;
 import dev.emi.emi.api.EmiPlugin;
 import dev.emi.emi.api.EmiRegistry;
@@ -21,7 +21,7 @@ public class TradescopeEmiPlugin implements EmiPlugin {
     @Override
     public void register(EmiRegistry registry) {
         registry.addGenericStackProvider((screen, x, y) -> {
-            ItemStack stack = screen instanceof MerchantWindow window ? window.shownItemAt(x, y).map(MerchantWindow.ShownItem::stack).orElse(ItemStack.EMPTY) : ItemStack.EMPTY;
+            ItemStack stack = screen instanceof ItemWindow<?> window ? window.shownItemAt(x, y).map(ItemWindow.ShownItem::stack).orElse(ItemStack.EMPTY) : ItemStack.EMPTY;
             if (stack.isEmpty()) return EmiStackInteraction.EMPTY;
             if (!ItemStack.matches(stack, shown)) {
                 shown = stack.copy();

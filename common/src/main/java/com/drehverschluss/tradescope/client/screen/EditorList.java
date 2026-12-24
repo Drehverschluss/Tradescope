@@ -19,7 +19,7 @@ import net.minecraft.world.item.Items;
 /** The left side of the editor: everything one level can offer, sold and wanted, each with an empty place for more at the end. */
 final class EditorList {
     /** The place is the one of the list in the trade window. */
-    private static final int X = OfferList.X, Y = OfferList.Y, WIDTH = OfferList.WIDTH, HEIGHT = OfferList.HEIGHT, ROW_X = OfferList.ROW_X, ROW_WIDTH = OfferRow.WIDTH, ROW_HEIGHT = OfferRow.HEIGHT;
+    private static final int X = OfferList.X, Y = OfferList.Y, WIDTH = OfferList.WIDTH, ROW_X = OfferList.ROW_X, ROW_WIDTH = OfferRow.WIDTH, ROW_HEIGHT = OfferRow.HEIGHT;
     private static final int TEXT_X = 21, DOT_X = 80, GAP = 4;
     private static final ItemStack UNREADABLE = new ItemStack(Items.BARRIER);
 
@@ -31,7 +31,13 @@ final class EditorList {
     record Row(@Nullable DraftEntry entry, boolean buys, int y) {}
 
     private List<Row> rows = List.of();
-    private int divider, height, scroll;
+    private int divider, height, scroll, visible = OfferList.HEIGHT;
+
+    /** @param extra how much higher the window is than usual */
+    void stretch(int extra) {
+        visible = OfferList.HEIGHT + extra;
+        scrollTo(scroll);
+    }
 
     /** Call before every use, the pool may have changed. */
     void show(DraftPool pool) {
@@ -63,7 +69,7 @@ final class EditorList {
     }
 
     int maxScroll() {
-        return Math.max(0, height - HEIGHT);
+        return Math.max(0, height - visible);
     }
 
     void scrollTo(int to) {
@@ -76,27 +82,27 @@ final class EditorList {
 
     /** Moves as little as possible until the entry and the empty place below it are in sight. */
     void reveal(DraftEntry entry) {
-        rows.stream().filter(row -> row.entry() == entry).findFirst().ifPresent(row -> scrollTo(Mth.clamp(scroll, row.y() + 2 * ROW_HEIGHT - Y - HEIGHT, row.y() - Y - 1)));
+        rows.stream().filter(row -> row.entry() == entry).findFirst().ifPresent(row -> scrollTo(Mth.clamp(scroll, row.y() + 2 * ROW_HEIGHT - Y - visible, row.y() - Y - 1)));
     }
 
     /** Is the whole row in sight? */
     boolean isVisible(Row row) {
-        return row.y() - scroll >= Y && row.y() - scroll + ROW_HEIGHT <= Y + HEIGHT;
+        return row.y() - scroll >= Y && row.y() - scroll + ROW_HEIGHT <= Y + visible;
     }
 
     Optional<Row> rowAt(double x, double y) {
-        if (x < ROW_X || x >= ROW_X + ROW_WIDTH || y < Y || y >= Y + HEIGHT) return Optional.empty();
+        if (x < ROW_X || x >= ROW_X + ROW_WIDTH || y < Y || y >= Y + visible) return Optional.empty();
         return rows.stream().filter(row -> y + scroll >= row.y() && y + scroll < row.y() + ROW_HEIGHT).findFirst();
     }
 
     // ---------------------------------------------------------------- drawing
 
     void draw(EditorScreen window, GuiGraphics graphics, Style style, DraftPool pool, @Nullable DraftEntry selected, @Nullable Row hovered) {
-        graphics.enableScissor(window.left + X, window.top + Y, window.left + X + WIDTH, window.top + Y + HEIGHT);
+        graphics.enableScissor(window.left + X, window.top + Y, window.left + X + WIDTH, window.top + Y + visible);
         graphics.pose().pushPose();
         graphics.pose().translate(0, -scroll, 0);
         for (Row row : rows) {
-            if (row.y() - scroll > Y + HEIGHT || row.y() - scroll + ROW_HEIGHT < Y) continue;
+            if (row.y() - scroll > Y + visible || row.y() - scroll + ROW_HEIGHT < Y) continue;
             if (row.entry() != null && row.entry() == selected) graphics.fill(ROW_X + 18, row.y(), ROW_X + ROW_WIDTH, row.y() + ROW_HEIGHT, style.color(StyleColor.ROW_POINTED));
             TradeScreen.slots(graphics, style, StyleSprite.SLOT_LIST, ROW_X, row.y(), 1, 1);
             if (row.entry() == null) empty(graphics, style, row);
@@ -108,7 +114,7 @@ final class EditorList {
         window.label(graphics, style, Hints.text("screen.wants"), 8, divider + 4, 86);
         graphics.pose().popPose();
         graphics.disableScissor();
-        int offset = maxScroll() == 0 ? 0 : (TradeScreen.SCROLL_TRACK - TradeScreen.SCROLLER_HEIGHT) * scroll / maxScroll();
+        int offset = maxScroll() == 0 ? 0 : (window.scrollTrack() - TradeScreen.SCROLLER_HEIGHT) * scroll / maxScroll();
         graphics.blitSprite(style.sprite(maxScroll() == 0 ? StyleSprite.SCROLLER_DISABLED : StyleSprite.SCROLLER), TradeScreen.SCROLLER_X, TradeScreen.SCROLLER_Y + offset, TradeScreen.SCROLLER_WIDTH, TradeScreen.SCROLLER_HEIGHT);
     }
 

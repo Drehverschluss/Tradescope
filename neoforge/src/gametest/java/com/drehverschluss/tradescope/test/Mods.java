@@ -67,7 +67,7 @@ final class Mods {
         run(() -> {
             var field = type.getDeclaredField(name);
             field.setAccessible(true);
-            field.set(target, value);
+            field.set(target, value); // null for static fields
             return null;
         });
     }

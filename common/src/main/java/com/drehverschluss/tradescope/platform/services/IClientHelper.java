@@ -10,6 +10,24 @@ public interface IClientHelper {
     /** Saves it as well. */
     void setScreenEnabled(boolean enabled);
 
+    /** Show the hotbar below the inventory in the trade window and the editor? */
+    boolean hotbarShown();
+
+    /** Saves it as well. */
+    void setHotbarShown(boolean shown);
+
+    /** May other players ask for a trade? */
+    boolean tradeRequests();
+
+    /** Saves it as well. */
+    void setTradeRequests(boolean allowed);
+
+    /** Does the other player see the own inventory during a trade? */
+    boolean showsInventory();
+
+    /** Saves it as well. */
+    void setShowsInventory(boolean shown);
+
     /** The screen of the loader with every client and server setting. */
     Screen allSettings(Screen parent);
 

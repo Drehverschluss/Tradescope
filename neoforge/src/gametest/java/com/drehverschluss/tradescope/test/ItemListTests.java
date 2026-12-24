@@ -7,6 +7,7 @@ import static com.drehverschluss.tradescope.test.TestClient.MC;
 
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.screen.EditorScreen;
+import com.drehverschluss.tradescope.client.screen.ItemWindow;
 import com.drehverschluss.tradescope.client.screen.MerchantWindow;
 import com.drehverschluss.tradescope.client.screen.TradeScreen;
 import java.util.ArrayList;
@@ -131,16 +132,16 @@ final class ItemListTests {
     }
 
     /** Puts the mouse there, in the coordinates of the screen. */
-    private static void point(double x, double y) {
+    static void point(double x, double y) {
         move(x - left(), y - top());
     }
 
     private static int left() {
-        return MC.screen instanceof MerchantWindow ? (int) Mods.get(MC.screen, "left") : 0;
+        return MC.screen instanceof ItemWindow<?> ? (int) Mods.get(MC.screen, "left") : 0;
     }
 
     private static int top() {
-        return MC.screen instanceof MerchantWindow ? (int) Mods.get(MC.screen, "top") : 0;
+        return MC.screen instanceof ItemWindow<?> ? (int) Mods.get(MC.screen, "top") : 0;
     }
 
     /** A place relative to the window where the list shows this, or null. The side: -1 left of the window, 1 right of it, 0 both. */
@@ -188,7 +189,7 @@ final class ItemListTests {
                 point(x, y);
                 if (listed(x, y) == null) continue;
                 entries++;
-                if (x >= left() && x < left() + 280 && y >= top() && y < top() + 186) covered.add(x + "," + y);
+                if (x >= left() && x < left() + 280 && y >= top() && y < top() + height()) covered.add(x + "," + y);
             }
             s.check(what + ": the list is there, " + entries + " points", entries > 20);
             s.same(what + ": covered by the list", covered, List.of());

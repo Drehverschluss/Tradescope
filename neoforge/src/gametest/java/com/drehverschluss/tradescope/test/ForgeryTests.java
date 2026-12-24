@@ -89,7 +89,10 @@ final class ForgeryTests {
 
     private static void otherSlots(Scene scene) {
         Bot bot = scene.customer();
-        same(scene.trade("wheat from the hotbar", bot, bot.request(List.of(line(bot, SELL_WHEAT, 1, use(bot, 0, 20))))), TradeReason.ONLY_IN_HOTBAR, "hotbar");
+        refused(scene, "hotbar, but another item than named", bot, line(bot, SELL_WHEAT, 1, new SlotUse(0, 20, new ItemStack(Items.COBBLESTONE))));
+        refused(scene, "hotbar, more than there is", bot, line(bot, SELL_WHEAT, 3, use(bot, 0, 60)));
+        scene.trade("wheat from the hotbar, clicked there", bot, TradeReason.OK, line(bot, SELL_WHEAT, 1, use(bot, 0, 20)));
+        same(bot.item(0).getCount() + " " + bot.item(9).getCount(), "20 64", "taken from the named slot only");
         bot.set(38, box(new ItemStack(Items.DIRT))).set(40, new ItemStack(Items.WHEAT, 64));
         refused(scene, "armor", bot, line(bot, SELL_BOX, 1, use(bot, 38, 1)));
         refused(scene, "offhand", bot, line(bot, SELL_WHEAT, 1, use(bot, 40, 20)));

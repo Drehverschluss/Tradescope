@@ -45,7 +45,20 @@ final class Scene implements AutoCloseable {
     private int players;
     private boolean vanilla;
 
+    /** Time passes for everything that counts ticks. The world stands still meanwhile. */
+    void pass(int ticks) {
+        for (int i = 0; i < ticks; i++) {
+            com.drehverschluss.tradescope.server.BusyMerchants.tick();
+            com.drehverschluss.tradescope.server.ChatNotes.tick();
+            com.drehverschluss.tradescope.swap.Swaps.tick();
+        }
+        for (Bot bot : bots) if (bot.online()) bot.read();
+    }
+
     Scene(GameTestHelper helper) {
+        com.drehverschluss.tradescope.server.BusyMerchants.clear();
+        com.drehverschluss.tradescope.server.ChatNotes.clear();
+        com.drehverschluss.tradescope.swap.Swaps.clear();
         level = helper.getLevel();
         origin = helper.absolutePos(new BlockPos(1, 1, 1));
         area = new AABB(origin).inflate(48);

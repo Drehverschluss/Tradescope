@@ -52,9 +52,9 @@ public final class TradeTable {
     public record Entry(int offer, int line, ItemStack stack, long count, boolean given) {}
 
     /** What a click would put on the table; no bundles if refused. */
-    public record Attempt(int offer, TradeReason reason, List<List<Part>> bundles) {
-        private static Attempt refused(int offer, TradeReason reason) {
-            return new Attempt(offer, reason, List.of());
+    public record Attempt(int offer, TradeReason reason, List<List<Part>> bundles, @Nullable Clicked clicked) {
+        private static Attempt refused(int offer, TradeReason reason, @Nullable Clicked clicked) {
+            return new Attempt(offer, reason, List.of(), clicked);
         }
     }
 
@@ -77,7 +77,7 @@ public final class TradeTable {
 
     /**
      * Takes over the offers and the inventory as they are now. Items that were moved (sorted by another mod, for example) are
-     * found again; see {@link #isComplete} for those that are gone.
+     * found again; see {@link #isComplete} for those that are gone. In the hotbar only what the player has clicked there is found.
      *
      * @return false if the offers on the table are no longer the ones the player chose; the table is empty then
      */
@@ -152,6 +152,10 @@ public final class TradeTable {
         return missing;
     }
 
+    private static boolean isHotbar(int slot) {
+        return slot < Inventory.getSelectionSize();
+    }
+
     private boolean holds(int slot, Part part) {
         return slot < inventory.size() && ItemStack.isSameItemSameComponents(inventory.get(slot), part.stack());
     }
@@ -159,7 +163,7 @@ public final class TradeTable {
     private boolean find(Part part, int[] free, List<Part> found) {
         int open = part.use().count();
         for (int slot = 0; slot < free.length && open > 0; slot++) {
-            if (free[slot] <= 0 || !holds(slot, part) || ItemPicker.isProtected(currency, slot, part.stack())) continue;
+            if (free[slot] <= 0 || !holds(slot, part) || !isHotbar(part.use().slot()) && ItemPicker.isProtected(currency, slot, part.stack())) continue;
             int count = Math.min(open, free[slot]);
             free[slot] -= count;
             open -= count;
@@ -287,13 +291,13 @@ public final class TradeTable {
 
     /** The first cost of an offer the player has too few items for. */
     @Nullable
-    public Need need(int offer) {
+    public Need need(int offer, @Nullable Clicked clicked) {
         OfferTerms terms = terms(offer);
         for (boolean first : new boolean[] {true, false}) {
             int needed = first ? terms.itemsA() : terms.itemsB();
             if (needed == 0) continue;
             long owned = IntStream.range(0, left.size())
-                .filter(i -> !left.get(i).isEmpty() && !ItemPicker.isProtected(currency, i, left.get(i)) && terms.accepts(first, left.get(i)))
+                .filter(i -> !left.get(i).isEmpty() && (clicked != null && clicked.slot() == i || !ItemPicker.isProtected(currency, i, left.get(i))) && terms.accepts(first, left.get(i)))
                 .mapToLong(i -> left.get(i).getCount()).sum();
             if (owned < needed) return new Need(first ? terms.offer().getCostA() : terms.offer().getCostB(), needed, owned);
         }
@@ -330,21 +334,21 @@ public final class TradeTable {
     public Attempt one(int offer, @Nullable Clicked clicked) {
         OfferTerms terms = terms(offer);
         TradeReason refusal = refusal(offer, terms);
-        if (refusal != null) return Attempt.refused(offer, refusal);
+        if (refusal != null) return Attempt.refused(offer, refusal, clicked);
         ItemPicker.Pick pick = pick(terms, leftCopy(), clicked);
-        return pick.reason().ok() ? new Attempt(offer, TradeReason.OK, List.of(parts(pick))) : Attempt.refused(offer, pick.reason());
+        return pick.reason().ok() ? new Attempt(offer, TradeReason.OK, List.of(parts(pick)), clicked) : Attempt.refused(offer, pick.reason(), clicked);
     }
 
     /** As many bundles as stock, items, money and room allow. */
     public Attempt most(int offer, @Nullable Clicked clicked) {
         OfferTerms terms = terms(offer);
         TradeReason refusal = refusal(offer, terms);
-        if (refusal != null) return Attempt.refused(offer, refusal);
+        if (refusal != null) return Attempt.refused(offer, refusal, clicked);
         long limit = Math.min(MAX_BUNDLES, terms.stock() - bundles(offer));
         if (terms.balance().signum() < 0) {
             Fraction funds = currency.owned(left).plus(plan.balance());
             limit = funds.signum() < 0 ? 0 : Math.min(limit, funds.dividedBy(terms.balance().negate()).floor());
-            if (limit == 0) return Attempt.refused(offer, TradeReason.NOT_ENOUGH_MONEY);
+            if (limit == 0) return Attempt.refused(offer, TradeReason.NOT_ENOUGH_MONEY, clicked);
         }
 
         InventoryDraft rest = leftCopy();
@@ -356,7 +360,7 @@ public final class TradeTable {
             if (!reason.ok()) break;
             bundles.add(parts(pick));
         }
-        if (bundles.isEmpty()) return Attempt.refused(offer, reason);
+        if (bundles.isEmpty()) return Attempt.refused(offer, reason, clicked);
 
         int high = bundles.size();
         if (high > TRY_ALL && !improves(offer, bundles)) {
@@ -369,9 +373,9 @@ public final class TradeTable {
             high = Math.max(1, low);
         }
         for (int n = high; n > 0; n--) {
-            if (improves(offer, bundles.subList(0, n))) return new Attempt(offer, TradeReason.OK, List.copyOf(bundles.subList(0, n)));
+            if (improves(offer, bundles.subList(0, n))) return new Attempt(offer, TradeReason.OK, List.copyOf(bundles.subList(0, n)), clicked);
         }
-        return Attempt.refused(offer, planWith(offer, bundles.subList(0, 1)).reason());
+        return Attempt.refused(offer, planWith(offer, bundles.subList(0, 1)).reason(), clicked);
     }
 
     private TradePlan planWith(int offer, List<List<Part>> more) {

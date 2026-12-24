@@ -25,6 +25,9 @@ final class StyledButton extends AbstractButton {
     /** Color of the name, null for the usual one. */
     @Nullable
     StyleColor color;
+    /** Lies over the whole button, null for nothing. */
+    @Nullable
+    StyleColor tint;
 
     StyledButton(int x, int y, int width, int height, Component name, @Nullable StyleSprite icon, int iconSize, Runnable action) {
         super(x, y, width, height, name);
@@ -42,6 +45,7 @@ final class StyledButton extends AbstractButton {
     protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         Style style = this.style.get();
         graphics.blitSprite(style.sprite(!active ? StyleSprite.BUTTON_DISABLED : selected || isHoveredOrFocused() ? StyleSprite.BUTTON_HOVER : StyleSprite.BUTTON), getX(), getY(), width, height);
+        if (active && tint != null) graphics.fill(getX(), getY(), getX() + width, getY() + height, style.color(tint));
         if (icon == null) {
             var font = Minecraft.getInstance().font;
             String label = font.plainSubstrByWidth(getMessage().getString(), width - 6);

@@ -88,7 +88,9 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
     /** The slot the present click has started on, or one of the two other values. */
     private int pressedSlot = NOWHERE, pressedButton;
     private double pressedX, pressedY;
-    private boolean hotbar, scrolling;
+    /** Shows the hotbar in the place of the inventory; only used as long as the window has no room for both. */
+    private boolean hotbar;
+    private boolean scrolling;
 
     private Asked asked = Asked.NOTHING;
     private boolean confirmed, leaveWhenDone, leaving;
@@ -170,6 +172,8 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
         super.init();
         ClientEditing.shown(this, draft); // another window may have been in front of this one
         ItemLists.opened(this);
+        list.stretch(extraHeight());
+        if (showsHotbar()) hotbar = false;
         for (Slot slot : menu.slots) slot.x = slot.y = HIDDEN;
         for (int i = 0; i < LEVELS_SHOWN; i++) {
             int index = i;
@@ -463,9 +467,18 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
 
     /** The slot of the inventory at this place of the window, -1 if there is none. */
     private int slotAt(double x, double y) {
+        if (showsHotbar() && inside(x, y, TradeScreen.INVENTORY_X, TradeScreen.HOTBAR_Y, COLUMNS * 18, 18)) return (int) (x - TradeScreen.INVENTORY_X) / 18;
         if (!inside(x, y, TradeScreen.INVENTORY_X, TradeScreen.INVENTORY_Y, COLUMNS * 18, ROWS * 18)) return -1;
         int slot = (int) (x - TradeScreen.INVENTORY_X) / 18 + (int) (y - TradeScreen.INVENTORY_Y) / 18 * COLUMNS;
         return !hotbar ? slot + HOTBAR : slot < HOTBAR ? slot : -1;
+    }
+
+    private static int slotX(int slot) {
+        return TradeScreen.INVENTORY_X + slot % COLUMNS * 18;
+    }
+
+    private int slotY(int slot) {
+        return slot < HOTBAR ? showsHotbar() ? TradeScreen.HOTBAR_Y : TradeScreen.INVENTORY_Y : TradeScreen.INVENTORY_Y + (slot / COLUMNS - 1) * 18;
     }
 
     @Nullable
@@ -653,7 +666,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
 
     /** A click on anything that is no button. */
     private void clickPlace(double x, double y, double mouseX, double mouseY, int button) {
-        if (button == 0 && list.maxScroll() > 0 && inside(x, y, TradeScreen.SCROLLER_X, TradeScreen.SCROLLER_Y, TradeScreen.SCROLLER_WIDTH, TradeScreen.SCROLL_TRACK)) {
+        if (button == 0 && list.maxScroll() > 0 && inside(x, y, TradeScreen.SCROLLER_X, TradeScreen.SCROLLER_Y, TradeScreen.SCROLLER_WIDTH, scrollTrack())) {
             scrolling = true;
             dragScroller(y);
             return;
@@ -709,7 +722,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
 
     /** 0 for the inventory, 1 for the hotbar, -1 for none of the two words. */
     private int tabAt(double x, double y) {
-        if (!inside(x, y, TradeScreen.INVENTORY_X, tabsY() - 1, COLUMNS * 18, 9)) return -1;
+        if (showsHotbar() || !inside(x, y, TradeScreen.INVENTORY_X, tabsY() - 1, COLUMNS * 18, 9)) return -1;
         int first = font.width(text("editor.inventory")), second = tabX();
         return x < TradeScreen.INVENTORY_X + 1 + first ? 0 : x >= second && x < second + font.width(text("editor.hotbar")) ? 1 : -1;
     }
@@ -723,7 +736,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
     }
 
     private void dragScroller(double y) {
-        double share = (y - TradeScreen.SCROLLER_Y - TradeScreen.SCROLLER_HEIGHT / 2.0) / (TradeScreen.SCROLL_TRACK - TradeScreen.SCROLLER_HEIGHT);
+        double share = (y - TradeScreen.SCROLLER_Y - TradeScreen.SCROLLER_HEIGHT / 2.0) / (scrollTrack() - TradeScreen.SCROLLER_HEIGHT);
         list.scrollTo((int) Math.round(share * list.maxScroll()));
     }
 
@@ -753,7 +766,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
         if (!dialogs.isEmpty() || isBusy() || scrollY == 0) return true;
         double x = mouseX - left, y = mouseY - top;
         int by = (scrollY > 0 ? 1 : -1) * (hasShiftDown() ? LARGE_STEP : 1);
-        if (inside(x, y, 0, 0, TradeScreen.SCROLLER_X + TradeScreen.SCROLLER_WIDTH + 1, HEIGHT)) list.scrollBy(scrollY);
+        if (inside(x, y, 0, 0, TradeScreen.SCROLLER_X + TradeScreen.SCROLLER_WIDTH + 1, windowHeight())) list.scrollBy(scrollY);
         else if (extraAt(x, y) >= 0) changeExtra(extraAt(x, y), by);
         else if (valueAt(x, y) >= 0 && number == null && values().get(valueAt(x, y)).enabled()) values().get(valueAt(x, y)).step().accept(by);
         return true;
@@ -812,7 +825,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
         shortened.clear();
         graphics.pose().pushPose();
         graphics.pose().translate(left, top, 0);
-        background(graphics, style, style.background().editor(), style.background().linear());
+        background(graphics, style, showsHotbar() ? style.background().editorHotbar() : style.background().editor(), windowHeight(), style.background().linear());
         int headings = TradeScreen.HEADING_Y + offsets.headings(), x = mouseX - left, y = mouseY - top;
         label(graphics, style, draft.hasLevels() || pool.name().isEmpty() ? text("editor.title", draft.trader()) : text("editor.title_group", draft.trader(), pool.title()), 8, 8, TradeScreen.EDIT_X - 12);
         label(graphics, style, text(draft.hasLevels() ? "editor.levels" : "editor.groups"), 8, headings, LEVELS_X - 10);
@@ -823,6 +836,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
         label(graphics, style, text("editor.for_all"), RIGHT_X + 1, headings, RIGHT_WIDTH);
         traderName(graphics, style);
         inventory(graphics, style, x, y);
+        if (showsHotbar()) waiting(graphics, style); // otherwise the two words for the pages are there
         graphics.pose().popPose();
     }
 
@@ -895,15 +909,18 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
     }
 
     private void inventory(GuiGraphics graphics, Style style, int x, int y) {
-        for (int tab = 0; tab < 2; tab++) {
+        boolean both = showsHotbar();
+        if (both) label(graphics, style, text("editor.inventory"), TradeScreen.INVENTORY_X + 1, tabsY(), 160);
+        for (int tab = 0; tab < 2 && !both; tab++) {
             boolean shown = hotbar == (tab == 1);
             graphics.drawString(font, text(tab == 0 ? "editor.inventory" : "editor.hotbar"), tab == 0 ? TradeScreen.INVENTORY_X + 1 : tabX(), tabsY(),
                 style.color(shown || tabAt(x, y) == tab ? StyleColor.TEXT : StyleColor.PRICE_OLD), style.textShadow());
         }
         slots(graphics, style, StyleSprite.SLOT, TradeScreen.INVENTORY_X, TradeScreen.INVENTORY_Y, COLUMNS, hotbar ? 1 : ROWS);
-        for (int i = 0; i < (hotbar ? HOTBAR : COLUMNS * ROWS); i++) {
-            ItemStack stack = inventory(hotbar ? i : i + HOTBAR);
-            int slotX = TradeScreen.INVENTORY_X + i % COLUMNS * 18, slotY = TradeScreen.INVENTORY_Y + i / COLUMNS * 18;
+        if (both) slots(graphics, style, StyleSprite.SLOT, TradeScreen.INVENTORY_X, TradeScreen.HOTBAR_Y, COLUMNS, 1);
+        for (int slot = both || hotbar ? 0 : HOTBAR; slot < (hotbar ? HOTBAR : HOTBAR + COLUMNS * ROWS); slot++) {
+            ItemStack stack = inventory(slot);
+            int slotX = slotX(slot), slotY = slotY(slot);
             if (!stack.isEmpty()) item(graphics, stack, stack.getCount(), null, slotX + 1, slotY + 1);
             if (inside(x, y, slotX, slotY, 18, 18)) highlight(graphics, slotX + 1, slotY + 1);
         }
@@ -943,8 +960,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
     private ShownItem itemAt(int x, int y) {
         int slot = slotAt(x, y);
         if (slot >= 0) {
-            int place = hotbar ? slot : slot - HOTBAR;
-            return shown(inventory(slot), TradeScreen.INVENTORY_X + place % COLUMNS * 18, TradeScreen.INVENTORY_Y + place / COLUMNS * 18);
+            return shown(inventory(slot), slotX(slot), slotY(slot));
         }
         var row = list.rowAt(x, y);
         if (row.isPresent()) return x >= OfferList.ROW_X + 18 || row.get().entry() == null ? null : shown(row.get().entry().stack(), OfferList.ROW_X, row.get().y() - list.scroll());

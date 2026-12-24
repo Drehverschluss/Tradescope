@@ -4,7 +4,10 @@ import com.drehverschluss.tradescope.trader.TraderExport;
 import com.drehverschluss.tradescope.trader.TraderExport.Outcome;
 import com.drehverschluss.tradescope.trader.TraderExport.Result;
 import com.drehverschluss.tradescope.trader.Traders;
+import com.drehverschluss.tradescope.swap.Swaps;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.LongArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.List;
@@ -17,15 +20,26 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 
-/** /tradescope export: writes start files for traders. */
+/** /tradescope export writes start files for traders, and the answers to a trade request of another player run through here. */
 public final class TradescopeCommand {
     private TradescopeCommand() {}
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        dispatcher.register(Commands.literal("tradescope").requires(source -> source.hasPermission(2)).then(Commands.literal("export")
+        dispatcher.register(Commands.literal("tradescope").requires(source -> source.hasPermission(2) || Swaps.wasAsked(source.getPlayer()))
+            .then(answer(Swaps.ACCEPT, true)).then(answer(Swaps.DECLINE, false))
+            .then(Commands.literal("export").requires(source -> source.hasPermission(2))
             .then(Commands.literal("all").executes(TradescopeCommand::exportAll))
             .then(Commands.argument("trader", ResourceLocationArgument.id()).suggests((context, builder) -> SharedSuggestionProvider.suggestResource(Traders.known(), builder))
                 .executes(TradescopeCommand::exportOne))));
+    }
+
+    /**
+     * What a click on one of the words in a trade request runs. It only answers the one request with this number and can never start
+     * anything. Clients are not told about it before somebody has asked them, so it is not suggested while typing.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> answer(String name, boolean yes) {
+        return Commands.literal(name).requires(source -> Swaps.wasAsked(source.getPlayer())).then(Commands.argument("number", LongArgumentType.longArg(0))
+            .executes(context -> Swaps.answer(context.getSource().getPlayerOrException(), LongArgumentType.getLong(context, "number"), yes) ? 1 : 0));
     }
 
     /** Also readable for clients without Tradescope. */

@@ -54,26 +54,35 @@ final class ClientTests {
     static void script(Script script) {
         use(script);
         s.pause(100);
-        followsItems();
-        missingItems();
-        fullInventory();
-        everyClick();
-        everyKey();
-        hiddenSlots();
+        Map<String, Runnable> parts = new LinkedHashMap<>();
+        parts.put("items", () -> { followsItems(); missingItems(); fullInventory(); hotbar(); });
+        parts.put("clicks", ClientTests::everyClick);
+        parts.put("keys", ClientTests::everyKey);
+        parts.put("styles", ClientTests::styles);
+        parts.put("mods", ClientTests::mods);
+        parts.put("files", () -> { lockedGoods(); otherFilesWithFullTable(); vanillaWindow(); overview(); });
+        if (!Boolean.getBoolean("tradescope.short")) for (int delay : new int[] {0, 200, 1000}) parts.put("slow" + delay, () -> slowConnection(delay));
+        List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
+        parts.forEach((name, part) -> { if (only.stream().anyMatch(name::startsWith)) part.run(); });
+    }
+
+    private static void styles() {
+        for (boolean shown : new boolean[] {false, true}) {
+            showHotbar(shown);
+            hiddenSlots();
+        }
         style("hudscope"); // the only one with a frame around the window
         hiddenSlots();
         frame();
         style("vanilla");
         changeStyles();
+    }
+
+    private static void mods() {
         if (Mods.loaded("inventorysorter")) inventorySorter();
         if (Mods.loaded("trashslot")) trashSlot();
         if (Mods.loaded("sophisticatedbackpacks")) backpack();
         if (Mods.loaded("quark")) backKey();
-        lockedGoods();
-        otherFilesWithFullTable();
-        vanillaWindow();
-        overview();
-        if (!Boolean.getBoolean("tradescope.short")) for (int delay : new int[] {0, 200, 1000}) slowConnection(delay);
     }
 
     // ---------------------------------------------------------------- helpers
@@ -296,7 +305,7 @@ final class ClientTests {
         });
     }
 
-    private static void fill(ServerPlayer player) {
+    static void fill(ServerPlayer player) {
         for (int i = 0; i < 36; i++) if (player.getInventory().getItem(i).isEmpty()) player.getInventory().setItem(i, new ItemStack(Items.DIRT, 64));
     }
 
@@ -309,6 +318,8 @@ final class ClientTests {
         places.put("sword", () -> slot(20));
         places.put("box", () -> slot(35));
         places.put("empty slot", () -> slot(14));
+        places.put("item in the hotbar", () -> slot(0));
+        places.put("empty slot in the hotbar", () -> slot(4));
         places.put("item given", () -> given(0));
         places.put("item received", () -> received(0));
         places.put("empty place of the table", () -> given(6));
@@ -402,7 +413,7 @@ final class ClientTests {
             for (int[] held : modifiers()) for (int key : new int[] {GLFW.GLFW_KEY_1, GLFW.GLFW_KEY_2, GLFW.GLFW_KEY_3, GLFW.GLFW_KEY_4, GLFW.GLFW_KEY_5, GLFW.GLFW_KEY_6, GLFW.GLFW_KEY_7, GLFW.GLFW_KEY_8, GLFW.GLFW_KEY_9, GLFW.GLFW_KEY_Q,
                 GLFW.GLFW_KEY_F, GLFW.GLFW_KEY_DELETE, GLFW.GLFW_KEY_SPACE, GLFW.GLFW_KEY_ENTER}) {
                 // Trash Slot really deletes there, see trashSlot()
-                if (key == GLFW.GLFW_KEY_DELETE && Mods.loaded("trashslot") && List.of("wanted item", "unwanted item", "sword", "box").contains(place)) continue;
+                if (key == GLFW.GLFW_KEY_DELETE && Mods.loaded("trashslot") && List.of("wanted item", "unwanted item", "sword", "box", "item in the hotbar").contains(place)) continue;
                 combination(place, at, "key " + GLFW.glfwGetKeyName(key, 0) + " " + key, held, () -> key(key));
             }
         });
@@ -423,7 +434,8 @@ final class ClientTests {
                 Slot slot = (Slot) Mods.call(screen, "findSlot", x, y);
                 if (slot != null && !found.contains(slot.index)) found.add(slot.index);
             }
-            s.check("reachable slots: " + found.size() + ", only those of the inventory", found.size() == 27 && found.stream().allMatch(index -> index >= 3 && index < 30));
+            int last = Styles.showsHotbar() ? 39 : 30;
+            s.check("reachable slots: " + found.size() + ", only those the player sees", found.size() == last - 3 && found.stream().allMatch(index -> index >= 3 && index < last));
             for (GuiEventListener child : screen.children()) {
                 if (child.getClass().getName().startsWith("com.drehverschluss.")) continue;
                 var place = child.getRectangle();
@@ -433,6 +445,84 @@ final class ClientTests {
             }
         });
         close();
+    }
+
+    // ---------------------------------------------------------------- hotbar
+
+    static void showHotbar(boolean shown) {
+        s.act("hotbar " + shown, () -> ClientConfig.HOTBAR_SHOWN.set(shown));
+        s.pause(2);
+    }
+
+    /** Nothing leaves the hotbar by itself, only what is clicked there. */
+    private static void hotbar() {
+        Consumer<ServerPlayer> items = player -> {
+            var inventory = player.getInventory();
+            inventory.setItem(0, new ItemStack(Items.WHEAT, 45));
+            inventory.setItem(1, new ItemStack(Items.COBBLESTONE, 12));
+            inventory.setItem(2, InventoryTests.named("A"));
+            inventory.setItem(3, new ItemStack(Items.BREAD, 7));
+            inventory.setItem(4, new ItemStack(Items.BREAD, 7));
+            inventory.setItem(6, new ItemStack(Items.EMERALD, 5));
+            inventory.setItem(12, new ItemStack(Items.WHEAT, 30));
+        };
+        open(items);
+        clickAt(() -> offer(COBBLE_TO_CLAY), 0);
+        s.act("only in the hotbar", () -> s.same("goods for an item in the hotbar", table().isEmpty() + " " + problem(), "true In your hotbar. Click it there."));
+        shot("hotbar_click_there");
+        s.act("hold shift", () -> hold(GLFW.GLFW_KEY_LEFT_SHIFT));
+        clickAt(() -> slot(12), 0);
+        s.act("shift", () -> s.same("shift and click in the inventory", onTable(), "[20 Wheat] > [] OK"));
+        s.act("clear", () -> table().clear());
+        clickAt(() -> slot(0), 0);
+        s.act("shift", () -> {
+            s.same("shift and click in the hotbar", onTable(), "[60 Wheat] > [] OK");
+            s.same("what is left", table().left(0) + " " + table().left(12), "0 minecraft:air 15 minecraft:wheat");
+        });
+        s.act("release", () -> hold());
+        s.act("clear", () -> table().clear());
+        clickAt(() -> slot(6), 0);
+        s.act("money", () -> s.same("money", table().isEmpty() + " " + problem(), "true Counts as money."));
+        clickAt(() -> slot(3), 0);
+        s.act("two stacks", () -> s.same("twelve bread in two stacks of the hotbar", table().isEmpty() + " " + problem(), "true Only in your hotbar. Put it in the inventory."));
+        clickAt(() -> slot(1), 0);
+        s.act("several goods", () -> s.same("cobblestone fits to several goods", table().isEmpty() + " " + problem(), "true Choose the goods on the left."));
+        clickAt(() -> offer(COBBLE_TO_CLAY), 0);
+        clickAt(() -> slot(2), 0);
+        clickAt(() -> slot(0), 0);
+        s.act("table", () -> s.same("clicked in the hotbar", onTable(), "[10 Cobblestone, 1 A, 20 Wheat] > [5 Clay Ball, 1 Bow] OK"));
+        onServer("the hotbar is sorted", player -> { swap(player, 0, 8); swap(player, 1, 2); });
+        agree("after sorting the hotbar");
+        s.pause(5);
+        s.act("table", () -> s.same("the table follows in the hotbar", onTable() + " " + table().isComplete(), "[10 Cobblestone, 1 A, 20 Wheat] > [5 Clay Ball, 1 Bow] OK true"));
+        shot("hotbar_table");
+        for (boolean shown : new boolean[] {false, true}) {
+            showHotbar(shown);
+            s.act("table", () -> {
+                s.same("hotbar shown " + shown + ": height", ((TradeScreen) MC.screen).getYSize(), shown ? 208 : 186);
+                s.same("hotbar shown " + shown + ": the table stays", onTable(), "[10 Cobblestone, 1 A, 20 Wheat] > [5 Clay Ball, 1 Bow] OK");
+            });
+        }
+        clickAt(TRADE, 0);
+        waitFor("answer", ClientTests::ready);
+        agree("after a trade from the hotbar");
+        s.act("traded", () -> s.same("exactly the clicked items are gone", server(player -> player.getInventory().getItem(8) + " " + player.getInventory().getItem(2) + " " + player.getInventory().getItem(1) + " " + player.getInventory().getItem(12)),
+            "25 minecraft:wheat 2 minecraft:cobblestone 0 minecraft:air 30 minecraft:wheat"));
+        // an item of the inventory that was moved into the hotbar is not taken from there
+        clickAt(() -> slot(12), 0);
+        onServer("into the hotbar", player -> swap(player, 12, 0));
+        agree("after moving it into the hotbar");
+        waitFor("the table lets go", () -> table().isComplete() && table().isEmpty());
+        close();
+        showHotbar(false);
+        open(items);
+        clickAt(() -> offer(COBBLE_TO_CLAY), 0);
+        s.act("hidden", () -> s.same("hidden hotbar: the old advice", table().isEmpty() + " " + problem(), "true Only in your hotbar. Put it in the inventory."));
+        clickAt(() -> slot(0), 0);
+        s.act("hidden", () -> s.check("hidden hotbar: nothing to click there", table().isEmpty()));
+        shot("hotbar_hidden");
+        close();
+        showHotbar(true);
     }
 
     // ---------------------------------------------------------------- styles
@@ -448,7 +538,7 @@ final class ClientTests {
         onServer("item at the cursor", player -> player.containerMenu.setCarried(new ItemStack(Items.DIAMOND, 7)));
         waitFor("item at the cursor", () -> MC.player.containerMenu.getCarried().getCount() == 7);
         s.act("count", () -> before = owned());
-        int[][] frame = {{-3, 90}, {282, 90}, {140, -3}, {140, 188}, {-5, -5}, {284, 190}}, outside = {{-15, 60}, {140, 198}};
+        int[][] frame = {{-3, 90}, {282, 90}, {140, -3}, {140, 210}, {-5, -5}, {284, 212}}, outside = {{-15, 60}, {140, 220}};
         for (int[] place : java.util.stream.Stream.of(frame, outside).flatMap(java.util.Arrays::stream).toList()) {
             for (int[] held : new int[][] {{}, {GLFW.GLFW_KEY_LEFT_SHIFT}, {GLFW.GLFW_KEY_LEFT_CONTROL}}) {
                 s.act("move", () -> { hold(held); move(place[0], place[1]); watch(); });
@@ -497,7 +587,7 @@ final class ClientTests {
                 Style style = Styles.active();
                 TradeScreen screen = (TradeScreen) MC.screen;
                 s.same("style", style.id().getPath(), name);
-                s.same(name + ": size of the window", screen.getXSize() + "x" + screen.getYSize(), 280 + 2 * style.background().margin() + "x" + (186 + 2 * style.background().margin()));
+                s.same(name + ": size of the window", screen.getXSize() + "x" + screen.getYSize(), 280 + 2 * style.background().margin() + "x" + (height() + 2 * style.background().margin()));
                 s.same(name + ": the table stays", onTable(), "[1 B, 20 Wheat] > [1 Bow] OK");
             });
             clickAt(() -> offer(BUY_CAKE), 0);

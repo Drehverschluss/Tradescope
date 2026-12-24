@@ -1,11 +1,18 @@
 package com.drehverschluss.tradescope.test;
 
 import com.drehverschluss.tradescope.network.EditorAnswer;
+import com.drehverschluss.tradescope.network.SomebodyWaits;
 import com.drehverschluss.tradescope.network.TraderState;
+import com.drehverschluss.tradescope.network.swap.SwapEnded;
+import com.drehverschluss.tradescope.network.swap.SwapInventory;
+import com.drehverschluss.tradescope.network.swap.SwapOpened;
+import com.drehverschluss.tradescope.network.swap.SwapTalk;
+import com.drehverschluss.tradescope.network.swap.SwapView;
 import com.drehverschluss.tradescope.trader.EditorFiles;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.BundlePacket;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.ClientboundDisconnectPacket;
@@ -45,6 +52,18 @@ final class Mirror {
     /** What the vanilla window shows. */
     MerchantOffers vanilla = new MerchantOffers();
     final List<String> chat = new ArrayList<>();
+    /** The same with everything that can be clicked. */
+    final List<Component> messages = new ArrayList<>();
+    /** Texts above the hotbar: there must never be one. */
+    final List<String> aboveHotbar = new ArrayList<>();
+    final List<String> waiting = new ArrayList<>();
+    /** The trade with another player, as this client knows it. */
+    SwapOpened swap;
+    SwapView view;
+    SwapEnded ended;
+    final List<SwapTalk> talk = new ArrayList<>();
+    final ItemStack[] theirs = new ItemStack[36];
+    int inventoryPackets;
     String disconnected;
 
     Mirror() {
@@ -107,7 +126,29 @@ final class Mirror {
             }
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof EditorAnswer answer -> editor.add(answer.result());
             case ClientboundMerchantOffersPacket offers -> vanilla = offers.getOffers();
-            case ClientboundSystemChatPacket message -> chat.add(message.content().getString());
+            case ClientboundSystemChatPacket message when message.overlay() -> aboveHotbar.add(message.content().getString());
+            case ClientboundSystemChatPacket message -> {
+                chat.add(message.content().getString());
+                messages.add(message.content());
+            }
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof SomebodyWaits one -> waiting.add(one.name());
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof SwapOpened now -> {
+                swap = now;
+                view = null;
+                ended = null;
+                talk.clear();
+                Arrays.fill(theirs, ItemStack.EMPTY);
+            }
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof SwapView now -> view = now;
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof SwapTalk line -> talk.add(line);
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof SwapInventory news -> {
+                inventoryPackets++;
+                news.slots().forEach((slot, stack) -> theirs[slot] = stack);
+            }
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof SwapEnded now -> {
+                ended = now;
+                swap = null;
+            }
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof AdvancedOpenScreenPayload open -> { // windows of other mods
                 closed();
                 menu = open.windowId();

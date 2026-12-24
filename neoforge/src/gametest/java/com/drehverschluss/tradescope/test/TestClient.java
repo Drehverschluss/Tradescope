@@ -28,7 +28,7 @@ import org.lwjgl.glfw.GLFW;
 /** Client only: starts the tests that need a real window or a real connection. The game closes itself afterwards. */
 @Mod(value = TestMod.ID, dist = Dist.CLIENT)
 public final class TestClient {
-    /** window: singleplayer with real clicks, editor: the same for the editor, lists: the editor with JEI, REI or EMI, wire: the client of the dedicated server. Empty: no tests. */
+    /** window: singleplayer with real clicks, editor: the same for the editor, lists: the editor with JEI, REI or EMI, swap: trading with an artificial player, wire: the client of the dedicated server. Empty: no tests. */
     static final String MODE = System.getProperty("tradescope.test", "");
     static final Minecraft MC = Minecraft.getInstance();
     static final Script SCRIPT = new Script();
@@ -62,7 +62,11 @@ public final class TestClient {
             } else if (MODE.equals("lists")) {
                 world();
                 ItemListTests.script(SCRIPT);
-            } else ClientWire.script(SCRIPT);
+            } else if (MODE.equals("swap")) {
+                world();
+                SwapClientTests.script(SCRIPT);
+            } else if (MODE.equals("swapwire")) SwapWire.script(SCRIPT);
+            else ClientWire.script(SCRIPT);
         }
         SCRIPT.run();
         if (SCRIPT.done() && !finished) {

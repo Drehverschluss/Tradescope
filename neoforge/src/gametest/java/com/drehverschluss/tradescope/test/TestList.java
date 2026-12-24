@@ -54,7 +54,10 @@ public final class TestList {
         FileTests.register();
         EditorTests.register();
         EditorModTests.register();
+        SwapTests.register();
+        RequestTests.register();
         RandomTests.register();
+        RandomSwaps.register();
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
         TESTS.removeIf(test -> only.stream().noneMatch(test.testName()::startsWith));
         return TESTS;

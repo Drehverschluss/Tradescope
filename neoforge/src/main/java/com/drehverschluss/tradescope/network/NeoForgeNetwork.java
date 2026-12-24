@@ -1,29 +1,65 @@
 package com.drehverschluss.tradescope.network;
 
+import com.drehverschluss.tradescope.network.swap.SwapChoice;
+import com.drehverschluss.tradescope.network.swap.SwapConfirm;
+import com.drehverschluss.tradescope.network.swap.SwapEnded;
+import com.drehverschluss.tradescope.network.swap.SwapInventory;
+import com.drehverschluss.tradescope.network.swap.SwapLeave;
+import com.drehverschluss.tradescope.network.swap.SwapOffer;
+import com.drehverschluss.tradescope.network.swap.SwapOpened;
+import com.drehverschluss.tradescope.network.swap.SwapPoint;
+import com.drehverschluss.tradescope.network.swap.SwapSay;
+import com.drehverschluss.tradescope.network.swap.SwapTalk;
+import com.drehverschluss.tradescope.network.swap.SwapView;
+import com.drehverschluss.tradescope.swap.Swaps;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 /** Registers the packets. The channel is optional: joining works if only one side has Tradescope. */
 public final class NeoForgeNetwork {
-    private static Consumer<TraderState> clientReceiver = state -> {};
-    private static Consumer<EditorAnswer> editorReceiver = answer -> {};
+    private static Consumer<CustomPacketPayload> clientReceiver = packet -> {};
 
     private NeoForgeNetwork() {}
 
     /** Set by the client entry point, so this class never touches client classes. */
-    public static void setClientReceivers(Consumer<TraderState> trading, Consumer<EditorAnswer> editor) {
-        clientReceiver = trading;
-        editorReceiver = editor;
+    public static void setClientReceiver(Consumer<CustomPacketPayload> receiver) {
+        clientReceiver = receiver;
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar(TradeNetwork.VERSION).optional()
-            .playToServer(TradeRequest.TYPE, TradeRequest.STREAM_CODEC, (request, context) -> TradeNetwork.onTrade((ServerPlayer) context.player(), request))
-            .playToServer(RerollRequest.TYPE, RerollRequest.STREAM_CODEC, (request, context) -> TradeNetwork.onReroll((ServerPlayer) context.player(), request))
-            .playToServer(EditorRequest.TYPE, EditorRequest.STREAM_CODEC, (request, context) -> TradeNetwork.onEditor((ServerPlayer) context.player(), request))
-            .playToServer(EditorDraft.TYPE, EditorDraft.STREAM_CODEC, (part, context) -> TradeNetwork.onDraft((ServerPlayer) context.player(), part))
-            .playToClient(TraderState.TYPE, TraderState.STREAM_CODEC, (state, context) -> clientReceiver.accept(state))
-            .playToClient(EditorAnswer.TYPE, EditorAnswer.STREAM_CODEC, (answer, context) -> editorReceiver.accept(answer));
+        PayloadRegistrar registrar = event.registrar(TradeNetwork.VERSION).optional();
+        toServer(registrar, TradeRequest.TYPE, TradeRequest.STREAM_CODEC, TradeNetwork::onTrade);
+        toServer(registrar, RerollRequest.TYPE, RerollRequest.STREAM_CODEC, TradeNetwork::onReroll);
+        toServer(registrar, EditorRequest.TYPE, EditorRequest.STREAM_CODEC, TradeNetwork::onEditor);
+        toServer(registrar, EditorDraft.TYPE, EditorDraft.STREAM_CODEC, TradeNetwork::onDraft);
+        toClient(registrar, TraderState.TYPE, TraderState.STREAM_CODEC);
+        toClient(registrar, EditorAnswer.TYPE, EditorAnswer.STREAM_CODEC);
+        toClient(registrar, SomebodyWaits.TYPE, SomebodyWaits.STREAM_CODEC);
+        // trading between players
+        toServer(registrar, SwapOffer.TYPE, SwapOffer.STREAM_CODEC, Swaps::onOffer);
+        toServer(registrar, SwapConfirm.TYPE, SwapConfirm.STREAM_CODEC, Swaps::onConfirm);
+        toServer(registrar, SwapSay.TYPE, SwapSay.STREAM_CODEC, Swaps::onSay);
+        toServer(registrar, SwapPoint.TYPE, SwapPoint.STREAM_CODEC, Swaps::onPoint);
+        toServer(registrar, SwapLeave.TYPE, SwapLeave.STREAM_CODEC, Swaps::onLeave);
+        toServer(registrar, SwapChoice.TYPE, SwapChoice.STREAM_CODEC, Swaps::onSettings);
+        toClient(registrar, SwapOpened.TYPE, SwapOpened.STREAM_CODEC);
+        toClient(registrar, SwapView.TYPE, SwapView.STREAM_CODEC);
+        toClient(registrar, SwapInventory.TYPE, SwapInventory.STREAM_CODEC);
+        toClient(registrar, SwapTalk.TYPE, SwapTalk.STREAM_CODEC);
+        toClient(registrar, SwapEnded.TYPE, SwapEnded.STREAM_CODEC);
+    }
+
+    private static <T extends CustomPacketPayload> void toServer(PayloadRegistrar registrar, CustomPacketPayload.Type<T> type, StreamCodec<RegistryFriendlyByteBuf, T> codec, BiConsumer<ServerPlayer, T> use) {
+        registrar.playToServer(type, codec, (packet, context) -> use.accept((ServerPlayer) context.player(), packet));
+    }
+
+    private static <T extends CustomPacketPayload> void toClient(PayloadRegistrar registrar, CustomPacketPayload.Type<T> type, StreamCodec<RegistryFriendlyByteBuf, T> codec) {
+        registrar.playToClient(type, codec, (packet, context) -> clientReceiver.accept(packet));
     }
 }

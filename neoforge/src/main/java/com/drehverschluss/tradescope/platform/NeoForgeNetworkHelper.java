@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.platform;
 
 import com.drehverschluss.tradescope.network.ClientSender;
+import com.drehverschluss.tradescope.network.swap.SwapOpened;
 import com.drehverschluss.tradescope.platform.services.INetworkHelper;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
@@ -11,6 +12,11 @@ public class NeoForgeNetworkHelper implements INetworkHelper {
         if (player.connection == null || !player.connection.hasChannel(packet)) return false;
         player.connection.send(packet);
         return true;
+    }
+
+    @Override
+    public boolean playerHasTradescope(ServerPlayer player) {
+        return player.connection != null && player.connection.hasChannel(SwapOpened.TYPE);
     }
 
     @Override

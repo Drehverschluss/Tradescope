@@ -7,6 +7,13 @@ import com.drehverschluss.tradescope.network.EditorRequest;
 import com.drehverschluss.tradescope.network.RerollRequest;
 import com.drehverschluss.tradescope.network.TradeRequest;
 import com.drehverschluss.tradescope.network.TraderState;
+import com.drehverschluss.tradescope.network.swap.SwapChoice;
+import com.drehverschluss.tradescope.network.swap.SwapConfirm;
+import com.drehverschluss.tradescope.network.swap.SwapLeave;
+import com.drehverschluss.tradescope.network.swap.SwapOffer;
+import com.drehverschluss.tradescope.network.swap.SwapPoint;
+import com.drehverschluss.tradescope.network.swap.SwapSay;
+import com.drehverschluss.tradescope.trade.SlotUse;
 import com.drehverschluss.tradescope.trade.TradeLine;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import com.drehverschluss.tradescope.trader.EditorFiles;
@@ -189,6 +196,85 @@ final class Bot {
         return editorAnswer();
     }
 
+    // ---------------------------------------------------------------- trading with another player
+
+    /** Sneaks and right-clicks, like a client: first the exact place, then the player. */
+    void ask(Bot other) {
+        ask(other.player());
+    }
+
+    void ask(ServerPlayer other) {
+        player().setShiftKeyDown(true);
+        listener.handleInteract(net.minecraft.network.protocol.game.ServerboundInteractPacket.createInteractionPacket(other, true, InteractionHand.MAIN_HAND));
+        player().setShiftKeyDown(false);
+    }
+
+    /** What a click on "[Accept]" or "[Decline]" in the chat runs, from the last request; null if there is none. */
+    String command(boolean yes) {
+        read();
+        for (int i = client.messages.size() - 1; i >= 0; i--) {
+            List<String> commands = new java.util.ArrayList<>();
+            client.messages.get(i).visit((style, part) -> {
+                if (style.getClickEvent() != null) commands.add(style.getClickEvent().getValue());
+                return java.util.Optional.empty();
+            }, net.minecraft.network.chat.Style.EMPTY);
+            if (commands.size() == 2) return commands.get(yes ? 0 : 1).substring(1);
+        }
+        return null;
+    }
+
+    void run(String command) {
+        level.getServer().getCommands().performPrefixedCommand(player().createCommandSourceStack(), command);
+    }
+
+    private int offers;
+
+    int swapId() {
+        read();
+        return client.swap == null ? -1 : client.swap.swap();
+    }
+
+    /** The slots with everything the client sees in them, as one offer. */
+    void offer(int... slotsAndCounts) {
+        List<SlotUse> uses = new java.util.ArrayList<>();
+        for (int i = 0; i < slotsAndCounts.length; i += 2) uses.add(new SlotUse(slotsAndCounts[i], slotsAndCounts[i + 1], item(slotsAndCounts[i]).copyWithCount(1)));
+        offer(uses);
+    }
+
+    void offer(List<SlotUse> uses) {
+        packet(SwapOffer.STREAM_CODEC, new SwapOffer(swapId(), ++offers, com.drehverschluss.tradescope.network.swap.OfferedItem.of(uses, level.registryAccess())));
+    }
+
+    /** Agrees to what the client shows. */
+    void confirm() {
+        read();
+        if (client.view != null) confirm(client.view.state(), true);
+    }
+
+    void confirm(int state, boolean ready) {
+        packet(SwapConfirm.STREAM_CODEC, new SwapConfirm(swapId(), state, ready));
+    }
+
+    void say(String text) {
+        packet(SwapSay.STREAM_CODEC, new SwapSay(swapId(), text));
+    }
+
+    void point(int slot) {
+        packet(SwapPoint.STREAM_CODEC, new SwapPoint(swapId(), slot));
+    }
+
+    void leave() {
+        packet(SwapLeave.STREAM_CODEC, new SwapLeave(swapId()));
+    }
+
+    void settings(boolean requests, boolean showInventory) {
+        packet(SwapChoice.STREAM_CODEC, new SwapChoice(requests, showInventory));
+    }
+
+    <T extends CustomPacketPayload> void packet(StreamCodec<RegistryFriendlyByteBuf, T> codec, T packet) {
+        listener.handleCustomPayload(new ServerboundCustomPayloadPacket(encoded(codec, packet)));
+    }
+
     /** A packet of another mod. */
     void send(CustomPacketPayload packet) {
         listener.handleCustomPayload(new ServerboundCustomPayloadPacket(packet));
@@ -288,6 +374,12 @@ final class Bot {
         player().interactOn(merchant, InteractionHand.MAIN_HAND);
         read();
         return player().containerMenu instanceof MerchantMenu;
+    }
+
+    /** A right click on a block. */
+    void use(net.minecraft.core.BlockPos block) {
+        player().gameMode.useItemOn(player(), level, player().getMainHandItem(), InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(block), net.minecraft.core.Direction.UP, block, false));
+        read();
     }
 
     MerchantOffers offers() {

@@ -17,7 +17,8 @@ import net.minecraft.world.item.trading.ItemCost;
 
 /**
  * Chooses the items for an offer: only items with nothing special on them, the most worn one first, then small stacks.
- * Special items are only used if the player clicked them. The hotbar is protected: nothing is ever taken from it but money.
+ * Special items are only used if the player clicked them. The hotbar is protected in the same way: nothing is taken from it but money
+ * and the very stack the player clicked there.
  */
 public final class ItemPicker {
     private ItemPicker() {}
@@ -31,7 +32,7 @@ public final class ItemPicker {
      */
     public record Pick(TradeReason reason, List<SlotUse> uses) {}
 
-    /** May this slot not be used for a trade? The hotbar holds weapons and tools, but money counts everywhere. */
+    /** Is nothing taken from this slot unless the player clicks it? The hotbar holds weapons and tools, but money counts everywhere. */
     public static boolean isProtected(Currency currency, int slot, ItemStack stack) {
         return slot < Inventory.getSelectionSize() && !currency.isMoney(stack);
     }
@@ -52,7 +53,7 @@ public final class ItemPicker {
             ItemCost cost = first ? terms.offer().getItemCostA() : terms.offer().getItemCostB().orElseThrow();
             Clicked here = open != null && terms.accepts(first, open.like()) ? open : null;
             if (here != null) open = null;
-            Search search = new Search(currency, terms, first, cost, left, planned, here);
+            Search search = new Search(currency, terms, first, cost, left, planned, here, clicked != null && clicked.slot() < Inventory.getSelectionSize());
             long needed = (long) perBundle * bundles;
             if (!search.take(needed, uses)) return new Pick(search.whyNot(needed), List.of());
         }
@@ -61,20 +62,24 @@ public final class ItemPicker {
     }
 
     /** Items for one cost. */
-    private record Search(Currency currency, OfferTerms terms, boolean first, ItemCost cost, InventoryDraft left, int[] planned, @Nullable Clicked clicked) {
+    private record Search(Currency currency, OfferTerms terms, boolean first, ItemCost cost, InventoryDraft left, int[] planned, @Nullable Clicked clicked, boolean hotbarUsed) {
         private int free(int slot) {
             return left.get(slot).getCount() - planned[slot];
         }
 
         private boolean suits(int slot, boolean special, boolean hotbar) {
             ItemStack stack = left.get(slot);
-            if (free(slot) <= 0 || !hotbar && isProtected(currency, slot, stack)) return false;
+            if (free(slot) <= 0 || !hotbar && !isClicked(slot) && isProtected(currency, slot, stack)) return false;
             return (special || (clicked == null ? isPlain(stack, cost) : ItemStack.isSameItemSameComponents(stack, clicked.like()))) && terms.accepts(first, stack);
+        }
+
+        private boolean isClicked(int slot) {
+            return clicked != null && clicked.slot() == slot;
         }
 
         private boolean take(long needed, List<SlotUse> uses) {
             List<Integer> slots = IntStream.range(0, left.size()).filter(i -> suits(i, false, false)).boxed()
-                .sorted(Comparator.<Integer>comparingInt(i -> clicked != null && i == clicked.slot() ? 0 : 1).thenComparingInt(i -> -left.get(i).getDamageValue())
+                .sorted(Comparator.<Integer>comparingInt(i -> isClicked(i) ? 0 : 1).thenComparingInt(i -> -left.get(i).getDamageValue())
                     .thenComparingInt(i -> left.get(i).getCount())).toList();
             if (slots.stream().mapToLong(this::free).sum() < needed) return false;
             for (int i : slots) {
@@ -92,8 +97,15 @@ public final class ItemPicker {
         }
 
         private TradeReason whyNot(long needed) {
-            if (count(false, true) >= needed) return TradeReason.ONLY_IN_HOTBAR;
+            if (count(false, true) >= needed) return isEnoughWithOneClick(needed) ? TradeReason.CLICK_IN_HOTBAR : TradeReason.ONLY_IN_HOTBAR;
             return clicked == null && count(true, false) >= needed ? TradeReason.SPECIAL_ITEM : TradeReason.ITEMS_MISSING;
+        }
+
+        /** Would it work if the player clicked one stack in the hotbar? Only one stack can be clicked, and one click is used up maybe. */
+        private boolean isEnoughWithOneClick(long needed) {
+            if (hotbarUsed) return false;
+            long open = needed - count(false, false);
+            return IntStream.range(0, Inventory.getSelectionSize()).anyMatch(i -> suits(i, false, true) && isProtected(currency, i, left.get(i)) && free(i) >= open);
         }
     }
 

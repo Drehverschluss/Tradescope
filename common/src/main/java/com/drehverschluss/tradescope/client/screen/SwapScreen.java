@@ -1,0 +1,593 @@
+package com.drehverschluss.tradescope.client.screen;
+
+import static com.drehverschluss.tradescope.client.screen.Hints.bad;
+import static com.drehverschluss.tradescope.client.screen.Hints.muted;
+import static com.drehverschluss.tradescope.client.screen.Hints.text;
+
+import com.drehverschluss.tradescope.client.ClientSwap;
+import com.drehverschluss.tradescope.client.style.Style;
+import com.drehverschluss.tradescope.client.style.StyleColor;
+import com.drehverschluss.tradescope.client.style.StyleSprite;
+import com.drehverschluss.tradescope.client.style.Styles;
+import com.drehverschluss.tradescope.network.swap.SwapTalk;
+import com.drehverschluss.tradescope.swap.Places;
+import com.drehverschluss.tradescope.swap.SwapTrouble;
+import com.drehverschluss.tradescope.trade.SlotUse;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import javax.annotation.Nullable;
+import net.minecraft.Util;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.locale.Language;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import org.lwjgl.glfw.GLFW;
+
+/**
+ * Two players trade: the other one above, the own inventory below, and between them what they say. The menu is a second view of the own
+ * inventory with the same numbers for the slots, so mods that sort still work. The other inventory is only a picture, no slot of it exists here.
+ */
+public final class SwapScreen extends ItemWindow<InventoryMenu> {
+    private static final int SLOTS = Inventory.INVENTORY_SIZE, ROW = 11, FEWEST_ROWS = 1, MOST_ROWS = 8, USUAL_ROWS = 4;
+    /** Height of everything but the rows of the chat, and of the picture, which has as many rows as possible. */
+    private static final int BASE_HEIGHT = 216, PICTURE_HEIGHT = BASE_HEIGHT + MOST_ROWS * ROW;
+    private static final int LEFT_X = 8, THEIRS_X = 110, TOP_Y = 18, TOP_HOTBAR_Y = 76, PLACE_COLUMNS = 5;
+    private static final int STATE_Y = 58, STATE_WIDTH = 90;
+    private static final int ROWS_Y = 102, TEXT_X = 12, TEXT_WIDTH = 252;
+    private static final int BAR_X = 266, BAR_WIDTH = 3, SHORTEST_BAR = 6;
+    /** These are the places with the usual number of rows, see {@link #below}. */
+    private static final int FIELD_Y = 148, OWN_Y = 176, OWN_HOTBAR_Y = 234, GIVE_X = 182, TRADE_Y = 216, CANCEL_Y = 235, BUTTON_HEIGHT = 17;
+    private static final int GLOW = 0x5FFFCE5A;
+    private static final String DOTS = "...";
+
+    /** What the mouse is on. */
+    private sealed interface Target {
+        record OwnSlot(int slot) implements Target {}
+        record TheirSlot(int slot) implements Target {}
+        record Place(boolean own, int place) implements Target {}
+        /** An item somebody has mentioned. */
+        record Link(SwapTalk line, int row) implements Target {}
+    }
+
+    private record Row(FormattedCharSequence text, SwapTalk line) {}
+
+    private final ClientSwap swap;
+    private List<Row> rows = List.of();
+    private int rowsVersion = -1;
+    /** Rows between the end and the last one that is shown. */
+    private int scroll;
+    /** Something was said while the player was reading further up. */
+    private boolean unread;
+    private boolean dragging;
+    private List<ItemStack> ownPlaces = List.of(), theirPlaces = List.of();
+    @Nullable
+    private Target hoverTarget;
+    @Nullable
+    private Slot displaySlot;
+    /** Why the last click did nothing, until the mouse leaves the place. */
+    @Nullable
+    private Component clickProblem;
+    private ChatField chat;
+    private StyledButton trade, cancel;
+
+    public SwapScreen(ClientSwap swap, Player player) {
+        super(new InventoryMenu(player.getInventory(), false, player), player.getInventory(), text("swap.title", swap.partner));
+        this.swap = swap;
+    }
+
+    @Override
+    Style style() {
+        return Styles.forPlayers();
+    }
+
+    /** As many rows of the chat as fit on the screen. All slots, buttons and the field for writing always do. */
+    private int chatRows() {
+        return Mth.clamp((height - 2 * style().background().margin() - BASE_HEIGHT - 2) / ROW, FEWEST_ROWS, MOST_ROWS);
+    }
+
+    @Override
+    int windowHeight() {
+        return BASE_HEIGHT + chatRows() * ROW;
+    }
+
+    /** Everything under the chat moves with the number of its rows. */
+    private int below(int y) {
+        return y + (chatRows() - USUAL_ROWS) * ROW;
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        for (Slot slot : menu.slots) {
+            int i = slot.container == minecraft.player.getInventory() && slot.getContainerSlot() < SLOTS ? slot.getContainerSlot() : -1;
+            slot.x = i < 0 ? HIDDEN : margin + slotX(LEFT_X, i) + 1;
+            slot.y = i < 0 ? HIDDEN : margin + slotY(below(OWN_Y), i) + 1;
+        }
+        chat = addRenderableWidget(new ChatField(font, left + 10, top + below(FIELD_Y), 260, ROW, text(ClientSwap.hasChat() ? "swap.chat" : "swap.chat.off", swap.partner), chat));
+        chat.active = ClientSwap.hasChat();
+        trade = button(TRADE_Y, text("screen.trade"), () -> swap.confirm(!swap.view().ready()));
+        cancel = button(CANCEL_Y, text("swap.cancel"), this::onClose);
+        rowsVersion = -1;
+        update();
+    }
+
+    private StyledButton button(int y, Component name, Runnable action) {
+        StyledButton button = addRenderableWidget(new StyledButton(left + GIVE_X, top + below(y), PLACE_COLUMNS * 18, BUTTON_HEIGHT, name, null, 0, action));
+        button.style = this::style;
+        return button;
+    }
+
+    private static int slotX(int x, int slot) {
+        return x + slot % 9 * 18;
+    }
+
+    /** The hotbar is below the inventory, with a small gap. */
+    private static int slotY(int y, int slot) {
+        return slot < Inventory.getSelectionSize() ? y + TOP_HOTBAR_Y - TOP_Y : y + (slot / 9 - 1) * 18;
+    }
+
+    // ---------------------------------------------------------------- state
+
+    private void update() {
+        ownPlaces = Places.of(swap.own());
+        theirPlaces = Places.of(swap.view().theirs());
+        boolean ready = swap.view().ready() && !swap.isWaiting();
+        int seconds = swap.view().isEmpty() ? 0 : swap.seconds();
+        trade.active = ready || swap.mayConfirm();
+        boolean finishes = trade.active && !ready && swap.view().theyReady(); // the next click exchanges everything at once
+        trade.color = ready ? StyleColor.MORE : finishes ? StyleColor.BUTTON_GO_TEXT : null;
+        trade.tint = finishes ? StyleColor.BUTTON_GO : null;
+        trade.setMessage(ready ? text("swap.waiting") : seconds > 0 ? text("swap.trade_in", seconds) : text("screen.trade"));
+        if (rowsVersion != swap.linesVersion()) {
+            Row first = firstRow() < rows.size() ? rows.get(firstRow()) : null;
+            int inLine = first == null ? 0 : firstRow() - indexOf(rows, first.line());
+            rows = swap.lines().stream().flatMap(line -> rows(line).stream().map(row -> new Row(row, line))).toList();
+            if (scroll > 0) { // who reads further up stays there, also if old lines are dropped
+                int now = first == null ? -1 : indexOf(rows, first.line());
+                scroll = now < 0 ? rows.size() : rows.size() - chatRows() - now - inLine;
+                unread |= rowsVersion >= 0;
+            }
+            rowsVersion = swap.linesVersion();
+        }
+        scrollTo(scroll);
+    }
+
+    private static int indexOf(List<Row> rows, SwapTalk line) {
+        for (int i = 0; i < rows.size(); i++) if (rows.get(i).line() == line) return i;
+        return -1;
+    }
+
+    private int maxScroll() {
+        return Math.max(0, rows.size() - chatRows());
+    }
+
+    private void scrollTo(int rows) {
+        scroll = Mth.clamp(rows, 0, maxScroll());
+        if (scroll == 0) unread = false;
+    }
+
+    /** What was said takes as many rows as it needs. Names of items can be very long, a line about an item is cut: its tooltip has the whole name. */
+    private List<FormattedCharSequence> rows(SwapTalk line) {
+        Component text = line(line);
+        if (line.item().isEmpty()) return font.split(text, TEXT_WIDTH);
+        if (font.width(text) <= TEXT_WIDTH) return List.of(text.getVisualOrderText());
+        net.minecraft.network.chat.Style[] end = {net.minecraft.network.chat.Style.EMPTY};
+        FormattedText cut = font.substrByWidth(text, TEXT_WIDTH - font.width(DOTS));
+        cut.visit((style, part) -> { end[0] = style; return Optional.empty(); }, net.minecraft.network.chat.Style.EMPTY);
+        return List.of(Language.getInstance().getVisualOrder(FormattedText.composite(cut, FormattedText.of(DOTS, end[0]))));
+    }
+
+    /** What is left in a slot of the own inventory without the offer. */
+    private int left(int slot) {
+        ItemStack stack = minecraft.player.getInventory().getItem(slot);
+        int offered = swap.own().stream().filter(use -> use.slot() == slot && ItemStack.isSameItemSameComponents(use.item(), stack)).mapToInt(SlotUse::count).sum();
+        return Math.max(0, stack.getCount() - offered);
+    }
+
+    private ItemStack theirs(int slot) {
+        return swap.view().shown() ? swap.theirs(slot) : ItemStack.EMPTY;
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        if (swap.isOver()) minecraft.setScreen(null); // it ended while recipes were in front
+    }
+
+    @Override
+    public void onClose() {
+        swap.leave();
+        super.onClose();
+    }
+
+    // ---------------------------------------------------------------- the talk
+
+    private MutableComponent name(boolean own) {
+        return own ? text("swap.you") : Component.literal(swap.partner);
+    }
+
+    private MutableComponent line(SwapTalk line) {
+        int you = color(StyleColor.CHAT_YOU), other = color(StyleColor.CHAT_OTHER);
+        return switch (line.kind()) {
+            case SAID -> name(line.own()).append(": ").withColor(line.own() ? you : other).append(Component.literal(line.text()).withColor(color(StyleColor.CHAT_TEXT)));
+            case POINTED -> name(line.own()).append(": ").withColor(line.own() ? you : other).append(mentioned(line.item(), line.item().getDisplayName()));
+            case ADDED -> change(line, "added").withColor(color(StyleColor.MORE));
+            case REMOVED -> change(line, "removed").withColor(color(StyleColor.LESS));
+            case CHANGED -> change(line, "changed").withColor(color(StyleColor.MORE));
+            case DONE -> text("swap.done").withColor(color(StyleColor.READY));
+            case NOT_HEARD -> text("swap.not_heard", swap.partner).withColor(color(StyleColor.LESS));
+            case TOO_FAST -> text("swap.too_fast").withColor(color(StyleColor.LESS));
+        };
+    }
+
+    private int color(StyleColor color) {
+        return style().color(color) & 0xFFFFFF;
+    }
+
+    private MutableComponent change(SwapTalk line, String what) {
+        Component item = mentioned(line.item(), line.count() > 1 ? text("hint.amount", line.count(), line.item().getHoverName()) : line.item().getHoverName());
+        return line.own() ? text("swap." + what + ".you", item) : text("swap." + what, swap.partner, item);
+    }
+
+    private static Component mentioned(ItemStack item, Component name) {
+        return name.copy().withStyle(style -> style.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_ITEM, new HoverEvent.ItemStackInfo(item))));
+    }
+
+    /** While somebody writes, no key does anything else. */
+    public boolean isWriting() {
+        return chat != null && chat.isFocused();
+    }
+
+    // ---------------------------------------------------------------- mouse and keys
+
+    /** Coordinates relative to the window. */
+    @Nullable
+    private Target targetAt(double x, double y) {
+        int slot = slotAt(x, y, LEFT_X, below(OWN_Y));
+        if (slot >= 0) return left(slot) > 0 ? new Target.OwnSlot(slot) : null;
+        slot = slotAt(x, y, THEIRS_X, TOP_Y);
+        if (slot >= 0) return theirs(slot).isEmpty() ? null : new Target.TheirSlot(slot);
+        for (boolean own : new boolean[] {true, false}) {
+            int left = own ? GIVE_X : LEFT_X, top = own ? below(OWN_Y) : TOP_Y;
+            if (!inside(x, y, left, top, PLACE_COLUMNS * 18, 36)) continue;
+            int place = (int) (x - left) / 18 + (int) (y - top) / 18 * PLACE_COLUMNS;
+            return place < (own ? ownPlaces : theirPlaces).size() ? new Target.Place(own, place) : null;
+        }
+        if (inside(x, y, TEXT_X, ROWS_Y, TEXT_WIDTH, chatRows() * ROW)) {
+            int row = firstRow() + (int) (y - ROWS_Y) / ROW;
+            if (row >= rows.size()) return null;
+            var style = font.getSplitter().componentStyleAtWidth(rows.get(row).text(), (int) (x - TEXT_X));
+            if (style != null && style.getHoverEvent() != null && !rows.get(row).line().item().isEmpty()) return new Target.Link(rows.get(row).line(), row);
+        }
+        return null;
+    }
+
+    private static int slotAt(double x, double y, int left, int top) {
+        if (x < left || x >= left + 9 * 18) return -1;
+        for (int slot = 0; slot < SLOTS; slot += 9) if (y >= slotY(top, slot) && y < slotY(top, slot) + 18) return slot + (int) (x - left) / 18;
+        return -1;
+    }
+
+    private int firstRow() {
+        return Math.max(0, rows.size() - chatRows() - scroll);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        update();
+        boolean overChat = chat.isMouseOver(mouseX, mouseY);
+        if (!overChat) setFocused(null);
+        double x = mouseX - left, y = mouseY - top;
+        if (button == 0 && unread && isOnUnread(x, y)) {
+            scrollTo(0);
+            play(SoundEvents.UI_BUTTON_CLICK.value());
+            return true;
+        }
+        if (button == 0 && maxScroll() > 0 && inside(x, y, BAR_X - 1, ROWS_Y, BAR_WIDTH + 2, chatRows() * ROW)) {
+            dragging = true;
+            dragBar(y);
+            return true;
+        }
+        Target target = targetAt(x, y);
+        if (target != null) {
+            if (button == 0) click(target);
+            return true;
+        }
+        super.mouseClicked(mouseX, mouseY, button);
+        if (!overChat) setFocused(null); // or Enter would press the button again
+        return true;
+    }
+
+    private int barHeight() {
+        int track = chatRows() * ROW;
+        return Math.max(SHORTEST_BAR, track * chatRows() / Math.max(1, rows.size()));
+    }
+
+    /** The middle of the bar follows the mouse. */
+    private void dragBar(double y) {
+        double share = (y - ROWS_Y - barHeight() / 2.0) / Math.max(1, chatRows() * ROW - barHeight());
+        scrollTo((int) Math.round((1 - share) * maxScroll()));
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (!dragging) return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        dragBar(mouseY - top);
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0) dragging = false;
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    private boolean isOnUnread(double x, double y) {
+        int width = Badge.width(font, text("swap.unread"));
+        return inside(x, y, BAR_X - 3 - width, ROWS_Y + chatRows() * ROW - 9, width, 9);
+    }
+
+    private void click(Target target) {
+        hover(target);
+        clickProblem = null;
+        List<SlotUse> offer = new ArrayList<>(swap.own());
+        switch (target) {
+            case Target.OwnSlot own -> {
+                ItemStack stack = minecraft.player.getInventory().getItem(own.slot());
+                Places.add(offer, new SlotUse(own.slot(), hasShiftDown() ? left(own.slot()) : 1, stack.copyWithCount(1)));
+                if (!swap.offer(offer)) {
+                    clickProblem = text("swap.hint.full", Places.MAX);
+                    play(SoundEvents.VILLAGER_NO);
+                    return;
+                }
+            }
+            case Target.Place place when place.own() -> {
+                ItemStack stack = ownPlaces.get(place.place());
+                Places.take(offer, stack, hasShiftDown() ? stack.getCount() : 1);
+                swap.offer(offer);
+            }
+            case Target.TheirSlot their -> swap.point(their.slot());
+            default -> { return; }
+        }
+        play(SoundEvents.UI_BUTTON_CLICK.value());
+        update();
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (inside(mouseX - left, mouseY - top, LEFT_X, ROWS_Y - 3, 264, chatRows() * ROW + 18)) scrollTo(scroll + (int) Math.signum(scrollY));
+        return true;
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        boolean enter = keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER;
+        if (isWriting()) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) setFocused(null);
+            else if (enter) {
+                if (!chat.getValue().isBlank()) swap.say(chat.getValue());
+                chat.setValue("");
+                scrollTo(0);
+            } else chat.keyPressed(keyCode, scanCode, modifiers);
+            return true;
+        }
+        if (enter && chat.active) {
+            setFocused(chat);
+            return true;
+        }
+        if (enter || keyCode == GLFW.GLFW_KEY_TAB || keyCode >= GLFW.GLFW_KEY_RIGHT && keyCode <= GLFW.GLFW_KEY_UP) return true; // no button has the focus here
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    // ---------------------------------------------------------------- drawing
+
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        followStyle();
+        update();
+        hover(targetAt(mouseX - left, mouseY - top));
+        super.render(graphics, mouseX, mouseY, partialTick);
+        tooltip(graphics, mouseX, mouseY);
+    }
+
+    private void hover(@Nullable Target target) {
+        ItemStack stack = target == null ? ItemStack.EMPTY : stack(target);
+        // The same slot as long as the mouse stays on the same item: other mods measure the time with it.
+        if (!Objects.equals(target, hoverTarget) || displaySlot == null || !ItemStack.matches(displaySlot.getItem(), stack)) displaySlot = stack.isEmpty() ? null : new DisplaySlot(stack, HIDDEN, HIDDEN);
+        if (!Objects.equals(target, hoverTarget)) clickProblem = null;
+        hoverTarget = target;
+    }
+
+    private ItemStack stack(Target target) {
+        return switch (target) {
+            case Target.OwnSlot own -> ItemStack.EMPTY; // that one is in a real slot
+            case Target.TheirSlot their -> theirs(their.slot());
+            case Target.Place place -> (place.own() ? ownPlaces : theirPlaces).get(place.place());
+            case Target.Link link -> link.line().item();
+        };
+    }
+
+    /** Every item that is in no real slot: the other inventory, both offers and what was mentioned. */
+    @Override
+    public Optional<ShownItem> shownItemAt(double mouseX, double mouseY) {
+        Target target = targetAt(mouseX - left, mouseY - top);
+        if (target == null || target instanceof Target.OwnSlot) return Optional.empty();
+        int x, y;
+        switch (target) {
+            case Target.TheirSlot their -> {
+                x = slotX(THEIRS_X, their.slot());
+                y = slotY(TOP_Y, their.slot());
+            }
+            case Target.Place place -> {
+                x = (place.own() ? GIVE_X : LEFT_X) + place.place() % PLACE_COLUMNS * 18;
+                y = (place.own() ? below(OWN_Y) : TOP_Y) + place.place() / PLACE_COLUMNS * 18;
+            }
+            case Target.Link link -> {
+                x = (int) (mouseX - left) - 8;
+                y = ROWS_Y + (link.row() - firstRow()) * ROW - 4;
+            }
+            default -> throw new IllegalStateException();
+        }
+        return Optional.of(new ShownItem(stack(target), margin + x + 1, margin + y + 1));
+    }
+
+    @Override
+    protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
+        Style style = style();
+        shortened.clear();
+        graphics.pose().pushPose();
+        graphics.pose().translate(left, top, 0);
+        picture(graphics, style);
+        int headings = offsets.headings();
+        label(graphics, style, text("swap.their_offer", swap.partner), LEFT_X + 1, 8 + headings, 94);
+        label(graphics, style, text("swap.their_inventory", swap.partner), THEIRS_X + 1, 8 + headings, 160);
+        label(graphics, style, text("swap.own_inventory"), LEFT_X + 1, below(166) + headings, 160);
+        label(graphics, style, text("screen.give"), GIVE_X + 1, below(166) + headings, 88);
+        for (int[] grid : new int[][] {{LEFT_X, TOP_Y, 5, 2}, {THEIRS_X, TOP_Y, 9, 3}, {THEIRS_X, TOP_HOTBAR_Y, 9, 1}, {LEFT_X, below(OWN_Y), 9, 3}, {LEFT_X, below(OWN_HOTBAR_Y), 9, 1}, {GIVE_X, below(OWN_Y), 5, 2}}) {
+            slots(graphics, style, StyleSprite.SLOT, grid[0], grid[1], grid[2], grid[3]);
+        }
+        theirInventory(graphics, style);
+        offer(graphics, style, false, LEFT_X, TOP_Y);
+        offer(graphics, style, true, GIVE_X, below(OWN_Y));
+        state(graphics, style, Component.literal(swap.partner), swap.view().theyReady(), swap.view().theirTrouble(), STATE_Y + 5);
+        state(graphics, style, text("swap.you"), swap.view().ready() && !swap.isWaiting(), swap.view().trouble(), STATE_Y + 21);
+        for (int i = 0; i < chatRows() && firstRow() + i < rows.size(); i++) graphics.drawString(font, rows.get(firstRow() + i).text(), TEXT_X, ROWS_Y + i * ROW, style.color(StyleColor.CHAT_TEXT));
+        if (maxScroll() > 0) {
+            int track = chatRows() * ROW, bar = barHeight(), y = ROWS_Y + (track - bar) * (maxScroll() - scroll) / maxScroll();
+            graphics.fill(BAR_X, ROWS_Y, BAR_X + BAR_WIDTH, ROWS_Y + track, 0x60000000);
+            graphics.fill(BAR_X, y, BAR_X + BAR_WIDTH, y + bar, style.color(StyleColor.ICON_DISABLED));
+        }
+        if (unread) {
+            Component unreadText = text("swap.unread");
+            Badge.draw(graphics, font, style, BAR_X - 3 - Badge.width(font, unreadText), ROWS_Y + chatRows() * ROW - 8, unreadText, StyleColor.BADGE_OPEN, StyleColor.BADGE_OPEN_TEXT);
+        }
+        graphics.pose().popPose();
+    }
+
+    /** The picture has the most rows a chat can have, those that are too many are left out. */
+    private void picture(GuiGraphics graphics, Style style) {
+        var texture = style.background().players();
+        minecraft.getTextureManager().getTexture(texture).setFilter(style.background().linear(), false);
+        int width = WIDTH + 2 * margin, whole = PICTURE_HEIGHT + 2 * margin, upper = margin + ROWS_Y + chatRows() * ROW, from = margin + ROWS_Y + MOST_ROWS * ROW;
+        graphics.blit(texture, -margin, -margin, width, upper, 0, 0, width, upper, width, whole);
+        graphics.blit(texture, -margin, upper - margin, width, whole - from, 0, from, width, whole - from, width, whole);
+    }
+
+    private void theirInventory(GuiGraphics graphics, Style style) {
+        if (!swap.view().shown()) {
+            note(graphics, text("swap.hidden"), THEIRS_X + 81, TOP_Y + 27, 150, 0xFFFFFFFF);
+            return;
+        }
+        for (int i = 0; i < SLOTS; i++) {
+            int slot = i, x = slotX(THEIRS_X, i) + 1, y = slotY(TOP_Y, i) + 1;
+            ItemStack stack = theirs(i);
+            boolean pointed = swap.isPointed(false, i);
+            if (pointed) glow(graphics, x, y);
+            if (!stack.isEmpty()) {
+                int offered = swap.view().theirs().stream().filter(use -> use.slot() == slot && ItemStack.isSameItemSameComponents(use.item(), stack)).mapToInt(SlotUse::count).sum();
+                int left = stack.getCount() - offered;
+                item(graphics, stack, left > 0 ? left : stack.getCount(), null, x, y);
+                if (left <= 0) dim(graphics, style, x, y);
+            }
+            if (pointed) outline(graphics, x - 1, y - 1, 18, 18, style.color(StyleColor.MORE));
+            if (hoverTarget instanceof Target.TheirSlot their && their.slot() == i) highlight(graphics, x, y);
+        }
+    }
+
+    /** In the middle of empty places, on a dark ground so that it can be read in every style. */
+    private void note(GuiGraphics graphics, Component text, int middleX, int middleY, int width, int color) {
+        List<FormattedCharSequence> lines = font.split(text, width);
+        int y = middleY - lines.size() * 11 / 2;
+        for (FormattedCharSequence line : lines) {
+            int x = middleX - font.width(line) / 2;
+            graphics.fill(x - 2, y, x + font.width(line) + 2, y + 11, 0xB4202020);
+            graphics.drawString(font, line, x, y + 2, color);
+            y += 11;
+        }
+    }
+
+    private static void glow(GuiGraphics graphics, int x, int y) {
+        graphics.fill(x, y, x + 16, y + 16, GLOW);
+    }
+
+    private static void outline(GuiGraphics graphics, int x, int y, int width, int height, int color) {
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 260); // in front of the items
+        graphics.renderOutline(x, y, width, height, color);
+        graphics.pose().popPose();
+    }
+
+    private static void mark(GuiGraphics graphics, int x, int y, int color) {
+        outline(graphics, x, y, 18, 18, color);
+        graphics.fill(x + 1, y + 1, x + 17, y + 17, color & 0xFFFFFF | 0x50000000);
+    }
+
+    private void offer(GuiGraphics graphics, Style style, boolean own, int left, int top) {
+        List<ItemStack> places = own ? ownPlaces : theirPlaces;
+        for (int i = 0; i < places.size() && i < Places.MAX; i++) item(graphics, places.get(i), places.get(i).getCount(), null, left + i % PLACE_COLUMNS * 18 + 1, top + i / PLACE_COLUMNS * 18 + 1);
+        // Only a hint, giving something away is fine. The other player does not see it.
+        if (!own && theirPlaces.isEmpty() && !ownPlaces.isEmpty()) note(graphics, text("swap.for_nothing"), left + PLACE_COLUMNS * 9, top + 18, 80, style.color(StyleColor.MORE));
+        int restless = own ? swap.view().restless() : swap.view().theirRestless();
+        for (int i = 0; i < places.size() && i < Places.MAX; i++) if ((restless >> i & 1) != 0) mark(graphics, left + i % PLACE_COLUMNS * 18, top + i / PLACE_COLUMNS * 18, style.color(StyleColor.MORE));
+        long now = Util.getMillis();
+        for (ClientSwap.Blink blink : swap.blinks(own)) {
+            if (blink.place() >= Places.MAX || blink.until() <= now || (blink.until() - now) / 300 % 2 == 0) continue;
+            if ((restless >> blink.place() & 1) == 0) mark(graphics, left + blink.place() % PLACE_COLUMNS * 18, top + blink.place() / PLACE_COLUMNS * 18, style.color(blink.more() ? StyleColor.MORE : StyleColor.LESS));
+        }
+        if (own ? swap.view().ready() && !swap.isWaiting() : swap.view().theyReady()) outline(graphics, left - 1, top - 1, PLACE_COLUMNS * 18 + 2, 38, style.color(StyleColor.READY));
+        if (hoverTarget instanceof Target.Place place && place.own() == own) highlight(graphics, left + place.place() % PLACE_COLUMNS * 18 + 1, top + place.place() / PLACE_COLUMNS * 18 + 1);
+    }
+
+    /** The sign says what the player is doing, or what keeps the time from running. It is always whole, a long name gives way. */
+    private void state(GuiGraphics graphics, Style style, Component name, boolean ready, SwapTrouble trouble, int y) {
+        Component state = text(trouble == SwapTrouble.NO_ROOM ? "swap.no_room" : trouble == SwapTrouble.CHANGING ? "swap.changing" : ready ? "swap.ready" : "swap.choosing");
+        StyleColor color = trouble == SwapTrouble.NO_ROOM ? StyleColor.BADGE_BAD : trouble == SwapTrouble.NONE && ready ? StyleColor.BADGE_GOOD : StyleColor.BADGE_OPEN;
+        StyleColor letters = color == StyleColor.BADGE_BAD ? StyleColor.BADGE_BAD_TEXT : color == StyleColor.BADGE_GOOD ? StyleColor.BADGE_GOOD_TEXT : StyleColor.BADGE_OPEN_TEXT;
+        int width = Badge.width(font, state), right = LEFT_X + STATE_WIDTH - 4;
+        Badge.draw(graphics, font, style, right - width, y, state, color, letters);
+        graphics.drawString(font, fit(name, TEXT_X, y, right - width - 3 - TEXT_X), TEXT_X, y, style.color(StyleColor.FIELD_TEXT));
+    }
+
+    /** The own inventory shows what is left without the offer. Other mods draw their own slots with this too (Trash Slot). */
+    @Override
+    protected void renderSlot(GuiGraphics graphics, Slot slot) {
+        if (slot.x == HIDDEN) return;
+        if (slot.container != minecraft.player.getInventory() || slot.getContainerSlot() >= SLOTS) {
+            super.renderSlot(graphics, slot);
+            return;
+        }
+        int left = left(slot.getContainerSlot());
+        boolean pointed = swap.isPointed(true, slot.getContainerSlot());
+        if (pointed) glow(graphics, slot.x, slot.y);
+        if (left > 0 && left == slot.getItem().getCount()) super.renderSlot(graphics, slot);
+        else if (left > 0) item(graphics, slot.getItem(), left, null, slot.x, slot.y);
+        if (pointed) outline(graphics, slot.x - 1, slot.y - 1, 18, 18, style().color(StyleColor.MORE));
+    }
+
+    // ---------------------------------------------------------------- tooltips
+
+    private void tooltip(GuiGraphics graphics, int mouseX, int mouseY) {
+        if (clickProblem != null) hint(graphics, List.of(bad(clickProblem)), mouseX, mouseY);
+        else if (hoverTarget instanceof Target.OwnSlot) renderTooltip(graphics, mouseX, mouseY); // the one of the game
+        else if (hoverTarget != null) itemTooltip(graphics, displaySlot, shownItemAt(mouseX, mouseY).orElse(null), mouseX, mouseY);
+        else hint(graphics, fieldHint(mouseX - left, mouseY - top), mouseX, mouseY);
+    }
+
+    @Nullable
+    private List<Component> fieldHint(int x, int y) {
+        if (inside(x, y, GIVE_X, below(OWN_Y), PLACE_COLUMNS * 18, 36)) return List.of(muted(text("swap.hint.offer")));
+        return shortenedAt(x, y);
+    }
+}

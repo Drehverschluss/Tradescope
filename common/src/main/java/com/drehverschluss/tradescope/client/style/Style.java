@@ -26,10 +26,14 @@ public record Style(ResourceLocation id, Component name, @Nullable Component des
      * A picture in any resolution.
      *
      * @param editor the same window for the editor, null if the style has none: then the editor uses the vanilla style
+     * @param hotbar the higher window that shows the hotbar as well, null if the style has none: then the hotbar is not shown
+     * @param editorHotbar the same for the editor
+     * @param players the window for trading with another player, with eight rows for the chat; null if the style has none: then the vanilla style is used
      * @param linear smooth it when it is scaled (paintings), or keep hard pixels (pixel art)
      * @param margin how far the picture extends beyond the window on every side
      */
-    public record Picture(ResourceLocation texture, @Nullable ResourceLocation editor, boolean linear, int margin) {}
+    public record Picture(ResourceLocation texture, @Nullable ResourceLocation editor, @Nullable ResourceLocation hotbar, @Nullable ResourceLocation editorHotbar,
+                          @Nullable ResourceLocation players, boolean linear, int margin) {}
 
     /** Down is positive. The headings are those above the list, the table and the inventory. */
     public record Offsets(int headings, int search) {
@@ -38,13 +42,16 @@ public record Style(ResourceLocation id, Component name, @Nullable Component des
 
     /** Used if not even the file of the vanilla style can be read. Its values also fill the gaps in other style files. */
     static final Style VANILLA = new Style(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "vanilla"), Component.translatable("tradescope.style.vanilla"), null, 10,
-        new Picture(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/styles/vanilla/background.png"),
-            ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/styles/vanilla/editor.png"), false, 0), false, Offsets.NONE, StyleSprite.withDefaults(Map.of()), Map.of());
+        new Picture(own("background"), own("editor"), own("hotbar"), own("editor_hotbar"), own("players"), false, 0), false, Offsets.NONE, StyleSprite.withDefaults(Map.of()), Map.of());
 
     public Style {
         Map<StyleColor, Integer> allColors = new EnumMap<>(StyleColor.class);
         for (StyleColor color : StyleColor.values()) allColors.put(color, colors.getOrDefault(color, color.vanilla()));
         colors = allColors;
+    }
+
+    private static ResourceLocation own(String picture) {
+        return ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/styles/vanilla/" + picture + ".png");
     }
 
     /** Null if this part is already in the background and not drawn. */

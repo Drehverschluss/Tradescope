@@ -8,6 +8,8 @@ modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 displayURL="https://github.com/Drehverschluss/Tradescope"
+logoFile="${mod_id}.png"
+logoBlur=false
 authors="${mod_authors}"
 description='''${mod_description}'''
 

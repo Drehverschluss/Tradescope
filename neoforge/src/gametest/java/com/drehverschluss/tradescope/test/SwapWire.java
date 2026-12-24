@@ -1,0 +1,147 @@
+package com.drehverschluss.tradescope.test;
+
+import static com.drehverschluss.tradescope.test.TestClient.MC;
+
+import com.drehverschluss.tradescope.client.screen.SwapScreen;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
+
+/** One of the two real clients of {@link SwapWireServer}: Dev1 asks, Dev2 accepts, both with real clicks over a slow connection. */
+final class SwapWire {
+    static final int PORT = 25598;
+    private static Script s;
+    private static boolean first;
+    private static long nextTry;
+
+    private SwapWire() {}
+
+    static void script(Script script) {
+        s = script;
+        first = MC.getUser().getName().equals("Dev1");
+        ClientTests.use(s);
+        Mods.set(null, SwapClientTests.class, "s", s);
+        join();
+        for (int delay : Wire.DELAYS) round(delay);
+        s.act("no delay", () -> Delay.set(MC.getConnection().getConnection(), 0));
+        s.pause(40);
+        s.act("what this client shows", () -> Wire.write("inventory_" + MC.getUser().getName(), WireServer.inventory(MC.player)));
+        // the connection of one of them breaks right after the confirmation
+        window("lost");
+        click(SwapClientTests.own(9));
+        both("lost_offer", () -> !SwapClientTests.places(true).equals("[]") && !SwapClientTests.places(false).equals("[]"));
+        quiet();
+        if (first) {
+            click(SwapClientTests.TRADE_BUTTON);
+            s.act("cut", () -> MC.getConnection().getConnection().disconnect(Component.literal("cut by the test")));
+            s.step("offline", () -> {}, () -> MC.level == null);
+            join();
+            s.act("back", () -> Wire.write("back", ""));
+        } else {
+            s.step("closed", 40_000, () -> {}, () -> MC.screen == null);
+            s.act("reason", () -> s.check("the other one is told: " + SwapClientTests.chatLines().stream().limit(3).toList(), SwapClientTests.chatLines().stream().limit(4).anyMatch(line -> line.equals("Dev1 is gone, trade cancelled."))));
+        }
+        s.step("the server is done", 120_000, () -> {}, () -> Wire.has("done"));
+    }
+
+    private static void join() {
+        s.step("join", 240_000, () -> nextTry = 0, () -> {
+            if (MC.player != null && MC.level != null && MC.getConnection() != null) return true;
+            boolean idle = MC.screen instanceof TitleScreen || MC.screen instanceof DisconnectedScreen;
+            if (idle && Wire.has("up") && System.currentTimeMillis() > nextTry) { // not before the server is there
+                nextTry = System.currentTimeMillis() + 3000;
+                String address = "127.0.0.1:" + PORT;
+                ConnectScreen.startConnecting(new TitleScreen(), MC, ServerAddress.parseString(address), new ServerData("tests", address, ServerData.Type.OTHER), false, null);
+            }
+            return false;
+        });
+        s.pause(60);
+    }
+
+    /** Both clients wait for each other. */
+    private static void both(String name, BooleanSupplier until) {
+        s.step(name, 60_000, () -> {}, until);
+        s.act(name, () -> Wire.write(name + "_" + MC.getUser().getName(), ""));
+        s.step(name + ", the other one", 60_000, () -> {}, () -> Wire.has(name + "_Dev1") && Wire.has(name + "_Dev2"));
+    }
+
+    private static void click(Supplier<int[]> place) {
+        ClientTests.clickAt(place, 0);
+    }
+
+    private static void quiet() {
+        s.step("quiet", 20_000, () -> {}, () -> !SwapClientTests.swap().isWaiting() && SwapClientTests.swap().seconds() == 0);
+        s.pause(3);
+    }
+
+    /** Dev1 sneaks and right-clicks, Dev2 clicks on the word in the chat. */
+    private static void window(String name) {
+        both(name + "_ready", () -> MC.screen == null && Wire.has(name));
+        s.pause(30);
+        if (first) {
+            s.act("sneak", () -> { MC.options.keyShift.setDown(true); MC.gui.getChat().clearMessages(false); });
+            s.step("sneaking has arrived", () -> {}, () -> MC.player.isShiftKeyDown());
+            s.pause(20);
+            s.act("right click on the other player", () -> { s.check("looks at the other player: " + MC.hitResult, MC.hitResult instanceof net.minecraft.world.phys.EntityHitResult); Mods.call(MC, "startUseItem"); });
+            s.act("stand up", () -> MC.options.keyShift.setDown(false));
+        } else {
+            s.act("empty chat", () -> MC.gui.getChat().clearMessages(false));
+            s.step("the request", 40_000, () -> {}, () -> SwapClientTests.chatLines().stream().anyMatch(line -> line.contains("[Accept] [Decline]")));
+            s.step("open the chat", () -> MC.setScreen(new ChatScreen("")), () -> MC.screen instanceof ChatScreen);
+            s.pause(5);
+            s.act("click on [Accept]", () -> { int[] at = SwapClientTests.clickable("accept"); ClientInput.move(at[0], at[1]); ClientInput.click(0); });
+        }
+        both(name + "_window", () -> MC.screen instanceof SwapScreen && !SwapClientTests.swap().theirs(9).isEmpty());
+        s.pause(5);
+    }
+
+    private static void round(int delay) {
+        String name = "delay" + delay;
+        window(name);
+        s.act("slow connection", () -> Delay.set(MC.getConnection().getConnection(), delay));
+        // the usual way
+        for (int i = 0; i < (first ? 5 : 2); i++) click(SwapClientTests.own(9));
+        both(name + "_offers", () -> SwapClientTests.places(false).equals(first ? "[2 minecraft:diamond]" : "[5 minecraft:emerald]"));
+        quiet();
+        if (first) click(SwapClientTests.TRADE_BUTTON);
+        else {
+            s.step("green", 20_000, () -> {}, () -> { Mods.call(MC.screen, "update"); return SwapClientTests.tradeButton().equals(SwapClientTests.GREEN); });
+            click(SwapClientTests.TRADE_BUTTON);
+        }
+        both(name + "_traded", () -> SwapClientTests.swap().lines().stream().anyMatch(line -> line.kind() == com.drehverschluss.tradescope.network.swap.SwapTalk.Kind.DONE));
+        // both click wildly, everything overlaps on its way
+        java.util.Random random = new java.util.Random(first ? delay : delay + 1);
+        for (int i = 0; i < 120; i++) {
+            s.act("wild", () -> {
+                if (!(MC.screen instanceof SwapScreen)) return;
+                int what = random.nextInt(10);
+                int[] at = (what < 3 ? SwapClientTests.own(random.nextInt(4) + 9) : what < 5 ? SwapClientTests.given(random.nextInt(3), true) : what < 6 ? SwapClientTests.theirs(9) : SwapClientTests.TRADE_BUTTON).get();
+                ClientInput.move(at[0], at[1]);
+                ClientInput.click(0);
+            });
+            s.pause(4);
+        }
+        // one offers and confirms, the other one changes at the last moment
+        for (int i = 0; i < 3; i++) {
+            click(SwapClientTests.own(9));
+            both(name + "_race" + i, () -> true);
+            quiet();
+            if (first) for (int n = 0; n < 6; n++) { click(SwapClientTests.TRADE_BUTTON); s.pause(6); }
+            else { click(SwapClientTests.TRADE_BUTTON); click(SwapClientTests.own(10)); }
+        }
+        both(name + "_quiet", () -> true);
+        if (first) s.act("trade and close at once", () -> { int[] at = SwapClientTests.TRADE_BUTTON.get(); ClientInput.move(at[0], at[1]); ClientInput.click(0); ClientInput.key(GLFW.GLFW_KEY_ESCAPE); });
+        s.step("closed", 30_000, () -> {}, () -> MC.screen == null);
+        ClientTests.quiet(delay);
+        s.act("fast again", () -> Delay.set(MC.getConnection().getConnection(), 0));
+        s.pause(20);
+        both(name + "_end", () -> true);
+    }
+}

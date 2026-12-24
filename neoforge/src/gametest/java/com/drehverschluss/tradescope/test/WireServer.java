@@ -36,6 +36,7 @@ final class WireServer {
         server = running;
         if (!started) {
             started = true;
+            Wire.write("up", "");
             if (Wire.has(CRASHED)) afterTheCrash();
             else {
                 editor();
@@ -166,6 +167,7 @@ final class WireServer {
             Wire.write(CRASHED, SCRIPT.checks + " " + SCRIPT.failures);
             TestMod.LOG.info("[INFO] the server dies in the tick of the trade");
             TestMod.LOG.info("[RESULT] server before the crash: {} checks, {} failures", SCRIPT.checks, SCRIPT.failures);
+            Wire.remove("up");
             Runtime.getRuntime().halt(SCRIPT.failures == 0 ? 0 : 1);
             return true;
         });

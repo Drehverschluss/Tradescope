@@ -9,9 +9,19 @@ final class Wire {
     static final int PORT = 25599;
     /** Rounds in which the client loses the connection right after its request. */
     static final int ROUNDS = 4;
+    /** For two clients that trade with each other: milliseconds in each direction. Here, because a server must not load the class of the client. */
+    static final int[] DELAYS = {100, 500};
     private static final Path FOLDER = Path.of(System.getProperty("tradescope.notes", "."));
 
     private Wire() {}
+
+    static void remove(String name) {
+        try {
+            Files.deleteIfExists(FOLDER.resolve(name));
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
     static void write(String name, String text) {
         try {

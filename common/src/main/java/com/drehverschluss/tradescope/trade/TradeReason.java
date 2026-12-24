@@ -31,6 +31,7 @@ public enum TradeReason {
     WRONG_ITEM,
     SPECIAL_ITEM,
     ONLY_IN_HOTBAR,
+    CLICK_IN_HOTBAR,
     NOT_ENOUGH_MONEY,
     INVENTORY_FULL,
     // rolling new offers

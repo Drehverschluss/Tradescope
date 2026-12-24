@@ -19,4 +19,49 @@ public class NeoForgeConfigHelper implements IConfigHelper {
     public boolean editorOperatorsOnly() {
         return ServerConfig.EDITOR_OPERATORS_ONLY.get();
     }
+
+    @Override
+    public boolean tellsWhoTrades() {
+        return ServerConfig.BUSY_MESSAGE.get();
+    }
+
+    @Override
+    public boolean tellsWhoWaits() {
+        return ServerConfig.WAITING_MESSAGE.get();
+    }
+
+    @Override
+    public boolean swapsEnabled() {
+        return ServerConfig.PLAYER_TRADING.get();
+    }
+
+    @Override
+    public double swapDistance() {
+        return ServerConfig.TRADE_DISTANCE.get();
+    }
+
+    @Override
+    public int declinePauseTicks() {
+        return ServerConfig.DECLINE_PAUSE.get() * 20;
+    }
+
+    @Override
+    public int swapQuietTicks() {
+        return ServerConfig.QUIET_SECONDS.get() * 20;
+    }
+
+    @Override
+    public boolean swapChat() {
+        return ServerConfig.TRADE_CHAT.get();
+    }
+
+    @Override
+    public boolean logsSwaps() {
+        return ServerConfig.LOG_TRADES.get();
+    }
+
+    @Override
+    public boolean damageEndsSwaps() {
+        return ServerConfig.DAMAGE_ENDS_TRADE.get();
+    }
 }

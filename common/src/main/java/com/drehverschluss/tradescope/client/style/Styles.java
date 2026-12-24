@@ -42,10 +42,21 @@ public final class Styles {
         ClientServices.CLIENT.setStyle(style.id().toString());
     }
 
+    /** Do the trade window and the editor show the hotbar? Both or none of them, so nothing jumps between the two. */
+    public static boolean showsHotbar() {
+        return ClientServices.CLIENT.hotbarShown() && active().background().hotbar() != null;
+    }
+
     /** The style in use, or the vanilla one if that has no window for the editor. */
     public static Style forEditor() {
         Style style = active();
-        return style.background().editor() != null ? style : loaded.getOrDefault(Style.VANILLA.id(), Style.VANILLA);
+        return (showsHotbar() ? style.background().editorHotbar() : style.background().editor()) != null ? style : loaded.getOrDefault(Style.VANILLA.id(), Style.VANILLA);
+    }
+
+    /** The style in use, or the vanilla one if that has no window for trading with other players. */
+    public static Style forPlayers() {
+        Style style = active();
+        return style.background().players() != null ? style : loaded.getOrDefault(Style.VANILLA.id(), Style.VANILLA);
     }
 
     public static Style active() {

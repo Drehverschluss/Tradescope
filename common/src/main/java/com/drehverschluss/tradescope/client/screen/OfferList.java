@@ -21,6 +21,8 @@ import net.minecraft.world.item.trading.MerchantOffer;
 final class OfferList {
     /** The visible part, relative to the window. */
     static final int X = 7, Y = 34, WIDTH = 89, HEIGHT = 145;
+    /** The visible height, more than HEIGHT if the window is higher. */
+    private int visible = HEIGHT;
     /** Left edge of the rows. */
     static final int ROW_X = X + 1;
 
@@ -41,6 +43,16 @@ final class OfferList {
 
     OfferList(TradeTable table) {
         this.table = table;
+    }
+
+    /** @param extra how much higher the window is than usual */
+    void stretch(int extra) {
+        visible = HEIGHT + extra;
+        scrollTo(scroll());
+    }
+
+    int visible() {
+        return visible;
     }
 
     /** Call when the offers have changed. */
@@ -106,7 +118,7 @@ final class OfferList {
     }
 
     int maxScroll() {
-        return Math.max(0, height - HEIGHT);
+        return Math.max(0, height - visible);
     }
 
     void scrollTo(int to) {
@@ -121,13 +133,13 @@ final class OfferList {
 
     /** Is one of these offers completely in sight, or in the list at all? */
     boolean anyInSight(Set<Integer> offers) {
-        return rows.stream().anyMatch(row -> offers.contains(row.offer()) && row.y() - scroll() >= Y && row.y() - scroll() + OfferRow.HEIGHT <= Y + HEIGHT);
+        return rows.stream().anyMatch(row -> offers.contains(row.offer()) && row.y() - scroll() >= Y && row.y() - scroll() + OfferRow.HEIGHT <= Y + visible);
     }
 
     /** Moves the first of these offers gently into the middle. Offers the search has filtered out stay hidden. */
     void glideTo(Set<Integer> offers) {
         rows.stream().filter(row -> offers.contains(row.offer())).findFirst().ifPresent(row -> {
-            glideTo = Mth.clamp(row.y() - Y - (HEIGHT - OfferRow.HEIGHT) / 2, 0, maxScroll());
+            glideTo = Mth.clamp(row.y() - Y - (visible - OfferRow.HEIGHT) / 2, 0, maxScroll());
             glideTime = Util.getMillis();
         });
     }
@@ -143,7 +155,7 @@ final class OfferList {
 
     /** The row at a place of the window. */
     Optional<Row> rowAt(double x, double y) {
-        if (x < ROW_X || x >= ROW_X + OfferRow.WIDTH || y < Y || y >= Y + HEIGHT) return Optional.empty();
+        if (x < ROW_X || x >= ROW_X + OfferRow.WIDTH || y < Y || y >= Y + visible) return Optional.empty();
         return rows.stream().filter(row -> y + scroll() >= row.y() && y + scroll() < row.y() + OfferRow.HEIGHT).findFirst();
     }
 }

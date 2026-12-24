@@ -1,10 +1,11 @@
 package com.drehverschluss.tradescope;
 
-import com.drehverschluss.tradescope.client.ClientEditing;
-import com.drehverschluss.tradescope.client.ClientTrading;
+import com.drehverschluss.tradescope.client.ClientPackets;
+import com.drehverschluss.tradescope.client.ClientSwap;
 import com.drehverschluss.tradescope.client.TradeScreens;
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.screen.SettingsScreen;
+import com.drehverschluss.tradescope.client.screen.SwapScreen;
 import com.drehverschluss.tradescope.client.style.StyleLoader;
 import com.drehverschluss.tradescope.config.ClientConfig;
 import com.drehverschluss.tradescope.network.NeoForgeNetwork;
@@ -14,6 +15,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
@@ -27,7 +29,8 @@ public class TradescopeNeoForgeClient {
     public TradescopeNeoForgeClient(IEventBus modEventBus, ModContainer modContainer) {
         modContainer.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         modContainer.registerExtensionPoint(IConfigScreenFactory.class, (container, parent) -> new SettingsScreen(parent));
-        NeoForgeNetwork.setClientReceivers(ClientTrading::receive, ClientEditing::receive);
+        NeoForgeNetwork.setClientReceiver(ClientPackets::receive);
+        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> ClientSwap.tick());
         modEventBus.addListener(RegisterClientReloadListenersEvent.class, event -> event.registerReloadListener(new StyleLoader()));
         // Low priority: another mod may swap or cancel the window first.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOW, ScreenEvent.Opening.class, event -> {
@@ -42,7 +45,11 @@ public class TradescopeNeoForgeClient {
         });
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, InputEvent.MouseButton.Post.class, event -> ItemLists.mouseDone());
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ScreenEvent.KeyPressed.Pre.class, event -> {
-            if (ItemLists.keyPressed(event.getKeyCode(), event.getScanCode(), event.getModifiers())) event.setCanceled(true);
+            // While somebody writes, every key is a letter: no other mod gets to see it.
+            if (event.getScreen() instanceof SwapScreen window && window.isWriting()) {
+                window.keyPressed(event.getKeyCode(), event.getScanCode(), event.getModifiers());
+                event.setCanceled(true);
+            } else if (ItemLists.keyPressed(event.getKeyCode(), event.getScanCode(), event.getModifiers())) event.setCanceled(true);
         });
     }
 }

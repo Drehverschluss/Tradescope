@@ -1,0 +1,52 @@
+package com.drehverschluss.tradescope.network.swap;
+
+import com.drehverschluss.tradescope.Constants;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+
+/**
+ * Server to client: one line between the two inventories, or a change that belongs there.
+ *
+ * @param own  the player who gets this has said or done it
+ * @param text what was said, otherwise empty
+ * @param item what it is about, otherwise empty
+ * @param count how many of it
+ * @param slot the slot that was pointed at, in the inventory of the one who did not point; -1 for none
+ */
+public record SwapTalk(int swap, Kind kind, boolean own, String text, ItemStack item, int count, int slot) implements CustomPacketPayload {
+    public enum Kind {
+        SAID, POINTED, ADDED, REMOVED, CHANGED, DONE,
+        /** The other one has turned the chat off, or what was said is not allowed here. */
+        NOT_HEARD,
+        TOO_FAST
+    }
+
+    public static final Type<SwapTalk> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "swap_talk"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, SwapTalk> STREAM_CODEC = StreamCodec.ofMember(SwapTalk::write, SwapTalk::read);
+
+    private static SwapTalk read(RegistryFriendlyByteBuf buffer) {
+        return new SwapTalk(buffer.readVarInt(), buffer.readEnum(Kind.class), buffer.readBoolean(), ByteBufCodecs.STRING_UTF8.decode(buffer), ItemStack.OPTIONAL_STREAM_CODEC.decode(buffer), buffer.readVarInt(), buffer.readVarInt());
+    }
+
+    private void write(RegistryFriendlyByteBuf buffer) {
+        buffer.writeVarInt(swap).writeEnum(kind).writeBoolean(own);
+        ByteBufCodecs.STRING_UTF8.encode(buffer, text);
+        ItemStack.OPTIONAL_STREAM_CODEC.encode(buffer, item);
+        buffer.writeVarInt(count).writeVarInt(slot);
+    }
+
+    @Override
+    public Type<SwapTalk> type() {
+        return TYPE;
+    }
+
+    /** Without the text: the game logs packets that fail, and what players say here must never get into a log. */
+    @Override
+    public String toString() {
+        return "SwapTalk[swap=" + swap + ", kind=" + kind + "]";
+    }
+}

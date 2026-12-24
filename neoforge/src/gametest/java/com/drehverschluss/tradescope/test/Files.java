@@ -58,7 +58,13 @@ final class Files {
         Map<String, String> all = new TreeMap<>();
         if (!java.nio.file.Files.isDirectory(folder())) return all;
         try (Stream<Path> files = java.nio.file.Files.walk(folder())) {
-            for (Path file : files.filter(java.nio.file.Files::isRegularFile).toList()) all.put(folder().relativize(file).toString().replace('\\', '/'), java.nio.file.Files.readString(file));
+            for (Path file : files.filter(java.nio.file.Files::isRegularFile).toList()) {
+                try {
+                    all.put(folder().relativize(file).toString().replace('\\', '/'), java.nio.file.Files.readString(file));
+                } catch (java.nio.file.NoSuchFileException e) {
+                    // The game is saving at this very moment: the unfinished file has just got its real name.
+                }
+            }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

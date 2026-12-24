@@ -1,7 +1,8 @@
 package com.drehverschluss.tradescope.test;
 
-import com.drehverschluss.tradescope.client.screen.MerchantWindow;
+import com.drehverschluss.tradescope.client.screen.ItemWindow;
 import com.drehverschluss.tradescope.client.screen.TradeScreen;
+import com.drehverschluss.tradescope.client.style.Styles;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -64,7 +65,7 @@ public final class ClientInput {
         Minecraft minecraft = Minecraft.getInstance();
         double scale = minecraft.getWindow().getGuiScale();
         double left = x + 0.5, top = y + 0.5;
-        if (minecraft.screen instanceof MerchantWindow screen) {
+        if (minecraft.screen instanceof ItemWindow<?> screen) {
             left += (int) Mods.get(screen, "left");
             top += (int) Mods.get(screen, "top");
         } else if (minecraft.screen instanceof AbstractContainerScreen<?> screen) {
@@ -119,8 +120,14 @@ public final class ClientInput {
 
     // ---------------------------------------------------------------- places in the trade window
 
-    /** Middle of a slot of the inventory, 9 to 35. */
+    /** The height of the trade window and the editor without the frame. */
+    static int height() {
+        return Styles.showsHotbar() ? 208 : 186;
+    }
+
+    /** Middle of a slot of the inventory, 0 to 35. */
     static int[] slot(int slot) {
+        if (slot < 9) return new int[] {119 + slot * 18, 193};
         return new int[] {119 + (slot - 9) % 9 * 18, 135 + (slot - 9) / 9 * 18};
     }
 
@@ -139,7 +146,7 @@ public final class ClientInput {
         for (Object row : (List<?>) Mods.call(list, "rows")) {
             if ((int) Mods.call(row, "offer") != index) continue;
             int y = (int) Mods.call(row, "y"), scroll = (int) Mods.call(list, "scroll");
-            if (y - scroll < 34 || y - scroll + 18 > 179) Mods.call(list, "scrollTo", y - 100);
+            if (y - scroll < 34 || y - scroll + 18 > height() - 7) Mods.call(list, "scrollTo", y - 100);
             return new int[] {17, y + 9 - (int) Mods.call(list, "scroll")};
         }
         throw new IllegalStateException("offer " + index + " is not in the list");

@@ -3,12 +3,21 @@ package com.drehverschluss.tradescope;
 import com.drehverschluss.tradescope.config.ServerConfig;
 import com.drehverschluss.tradescope.network.NeoForgeNetwork;
 import com.drehverschluss.tradescope.network.TradeNetwork;
+import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.server.BusyMerchants;
+import com.drehverschluss.tradescope.server.ChatNotes;
 import com.drehverschluss.tradescope.server.TradescopeCommand;
+import com.drehverschluss.tradescope.swap.Swaps;
 import com.drehverschluss.tradescope.trader.OfferLocks;
+import com.drehverschluss.tradescope.trader.TraderBlocks;
 import com.drehverschluss.tradescope.trader.TraderFiles;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.item.trading.Merchant;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -17,7 +26,10 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.AdvancementEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -33,21 +45,56 @@ public class TradescopeNeoForge {
         modEventBus.addListener(NeoForgeNetwork::register);
         NeoForge.EVENT_BUS.addListener(TradescopeNeoForge::onMenuOpened);
         NeoForge.EVENT_BUS.addListener(TradescopeNeoForge::onMenuClosed);
+        addPlayers();
         // Trader files: before the first merchant of the world loads, and again when /reload is done.
         NeoForge.EVENT_BUS.addListener(ServerAboutToStartEvent.class, event -> TraderFiles.apply(event.getServer()));
-        NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> TraderFiles.clear());
+        NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> {
+            TraderFiles.clear();
+            BusyMerchants.clear();
+            ChatNotes.clear();
+            Swaps.clear();
+        });
         NeoForge.EVENT_BUS.addListener(OnDatapackSyncEvent.class, event -> {
             MinecraftServer server = event.getPlayerList().getServer();
             if (event.getPlayer() == null) TraderFiles.tell(server, TraderFiles.apply(server));
         });
         NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, event -> TradescopeCommand.register(event.getDispatcher()));
-        NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> OfferLocks.tick(event.getServer()));
+        NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> {
+            OfferLocks.tick(event.getServer());
+            BusyMerchants.tick();
+            ChatNotes.tick();
+            Swaps.tick();
+        });
         NeoForge.EVENT_BUS.addListener(AdvancementEvent.AdvancementProgressEvent.class, event -> {
             if (event.getEntity() instanceof ServerPlayer player) OfferLocks.advancementChanged(player);
         });
     }
 
+    /** Low priority: another mod may want the click first. */
+    private static void addPlayers() {
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOW, PlayerInteractEvent.EntityInteract.class, event -> {
+            // Both sides: otherwise the client would use the item in the hand as well.
+            if (Swaps.isRequest(event.getEntity(), event.getTarget(), event.getHand()) && (event.getEntity() instanceof ServerPlayer || event.getLevel().isClientSide && Services.NETWORK.serverHasTradescope())) {
+                if (event.getEntity() instanceof ServerPlayer player && event.getTarget() instanceof ServerPlayer target) Swaps.clicked(player, target);
+                event.setCancellationResult(InteractionResult.SUCCESS);
+                event.setCanceled(true);
+            } else if (event.getEntity() instanceof ServerPlayer player && event.getHand() == InteractionHand.MAIN_HAND && event.getTarget() instanceof Merchant merchant) BusyMerchants.clicked(player, merchant);
+        });
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOW, PlayerInteractEvent.RightClickBlock.class, event -> {
+            if (!(event.getEntity() instanceof ServerPlayer player) || event.getHand() != InteractionHand.MAIN_HAND) return;
+            Merchant merchant = TraderBlocks.merchantIn(event.getLevel().getBlockEntity(event.getPos()));
+            if (merchant != null) BusyMerchants.clicked(player, merchant);
+        });
+        NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedOutEvent.class, event -> {
+            if (event.getEntity() instanceof ServerPlayer player) Swaps.left(player);
+        });
+        NeoForge.EVENT_BUS.addListener(LivingDamageEvent.Post.class, event -> {
+            if (event.getNewDamage() > 0 && event.getEntity() instanceof ServerPlayer player) Swaps.hurt(player);
+        });
+    }
+
     private static void onMenuOpened(PlayerContainerEvent.Open event) {
+        if (event.getEntity() instanceof ServerPlayer player) Swaps.menuOpened(player);
         if (event.getEntity() instanceof ServerPlayer player && event.getContainer() instanceof MerchantMenu menu) TradeNetwork.onOpened(player, menu);
     }
 

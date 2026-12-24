@@ -361,6 +361,18 @@ final class EditorClientTests {
     private static void hotbar() {
         trade(1, "farmer", FARMER);
         edit();
+        clickAt(() -> slot(2), 0);
+        see("from the hotbar below the inventory", () -> held() + " " + Mods.call(MC.screen, "inventory", 2), "3 minecraft:golden_apple 0 minecraft:air");
+        clickAt(row(2), 0);
+        see("new goods from there", () -> entries(false).replaceAll(".*, ", ""), "3 minecraft:golden_apple ? 12]");
+        clickAt(() -> new int[] {111 + MC.font.width("Inventory") + 15, 120}, 0);
+        see("no second page", () -> Mods.get(MC.screen, "hotbar"), false);
+        see("the same height as the trade window", () -> ((MerchantWindow) MC.screen).getYSize(), 208);
+        untouched("hotbar below the inventory");
+        showHotbar(false);
+        trade(1, "farmer", FARMER);
+        see("lower without it", () -> ((MerchantWindow) MC.screen).getYSize(), 186);
+        edit();
         s.act("key", () -> key(GLFW.GLFW_KEY_3));
         see("key 3 takes the third item of the hotbar", () -> "" + held(), "3 minecraft:golden_apple");
         clickAt(row(2), 0);
@@ -378,6 +390,7 @@ final class EditorClientTests {
         clickAt(() -> new int[] {116, 120}, 0);
         see("the inventory again", () -> Mods.get(MC.screen, "hotbar"), false);
         untouched("hotbar");
+        showHotbar(true);
     }
 
     // ---------------------------------------------------------------- numbers
@@ -686,6 +699,7 @@ final class EditorClientTests {
         Map<String, Supplier<int[]>> places = new LinkedHashMap<>();
         places.put("diamonds", () -> slot(9));
         places.put("sword", () -> slot(20));
+        places.put("hotbar", () -> slot(2));
         places.put("empty slot", () -> slot(14));
         places.put("box", () -> slot(35));
         places.put("goods", row(0));
@@ -787,7 +801,7 @@ final class EditorClientTests {
                 if (slot != null) found.add(slot.index);
             }
             s.same(style + ": slots that can be reached", found, List.of());
-            s.same(style + ": size", screen.getXSize() + "x" + screen.getYSize(), 280 + 2 * Styles.active().background().margin() + "x" + (186 + 2 * Styles.active().background().margin()));
+            s.same(style + ": size", screen.getXSize() + "x" + screen.getYSize(), 280 + 2 * Styles.active().background().margin() + "x" + (height() + 2 * Styles.active().background().margin()));
         });
         clickAt(() -> slot(9), 0);
         clickAt(row(2), 0);
@@ -799,7 +813,7 @@ final class EditorClientTests {
         answer("ask.unsaved", 1);
         waitFor("trade window", ClientTests::ready);
         clickAt(() -> slot(9), 0);
-        s.act("slots", () -> s.check(style + ": the slots of the trade window are back", ((TradeScreen) MC.screen).getMenu().slots.stream().filter(slot -> slot.x > 0).count() == 27));
+        s.act("slots", () -> s.check(style + ": the slots of the trade window are back", ((TradeScreen) MC.screen).getMenu().slots.stream().filter(slot -> slot.x > 0).count() == 36));
         untouched(style);
     }
 
@@ -812,7 +826,7 @@ final class EditorClientTests {
             Style.Picture picture = vanilla.background();
             ResourceLocation id = ResourceLocation.parse("tradescope:plain");
             Map<ResourceLocation, Style> more = new java.util.HashMap<>(all);
-            more.put(id, new Style(id, vanilla.name(), null, 1, new Style.Picture(picture.texture(), null, false, 3), false, vanilla.offsets(), vanilla.sprites(), vanilla.colors()));
+            more.put(id, new Style(id, vanilla.name(), null, 1, new Style.Picture(picture.texture(), null, picture.hotbar(), null, null, false, 3), false, vanilla.offsets(), vanilla.sprites(), vanilla.colors()));
             Mods.call(Styles.class, "finishReload", more);
         });
         style("plain");
@@ -1073,7 +1087,7 @@ final class EditorClientTests {
                 double scale = MC.getWindow().getGuiScale();
                 int left = (int) Mods.get(screen, "left"), top = (int) Mods.get(screen, "top"), different = 0, pencil = 0;
                 try (NativeImage now = Screenshot.takeScreenshot(MC.getMainRenderTarget()); NativeImage then = picture) {
-                    for (int x = 2; x < 278; x++) for (int y = 2; y < 184; y++) {
+                    for (int x = 2; x < 278; x++) for (int y = 2; y < height() - 2; y++) {
                         int pixelX = (int) ((left + x + 0.5) * scale), pixelY = (int) ((top + y + 0.5) * scale);
                         if (now.getPixelRGBA(pixelX, pixelY) == then.getPixelRGBA(pixelX, pixelY)) continue;
                         if (x >= 241 && x < 255 && y >= 5 && y < 19) pencil++;

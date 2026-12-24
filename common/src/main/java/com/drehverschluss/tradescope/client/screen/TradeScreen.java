@@ -16,6 +16,7 @@ import com.drehverschluss.tradescope.client.style.StyleSprite;
 import com.drehverschluss.tradescope.client.style.Styles;
 import com.drehverschluss.tradescope.network.TraderState;
 import com.drehverschluss.tradescope.trade.Fraction;
+import com.drehverschluss.tradescope.trade.ItemPicker.Clicked;
 import com.drehverschluss.tradescope.trade.OfferTerms;
 import com.drehverschluss.tradescope.trade.PriceComparison;
 import com.drehverschluss.tradescope.trade.PriceReason;
@@ -65,7 +66,7 @@ public class TradeScreen extends MerchantWindow {
     private static final int SUM_X = 110, SUM_Y = 71, SUM_WIDTH = 94, BOUGHT_Y = SUM_Y + 4, SOLD_Y = SUM_Y + 16, BALANCE_Y = SUM_Y + 32;
     static final int TRADE_X = 206, CLEAR_X = 255, BUTTON_Y = 71, TRADE_WIDTH = 47, CLEAR_WIDTH = 17, BUTTON_HEIGHT = 18;
     static final int EDIT_X = 241, REROLL_X = 258, REROLL_Y = 5, REROLL_SIZE = 14;
-    static final int INVENTORY_X = 110, INVENTORY_Y = 126;
+    static final int INVENTORY_X = 110, INVENTORY_Y = 126, HOTBAR_Y = 184;
     private static final int MONEY_X = 206, MONEY_Y = 91, MONEY_WIDTH = 66, MONEY_HEIGHT = 23;
     private static final int EXPERIENCE_X = 104, EXPERIENCE_MAX_X = 152, EXPERIENCE_Y = 9, EXPERIENCE_WIDTH = 102, EXPERIENCE_HEIGHT = 5;
     static final int SEARCH_X = 47, SEARCH_Y = 20, SEARCH_WIDTH = 53, SEARCH_HEIGHT = 12, HEADING_Y = 22;
@@ -102,6 +103,9 @@ public class TradeScreen extends MerchantWindow {
     /** Why the last click did nothing. It replaces the item tooltip until the mouse leaves the place. */
     @Nullable
     private Component clickProblem;
+    /** An item several goods could take, clicked in the inventory. The next click on one of these goods uses it. */
+    @Nullable
+    private Clicked picked;
     /** Offers that take the item of the inventory under the mouse. */
     private Set<Integer> pointedOffers = Set.of();
     private int pointingTicks;
@@ -120,10 +124,13 @@ public class TradeScreen extends MerchantWindow {
     protected void init() {
         super.init();
         for (Slot slot : menu.slots) {
-            int i = slot.container == minecraft.player.getInventory() ? slot.getContainerSlot() - Inventory.getSelectionSize() : -1;
-            slot.x = i < 0 ? HIDDEN : margin + INVENTORY_X + 1 + i % 9 * 18;
-            slot.y = i < 0 ? HIDDEN : margin + INVENTORY_Y + 1 + i / 9 * 18;
+            int i = slot.container == minecraft.player.getInventory() ? slot.getContainerSlot() : -1;
+            boolean shown = i >= firstSlot();
+            slot.x = shown ? margin + INVENTORY_X + 1 + i % 9 * 18 : HIDDEN;
+            slot.y = !shown ? HIDDEN : margin + 1 + (i < Inventory.getSelectionSize() ? HOTBAR_Y : INVENTORY_Y + (i / 9 - 1) * 18);
         }
+        list.stretch(extraHeight());
+        demandsVersion = -1; // the hotbar may have come or gone
         search = addRenderableWidget(new SearchBox(font, left + SEARCH_X, top + SEARCH_Y + offsets.search(), SEARCH_WIDTH, SEARCH_HEIGHT, search));
         search.setResponder(value -> {
             list.search(value);
@@ -136,6 +143,11 @@ public class TradeScreen extends MerchantWindow {
         reroll = addRenderableWidget(new StyledButton(left + REROLL_X, top + REROLL_Y, REROLL_SIZE, REROLL_SIZE, text("screen.reroll"), StyleSprite.ICON_REROLL, 8, () -> ClientTrading.reroll(menu)));
         edit = addRenderableWidget(new StyledButton(left + EDIT_X, top + REROLL_Y, REROLL_SIZE, REROLL_SIZE, text("editor.open"), StyleSprite.ICON_EDIT, 8, () -> ClientEditing.open(menu)));
         sync();
+    }
+
+    /** The first slot of the inventory the player sees. */
+    private static int firstSlot() {
+        return showsHotbar() ? 0 : Inventory.getSelectionSize();
     }
 
     private void showNothingFound() {
@@ -175,7 +187,7 @@ public class TradeScreen extends MerchantWindow {
         }
         if (demandsVersion != table.version()) {
             demandsVersion = table.version();
-            for (int i = Inventory.getSelectionSize(); i < demands.length; i++) demands[i] = table.demand(i);
+            for (int i = 0; i < demands.length; i++) demands[i] = i < firstSlot() ? null : table.demand(i);
         }
         if (refusal != null && refusalVersion < 0) refusalVersion = table.version();
         if (refusalVersion != table.version()) refusal = null;
@@ -245,9 +257,16 @@ public class TradeScreen extends MerchantWindow {
         return all.subList(from, Math.min(all.size(), from + size));
     }
 
+    /** The item the player has picked for this offer, null if there is none. */
+    @Nullable
+    private Clicked pickedFor(int offer) {
+        if (picked != null && !ItemStack.isSameItemSameComponents(table.left(picked.slot()), picked.like())) picked = null; // moved or used up
+        return picked != null && demands[picked.slot()] != null && demands[picked.slot()].swaps().contains(offer) ? picked : null;
+    }
+
     private Attempt attempt(Target target, boolean most) {
         return switch (target) {
-            case Target.Offer offer -> most ? table.most(offer.index(), null) : table.one(offer.index(), null);
+            case Target.Offer offer -> most ? table.most(offer.index(), pickedFor(offer.index())) : table.one(offer.index(), pickedFor(offer.index()));
             case Target.Stack stack -> table.use(stack.slot().getContainerSlot(), demands[stack.slot().getContainerSlot()], most);
             default -> null;
         };
@@ -258,7 +277,7 @@ public class TradeScreen extends MerchantWindow {
         sync();
         if (getFocused() != null && !getFocused().isMouseOver(mouseX, mouseY)) setFocused(null);
         double x = mouseX - left, y = mouseY - top;
-        if (button == 0 && list.maxScroll() > 0 && inside(x, y, SCROLLER_X, SCROLLER_Y, SCROLLER_WIDTH, SCROLL_TRACK)) {
+        if (button == 0 && list.maxScroll() > 0 && inside(x, y, SCROLLER_X, SCROLLER_Y, SCROLLER_WIDTH, scrollTrack())) {
             scrolling = true;
             dragScroller(y);
             return true;
@@ -281,6 +300,8 @@ public class TradeScreen extends MerchantWindow {
                 hover(target);
                 Attempt attempt = attempt(target, hasShiftDown());
                 clickProblem = attempt != null && attempt.reason().ok() ? null : attempt != null ? Hints.refused(table, attempt) : noUse(((Target.Stack) target).slot().getContainerSlot());
+                picked = attempt == null && target instanceof Target.Stack stack && !demands[stack.slot().getContainerSlot()].isEmpty()
+                    ? new Clicked(stack.slot().getContainerSlot(), table.left(stack.slot().getContainerSlot()).copy()) : clickProblem != null ? picked : null;
                 if (clickProblem != null) return;
                 table.put(attempt);
             }
@@ -299,7 +320,7 @@ public class TradeScreen extends MerchantWindow {
     }
 
     private void dragScroller(double y) {
-        double share = (y - SCROLLER_Y - SCROLLER_HEIGHT / 2.0) / (SCROLL_TRACK - SCROLLER_HEIGHT);
+        double share = (y - SCROLLER_Y - SCROLLER_HEIGHT / 2.0) / (scrollTrack() - SCROLLER_HEIGHT);
         list.scrollTo((int) Math.round(share * list.maxScroll()));
     }
 
@@ -318,7 +339,7 @@ public class TradeScreen extends MerchantWindow {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (inside(mouseX - left, mouseY - top, 0, 0, SCROLLER_X + SCROLLER_WIDTH + 1, HEIGHT)) list.scrollBy(scrollY);
+        if (inside(mouseX - left, mouseY - top, 0, 0, SCROLLER_X + SCROLLER_WIDTH + 1, windowHeight())) list.scrollBy(scrollY);
         return true;
     }
 
@@ -388,15 +409,17 @@ public class TradeScreen extends MerchantWindow {
         shortened.clear();
         graphics.pose().pushPose();
         graphics.pose().translate(left, top, 0);
-        background(graphics, style, style.background().texture(), style.background().linear());
+        background(graphics, style, showsHotbar() ? style.background().hotbar() : style.background().texture(), windowHeight(), style.background().linear());
         header(graphics, style);
         offers(graphics, style);
         table(graphics, style, true);
         table(graphics, style, false);
         settlement(graphics, style);
         money(graphics, style);
-        label(graphics, style, text("screen.sell"), INVENTORY_X + 1, INVENTORY_Y - 9 + offsets.headings(), 160);
+        label(graphics, style, text("screen.sell"), INVENTORY_X + 1, INVENTORY_Y - 9 + offsets.headings(), 60);
+        waiting(graphics, style);
         slots(graphics, style, StyleSprite.SLOT, INVENTORY_X, INVENTORY_Y, 9, 3);
+        if (showsHotbar()) slots(graphics, style, StyleSprite.SLOT, INVENTORY_X, HOTBAR_Y, 9, 1);
         graphics.pose().popPose();
     }
 
@@ -433,12 +456,12 @@ public class TradeScreen extends MerchantWindow {
 
     private void offers(GuiGraphics graphics, Style style) {
         label(graphics, style, text(list.startsWithGoods() ? "screen.buy" : "screen.wants"), 8, HEADING_Y + offsets.headings(), 38);
-        graphics.enableScissor(left + OfferList.X, top + OfferList.Y, left + OfferList.X + OfferList.WIDTH, top + OfferList.Y + OfferList.HEIGHT);
+        graphics.enableScissor(left + OfferList.X, top + OfferList.Y, left + OfferList.X + OfferList.WIDTH, top + OfferList.Y + list.visible());
         graphics.pose().pushPose();
         graphics.pose().translate(0, -list.scroll(), 0);
         for (OfferList.Row row : list.rows()) {
             int y = row.y() - list.scroll();
-            if (y > OfferList.Y + OfferList.HEIGHT || y + OfferRow.HEIGHT < OfferList.Y) continue;
+            if (y > OfferList.Y + list.visible() || y + OfferRow.HEIGHT < OfferList.Y) continue;
             boolean hovered = hoverTarget instanceof Target.Offer offer && offer.index() == row.offer();
             OfferRow.of(table, row.offer()).draw(this, graphics, style, OfferList.ROW_X, row.y(), pointedOffers.contains(row.offer()), hovered);
         }
@@ -449,7 +472,7 @@ public class TradeScreen extends MerchantWindow {
         }
         graphics.pose().popPose();
         graphics.disableScissor();
-        int offset = list.maxScroll() == 0 ? 0 : (SCROLL_TRACK - SCROLLER_HEIGHT) * list.scroll() / list.maxScroll();
+        int offset = list.maxScroll() == 0 ? 0 : (scrollTrack() - SCROLLER_HEIGHT) * list.scroll() / list.maxScroll();
         graphics.blitSprite(style.sprite(list.maxScroll() == 0 ? StyleSprite.SCROLLER_DISABLED : StyleSprite.SCROLLER), SCROLLER_X, SCROLLER_Y + offset, SCROLLER_WIDTH, SCROLLER_HEIGHT);
     }
 
@@ -521,6 +544,7 @@ public class TradeScreen extends MerchantWindow {
         if (left.getCount() == slot.getItem().getCount()) super.renderSlot(graphics, slot);
         else item(graphics, left, left.getCount(), null, slot.x, slot.y);
         if (demand.isEmpty()) dim(graphics, Styles.active(), slot.x, slot.y);
+        if (picked != null && picked.slot() == slot.getContainerSlot()) highlight(graphics, slot.x, slot.y);
     }
 
     // ---------------------------------------------------------------- tooltips

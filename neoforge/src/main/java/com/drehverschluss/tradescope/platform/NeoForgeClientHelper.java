@@ -20,6 +20,39 @@ public class NeoForgeClientHelper implements IClientHelper {
     }
 
     @Override
+    public boolean hotbarShown() {
+        return ClientConfig.HOTBAR_SHOWN.get();
+    }
+
+    @Override
+    public void setHotbarShown(boolean shown) {
+        ClientConfig.HOTBAR_SHOWN.set(shown);
+        ClientConfig.SPEC.save();
+    }
+
+    @Override
+    public boolean tradeRequests() {
+        return ClientConfig.TRADE_REQUESTS.get();
+    }
+
+    @Override
+    public void setTradeRequests(boolean allowed) {
+        ClientConfig.TRADE_REQUESTS.set(allowed);
+        ClientConfig.SPEC.save();
+    }
+
+    @Override
+    public boolean showsInventory() {
+        return ClientConfig.SHOW_INVENTORY.get();
+    }
+
+    @Override
+    public void setShowsInventory(boolean shown) {
+        ClientConfig.SHOW_INVENTORY.set(shown);
+        ClientConfig.SPEC.save();
+    }
+
+    @Override
     public Screen allSettings(Screen parent) {
         return new ConfigurationScreen(ModList.get().getModContainerById(Constants.MOD_ID).orElseThrow(), parent);
     }

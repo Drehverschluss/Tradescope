@@ -93,7 +93,7 @@ final class ClientWire {
             if (MC.player != null && MC.level != null && MC.getConnection() != null) return true;
             // Never a second attempt while the first one is still loading, that takes long when all tests run at once.
             boolean idle = MC.screen instanceof TitleScreen || MC.screen instanceof DisconnectedScreen;
-            if (idle && System.currentTimeMillis() > nextTry) {
+            if (idle && Wire.has("up") && System.currentTimeMillis() > nextTry) { // not before the server is there
                 nextTry = System.currentTimeMillis() + 3000;
                 String address = "127.0.0.1:" + Wire.PORT; // localhost could become an IPv6 address
                 ConnectScreen.startConnecting(new TitleScreen(), MC, ServerAddress.parseString(address), new ServerData("tests", address, ServerData.Type.OTHER), false, null);
