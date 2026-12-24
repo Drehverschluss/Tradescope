@@ -18,7 +18,7 @@ Tradescope is a NeoForge mod for Minecraft 1.21.1 (Java 21). The goal: a new tra
 
 > **Client & Server.** The screen is on the client, but the server does the actual trade, so Tradescope belongs on the server and on every client. In singleplayer, one installation is enough.
 >
-> **Joining should always work** (*planned*, there is no networking yet). If only the server or only the client has Tradescope, you should still be able to join and simply get the vanilla trading screen.
+> **Everybody needs it.** Since the market stalls, a client without Tradescope cannot join a server that has it, because it does not know the new block. The other way round still works: with Tradescope you can join servers without it and simply get the vanilla trading screen.
 
 ## Screenshots
 

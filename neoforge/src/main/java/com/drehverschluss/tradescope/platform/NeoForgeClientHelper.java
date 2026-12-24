@@ -53,6 +53,21 @@ public class NeoForgeClientHelper implements IClientHelper {
     }
 
     @Override
+    public boolean stallPreview() {
+        return ClientConfig.STALL_PREVIEW.get();
+    }
+
+    @Override
+    public int stallNameDistance() {
+        return ClientConfig.STALL_NAME_DISTANCE.get();
+    }
+
+    @Override
+    public int stallFigureDistance() {
+        return ClientConfig.STALL_FIGURE_DISTANCE.get();
+    }
+
+    @Override
     public Screen allSettings(Screen parent) {
         return new ConfigurationScreen(ModList.get().getModContainerById(Constants.MOD_ID).orElseThrow(), parent);
     }

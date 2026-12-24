@@ -41,6 +41,7 @@ public final class NeoForgeNetwork {
         toClient(registrar, TraderState.TYPE, TraderState.STREAM_CODEC);
         toClient(registrar, EditorAnswer.TYPE, EditorAnswer.STREAM_CODEC);
         toClient(registrar, SomebodyWaits.TYPE, SomebodyWaits.STREAM_CODEC);
+        toServer(registrar, StallTurn.TYPE, StallTurn.STREAM_CODEC.cast(), StallTurn::receive);
         // trading between players
         toServer(registrar, SwapOffer.TYPE, SwapOffer.STREAM_CODEC, Swaps::onOffer);
         toServer(registrar, SwapConfirm.TYPE, SwapConfirm.STREAM_CODEC, Swaps::onConfirm);

@@ -1,0 +1,189 @@
+package com.drehverschluss.tradescope.client.stall;
+
+import com.drehverschluss.tradescope.stall.StallData;
+import com.drehverschluss.tradescope.stall.StallSpace;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import javax.annotation.Nullable;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.block.model.BlockElementFace;
+import net.minecraft.client.renderer.block.model.BlockElementRotation;
+import net.minecraft.client.renderer.block.model.BlockFaceUV;
+import net.minecraft.client.renderer.block.model.FaceBakery;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.BlockModelRotation;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.GsonHelper;
+import org.joml.Vector3f;
+
+/**
+ * The look of one tier of one form: the cubes of a file in assets/&lt;namespace&gt;/tradescope/stalls, written like the elements of a block model.
+ * The cubes are spread over the parts of the stall by their middle, so every one is lit and culled where it stands. Baked by the game itself, once per direction
+ * and only when somebody sees it.
+ */
+public final class StallGeometry {
+    /** The quads of one part. {@code cutout}: with clear pixels, drawn in that layer. {@code particle}: what flies off when it breaks. */
+    public record Part(List<BakedQuad> solid, List<BakedQuad> cutout, @Nullable TextureAtlasSprite particle) {
+        public List<BakedQuad> quads() {
+            List<BakedQuad> quads = new ArrayList<>(solid);
+            quads.addAll(cutout);
+            return quads;
+        }
+    }
+
+    private record Face(BlockFaceUV uv, TextureAtlasSprite sprite) {}
+
+    private record Cube(Vector3f from, Vector3f to, @Nullable BlockElementRotation rotation, Map<Direction, Face> faces, boolean cutout, boolean figure, int part) {}
+
+    private static final FaceBakery BAKERY = new FaceBakery();
+    /** All of the current resource packs, by form and tier. */
+    private static volatile Map<ResourceLocation, StallGeometry> all = Map.of();
+    private final List<Cube> cubes = new ArrayList<>();
+    private float top, topWithFigure;
+    /** With or without the figure that belongs to the model. */
+    private record Side(Direction facing, boolean figure) {}
+
+    private final Map<Side, List<Part>> baked = new ConcurrentHashMap<>();
+    private boolean hasFigure;
+
+    public static void setAll(Map<ResourceLocation, StallGeometry> stalls) {
+        all = Map.copyOf(stalls);
+    }
+
+    /** The look of a stall, null if there is no file for it. */
+    @Nullable
+    public static StallGeometry own(Map<ResourceLocation, StallGeometry> stalls, StallData data) {
+        return stalls.get(data.form().withSuffix("_" + data.tier()));
+    }
+
+    /** The look of a stall, the market if it has none. */
+    @Nullable
+    public static StallGeometry of(StallData data) {
+        StallGeometry own = own(all, data);
+        return own != null ? own : own(all, data.shownAs(StallData.MARKET));
+    }
+
+    /** Throws if the file is wrong, the caller says so in the log. */
+    public StallGeometry(JsonObject json, Function<ResourceLocation, TextureAtlasSprite> sprites) {
+        Map<String, TextureAtlasSprite> textures = new HashMap<>();
+        for (Map.Entry<String, JsonElement> texture : GsonHelper.getAsJsonObject(json, "textures").entrySet()) textures.put(texture.getKey(), sprites.apply(ResourceLocation.parse(texture.getValue().getAsString())));
+        for (JsonElement element : GsonHelper.getAsJsonArray(json, "elements")) cubes.add(cube(element.getAsJsonObject(), textures));
+        hasFigure = cubes.stream().anyMatch(Cube::figure);
+        top = highest(false);
+        topWithFigure = highest(true);
+    }
+
+    private float highest(boolean figure) {
+        float highest = 0;
+        for (int part = 0; part < StallSpace.PARTS; part++) for (BakedQuad quad : part(Direction.NORTH, part, figure).quads()) for (int vertex = 0; vertex < 4; vertex++)
+            highest = Math.max(highest, (Float.intBitsToFloat(quad.getVertices()[vertex * 8 + 1]) + StallSpace.offset(Direction.NORTH, part).getY()) * 16);
+        return highest;
+    }
+
+    /** The highest point in pixels. */
+    public float top(StallData data) {
+        return data.keeper() == StallData.Keeper.MERCHANT ? topWithFigure : top;
+    }
+
+    private static Cube cube(JsonObject json, Map<String, TextureAtlasSprite> textures) {
+        Vector3f from = vector(json, "from"), to = vector(json, "to");
+        BlockElementRotation rotation = null;
+        Vector3f middle = new Vector3f(from).add(to).mul(0.5F);
+        if (json.has("rotation")) {
+            JsonObject turn = GsonHelper.getAsJsonObject(json, "rotation");
+            Vector3f origin = vector(turn, "origin");
+            Direction.Axis axis = Direction.Axis.byName(GsonHelper.getAsString(turn, "axis"));
+            if (axis == null) throw new IllegalArgumentException("unknown axis");
+            float angle = GsonHelper.getAsFloat(turn, "angle"), radians = (float) Math.toRadians(angle);
+            middle.sub(origin);
+            switch (axis) {
+                case X -> middle.rotateX(radians);
+                case Y -> middle.rotateY(radians);
+                case Z -> middle.rotateZ(radians);
+            }
+            middle.add(origin);
+            rotation = new BlockElementRotation(centered(origin).div(16), axis, angle, false);
+        }
+        Map<Direction, Face> faces = new EnumMap<>(Direction.class);
+        for (Map.Entry<String, JsonElement> face : GsonHelper.getAsJsonObject(json, "faces").entrySet()) {
+            Direction side = Direction.byName(face.getKey());
+            JsonObject shown = face.getValue().getAsJsonObject();
+            TextureAtlasSprite sprite = textures.get(GsonHelper.getAsString(shown, "texture"));
+            if (side == null || sprite == null) throw new IllegalArgumentException("unknown side or texture: " + face);
+            JsonArray uv = GsonHelper.getAsJsonArray(shown, "uv");
+            faces.put(side, new Face(new BlockFaceUV(new float[] {uv.get(0).getAsFloat(), uv.get(1).getAsFloat(), uv.get(2).getAsFloat(), uv.get(3).getAsFloat()}, 0), sprite));
+        }
+        return new Cube(centered(from), centered(to), rotation, faces, GsonHelper.getAsBoolean(json, "cutout", false), GsonHelper.getAsBoolean(json, "figure", false), StallSpace.partAt(middle.x, middle.y, middle.z));
+    }
+
+    private static Vector3f vector(JsonObject json, String name) {
+        JsonArray values = GsonHelper.getAsJsonArray(json, name);
+        return new Vector3f(values.get(0).getAsFloat(), values.get(1).getAsFloat(), values.get(2).getAsFloat());
+    }
+
+    /** The game turns models around the middle of a block, the files count from the middle of the stall. */
+    private static Vector3f centered(Vector3f point) {
+        return new Vector3f(point).add(8, 0, 8);
+    }
+
+    /** The figure of the model is only there while the merchant is. */
+    public Part part(StallData data, Direction facing, int part) {
+        return part(facing, part, data.keeper() == StallData.Keeper.MERCHANT);
+    }
+
+    private Part part(Direction facing, int part, boolean figure) {
+        return baked.computeIfAbsent(new Side(facing, figure && hasFigure), side -> bake(side.facing, side.figure)).get(part);
+    }
+
+    private List<Part> bake(Direction facing, boolean figure) {
+        List<Part> parts = new ArrayList<>();
+        for (int part = 0; part < StallSpace.PARTS; part++) {
+            List<BakedQuad> solid = new ArrayList<>(), cutout = new ArrayList<>();
+            TextureAtlasSprite particle = null;
+            Vector3f move = shift(facing, part);
+            for (Cube cube : cubes) {
+                if (cube.part != part || cube.figure && !figure) continue;
+                for (Map.Entry<Direction, Face> face : cube.faces.entrySet()) {
+                    Face shown = face.getValue();
+                    // The bakery changes the numbers of the texture for a moment, two threads must not share them.
+                    BlockFaceUV uv = new BlockFaceUV(shown.uv.uvs.clone(), 0);
+                    BakedQuad quad = BAKERY.bakeQuad(cube.from, cube.to, new BlockElementFace(null, -1, "", uv), shown.sprite, face.getKey(), rotation(facing), cube.rotation, true);
+                    move(quad.getVertices(), move);
+                    (cube.cutout ? cutout : solid).add(quad);
+                    if (particle == null) particle = shown.sprite;
+                }
+            }
+            parts.add(new Part(List.copyOf(solid), List.copyOf(cutout), particle));
+        }
+        return parts;
+    }
+
+    public static BlockModelRotation rotation(Direction facing) {
+        return BlockModelRotation.by(0, (int) facing.toYRot() + 180);
+    }
+
+    /** From a stall turned around the middle of the block at its origin to the corner of one of its parts. */
+    private static Vector3f shift(Direction facing, int part) {
+        BlockPos offset = StallSpace.offset(facing, part);
+        return StallSpace.toWorld(facing, 0, 0, 0).add(-0.5 - offset.getX(), -offset.getY(), -0.5 - offset.getZ()).toVector3f();
+    }
+
+    public static void move(int[] vertices, Vector3f by) {
+        for (int vertex = 0; vertex < 4; vertex++) {
+            int at = vertex * vertices.length / 4;
+            vertices[at] = Float.floatToRawIntBits(Float.intBitsToFloat(vertices[at]) + by.x);
+            vertices[at + 1] = Float.floatToRawIntBits(Float.intBitsToFloat(vertices[at + 1]) + by.y);
+            vertices[at + 2] = Float.floatToRawIntBits(Float.intBitsToFloat(vertices[at + 2]) + by.z);
+        }
+    }
+}

@@ -7,6 +7,7 @@ import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.BusyMerchants;
 import com.drehverschluss.tradescope.server.ChatNotes;
 import com.drehverschluss.tradescope.server.TradescopeCommand;
+import com.drehverschluss.tradescope.stall.NeoForgeStalls;
 import com.drehverschluss.tradescope.swap.Swaps;
 import com.drehverschluss.tradescope.trader.OfferLocks;
 import com.drehverschluss.tradescope.trader.TraderBlocks;
@@ -43,6 +44,7 @@ public class TradescopeNeoForge {
     public TradescopeNeoForge(IEventBus modEventBus, ModContainer modContainer) {
         modContainer.registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC);
         modEventBus.addListener(NeoForgeNetwork::register);
+        NeoForgeStalls.register(modEventBus);
         NeoForge.EVENT_BUS.addListener(TradescopeNeoForge::onMenuOpened);
         NeoForge.EVENT_BUS.addListener(TradescopeNeoForge::onMenuClosed);
         addPlayers();

@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.server;
 
+import com.drehverschluss.tradescope.stall.StallCommand;
 import com.drehverschluss.tradescope.trader.TraderExport;
 import com.drehverschluss.tradescope.trader.TraderExport.Outcome;
 import com.drehverschluss.tradescope.trader.TraderExport.Result;
@@ -20,13 +21,13 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 
-/** /tradescope export writes start files for traders, and the answers to a trade request of another player run through here. */
+/** /tradescope export writes start files for traders, stall changes market stalls, and the answers to a trade request of another player run through here. */
 public final class TradescopeCommand {
     private TradescopeCommand() {}
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        dispatcher.register(Commands.literal("tradescope").requires(source -> source.hasPermission(2) || Swaps.wasAsked(source.getPlayer()))
-            .then(answer(Swaps.ACCEPT, true)).then(answer(Swaps.DECLINE, false))
+        dispatcher.register(Commands.literal("tradescope")
+            .then(StallCommand.build()).then(answer(Swaps.ACCEPT, true)).then(answer(Swaps.DECLINE, false))
             .then(Commands.literal("export").requires(source -> source.hasPermission(2))
             .then(Commands.literal("all").executes(TradescopeCommand::exportAll))
             .then(Commands.argument("trader", ResourceLocationArgument.id()).suggests((context, builder) -> SharedSuggestionProvider.suggestResource(Traders.known(), builder))
@@ -35,7 +36,7 @@ public final class TradescopeCommand {
 
     /**
      * What a click on one of the words in a trade request runs. It only answers the one request with this number and can never start
-     * anything. Clients are not told about it before somebody has asked them, so it is not suggested while typing.
+     * anything. Clients are not told about these words before somebody has asked them, so it is not suggested while typing.
      */
     private static LiteralArgumentBuilder<CommandSourceStack> answer(String name, boolean yes) {
         return Commands.literal(name).requires(source -> Swaps.wasAsked(source.getPlayer())).then(Commands.argument("number", LongArgumentType.longArg(0))

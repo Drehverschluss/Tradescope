@@ -28,6 +28,15 @@ public interface IClientHelper {
     /** Saves it as well. */
     void setShowsInventory(boolean shown);
 
+    /** Show where a stall in the hand would stand? */
+    boolean stallPreview();
+
+    /** Blocks from which the name of a stall can be read, 0 never. */
+    int stallNameDistance();
+
+    /** Blocks from which the owner behind the counter is drawn, 0 never. */
+    int stallFigureDistance();
+
     /** The screen of the loader with every client and server setting. */
     Screen allSettings(Screen parent);
 

@@ -10,6 +10,9 @@ public final class ClientConfig {
     public static final ModConfigSpec.BooleanValue HOTBAR_SHOWN;
     public static final ModConfigSpec.BooleanValue TRADE_REQUESTS;
     public static final ModConfigSpec.BooleanValue SHOW_INVENTORY;
+    public static final ModConfigSpec.BooleanValue STALL_PREVIEW;
+    public static final ModConfigSpec.IntValue STALL_NAME_DISTANCE;
+    public static final ModConfigSpec.IntValue STALL_FIGURE_DISTANCE;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -35,6 +38,17 @@ public final class ClientConfig {
             .comment("The other player sees your inventory during a trade, and you can talk about the items in it. Off: only what you offer is shown, the server",
                 "does not even send the rest.")
             .define("showInventory", true);
+        builder.pop();
+        builder.comment("How market stalls look for you").push("stalls");
+        STALL_PREVIEW = builder
+            .comment("Show the stall where it would stand while you hold it, and what is in the way.")
+            .define("stallPreview", true);
+        STALL_NAME_DISTANCE = builder
+            .comment("How close you have to be to read whose stall it is, in blocks. 0: never.")
+            .defineInRange("stallNameDistance", 10, 0, 64);
+        STALL_FIGURE_DISTANCE = builder
+            .comment("How close you have to be to see the owner behind the counter, in blocks. 0: never.")
+            .defineInRange("stallFigureDistance", 32, 0, 128);
         builder.pop();
         SPEC = builder.build();
     }

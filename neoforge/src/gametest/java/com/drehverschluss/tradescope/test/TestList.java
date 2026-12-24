@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestGenerator;
+import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestFunction;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 
@@ -42,6 +43,16 @@ public final class TestList {
         else TestMod.LOG.warn("[SKIPPED] {}: {} is not there", name, mod);
     }
 
+    /** Takes many ticks and cleans up itself. A batch of its own, so it has the place for itself. */
+    static void addSlow(String name, int ticks, Consumer<GameTestHelper> test) {
+        TESTS.add(new TestFunction("tradescope_" + name, name, TestMod.ID + ":empty", ticks, 0, true, test));
+    }
+
+    static void addSlowWith(String mod, String name, int ticks, Consumer<GameTestHelper> test) {
+        if (Mods.loaded(mod)) addSlow(name, ticks, test);
+        else TestMod.LOG.warn("[SKIPPED] {}: {} is not there", name, mod);
+    }
+
     @GameTestGenerator
     public static Collection<TestFunction> tests() {
         TESTS.clear();
@@ -56,6 +67,7 @@ public final class TestList {
         EditorModTests.register();
         SwapTests.register();
         RequestTests.register();
+        StallTests.register();
         RandomTests.register();
         RandomSwaps.register();
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));

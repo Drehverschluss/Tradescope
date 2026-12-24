@@ -1,0 +1,77 @@
+package com.drehverschluss.tradescope.stall;
+
+import com.drehverschluss.tradescope.Constants;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.registries.DataPackRegistryEvent;
+import net.neoforged.neoforge.registries.RegisterEvent;
+
+/** Registers what the stalls need. Runs on both sides. */
+public final class NeoForgeStalls {
+    /** Says to shaders which lamp burns in a part. Only its upper side does, see StallModel.LAMPS. */
+    private static final class ShinyStallBlock extends StallBlock {
+        ShinyStallBlock(Properties properties) {
+            super(properties);
+        }
+
+        @Override
+        public BlockState getAppearance(BlockState state, BlockAndTintGetter level, BlockPos pos, Direction side, @Nullable BlockState asking, @Nullable BlockPos askingPos) {
+            return side == Direction.UP ? Stalls.burningLamp.apply(pos, state) : state;
+        }
+    }
+
+    private NeoForgeStalls() {}
+
+    public static void register(IEventBus modEventBus) {
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, Stalls.NAME);
+        modEventBus.addListener(RegisterEvent.class, event -> {
+            // Hardness -1 like bedrock: nothing without a player breaks or moves it, see StallBlock.getDestroyProgress
+            event.register(Registries.BLOCK, id, () -> Stalls.block = new ShinyStallBlock(BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).sound(SoundType.WOOD)
+                .strength(-1, 3_600_000).noLootTable().noOcclusion().dynamicShape().forceSolidOn().pushReaction(PushReaction.BLOCK).lightLevel(state -> state.getValue(StallBlock.LIGHT))
+                .isSuffocating((state, level, pos) -> false).isViewBlocking((state, level, pos) -> false).isValidSpawn((state, level, pos, type) -> false).isRedstoneConductor((state, level, pos) -> false)));
+            event.register(Registries.ITEM, id, () -> Stalls.item = new StallItem(Stalls.block, new Item.Properties().stacksTo(1)));
+            event.register(Registries.BLOCK_ENTITY_TYPE, id, () -> Stalls.entityType = BlockEntityType.Builder.of(StallEntity::new, Stalls.block).build(null));
+            event.register(Registries.DATA_COMPONENT_TYPE, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall"), () -> StallData.COMPONENT);
+        });
+        // Also sent to the clients: they need to know the lamps
+        modEventBus.addListener(DataPackRegistryEvent.NewRegistry.class, event -> event.dataPackRegistry(StallForm.REGISTRY, StallForm.CODEC, StallForm.CODEC));
+        // Hitting a stall does nothing. In creative mode the client breaks blocks at once without waiting for an answer, so it is stopped there as well.
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, PlayerInteractEvent.LeftClickBlock.class, event -> {
+            Level level = event.getLevel();
+            BlockState state = level.getBlockState(event.getPos());
+            if (!state.is(Stalls.block) || Stalls.isLeftover(level, event.getPos(), state) || level.isClientSide && !event.getEntity().isCreative()) return;
+            StallEntity stall = Stalls.find(level, event.getPos(), state);
+            if (event.getEntity() instanceof ServerPlayer player && stall != null && event.getAction() == PlayerInteractEvent.LeftClickBlock.Action.START) Stalls.tellHitter(player, stall);
+            event.setCanceled(true);
+        });
+        // Tools of other mods that break many blocks at once ask only here.
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, BlockEvent.BreakEvent.class, event -> {
+            if (event.getState().is(Stalls.block) && !Stalls.isLeftover(event.getLevel(), event.getPos(), event.getState())) event.setCanceled(true);
+        });
+        NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedOutEvent.class, event -> Stalls.forget(event.getEntity().getUUID()));
+        modEventBus.addListener(BuildCreativeModeTabContentsEvent.class, event -> {
+            if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) event.accept(Stalls.item);
+        });
+    }
+}

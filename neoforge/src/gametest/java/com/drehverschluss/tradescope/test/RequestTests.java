@@ -119,13 +119,15 @@ final class RequestTests {
     private static void commands(Scene scene) {
         Bot[] bots = two(scene);
         var root = scene.level.getServer().getCommands().getDispatcher().getRoot().getChild("tradescope");
-        same(root.getChildren().stream().map(child -> child.getName()).sorted().toList(), List.of("accept", "decline", "export"), "there is nothing to ask with");
-        check(!root.canUse(bots[1].player().createCommandSourceStack()), "the client is told nothing about it, so it suggests nothing");
+        same(root.getChildren().stream().map(child -> child.getName()).sorted().toList(), List.of("accept", "decline", "export", "stall"), "there is nothing to ask with");
+        // Everybody may use /tradescope because of the own market stall, but only those who were asked learn the words for the answer.
+        for (String word : new String[] {"accept", "decline"}) check(!root.getChild(word).canUse(bots[1].player().createCommandSourceStack()), "the client is told nothing about it, so it suggests nothing");
         scene.step("commands that do not exist", () -> { for (String command : new String[] {"tradescope trade Bot2", "tradescope Bot2", "tradescope accept Bot2", "tradescope accept 5"}) bots[0].run(command); });
         check(bots[0].client.swap == null && chat(bots[1]).isEmpty(), "nobody was asked");
         scene.step("ask", () -> bots[0].ask(bots[1]));
-        check(root.canUse(bots[1].player().createCommandSourceStack()) && !root.canUse(bots[0].player().createCommandSourceStack()), "only who was asked can answer");
+        for (String word : new String[] {"accept", "decline"}) check(root.getChild(word).canUse(bots[1].player().createCommandSourceStack()) && !root.getChild(word).canUse(bots[0].player().createCommandSourceStack()), "only who was asked can answer");
         check(!root.getChild("export").canUse(bots[1].player().createCommandSourceStack()), "and nothing else");
+        for (var child : root.getChild("stall").getChildren()) same(child.canUse(bots[1].player().createCommandSourceStack()), child.getName().equals("remove"), "stall " + child.getName());
     }
 
     private static void expires(Scene scene) {

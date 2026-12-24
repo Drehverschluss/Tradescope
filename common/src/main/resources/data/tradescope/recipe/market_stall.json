@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "WCW",
+    "EPE",
+    "BPB"
+  ],
+  "key": {
+    "W": { "tag": "minecraft:wool" },
+    "C": { "tag": "minecraft:candles" },
+    "E": { "item": "minecraft:emerald" },
+    "P": { "tag": "minecraft:planks" },
+    "B": { "item": "minecraft:barrel" }
+  },
+  "result": { "id": "tradescope:market_stall", "count": 1 }
+}

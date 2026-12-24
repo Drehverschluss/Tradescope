@@ -1,0 +1,64 @@
+package com.drehverschluss.tradescope.stall;
+
+import com.drehverschluss.tradescope.platform.Services;
+import java.util.List;
+import net.minecraft.ChatFormatting;
+import net.minecraft.advancements.CriteriaTriggers;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.gameevent.GameEvent;
+
+/** The whole stall as one item, with everything it keeps. */
+public class StallItem extends BlockItem {
+    public StallItem(Block block, Properties properties) {
+        super(block, properties);
+    }
+
+    public static StallData data(ItemStack stack) {
+        return stack.getOrDefault(StallData.COMPONENT, StallData.NEW);
+    }
+
+    /** The server checks everything again. Whoever places a stall owns it, so it can be given away and never shows a wrong name. */
+    @Override
+    public InteractionResult place(BlockPlaceContext context) {
+        Level level = context.getLevel();
+        Player player = context.getPlayer();
+        if (player == null || Services.PLATFORM.isMachine(player)) return InteractionResult.FAIL; // a stall needs an owner
+        ItemStack stack = context.getItemInHand();
+        StallData data = data(stack).withOwner(player.getGameProfile());
+        Stalls.Spot spot = Stalls.spot(context, Stalls.turns(player));
+        // The client shows the reason below the crosshair all the time.
+        if (Stalls.check(level, spot, data, player, null) != null) return InteractionResult.FAIL;
+        if (level.isClientSide) return InteractionResult.SUCCESS;
+        Stalls.place(level, spot.main(), spot.facing(), data);
+        if (player instanceof ServerPlayer placing) CriteriaTriggers.PLACED_BLOCK.trigger(placing, spot.main(), stack);
+        level.playSound(null, spot.main(), SoundType.WOOD.getPlaceSound(), SoundSource.BLOCKS, 1, 0.8F);
+        level.gameEvent(player, GameEvent.BLOCK_PLACE, spot.main());
+        stack.consume(1, player);
+        return InteractionResult.SUCCESS;
+    }
+
+    @Override
+    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
+        super.appendHoverText(stack, context, lines, flag);
+        StallData data = data(stack);
+        lines.add(Component.translatable("tradescope.stall.item.tier", data.tier(), Component.translatable("merchant.level." + data.tier())).withStyle(ChatFormatting.GRAY));
+        lines.add(Component.translatable("tradescope.stall.item.form", formName(data)).withStyle(ChatFormatting.GRAY));
+        lines.add(Component.translatable("tradescope.stall.item.light", Component.translatable("tradescope.stall.light." + data.light().getSerializedName())).withStyle(ChatFormatting.GRAY));
+        if (data.owner().isPresent()) lines.add(Component.translatable("tradescope.stall.item.owner", data.ownerName()).withStyle(ChatFormatting.GRAY));
+    }
+
+    public static Component formName(StallData data) {
+        return Component.translatableWithFallback(data.form().toLanguageKey("stall_form"), data.form().getPath());
+    }
+}

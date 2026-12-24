@@ -1,0 +1,14 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "minecraft:block/spruce_planks"
+  },
+  "display": {
+    "gui": { "rotation": [18, 205, 0], "translation": [0, 0, 0], "scale": [0.95, 0.95, 0.95] },
+    "ground": { "rotation": [0, 0, 0], "translation": [0, 5, 0], "scale": [0.6, 0.6, 0.6] },
+    "fixed": { "rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [0.8, 0.8, 0.8] },
+    "thirdperson_righthand": { "rotation": [75, 225, 0], "translation": [0, 3.5, 1], "scale": [0.55, 0.55, 0.55] },
+    "firstperson_righthand": { "rotation": [0, 205, 0], "translation": [1, 2.5, 0], "scale": [0.42, 0.42, 0.42] },
+    "firstperson_lefthand": { "rotation": [0, 155, 0], "translation": [1, 2.5, 0], "scale": [0.42, 0.42, 0.42] }
+  }
+}

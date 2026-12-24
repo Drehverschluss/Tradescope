@@ -6,9 +6,15 @@ import com.drehverschluss.tradescope.client.TradeScreens;
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.screen.SettingsScreen;
 import com.drehverschluss.tradescope.client.screen.SwapScreen;
+import com.drehverschluss.tradescope.client.stall.StallLooks;
+import com.drehverschluss.tradescope.client.stall.StallModel;
+import com.drehverschluss.tradescope.client.stall.StallPreview;
+import com.drehverschluss.tradescope.client.stall.StallRenderer;
 import com.drehverschluss.tradescope.client.style.StyleLoader;
 import com.drehverschluss.tradescope.config.ClientConfig;
 import com.drehverschluss.tradescope.network.NeoForgeNetwork;
+import com.drehverschluss.tradescope.stall.Stalls;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
@@ -16,11 +22,16 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.LevelEvent;
 import org.lwjgl.glfw.GLFW;
 
 /** NeoForge client entry point (trade window, settings, styles). This class is never loaded on a dedicated server. */
@@ -31,6 +42,7 @@ public class TradescopeNeoForgeClient {
         modContainer.registerExtensionPoint(IConfigScreenFactory.class, (container, parent) -> new SettingsScreen(parent));
         NeoForgeNetwork.setClientReceiver(ClientPackets::receive);
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> ClientSwap.tick());
+        stalls(modEventBus);
         modEventBus.addListener(RegisterClientReloadListenersEvent.class, event -> event.registerReloadListener(new StyleLoader()));
         // Low priority: another mod may swap or cancel the window first.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOW, ScreenEvent.Opening.class, event -> {
@@ -51,5 +63,19 @@ public class TradescopeNeoForgeClient {
                 event.setCanceled(true);
             } else if (ItemLists.keyPressed(event.getKeyCode(), event.getScanCode(), event.getModifiers())) event.setCanceled(true);
         });
+    }
+
+    private static void stalls(IEventBus modEventBus) {
+        Stalls.onShown = StallLooks::changed;
+        Stalls.onGone = StallLooks::gone;
+        Stalls.burningLamp = StallLooks::burningLamp;
+        NeoForge.EVENT_BUS.addListener(LevelEvent.Unload.class, event -> { if (event.getLevel().isClientSide()) StallLooks.clear(); });
+        modEventBus.addListener(StallModel::bake);
+        modEventBus.addListener(EntityRenderersEvent.RegisterRenderers.class, event -> event.registerBlockEntityRenderer(Stalls.entityType, StallRenderer::new));
+        modEventBus.addListener(RegisterKeyMappingsEvent.class, event -> event.register(StallPreview.TURN));
+        modEventBus.addListener(RegisterGuiLayersEvent.class, event -> event.registerAbove(VanillaGuiLayers.CROSSHAIR, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall_hints"), StallPreview::hints));
+        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> StallPreview.tick());
+        NeoForge.EVENT_BUS.addListener(StallPreview::draw);
+        NeoForge.EVENT_BUS.addListener(StallPreview::highlight);
     }
 }
