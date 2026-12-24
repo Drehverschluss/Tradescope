@@ -4,6 +4,7 @@ import static com.drehverschluss.tradescope.test.ClientInput.*;
 import static com.drehverschluss.tradescope.test.Deals.*;
 import static com.drehverschluss.tradescope.test.TestClient.MC;
 
+import com.drehverschluss.tradescope.client.ClientServices;
 import com.drehverschluss.tradescope.client.ClientTrading;
 import com.drehverschluss.tradescope.client.TradeTable;
 import com.drehverschluss.tradescope.client.screen.TradeScreen;
@@ -22,6 +23,7 @@ import java.util.function.Supplier;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -39,6 +41,8 @@ final class ClientTests {
     private static Script s;
     private static Villager villager; // on the server
     private static String before;
+    /** The text of the last item tooltip. */
+    static List<String> tooltip = List.of();
 
     private ClientTests() {}
 
@@ -60,6 +64,9 @@ final class ClientTests {
         if (Mods.loaded("trashslot")) trashSlot();
         if (Mods.loaded("sophisticatedbackpacks")) backpack();
         if (Mods.loaded("quark")) backKey();
+        lockedGoods();
+        otherFilesWithFullTable();
+        vanillaWindow();
         overview();
         if (!Boolean.getBoolean("tradescope.short")) for (int delay : new int[] {0, 200, 1000}) slowConnection(delay);
     }
@@ -620,6 +627,116 @@ final class ClientTests {
     }
 
     // ---------------------------------------------------------------- slow connections
+
+    // ---------------------------------------------------------------- trader files
+
+    private static final String FILE = """
+        { 'trader': 'minecraft:farmer', 'levels': { '1': { 'sells': [
+          { 'id': 'locked_cake', 'item': 'minecraft:cake', 'price': 2, 'requires': 'minecraft:nether/root', 'requires_text': 'Visit the Nether first.' },
+          { 'item': 'minecraft:bread', 'count': 6, 'price': 1, 'name': 'Still warm', 'tooltip': [ 'item.minecraft.egg', 'Baked today' ] },
+          { 'item': 'minecraft:apple', 'price': 1 } ],
+          'buys': [ { 'id': 'locked_wheat', 'item': 'minecraft:wheat', 'count': 20, 'price': 1, 'requires': 'minecraft:nether/root', 'requires_text': 'Visit the Nether first.' } ] } } }""";
+
+    /** A farmer with the offers of this file and an open window. */
+    private static void openWithFile(String file, boolean unlocked, BooleanSupplier open) {
+        close();
+        onServer("farmer with a file", player -> {
+            s.same("problems", Files.use(player.server, "farmer", file).problems(), List.of());
+            Files.unlock(player, Files.ADVANCEMENT, unlocked);
+            player.getInventory().clearContent();
+            stock(player);
+            player.serverLevel().getEntitiesOfClass(Villager.class, new AABB(player.blockPosition()).inflate(20)).forEach(Villager::discard);
+            villager = EntityType.VILLAGER.create(player.serverLevel());
+            villager.setVillagerData(villager.getVillagerData().setProfession(VillagerProfession.FARMER));
+            villager.setNoAi(true);
+            villager.moveTo(player.getX(), player.getY(), player.getZ() + 2);
+            player.serverLevel().addFreshEntity(villager);
+        });
+        s.pause(3);
+        onServer("open", player -> player.interactOn(villager, InteractionHand.MAIN_HAND));
+        waitFor("window", open);
+        waitFor("inventory has arrived", () -> ghosts() == null);
+        s.pause(3);
+    }
+
+    private static String problem() {
+        return Mods.get(MC.screen, "clickProblem") instanceof net.minecraft.network.chat.Component text ? text.getString() : "none";
+    }
+
+    private static void lockedGoods() {
+        openWithFile(FILE, false, ClientTests::ready);
+        for (int[] held : new int[][] {{}, {GLFW.GLFW_KEY_LEFT_SHIFT}}) {
+            s.act("hold", () -> hold(held));
+            clickAt(() -> offer(0), 0);
+            s.act("locked goods", () -> s.same("click on locked goods, on the table and reason", table().isEmpty() + " " + problem(), "true Visit the Nether first."));
+            shot("locked");
+            clickAt(() -> slot(12), 0);
+            s.act("locked wish", () -> s.same("click on an item for a locked offer", table().isEmpty() + " " + problem(), "true Visit the Nether first."));
+        }
+        s.act("release", () -> hold());
+        at(() -> offer(1));
+        s.pause(4);
+        s.act("own lines", () -> {
+            List<?> lines = tooltip;
+            s.check("own lines at the end of the item tooltip: " + lines, lines.size() >= 4 && lines.subList(lines.size() - 3, lines.size()).toString().equals("[Still warm, Egg, Baked today]") && lines.getFirst().equals("Bread"));
+        });
+        shot("own_lines");
+        at(() -> offer(2));
+        s.pause(4);
+        s.act("no own lines", () -> s.check("other goods keep their tooltip: " + tooltip, tooltip.getFirst().equals("Apple") && !tooltip.contains("Still warm")));
+        clickAt(() -> offer(1), 0);
+        onServer("advancement", player -> Files.unlock(player, Files.ADVANCEMENT, true));
+        waitFor("the lock opens", () -> !table().info(0).isLocked() && !table().info(3).isLocked());
+        s.act("table", () -> s.same("the table stays", onTable(), "[] > [6 Bread] OK"));
+        clickAt(() -> offer(0), 0);
+        clickAt(() -> slot(12), 0);
+        s.act("table", () -> s.same("open now", onTable(), "[20 Wheat] > [6 Bread, 1 Cake] OK"));
+        clickAt(TRADE, 0);
+        waitFor("answer", ClientTests::ready);
+        agree("after the trade");
+        s.act("bought", () -> s.check("the bread is a normal bread", server(player -> player.getInventory().items.stream().filter(stack -> stack.is(Items.BREAD)).allMatch(stack -> stack.getComponentsPatch().isEmpty() && stack.getCount() == 6))));
+        close();
+    }
+
+    private static void otherFilesWithFullTable() {
+        openWithFile(FILE, true, ClientTests::ready);
+        clickAt(() -> offer(0), 0);
+        clickAt(() -> offer(2), 0);
+        clickAt(() -> slot(12), 0);
+        s.act("table", () -> s.same("full table", onTable(), "[20 Wheat] > [1 Cake, 1 Apple] OK"));
+        onServer("price of something else", player -> Files.use(player.server, "farmer", FILE.replace("'count': 6, 'price': 1", "'count': 6, 'price': 7")));
+        waitFor("new price", () -> table().offers().get(1).getCostA().getCount() == 7);
+        s.act("table", () -> s.same("the table stays if its own prices are the same", onTable(), "[20 Wheat] > [1 Cake, 1 Apple] OK"));
+        onServer("price of the cake", player -> Files.use(player.server, "farmer", FILE.replace("'price': 2,", "'price': 9,")));
+        waitFor("new price", () -> table().offers().getFirst().getCostA().getCount() == 9);
+        s.pause(2);
+        s.act("table", () -> s.same("the table is cleared, with a reason", table().isEmpty() + " " + Mods.get(MC.screen, "refusal"), "true OFFERS_CHANGED"));
+        clickAt(() -> offer(0), 0);
+        clickAt(TRADE, 0);
+        waitFor("answer", ClientTests::ready);
+        agree("after a trade with the new price");
+        close();
+    }
+
+    /** The window of the game, turned on in the settings: it has to show locks too. */
+    private static void vanillaWindow() {
+        s.act("own window off", () -> ClientServices.CLIENT.setScreenEnabled(false));
+        openWithFile(FILE, false, () -> MC.screen instanceof MerchantScreen);
+        s.act("locked", () -> {
+            var offers = ((MerchantScreen) MC.screen).getMenu().getOffers();
+            s.check("the vanilla window shows locked goods as used up", offers.get(0).isOutOfStock() && !offers.get(1).isOutOfStock() && offers.get(3).isOutOfStock());
+            s.check("and why", offers.get(0).getResult().getTooltipLines(net.minecraft.world.item.Item.TooltipContext.of(MC.level), MC.player, net.minecraft.world.item.TooltipFlag.NORMAL).stream().anyMatch(line -> line.getString().equals("Visit the Nether first.")));
+        });
+        clickAt(() -> new int[] {30, 27}, 0);
+        shot("vanilla_locked");
+        agree("vanilla: locked offer chosen");
+        s.act("no result", () -> s.check("no result to take", MC.player.containerMenu.getSlot(2).getItem().isEmpty()));
+        onServer("advancement", player -> Files.unlock(player, Files.ADVANCEMENT, true));
+        waitFor("open in the vanilla window", () -> !((MerchantScreen) MC.screen).getMenu().getOffers().getFirst().isOutOfStock());
+        close();
+        s.act("own window on", () -> ClientServices.CLIENT.setScreenEnabled(true));
+        onServer("no files", player -> Files.use(player.server));
+    }
 
     private static void slowConnection(int delay) {
         String name = delay + " ms delay, ";

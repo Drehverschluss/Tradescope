@@ -1,0 +1,507 @@
+package com.drehverschluss.tradescope.trader;
+
+import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.trader.TraderEntry.Goods;
+import com.drehverschluss.tradescope.trader.TraderFile.Pick;
+import com.drehverschluss.tradescope.trader.TraderFile.Pool;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import com.mojang.brigadier.StringReader;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.JsonOps;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Predicate;
+import javax.annotation.Nullable;
+import net.minecraft.commands.arguments.item.ItemParser;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.trading.ItemCost;
+
+/**
+ * Reads one trader file. Whatever is wrong is reported with its place and what was expected, the entry is left out and the rest
+ * counts. Nothing in here ever fails.
+ */
+final class TraderFileReader {
+    static final int MAX_PRICE = 64;
+    private static final int MAX_NUMBER = 1_000_000;
+    private static final Set<String> FILE_KEYS = Set.of("trader", "mode", "levels", "groups"),
+        POOL_KEYS = Set.of("group_chance", "pick", "pick_sells", "pick_buys", "sells", "buys"),
+        ENTRY_KEYS = Set.of("id", "item", "tag", "original", "count", "components", "price", "extra", "limit", "xp", "price_multiplier", "chance", "name", "tooltip", "requires", "requires_text"),
+        COST_KEYS = Set.of("item", "count", "components");
+    static final Map<String, Integer> CHANCES = Map.of("rare", 1, "normal", 4, "often", 12);
+
+    /** The values of an entry that are not in the file: those of the game. */
+    record Defaults(int sellsXp, int buysXp, float priceMultiplier) {
+        static final int SELLS_LIMIT = 12, BUYS_LIMIT = 16;
+        private static final int[] SELLS_XP = {1, 5, 10, 15, 30}, BUYS_XP = {2, 10, 20, 30, 30};
+
+        static Defaults of(ResourceLocation trader, String pool) {
+            int level = Traders.isProfession(trader) && pool.matches("[1-5]") ? Integer.parseInt(pool) : 0;
+            // Only prices of villagers ever go up with the demand. For the others it is just a number to be left out.
+            return new Defaults(level == 0 ? 1 : SELLS_XP[level - 1], level == 0 ? 1 : BUYS_XP[level - 1], level > 0 || trader.equals(Traders.WANDERING_TRADER) ? 0.05F : 0);
+        }
+
+        int xp(boolean buys) {
+            return buys ? buysXp : sellsXp;
+        }
+
+        static int limit(boolean buys) {
+            return buys ? BUYS_LIMIT : SELLS_LIMIT;
+        }
+    }
+
+    /** Leaves out the entry it happens in. */
+    private static final class Wrong extends Exception {
+        Wrong(String message) {
+            super(message, null, false, false);
+        }
+    }
+
+    /** The entry belongs to a mod that is not there. */
+    private static final class MissingMod extends Exception {
+        MissingMod(String namespace) {
+            super(namespace, null, false, false);
+        }
+    }
+
+    private final HolderLookup.Provider registries;
+    private final Predicate<ResourceLocation> advancements;
+    private final Report report;
+    private final String source;
+    private boolean damaged;
+
+    TraderFileReader(String source, HolderLookup.Provider registries, Predicate<ResourceLocation> advancements, Report report) {
+        this.source = source;
+        this.registries = registries;
+        this.advancements = advancements;
+        this.report = report;
+    }
+
+    private void problem(String place, String message) {
+        report.problem(source, place, message);
+    }
+
+    /** Null if the file is of no use, for example because it is for a mod that is not there. */
+    @Nullable
+    TraderFile read(JsonElement file) {
+        try {
+            if (!(file instanceof JsonObject root)) throw new Wrong("expected { ... } around everything");
+            ResourceLocation trader = id(root, "trader", true);
+            if (!Traders.exists(trader)) {
+                if (isMissingMod(trader)) throw new MissingMod(trader.getNamespace());
+                problem("trader", "expected a profession like \"minecraft:farmer\" or an entity like \"minecraft:wandering_trader\", there is no " + trader);
+                return null;
+            }
+            String mode = text(root, "mode");
+            if (mode != null && !mode.equals("replace") && !mode.equals("add")) {
+                problem("mode", "expected \"replace\" or \"add\", found \"" + mode + "\"; using \"replace\"");
+            }
+            Map<String, Pool> pools = new LinkedHashMap<>();
+            Set<String> ids = new HashSet<>();
+            if (Traders.isProfession(trader)) {
+                unknown(root, FILE_KEYS, "", Set.of("groups"), "a profession has \"levels\"");
+                JsonObject levels = object(root, "levels");
+                if (levels == null) throw new Wrong("expected \"levels\": { \"1\": { ... } }");
+                for (String level : levels.keySet()) {
+                    if (level.matches("[1-5]")) pool(levels, level, "levels." + level, trader, pools, ids);
+                    else problem("levels." + level, "expected a level from \"1\" to \"5\"");
+                }
+            } else {
+                Set<String> keys = new HashSet<>(FILE_KEYS);
+                keys.addAll(POOL_KEYS);
+                unknown(root, keys, "", Set.of("levels"), "only professions have levels, use \"groups\" or put \"sells\" and \"buys\" right into the file");
+                JsonObject groups = object(root, "groups");
+                if (groups != null) for (String group : groups.keySet()) pool(groups, group, "groups." + group, trader, pools, ids);
+                if (root.has("sells") || root.has("buys")) pool(root, null, "", trader, pools, ids);
+            }
+            return new TraderFile(source, trader, "add".equals(mode), pools, damaged, root);
+        } catch (Wrong e) {
+            problem("", e.getMessage());
+            return null;
+        } catch (MissingMod e) {
+            report.skipped(source, e.getMessage());
+            return null;
+        }
+    }
+
+    private void pool(JsonObject parent, @Nullable String name, String place, ResourceLocation trader, Map<String, Pool> pools, Set<String> ids) {
+        String prefix = place.isEmpty() ? "" : place + ".";
+        JsonObject json = parent;
+        if (name != null) {
+            if (!(parent.get(name) instanceof JsonObject own)) {
+                problem(place, "expected { \"sells\": [ ... ], \"buys\": [ ... ] }");
+                damaged = true;
+                return;
+            }
+            json = own;
+            unknown(json, POOL_KEYS, prefix, Set.of(), "");
+        }
+        double chance = 1;
+        if (json.has("group_chance")) {
+            Double value = json.get("group_chance") instanceof JsonPrimitive number && number.isNumber() ? number.getAsDouble() : null;
+            if (value != null && value >= 0 && value <= 1) chance = value;
+            else problem(prefix + "group_chance", "expected a number from 0 to 1, found " + json.get("group_chance"));
+        }
+        Pick both = pick(json, "pick", prefix), sellsPick = pick(json, "pick_sells", prefix), buysPick = pick(json, "pick_buys", prefix);
+        if (both != null && (sellsPick != null || buysPick != null)) {
+            problem(prefix + "pick", "use either \"pick\" for both lists together or \"pick_sells\" and \"pick_buys\"; \"pick\" is not used");
+            both = null;
+        }
+        String id = name == null ? "" : name + "/";
+        Defaults defaults = Defaults.of(trader, name == null ? "" : name);
+        List<TraderEntry> sells = entries(json, false, prefix, id, defaults, both != null || sellsPick != null, ids);
+        List<TraderEntry> buys = entries(json, true, prefix, id, defaults, both != null || buysPick != null, ids);
+        boolean written = json.get("sells") instanceof JsonArray a && !a.isEmpty() || json.get("buys") instanceof JsonArray b && !b.isEmpty();
+        // Nothing usable is left: the level keeps its normal offers. Written as empty on purpose it stays empty.
+        if (!written || !sells.isEmpty() || !buys.isEmpty()) pools.put(name == null ? "" : name, new Pool(chance, both, sellsPick, buysPick, sells, buys));
+    }
+
+    @Nullable
+    private Pick pick(JsonObject json, String key, String prefix) {
+        JsonElement value = json.get(key);
+        if (value == null) return null;
+        try {
+            if (value instanceof JsonArray range && range.size() == 2) {
+                int from = whole(range.get(0), 0, MAX_NUMBER), to = whole(range.get(1), 0, MAX_NUMBER);
+                return new Pick(Math.min(from, to), Math.max(from, to));
+            }
+            int number = whole(value, 0, MAX_NUMBER);
+            return new Pick(number, number);
+        } catch (Wrong e) {
+            problem(prefix + key, "expected a whole number like 2 or a range like [2, 4], found " + value + "; everything is offered");
+            return null;
+        }
+    }
+
+    // ---------------------------------------------------------------- entries
+
+    /** An entry whose id is not settled yet. */
+    private record Draft(TraderEntry entry, String place, boolean named, String details) {}
+
+    private List<TraderEntry> entries(JsonObject pool, boolean buys, String prefix, String id, Defaults defaults, boolean drawn, Set<String> ids) {
+        String side = buys ? "buys" : "sells";
+        JsonElement list = pool.get(side);
+        if (list == null) return List.of();
+        if (!(list instanceof JsonArray array)) {
+            problem(prefix + side, "expected a list [ ... ]");
+            damaged = true;
+            return List.of();
+        }
+        List<Draft> drafts = new ArrayList<>();
+        for (int i = 0; i < array.size(); i++) {
+            String place = prefix + side + "[" + (i + 1) + "]";
+            try {
+                if (!(array.get(i) instanceof JsonObject json)) throw new Wrong("expected { \"item\": ..., \"price\": ... }, found " + array.get(i));
+                drafts.add(entry(json, buys, place, id + side + "/", defaults, drawn));
+            } catch (Wrong e) {
+                problem(place, e.getMessage());
+                damaged = true;
+            } catch (MissingMod e) {
+                report.skipped(source, e.getMessage());
+                damaged = true;
+            } catch (RuntimeException e) { // data of a mod that does not check its values
+                problem(place, "cannot be read: " + e);
+                damaged = true;
+            }
+        }
+        return settle(drafts, ids);
+    }
+
+    /**
+     * Entries without an id get one from their level or group, the side and the item. If that is the same for several of them, a
+     * check sum of price, count and extra tells them apart. The order in the file never matters.
+     */
+    private List<TraderEntry> settle(List<Draft> drafts, Set<String> ids) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (Draft draft : drafts) if (!draft.named()) counts.merge(draft.entry().id(), 1, Integer::sum);
+        List<TraderEntry> entries = new ArrayList<>();
+        for (Draft draft : drafts) {
+            TraderEntry entry = draft.entry();
+            String id = entry.id();
+            if (draft.named()) {
+                if (!ids.add(id)) {
+                    problem(draft.place() + ".id", "expected an id of its own, \"" + id + "\" is used twice; the entry is left out");
+                    damaged = true;
+                    continue;
+                }
+            } else {
+                if (counts.get(id) > 1) id += "~" + sum(draft.details());
+                String base = id;
+                for (int n = 2; !ids.add(id); n++) id = base + "#" + n;
+            }
+            entries.add(new TraderEntry(id, entry.buys(), entry.goods(), entry.count(), entry.price(), entry.extra(), entry.limit(), entry.xp(), entry.priceMultiplier(), entry.weight(),
+                entry.name(), entry.tooltip(), entry.requires(), entry.requiresText(), entry.raw()));
+        }
+        return entries;
+    }
+
+    private Draft entry(JsonObject json, boolean buys, String place, String idBase, Defaults defaults, boolean drawn) throws Wrong, MissingMod {
+        int kinds = (json.has("item") ? 1 : 0) + (json.has("tag") ? 1 : 0) + (json.has("original") ? 1 : 0);
+        if (kinds != 1) throw new Wrong("expected exactly one of \"item\", \"tag\" or \"original\"");
+        boolean original = json.has("original");
+        unknown(json, ENTRY_KEYS, place + ".", original ? Set.of("count", "components", "extra") : Set.of(), "not possible together with \"original\"");
+
+        Goods goods;
+        String what;
+        int count = 1;
+        List<ItemCost> extra = List.of();
+        if (original) {
+            String key = text(json, "original");
+            if (key == null || key.isBlank()) throw new Wrong("expected the name of an original offer, as /tradescope export writes it");
+            goods = new Goods.Original(key);
+            what = "original:" + key;
+        } else {
+            count = json.has("count") ? whole(json, "count", 1, 99) : 1;
+            if (json.has("tag")) {
+                TagKey<Item> tag = tag(json, place, count, buys);
+                DataComponentPatch data = components(json);
+                goods = new Goods.Tag(tag, data);
+                what = "#" + tag.location() + sum(data);
+            } else {
+                Goods.Single single = item(json);
+                limitStack(single, count, "count");
+                goods = single;
+                what = name(single.item()) + sum(single.data());
+            }
+            extra = extra(json);
+        }
+
+        Integer price = null;
+        if (json.has("price")) price = whole(json, "price", 1, buys || !extra.isEmpty() ? MAX_PRICE : 2 * MAX_PRICE);
+        if (!original) {
+            if (buys && price == null) throw new Wrong("expected \"price\": the emeralds the trader pays, from 1 to " + MAX_PRICE);
+            if (price == null && extra.isEmpty()) throw new Wrong("expected \"price\" in emeralds or \"extra\" for a swap");
+            int costs = extra.size() + (buys || price != null ? 1 : 0);
+            if (costs > 2) {
+                throw new Wrong("too many things to give, an offer of the game has room for two: " + (buys ? "the wanted item and one \"extra\"" : "emeralds and one \"extra\", or two \"extra\" without \"price\""));
+            }
+        }
+
+        String chance = text(json, "chance");
+        Integer weight = chance == null ? CHANCES.get("normal") : CHANCES.get(chance);
+        if (weight == null) {
+            problem(place + ".chance", "expected \"rare\", \"normal\" or \"often\", found \"" + chance + "\"; using \"normal\"");
+            weight = CHANCES.get("normal");
+        } else if (chance != null && !drawn) {
+            problem(place + ".chance", "has no effect, because nothing is drawn here: \"" + (buys ? "pick_buys" : "pick_sells") + "\" is missing");
+        }
+
+        String name = text(json, "name");
+        List<String> lines = new ArrayList<>();
+        if (json.get("tooltip") instanceof JsonArray several) for (JsonElement line : several) lines.add(text(line, "tooltip"));
+        else if (json.has("tooltip")) lines.add(text(json, "tooltip"));
+
+        ResourceLocation requires = id(json, "requires", false);
+        if (requires != null && !advancements.test(requires)) problem(place + ".requires", "there is no advancement " + requires + "; the entry stays locked for everyone");
+        String requiresText = text(json, "requires_text");
+        if (requiresText != null && requires == null) problem(place + ".requires_text", "has no effect without \"requires\"");
+
+        String id = text(json, "id");
+        if (id != null && id.isBlank()) throw new Wrong("\"id\" must not be empty");
+        TraderEntry entry = new TraderEntry(id == null ? idBase + what : id, buys, goods, count, price, extra,
+            json.has("limit") ? (Integer) whole(json, "limit", 1, MAX_NUMBER) : original ? null : (Integer) Defaults.limit(buys),
+            json.has("xp") ? (Integer) whole(json, "xp", 0, MAX_NUMBER) : original ? null : (Integer) defaults.xp(buys),
+            json.has("price_multiplier") ? (Float) decimal(json, "price_multiplier") : original ? null : (Float) defaults.priceMultiplier(),
+            weight, name, List.copyOf(lines), requires, requiresText, json);
+        return new Draft(entry, place, id != null, "" + sorted(json.get("count")) + sorted(json.get("price")) + sorted(json.get("extra")));
+    }
+
+    // ---------------------------------------------------------------- items
+
+    private Goods.Single item(JsonObject json) throws Wrong, MissingMod {
+        String text = text(json, "item");
+        if (text == null) throw new Wrong("expected \"item\": \"minecraft:bread\"");
+        int bracket = text.indexOf('[');
+        String name = bracket < 0 ? text : text.substring(0, bracket);
+        ResourceLocation id = ResourceLocation.tryParse(name);
+        if (id == null) throw new Wrong("\"item\": expected a name like \"minecraft:bread\", found \"" + name + "\"");
+        if (!BuiltInRegistries.ITEM.containsKey(id)) {
+            if (isMissingMod(id)) throw new MissingMod(id.getNamespace());
+            throw new Wrong("\"item\": there is no item " + id);
+        }
+        Holder<Item> item = BuiltInRegistries.ITEM.getHolder(id).orElseThrow();
+        if (item.value() == Items.AIR) throw new Wrong("\"item\": air cannot be traded");
+        if (bracket < 0) return new Goods.Single(item, checked(item, components(json)));
+        if (json.has("components")) throw new Wrong("use either \"components\" or [ ... ] behind the item, not both");
+        try {
+            StringReader reader = new StringReader(text);
+            DataComponentPatch data = new ItemParser(registries).parse(reader).components();
+            if (reader.canRead()) throw new Wrong("\"item\": unexpected \"" + reader.getRemaining() + "\" at the end");
+            return new Goods.Single(item, data);
+        } catch (CommandSyntaxException e) {
+            throw new Wrong("\"item\": " + e.getMessage());
+        }
+    }
+
+    private static DataComponentPatch checked(Holder<Item> item, DataComponentPatch data) throws Wrong {
+        DataResult<?> valid = ItemStack.validateComponents(new ItemStack(item, 1, data).getComponents());
+        if (valid.isError()) throw new Wrong("\"components\": " + valid.error().orElseThrow().message());
+        return data;
+    }
+
+    private DataComponentPatch components(JsonObject json) throws Wrong {
+        if (!json.has("components")) return DataComponentPatch.EMPTY;
+        DataResult<DataComponentPatch> data = DataComponentPatch.CODEC.parse(registries.createSerializationContext(JsonOps.INSTANCE), json.get("components"));
+        return data.result().orElseThrow(() -> new Wrong("\"components\": " + data.error().orElseThrow().message()));
+    }
+
+    private static String name(Holder<Item> item) {
+        return "" + BuiltInRegistries.ITEM.getKey(item.value());
+    }
+
+    private static void limitStack(Goods.Single single, int count, String key) throws Wrong {
+        int most = new ItemStack(single.item(), 1, single.data()).getMaxStackSize();
+        if (count > most) throw new Wrong("\"" + key + "\": expected a whole number from 1 to " + most + ", more of " + name(single.item()) + " do not fit into one slot");
+    }
+
+    private TagKey<Item> tag(JsonObject json, String place, int count, boolean buys) throws Wrong, MissingMod {
+        String text = text(json, "tag");
+        ResourceLocation id = text == null ? null : ResourceLocation.tryParse(text.startsWith("#") ? text.substring(1) : text);
+        if (id == null) throw new Wrong("\"tag\": expected a name like \"c:crops\", found " + json.get("tag"));
+        TagKey<Item> tag = TagKey.create(Registries.ITEM, id);
+        long all = BuiltInRegistries.ITEM.getTag(tag).map(items -> items.stream().count()).orElse(0L);
+        if (all == 0) {
+            if (!id.getNamespace().equals("c") && isMissingMod(id)) throw new MissingMod(id.getNamespace());
+            throw new Wrong("\"tag\": there is no item tag " + id + ", or it is empty");
+        }
+        int fitting = TraderEntry.items(tag, count).size();
+        if (fitting == 0) throw new Wrong("\"count\": no item of the tag " + id + " stacks up to " + count);
+        if (buys && fitting > TraderEntry.MAX_TAG_ITEMS) {
+            problem(place + ".tag", "the tag " + id + " has " + fitting + " items, only the first " + TraderEntry.MAX_TAG_ITEMS + " are bought; use a smaller tag");
+        }
+        if (fitting < all) problem(place + ".count", (all - fitting) + " items of the tag " + id + " are left out, they do not stack up to " + count);
+        return tag;
+    }
+
+    private List<ItemCost> extra(JsonObject json) throws Wrong, MissingMod {
+        JsonElement extra = json.get("extra");
+        if (extra == null) return List.of();
+        List<ItemCost> costs = new ArrayList<>();
+        for (JsonElement one : extra instanceof JsonArray several ? several.asList() : List.of(extra)) {
+            JsonObject cost;
+            if (one instanceof JsonObject object) cost = object;
+            else if (one instanceof JsonPrimitive name && name.isString()) {
+                cost = new JsonObject();
+                cost.add("item", name);
+            } else throw new Wrong("\"extra\": expected { \"item\": \"minecraft:gold_ingot\", \"count\": 2 }, found " + one);
+            for (String key : cost.keySet()) if (!COST_KEYS.contains(key)) throw new Wrong("\"extra\": only \"item\", \"count\" and \"components\" are possible, found \"" + key + "\"");
+            Goods.Single single = item(cost);
+            int count = cost.has("count") ? whole(cost, "count", 1, 99) : 1;
+            limitStack(single, count, "extra.count");
+            costs.add(TraderEntry.cost(single.item(), count, single.data()));
+        }
+        return costs;
+    }
+
+    static boolean isMissingMod(ResourceLocation id) {
+        return !id.getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE) && !Services.PLATFORM.isModLoaded(id.getNamespace());
+    }
+
+    // ---------------------------------------------------------------- values
+
+    /** Reports settings that mean nothing here. They stay in the file, a newer version may know them. */
+    private void unknown(JsonObject json, Set<String> known, String prefix, Set<String> wrongHere, String why) {
+        for (String key : new TreeSet<>(json.keySet())) {
+            if (wrongHere.contains(key)) problem(prefix + key, "not used: " + why);
+            else if (!known.contains(key)) problem(prefix + key, "unknown setting, not used");
+        }
+    }
+
+    @Nullable
+    private static JsonObject object(JsonObject json, String key) throws Wrong {
+        JsonElement value = json.get(key);
+        if (value == null || value instanceof JsonObject) return (JsonObject) value;
+        throw new Wrong("\"" + key + "\": expected { ... }");
+    }
+
+    @Nullable
+    private static String text(JsonObject json, String key) throws Wrong {
+        return json.has(key) ? text(json.get(key), key) : null;
+    }
+
+    private static String text(JsonElement value, String key) throws Wrong {
+        if (value instanceof JsonPrimitive text && text.isString()) return text.getAsString();
+        throw new Wrong("\"" + key + "\": expected text in quotes, found " + value);
+    }
+
+    @Nullable
+    private static ResourceLocation id(JsonObject json, String key, boolean needed) throws Wrong {
+        String text = text(json, key);
+        if (text == null && !needed) return null;
+        ResourceLocation id = text == null ? null : ResourceLocation.tryParse(text);
+        if (id == null) throw new Wrong("\"" + key + "\": expected a name like \"minecraft:" + (key.equals("trader") ? "farmer" : "nether/root") + "\"" + (text == null ? "" : ", found \"" + text + "\""));
+        return id;
+    }
+
+    private static int whole(JsonObject json, String key, int min, int max) throws Wrong {
+        try {
+            return whole(json.get(key), min, max);
+        } catch (Wrong e) {
+            throw new Wrong("\"" + key + "\": " + e.getMessage());
+        }
+    }
+
+    private static int whole(JsonElement value, int min, int max) throws Wrong {
+        if (value instanceof JsonPrimitive number && number.isNumber()) {
+            double exact = number.getAsDouble();
+            if (exact == Math.rint(exact) && exact >= min && exact <= max) return (int) exact;
+        }
+        throw new Wrong("expected a whole number from " + min + " to " + max + ", found " + value);
+    }
+
+    private static float decimal(JsonObject json, String key) throws Wrong {
+        if (json.get(key) instanceof JsonPrimitive number && number.isNumber() && number.getAsFloat() >= 0 && number.getAsFloat() <= 100) return number.getAsFloat();
+        throw new Wrong("\"" + key + "\": expected a number from 0 to 100, found " + json.get(key));
+    }
+
+    // ---------------------------------------------------------------- ids
+
+    private String sum(DataComponentPatch data) {
+        if (data.isEmpty()) return "";
+        return "~" + DataComponentPatch.CODEC.encodeStart(registries.createSerializationContext(JsonOps.INSTANCE), data).result().map(json -> sum("" + sorted(json))).orElse("?");
+    }
+
+    /** The same content always gives the same text, no matter in which order it was written. */
+    @Nullable
+    private static JsonElement sorted(@Nullable JsonElement json) {
+        if (json instanceof JsonArray array) {
+            JsonArray sorted = new JsonArray();
+            array.forEach(value -> sorted.add(sorted(value)));
+            return sorted;
+        }
+        if (!(json instanceof JsonObject object)) return json;
+        JsonObject sorted = new JsonObject();
+        for (String key : new TreeSet<>(object.keySet())) sorted.add(key, sorted(object.get(key)));
+        return sorted;
+    }
+
+    static String sum(String text) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(text.getBytes(StandardCharsets.UTF_8)), 0, 4);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}

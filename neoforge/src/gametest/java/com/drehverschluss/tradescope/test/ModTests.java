@@ -30,7 +30,10 @@ final class ModTests {
         TestList.add("h1_throws_an_exception", scene -> interfering(scene, false, event -> { throw new IllegalStateException("on purpose"); }));
         TestList.add("h1_kills_the_player", scene -> {
             scene.level.getGameRules().getRule(GameRules.RULE_KEEPINVENTORY).set(Mods.loaded("tombstone") || Mods.loaded("quark"), null);
-            interfering(scene, true, event -> event.getEntity().kill());
+            interfering(scene, true, event -> {
+                event.getEntity().kill();
+                Mods.removeGifts(event.getEntity());
+            });
         });
         TestList.add("h1_removes_the_merchant", scene -> interfering(scene, true, event -> ((Villager) event.getAbstractVillager()).discard()));
         TestList.add("h1_empties_the_offers", ModTests::emptiesOffers);

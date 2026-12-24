@@ -11,7 +11,7 @@ import net.minecraft.world.inventory.MerchantMenu;
 /** Requests of the clients, handled on the server thread one after the other. Every request gets an answer. */
 public final class TradeNetwork {
     /** Raise it when a packet changes. */
-    public static final String VERSION = "3";
+    public static final String VERSION = "4";
 
     private TradeNetwork() {}
 
@@ -37,7 +37,12 @@ public final class TradeNetwork {
         if (MerchantSession.closed(menu)) player.inventoryMenu.sendAllDataToRemote();
     }
 
+    /** Something about the offers has changed without a request of the player. */
+    public static void sendUpdate(ServerPlayer player) {
+        Services.NETWORK.sendToPlayer(player, TraderState.of(player, player.containerMenu.containerId, TradeReason.OK, true));
+    }
+
     private static void answer(ServerPlayer player, int containerId, TradeReason reason) {
-        Services.NETWORK.sendToPlayer(player, TraderState.of(player, containerId, reason));
+        Services.NETWORK.sendToPlayer(player, TraderState.of(player, containerId, reason, false));
     }
 }

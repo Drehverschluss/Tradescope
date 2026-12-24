@@ -10,12 +10,15 @@ import net.minecraft.network.protocol.common.ClientboundDisconnectPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerClosePacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
+import net.minecraft.network.protocol.game.ClientboundMerchantOffersPacket;
 import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket;
 import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.trading.MerchantOffers;
 import net.neoforged.neoforge.network.payload.AdvancedOpenScreenPayload;
 
 /** What the client of an artificial player shows: built only from the packets the server sent. Finds ghost items. */
@@ -32,6 +35,12 @@ final class Mirror {
     private int[] other = {};
     /** Answers of Tradescope, oldest first. */
     final List<TraderState> answers = new ArrayList<>();
+    /** The merchant as Tradescope sees it now, also from messages nobody asked for. */
+    TraderState state;
+    int updates;
+    /** What the vanilla window shows. */
+    MerchantOffers vanilla = new MerchantOffers();
+    final List<String> chat = new ArrayList<>();
     String disconnected;
 
     Mirror() {
@@ -87,7 +96,13 @@ final class Mirror {
                 else if (slot.getContainerId() == -2) inventory[slot.getSlot()] = slot.getItem();
                 else if (slot.getContainerId() == 0 || slot.getContainerId() == menu) set(slot.getContainerId(), slot.getSlot(), slot.getItem());
             }
-            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof TraderState state -> answers.add(state);
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof TraderState now -> {
+                state = now;
+                if (now.update()) updates++;
+                else answers.add(now);
+            }
+            case ClientboundMerchantOffersPacket offers -> vanilla = offers.getOffers();
+            case ClientboundSystemChatPacket message -> chat.add(message.content().getString());
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof AdvancedOpenScreenPayload open -> { // windows of other mods
                 closed();
                 menu = open.windowId();

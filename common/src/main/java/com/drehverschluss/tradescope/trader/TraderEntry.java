@@ -1,0 +1,158 @@
+package com.drehverschluss.tradescope.trader;
+
+import com.drehverschluss.tradescope.Constants;
+import com.google.gson.JsonObject;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import javax.annotation.Nullable;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.component.DataComponentPredicate;
+import net.minecraft.core.component.PatchedDataComponentMap;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.trading.ItemCost;
+import net.minecraft.world.item.trading.Merchant;
+import net.minecraft.world.item.trading.MerchantOffer;
+
+/**
+ * One line of a trader file: something the trader sells or wants.
+ *
+ * @param id           lasting name of the entry within the file, see {@link TraderFileReader}
+ * @param buys         the trader wants it (otherwise sells it)
+ * @param count        pieces per trade; for {@link Goods.Original} not used
+ * @param price        emeralds, null if there are none or an original entry keeps its price
+ * @param extra        what the player gives besides the emeralds
+ * @param limit        trades until the stock is used up, null keeps the one of an original entry; the same for the next two
+ * @param weight       how often it is drawn compared to others
+ * @param name         own line below the item tooltip in the trade window, text or translation key
+ * @param tooltip      more such lines
+ * @param requires     advancement a player needs
+ * @param requiresText own reason why it is locked
+ * @param raw          the entry as it was written
+ */
+public record TraderEntry(String id, boolean buys, Goods goods, int count, @Nullable Integer price, List<ItemCost> extra, @Nullable Integer limit, @Nullable Integer xp,
+                          @Nullable Float priceMultiplier, int weight, @Nullable String name, List<String> tooltip, @Nullable ResourceLocation requires, @Nullable String requiresText, JsonObject raw) {
+    /** More items of a tag are not bought, the list of the trader would become endless. */
+    public static final int MAX_TAG_ITEMS = 16;
+
+    public sealed interface Goods {
+        record Single(Holder<Item> item, DataComponentPatch data) implements Goods {}
+        /** Wanted: every item, each in its own offer. Sold: one of them at random. */
+        record Tag(TagKey<Item> tag, DataComponentPatch data) implements Goods {}
+        /** An offer the game or a mod makes, with everything random about it. */
+        record Original(String key) implements Goods {}
+    }
+
+    OfferMark mark() {
+        return new OfferMark(id, requires != null);
+    }
+
+    static ItemCost cost(Holder<Item> item, int count, DataComponentPatch data) {
+        DataComponentMap map = PatchedDataComponentMap.fromPatch(DataComponentMap.EMPTY, data);
+        return new ItemCost(item, count, data.isEmpty() ? DataComponentPredicate.EMPTY : DataComponentPredicate.allOf(map));
+    }
+
+    /** The items of a tag that can be traded with this count, in the order of the tag. Empty if the tag does not exist (any more). */
+    static List<Holder<Item>> items(TagKey<Item> tag, int count) {
+        return BuiltInRegistries.ITEM.getTag(tag).stream().flatMap(HolderSet::stream).filter(item -> item.value() != Items.AIR && item.value().getDefaultMaxStackSize() >= count).toList();
+    }
+
+    /** New offers for this entry; none if there is nothing to offer at the moment. */
+    List<MerchantOffer> roll(ResourceLocation trader, Merchant merchant, RandomSource random) {
+        List<MerchantOffer> offers = new ArrayList<>();
+        switch (goods) {
+            case Goods.Single single -> offers.add(offer(single.item(), single.data(), 0, 0));
+            case Goods.Tag tag -> {
+                List<Holder<Item>> items = items(tag.tag(), count);
+                if (buys) items.stream().limit(MAX_TAG_ITEMS).forEach(item -> offers.add(offer(item, tag.data(), 0, 0)));
+                else if (!items.isEmpty()) offers.add(offer(items.get(random.nextInt(items.size())), tag.data(), 0, 0));
+            }
+            case Goods.Original original -> {
+                MerchantOffer offer = null;
+                try {
+                    offer = OriginalOffers.find(trader, merchant, original.key()).map(found -> found.create(merchant, random)).orElse(null);
+                } catch (RuntimeException | LinkageError e) {
+                    Constants.LOG.warn("The original offer {} of {} failed: {}", original.key(), trader, e.toString());
+                }
+                if (offer != null) offers.add(changed(offer, 0, offer.getDemand()));
+            }
+        }
+        for (MerchantOffer offer : offers) OfferMark.set(offer, mark());
+        return offers;
+    }
+
+    private MerchantOffer offer(Holder<Item> item, DataComponentPatch data, int uses, int demand) {
+        ItemStack goods = new ItemStack(item, count, data);
+        List<ItemCost> costs = new ArrayList<>();
+        if (buys) costs.add(cost(item, count, data));
+        else if (price != null) for (int open = price; open > 0; open -= 64) costs.add(new ItemCost(Items.EMERALD, Math.min(64, open)));
+        costs.addAll(extra);
+        return new MerchantOffer(costs.getFirst(), costs.size() > 1 ? Optional.of(costs.get(1)) : Optional.empty(), buys ? new ItemStack(Items.EMERALD, price) : goods,
+            uses, limit, xp, priceMultiplier, demand);
+    }
+
+    /** An original offer with the values this entry sets itself. */
+    private MerchantOffer changed(MerchantOffer offer, int uses, int demand) {
+        if (price == null && limit == null && xp == null && priceMultiplier == null) return offer;
+        ItemCost first = offer.getItemCostA();
+        Optional<ItemCost> second = offer.getItemCostB();
+        ItemStack result = offer.getResult();
+        if (price != null && buys) result = new ItemStack(Items.EMERALD, price);
+        else if (price != null) {
+            Optional<ItemCost> item = first.itemStack().is(Items.EMERALD) ? second.filter(cost -> !cost.itemStack().is(Items.EMERALD)) : Optional.of(first);
+            first = new ItemCost(Items.EMERALD, Math.min(64, price));
+            second = price > 64 ? Optional.of(new ItemCost(Items.EMERALD, price - 64)) : item;
+        }
+        return new MerchantOffer(first, second, result, uses, limit == null ? offer.getMaxUses() : limit, xp == null ? offer.getXp() : xp,
+            priceMultiplier == null ? offer.getPriceMultiplier() : priceMultiplier, demand);
+    }
+
+    /**
+     * An offer that was rolled from this entry earlier, with the price and the limit the entry has now. The used stock, the demand
+     * and the share of a discount stay.
+     *
+     * @return null if nothing changes, also if the entry is about another item now: new goods only come with the next roll
+     */
+    @Nullable
+    MerchantOffer renewed(MerchantOffer old, Merchant merchant) {
+        int demand = merchant instanceof Villager ? old.getDemand() : 0; // nobody else has one, Goblin Traders mixes it up with the experience when it loads
+        MerchantOffer now = switch (goods) {
+            case Goods.Single single when same(old, single.item(), single.data()) -> offer(single.item(), single.data(), old.getUses(), demand);
+            case Goods.Tag tag when buys && same(old, old.getItemCostA().item(), tag.data()) && old.getBaseCostA().is(tag.tag())
+                || !buys && same(old, old.getResult().getItemHolder(), tag.data()) && old.getResult().is(tag.tag()) ->
+                offer(buys ? old.getItemCostA().item() : old.getResult().getItemHolder(), tag.data(), old.getUses(), demand);
+            case Goods.Original original when buys == old.getResult().is(Items.EMERALD) -> changed(old, old.getUses(), demand);
+            default -> old;
+        };
+        if (now == old || sameTerms(now, old)) {
+            if (!mark().equals(OfferMark.of(old))) OfferMark.set(old, mark());
+            return null;
+        }
+        now.setSpecialPriceDiff(Math.round((float) old.getSpecialPriceDiff() * now.getBaseCostA().getCount() / old.getBaseCostA().getCount()));
+        OfferMark.set(now, mark());
+        return now;
+    }
+
+    private boolean same(MerchantOffer old, Holder<Item> item, DataComponentPatch data) {
+        return ItemStack.isSameItemSameComponents(buys ? old.getBaseCostA() : old.getResult(), buys ? cost(item, 1, data).itemStack() : new ItemStack(item, 1, data));
+    }
+
+    static boolean sameTerms(MerchantOffer a, MerchantOffer b) {
+        return sameCost(Optional.of(a.getItemCostA()), Optional.of(b.getItemCostA())) && sameCost(a.getItemCostB(), b.getItemCostB()) && ItemStack.matches(a.getResult(), b.getResult())
+            && a.getMaxUses() == b.getMaxUses() && a.getXp() == b.getXp() && a.getPriceMultiplier() == b.getPriceMultiplier();
+    }
+
+    private static boolean sameCost(Optional<ItemCost> a, Optional<ItemCost> b) {
+        return a.isPresent() == b.isPresent() && (a.isEmpty() || a.get().item().equals(b.get().item()) && a.get().count() == b.get().count() && a.get().components().equals(b.get().components()));
+    }
+}

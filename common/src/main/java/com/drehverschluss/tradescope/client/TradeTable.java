@@ -4,8 +4,9 @@ import com.drehverschluss.tradescope.inventory.InventoryDraft;
 import com.drehverschluss.tradescope.network.TradeRequest;
 import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.Fraction;
-import com.drehverschluss.tradescope.trade.ItemPicker;
 import com.drehverschluss.tradescope.trade.ItemPicker.Clicked;
+import com.drehverschluss.tradescope.trade.ItemPicker;
+import com.drehverschluss.tradescope.trade.OfferInfo;
 import com.drehverschluss.tradescope.trade.OfferTerms;
 import com.drehverschluss.tradescope.trade.SlotUse;
 import com.drehverschluss.tradescope.trade.TradeLine;
@@ -66,7 +67,9 @@ public final class TradeTable {
     private List<ItemStack> inventory = List.of();
     private List<TradeLine> lines = List.of();
     private InventoryDraft left = new InventoryDraft(List.of());
-    private TradePlan plan = TradePlan.create(currency, offers, inventory, lines);
+    private TradePlan plan = TradePlan.create(currency, offers, Set.of(), inventory, lines);
+    /** What a trader file says about single offers. */
+    private Map<Integer, OfferInfo> infos = Map.of();
     private UsualAmounts usual = new UsualAmounts(Fraction.ZERO, Fraction.ZERO);
     /** Items on the table that are in no slot any more. */
     private boolean incomplete;
@@ -78,7 +81,7 @@ public final class TradeTable {
      *
      * @return false if the offers on the table are no longer the ones the player chose; the table is empty then
      */
-    public boolean update(MerchantOffers newOffers, List<ItemStack> newInventory, RegistryAccess registries) {
+    public boolean update(MerchantOffers newOffers, Map<Integer, OfferInfo> newInfos, List<ItemStack> newInventory, RegistryAccess registries) {
         boolean same = true;
         if (newOffers != offers) {
             same = lines.stream().allMatch(line -> line.offer() < newOffers.size() && line.matches(newOffers.get(line.offer()), registries));
@@ -87,6 +90,7 @@ public final class TradeTable {
             return true;
         }
         offers = newOffers;
+        infos = newInfos;
         inventory = newInventory.stream().map(ItemStack::copy).toList();
         findAgain(false);
         calculate();
@@ -173,7 +177,7 @@ public final class TradeTable {
                 if (ItemStack.isSameItemSameComponents(stack, use.item())) left.take(use.slot(), Math.min(use.count(), stack.getCount()));
             }
         }
-        plan = TradePlan.create(currency, offers, inventory, lines);
+        plan = TradePlan.create(currency, offers, locked(), inventory, lines);
         usual = UsualAmounts.of(currency, offers, lines, plan);
         version++;
     }
@@ -210,6 +214,14 @@ public final class TradeTable {
 
     public OfferTerms terms(int offer) {
         return OfferTerms.of(currency, offers.get(offer));
+    }
+
+    public OfferInfo info(int offer) {
+        return infos.getOrDefault(offer, OfferInfo.NONE);
+    }
+
+    private Set<Integer> locked() {
+        return infos.keySet().stream().filter(i -> infos.get(i).isLocked()).collect(Collectors.toSet());
     }
 
     public List<TradeLine> lines() {
@@ -296,6 +308,7 @@ public final class TradeTable {
 
     @Nullable
     private TradeReason refusal(int offer, OfferTerms terms) {
+        if (info(offer).isLocked()) return TradeReason.LOCKED;
         if (terms.stock() <= 0) return TradeReason.SOLD_OUT;
         if (bundles(offer) >= terms.stock()) return TradeReason.NOT_ENOUGH_STOCK;
         return bundles(offer) == 0 && chosen.size() >= TradeRequest.MAX_LINES ? TradeReason.AMOUNT_TOO_LARGE : null;
@@ -364,7 +377,7 @@ public final class TradeTable {
     private TradePlan planWith(int offer, List<List<Part>> more) {
         Map<Integer, List<List<Part>>> all = new LinkedHashMap<>(chosen);
         all.merge(offer, more, (a, b) -> Stream.concat(a.stream(), b.stream()).toList());
-        return TradePlan.create(currency, offers, inventory, all.entrySet().stream().map(e -> line(e.getKey(), e.getValue())).toList());
+        return TradePlan.create(currency, offers, locked(), inventory, all.entrySet().stream().map(e -> line(e.getKey(), e.getValue())).toList());
     }
 
     /** Can the table be settled like this? If money is missing already, it is enough not to need more. */
@@ -375,22 +388,22 @@ public final class TradeTable {
     }
 
     /**
-     * What the merchant can use an item for. Only offers with stock count.
+     * What the merchant can use an item for. Only open offers with stock count.
      *
      * @param buys   offers that pay money for it, the best one first
      * @param swaps  offers that take it for goods, alone or together with money or another item
-     * @param usedUp such offers without stock
+     * @param closed such offers that are locked or without stock
      */
-    public record Demand(List<Integer> buys, List<Integer> swaps, List<Integer> usedUp) {
+    public record Demand(List<Integer> buys, List<Integer> swaps, List<Integer> closed) {
         private static final Demand NONE = new Demand(List.of(), List.of(), List.of());
 
         public boolean isEmpty() {
             return buys.isEmpty() && swaps.isEmpty();
         }
 
-        /** The offers to point at; used up ones only if there is no other. */
+        /** The offers to point at; closed ones only if there is no other. */
         public Set<Integer> offers() {
-            return Stream.of(buys, swaps, isEmpty() ? usedUp : List.<Integer>of()).flatMap(List::stream).collect(Collectors.toSet());
+            return Stream.of(buys, swaps, isEmpty() ? closed : List.<Integer>of()).flatMap(List::stream).collect(Collectors.toSet());
         }
     }
 
@@ -398,10 +411,14 @@ public final class TradeTable {
         ItemStack stack = left.get(slot);
         if (stack.isEmpty() || currency.isMoney(stack)) return Demand.NONE;
         List<Integer> fitting = IntStream.range(0, offers.size()).filter(i -> takes(i, stack) > 0).boxed().toList();
-        List<Integer> buys = fitting.stream().filter(i -> terms(i).stock() > 0 && terms(i).kind() == OfferTerms.Kind.SELL)
+        List<Integer> buys = fitting.stream().filter(i -> isOpen(i) && terms(i).kind() == OfferTerms.Kind.SELL)
             .sorted(Comparator.<Integer, Fraction>comparing(i -> terms(i).balanceFor(1)).reversed()).toList();
-        List<Integer> swaps = fitting.stream().filter(i -> terms(i).stock() > 0 && terms(i).kind() != OfferTerms.Kind.SELL).toList();
-        return new Demand(buys, swaps, fitting.stream().filter(i -> terms(i).stock() <= 0).toList());
+        List<Integer> swaps = fitting.stream().filter(i -> isOpen(i) && terms(i).kind() != OfferTerms.Kind.SELL).toList();
+        return new Demand(buys, swaps, fitting.stream().filter(i -> !isOpen(i)).toList());
+    }
+
+    private boolean isOpen(int offer) {
+        return terms(offer).stock() > 0 && !info(offer).isLocked();
     }
 
     /** How many of this item one bundle of an offer takes, 0 if it does not take the item. */

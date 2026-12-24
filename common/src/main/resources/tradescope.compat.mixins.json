@@ -1,0 +1,14 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.drehverschluss.tradescope.mixin.compat",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "AutoTraderMixin",
+    "GoblinEntityMixin",
+    "GoblinOfferMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

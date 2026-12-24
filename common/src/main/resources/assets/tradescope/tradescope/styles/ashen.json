@@ -21,7 +21,8 @@
     "experience": "tradescope:style/ashen/experience",
     "experience_gain": "tradescope:style/ashen/experience_gain",
     "icon_reroll": "tradescope:icon/reroll",
-    "icon_clear": "tradescope:icon/clear"
+    "icon_clear": "tradescope:icon/clear",
+    "icon_lock": "tradescope:icon/lock"
   },
   "colors": {
     "text": "#EDEBE4",

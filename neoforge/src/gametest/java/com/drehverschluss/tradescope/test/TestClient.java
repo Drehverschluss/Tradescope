@@ -7,6 +7,7 @@ import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.tutorial.TutorialSteps;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.FormattedText;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.GameRules;
@@ -16,8 +17,10 @@ import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.client.event.RenderTooltipEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.apache.commons.io.FileUtils;
 import org.lwjgl.glfw.GLFW;
@@ -35,6 +38,9 @@ public final class TestClient {
         if (MODE.isEmpty()) return;
         ClientInput.active = true;
         NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Post.class, event -> frame());
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, RenderTooltipEvent.GatherComponents.class, event -> {
+            if (!event.getItemStack().isEmpty()) ClientTests.tooltip = event.getTooltipElements().stream().flatMap(line -> line.left().stream()).map(FormattedText::getString).toList();
+        });
     }
 
     private void frame() {

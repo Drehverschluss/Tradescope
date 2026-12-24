@@ -23,6 +23,7 @@ public enum TradeReason {
     BAD_AMOUNT,
     WHOLE_BUNDLES,
     AMOUNT_TOO_LARGE,
+    LOCKED,
     SOLD_OUT,
     NOT_ENOUGH_STOCK,
     ITEMS_MISSING,

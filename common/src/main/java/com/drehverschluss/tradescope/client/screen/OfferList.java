@@ -1,12 +1,14 @@
 package com.drehverschluss.tradescope.client.screen;
 
 import com.drehverschluss.tradescope.client.TradeTable;
+import com.drehverschluss.tradescope.trade.OfferInfo;
 import com.drehverschluss.tradescope.trade.OfferTerms;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.IntStream;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
@@ -43,11 +45,11 @@ final class OfferList {
 
     /** Call when the offers have changed. */
     void offersChanged(String search) {
-        texts = table.offers().stream().map(OfferList::searchText).toList();
+        texts = IntStream.range(0, table.offers().size()).mapToObj(i -> searchText(table.offers().get(i), table.info(i))).toList();
         search(search);
     }
 
-    private static String searchText(MerchantOffer offer) {
+    private static String searchText(MerchantOffer offer, OfferInfo info) {
         Minecraft minecraft = Minecraft.getInstance();
         StringBuilder text = new StringBuilder();
         for (ItemStack stack : new ItemStack[] {offer.getCostA(), offer.getCostB(), offer.getResult()}) {
@@ -55,6 +57,7 @@ final class OfferList {
             // The whole tooltip, so that a book is found by its enchantment.
             stack.getTooltipLines(Item.TooltipContext.of(minecraft.level), minecraft.player, TooltipFlag.NORMAL).forEach(line -> text.append(line.getString()).append('\n'));
         }
+        info.lines().forEach(line -> text.append(line.getString()).append('\n'));
         return text.toString().toLowerCase(Locale.ROOT);
     }
 

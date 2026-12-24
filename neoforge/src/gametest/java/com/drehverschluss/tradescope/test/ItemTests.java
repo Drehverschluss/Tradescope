@@ -171,7 +171,7 @@ final class ItemTests {
         same(bot.offers().stream().map(Deals::text).toList().toString(), offers, "offers");
         // The preview works on copies too: throwing it away leaves the inventory alone.
         String before = Ledger.of(bot.player()).toString();
-        InventoryDraft draft = TradePlan.create(Currency.current(), bot.offers(), bot.player().getInventory().items, List.of(line(bot, BUY_BREAD, 1))).slots();
+        InventoryDraft draft = TradePlan.create(Currency.current(), bot.offers(), java.util.Set.of(), bot.player().getInventory().items, List.of(line(bot, BUY_BREAD, 1))).slots();
         for (int i = 0; i < draft.size(); i++) draft.get(i).setCount(1);
         same(Ledger.of(bot.player()).toString(), before, "inventory after changing a draft");
     }

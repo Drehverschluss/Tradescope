@@ -4,11 +4,13 @@ import com.drehverschluss.tradescope.network.RerollRequest;
 import com.drehverschluss.tradescope.network.TradeRequest;
 import com.drehverschluss.tradescope.network.TraderState;
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.trade.OfferInfo;
 import com.drehverschluss.tradescope.trade.TradeLine;
 import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.world.inventory.MerchantMenu;
 
@@ -55,9 +57,10 @@ public final class ClientTrading {
         if (player == null || !(player.containerMenu instanceof MerchantMenu open) || open.containerId != answer.containerId()) return;
         menu = new WeakReference<>(open);
         state = answer;
-        asked = new WeakReference<>(null);
+        if (!answer.update()) asked = new WeakReference<>(null);
         if (answer.offers().isEmpty()) return;
-        open.setOffers(answer.offers());
+        // The vanilla window is in use if the player has turned ours off. It knows no locks.
+        open.setOffers(Minecraft.getInstance().screen instanceof MerchantScreen ? OfferInfo.forVanilla(answer.offers(), answer.infos()) : answer.offers());
         open.setXp(answer.experience());
         if (answer.level() > 0) open.setMerchantLevel(answer.level());
     }

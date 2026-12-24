@@ -1,0 +1,42 @@
+package com.drehverschluss.tradescope.mixin;
+
+import com.drehverschluss.tradescope.trader.OfferMark;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.mojang.serialization.Codec;
+import javax.annotation.Nullable;
+import net.minecraft.world.item.trading.MerchantOffer;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** An offer remembers the entry of the trader file it came from. */
+@Mixin(MerchantOffer.class)
+abstract class MerchantOfferMixin implements OfferMark.Holder {
+    @Unique
+    @Nullable
+    private OfferMark tradescope$mark;
+
+    @Override
+    @Nullable
+    public OfferMark tradescope$mark() {
+        return tradescope$mark;
+    }
+
+    @Override
+    public void tradescope$mark(@Nullable OfferMark mark) {
+        tradescope$mark = mark;
+    }
+
+    @Inject(method = "<init>(Lnet/minecraft/world/item/trading/MerchantOffer;)V", at = @At("RETURN"))
+    private void tradescope$copyMark(MerchantOffer other, CallbackInfo info) {
+        tradescope$mark = OfferMark.of(other);
+    }
+
+    @ModifyExpressionValue(method = "<clinit>", at = @At(value = "INVOKE",
+        target = "Lcom/mojang/serialization/codecs/RecordCodecBuilder;create(Ljava/util/function/Function;)Lcom/mojang/serialization/Codec;", remap = false))
+    private static Codec<MerchantOffer> tradescope$saveMark(Codec<MerchantOffer> plain) {
+        return OfferMark.saved(plain);
+    }
+}

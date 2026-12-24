@@ -57,6 +57,7 @@ final class Scene implements AutoCloseable {
         for (Bot bot : bots) if (bot.online()) bot.disconnect();
         merchants.forEach(this::remove);
         clearGround();
+        Files.clear(this);
     }
 
     private void remove(Merchant merchant) {
@@ -149,7 +150,7 @@ final class Scene implements AutoCloseable {
     }
 
     /** Stock and first price of an offer. The price is the one before: when a player leaves, the merchant takes back all discounts. */
-    private record State(int uses, ItemStack price) {}
+    private record State(int uses, ItemStack price, boolean locked) {}
 
     private record Before(Ledger ledger, Ledger unpacked, Map<MerchantOffer, State> offers, Map<Merchant, Integer> experience) {
         int bundles(MerchantOffer offer) {
@@ -165,7 +166,7 @@ final class Scene implements AutoCloseable {
         Map<MerchantOffer, State> uses = new IdentityHashMap<>();
         Map<Merchant, Integer> experience = new IdentityHashMap<>();
         for (Merchant merchant : merchants) {
-            for (MerchantOffer offer : merchant.getOffers()) uses.put(offer, new State(offer.getUses(), offer.getCostA()));
+            for (MerchantOffer offer : merchant.getOffers()) uses.put(offer, new State(offer.getUses(), offer.getCostA(), Files.isLocked(merchant, offer)));
             experience.put(merchant, merchant.getVillagerXp());
         }
         return new Before(count(false), count(true), uses, experience);
@@ -182,6 +183,7 @@ final class Scene implements AutoCloseable {
             for (MerchantOffer offer : merchant.getOffers()) {
                 int bundles = before.bundles(offer);
                 if (bundles == 0) continue;
+                check(!before.offers.containsKey(offer) || !before.offers.get(offer).locked, what + ": traded a locked offer: " + Deals.text(offer));
                 check(bundles > 0 && offer.getUses() <= offer.getMaxUses(), what + ": stock " + offer.getUses() + " of " + offer.getMaxUses());
                 ItemStack goods = vanilla ? offer.getResult().copyWithCount(Math.min(offer.getResult().getCount(), offer.getResult().getMaxStackSize())) : offer.getResult();
                 booked.add(new Ledger.Booked(before.price(offer), offer.getCostB(), goods, bundles));

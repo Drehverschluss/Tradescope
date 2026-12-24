@@ -76,6 +76,7 @@ final class Bot {
         try {
             Path players = level.getServer().getWorldPath(LevelResource.PLAYER_DATA_DIR);
             for (String end : new String[] {".dat", ".dat_old"}) Files.deleteIfExists(players.resolve(profile.getId() + end));
+            Files.deleteIfExists(level.getServer().getWorldPath(LevelResource.PLAYER_ADVANCEMENTS_DIR).resolve(profile.getId() + ".json"));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -242,7 +243,7 @@ final class Bot {
     void die() {
         player().setHealth(0);
         player().die(player().damageSources().genericKill());
-        Mods.removeGifts(this); // Tombstone gives the player something for dying
+        Mods.removeGifts(player()); // Tombstone gives the player something for dying
     }
 
     void respawn() {

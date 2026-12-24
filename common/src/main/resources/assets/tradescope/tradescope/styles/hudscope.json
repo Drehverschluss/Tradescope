@@ -26,7 +26,8 @@
     "experience": "tradescope:style/hudscope/experience",
     "experience_gain": "tradescope:style/hudscope/experience_gain",
     "icon_reroll": "tradescope:icon/reroll",
-    "icon_clear": "tradescope:icon/clear"
+    "icon_clear": "tradescope:icon/clear",
+    "icon_lock": "tradescope:icon/lock"
   },
   "colors": {
     "text": "#F0DCCB",

@@ -11,6 +11,13 @@ displayURL="https://github.com/Drehverschluss/Tradescope"
 authors="${mod_authors}"
 description='''${mod_description}'''
 
+[[mixins]]
+config="${mod_id}.mixins.json"
+
+# Other mods, each part does nothing without its mod
+[[mixins]]
+config="${mod_id}.compat.mixins.json"
+
 [[dependencies.${mod_id}]]
     modId="neoforge"
     type="required"

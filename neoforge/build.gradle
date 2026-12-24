@@ -40,10 +40,12 @@ neoForge {
         // ./gradlew :neoforge:runGameTestServer runs all tests without a window and fails if one of them fails.
         gameTestServer {
             type = 'gameTestServer'
-            gameDirectory = rootProject.file('run/tests/gametest')
+            // Some of the tests: -Ptradescope.only=m (names that start like this, several with commas). With -Ptradescope.folder=<name>
+            // it gets a folder of its own, so several parts can run at the same time.
+            gameDirectory = rootProject.file('run/tests/' + (project.findProperty('tradescope.folder') ?: 'gametest'))
             systemProperty 'neoforge.enabledGameTestNamespaces', 'tradescope_tests'
             // Repeat one random sequence: -Ptradescope.seed=<seed> -Ptradescope.sequences=1
-            ['tradescope.seed', 'tradescope.sequences'].each { if (project.hasProperty(it)) systemProperty it, project.property(it) }
+            ['tradescope.seed', 'tradescope.sequences', 'tradescope.only'].each { if (project.hasProperty(it)) systemProperty it, project.property(it) }
         }
         // The tests that need a real client, see tradeTests below. A small game window opens and closes by itself.
         def testClient = { run, folder, mode ->

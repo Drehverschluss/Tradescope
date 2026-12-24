@@ -94,8 +94,10 @@ final class Mods {
         return true;
     }
 
-    static void removeGifts(Bot bot) {
-        for (int i = 0; i < 41; i++) if (BuiltInRegistries.ITEM.getKey(bot.item(i).getItem()).getNamespace().equals("tombstone")) bot.set(i, ItemStack.EMPTY);
+    /** Tombstone rewards the first death of a player. */
+    static void removeGifts(net.minecraft.world.entity.player.Player player) {
+        var inventory = player.getInventory();
+        for (int i = 0; i < 41; i++) if (BuiltInRegistries.ITEM.getKey(inventory.getItem(i).getItem()).getNamespace().equals("tombstone")) inventory.setItem(i, ItemStack.EMPTY);
     }
 
     // ---------------------------------------------------------------- Easy Villagers

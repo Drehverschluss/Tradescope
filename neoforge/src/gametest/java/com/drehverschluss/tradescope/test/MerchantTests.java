@@ -49,6 +49,7 @@ final class MerchantTests {
         TestList.add("e5_reroll_with_offers_without_experience", MerchantTests::rerollWithoutExperience);
         TestList.add("e6_restock_during_a_trade", MerchantTests::restock);
         TestList.add("e6_vanilla_gives_the_result_for_free", MerchantTests::vanillaRestock);
+        TestList.add("b5_vanilla_loses_goods_without_room", MerchantTests::vanillaWithoutRoom);
         TestList.add("e_client_without_tradescope", MerchantTests::withoutTradescope);
         TestList.add("e_like_vanilla", MerchantTests::likeVanilla);
         for (String type : new String[] {"minecraft:wandering_trader", "goblintraders:goblin_trader", "goblintraders:vein_goblin_trader", "tombstone:grave_guardian"}) {
@@ -294,6 +295,38 @@ final class MerchantTests {
         bot.click(2, 0, ClickType.QUICK_MOVE);
         long left = Ledger.of(bot.player()).money(), got = Ledger.of(bot.player()).count(Items.DIAMOND_SWORD);
         TestMod.LOG.info("[FOREIGN] vanilla menu, price went up before the result was taken: {} sword for {} emeralds", got, 40 - left);
+        bot.close();
+    }
+
+    /** Is there room for a part of the goods, but not for everything the payment in the vanilla menu is enough for? */
+    static boolean vanillaLosesGoods(Bot bot) {
+        if (!(bot.player().containerMenu instanceof net.minecraft.world.inventory.MerchantMenu menu)) return false;
+        ItemStack goods = menu.getSlot(2).getItem();
+        int room = 0;
+        for (int i = 0; i < 36; i++) {
+            ItemStack stack = bot.item(i);
+            room += stack.isEmpty() ? goods.getMaxStackSize() : ItemStack.isSameItemSameComponents(stack, goods) ? Math.max(0, stack.getMaxStackSize() - stack.getCount()) : 0;
+        }
+        return goods.getCount() > 1 && room > 0 && room < goods.getCount() * Math.max(menu.getSlot(0).getItem().getCount(), menu.getSlot(1).getItem().getCount());
+    }
+
+    /**
+     * A bug of vanilla: a shift click on the result with room for only a part of it. The rest stays in the slot, is overwritten by
+     * the next result and is lost. Tradescope refuses the trade in the same situation.
+     */
+    private static void vanillaWithoutRoom(Scene scene) {
+        Bot bot = scene.customer();
+        bot.player().getInventory().clearContent();
+        bot.set(9, new ItemStack(Items.EMERALD, 2)).set(10, new ItemStack(Items.BREAD, 62));
+        bot.fill(new ItemStack(Items.DIRT));
+        bot.tick();
+        scene.trade("no room", bot, TradeReason.INVENTORY_FULL, line(bot, BUY_BREAD, 1));
+        bot.selectOffer(BUY_BREAD);
+        bot.set(9, new ItemStack(Items.DIRT, 64));
+        check(vanillaLosesGoods(bot), "the situation is recognized");
+        bot.click(2, 0, ClickType.QUICK_MOVE);
+        long bread = Ledger.of(bot.player()).count(Items.BREAD) - 62;
+        TestMod.LOG.info("[FOREIGN] vanilla menu, shift click with room for 2: paid for {}, got {} bread", bot.offers().get(BUY_BREAD).getUses() * 6, bread);
         bot.close();
     }
 

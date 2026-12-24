@@ -1,0 +1,149 @@
+# Trader files
+
+A trader file says what one trader sells and wants. Without a file every trader keeps the offers of the game or of its mod, nothing changes.
+
+## Quick start
+
+1. In a world with cheats, type `/tradescope export minecraft:farmer`. This writes `config/tradescope/traders/minecraft_farmer.json` with everything the farmer offers now. `/tradescope export all` does it for every known trader. Existing files are never overwritten.
+2. Change the file with a text editor.
+3. Type `/reload`. If something is wrong, you see it in the chat, and in the log with the file, the place and what was expected.
+
+A short file looks like this. The farmer sells bread or cake on level 1 and buys wheat, everything else stays as it was:
+
+```json
+{
+  "trader": "minecraft:farmer",
+  "levels": {
+    "1": {
+      "pick_sells": 1,
+      "sells": [
+        { "item": "minecraft:bread", "count": 6, "price": 1 },
+        { "item": "minecraft:cake", "price": 3 }
+      ],
+      "buys": [
+        { "item": "minecraft:wheat", "count": 20, "price": 1 }
+      ]
+    }
+  }
+}
+```
+
+## Where the files are
+
+| Place | For |
+|---|---|
+| `config/tradescope/traders/*.json` | Your own pack. Folders inside are fine. |
+| `data/<namespace>/tradescope/traders/*.json` in a data pack | Data packs and mods. With KubeJS: `kubejs/data/<namespace>/tradescope/traders/*.json`. |
+
+The format is the same, and the name of the file does not matter. If both have a file for the same trader, the one in `config` is used and the log says so. Files are read when the world starts and with `/reload`.
+
+## The file
+
+| Setting | Meaning |
+|---|---|
+| `trader` | Required. A profession (`minecraft:farmer`, `morevillagers:hunter`), `minecraft:wandering_trader`, or a goblin of Goblin Traders (`goblintraders:goblin_trader`). |
+| `mode` | `"replace"` (default) replaces the normal offers, `"add"` adds yours to them. |
+| `levels` | For professions: the levels `"1"` to `"5"`. A level that is not in the file keeps its normal offers. Write `"3": {}` for a level without any offers. |
+| `groups` | For traders without levels: groups with any names, all of them are used. If one group is enough, put `sells` and `buys` right into the file. |
+
+## A level or a group
+
+| Setting | Meaning |
+|---|---|
+| `sells`, `buys` | What the trader sells and what the trader wants. |
+| `pick_sells`, `pick_buys` | How many entries are drawn from each list. Missing: all of them. A range like `[2, 4]` is possible. |
+| `pick` | Draws from both lists together, like the game does it. Use it instead of the other two. |
+| `group_chance` | How likely the whole level or group is there, from 0 to 1. Missing: always. |
+
+## An entry
+
+Every entry has exactly one of `item`, `tag` or `original`.
+
+| Setting | Meaning | If it is missing |
+|---|---|---|
+| `item` | The item, also with data the way the game writes it: `"minecraft:potion[potion_contents={potion:\"minecraft:healing\"}]"` | |
+| `components` | The same data as JSON, instead of the brackets | no data |
+| `tag` | An item tag like `"c:crops"`. In `buys` the trader wants every item of the tag, each in its own line, at most 16. In `sells` one of the items is drawn. | |
+| `original` | A normal offer of this trader that stays random, for example enchanted books and treasure maps. The export writes these names. | |
+| `count` | Pieces per trade | 1 |
+| `price` | Always in emeralds. In `sells` what the player pays, in `buys` what the trader pays. 1 to 64, in `sells` without `extra` up to 128. | required, except for a swap |
+| `extra` | Something the player also has to give: `"minecraft:book"` or `{ "item": "minecraft:gold_ingot", "count": 2 }` | nothing |
+| `limit` | Trades until the stock is used up | 12 in `sells`, 16 in `buys` |
+| `xp` | Experience for the villager | like the game: 1, 5, 10, 15, 30 by level in `sells`, 2, 10, 20, 30, 30 in `buys`; 1 for traders without levels |
+| `price_multiplier` | How much demand and reputation change the price | 0.05, for goblins 0 |
+| `chance` | How often it is drawn: `"rare"`, `"normal"` or `"often"`. Normal is 4 times as likely as rare, often is 12 times as likely. | `"normal"` |
+| `name`, `tooltip` | Own lines below the item tooltip, only in the trade window of Tradescope. Text or a translation key, `tooltip` can be a list. The item itself stays as it is. | nothing |
+| `requires` | An advancement the player needs, for example `"minecraft:nether/root"`. Until then the entry is visible but locked, in the vanilla window as well. | open |
+| `requires_text` | Your own reason for the lock. Text or a translation key. | name of the advancement |
+| `id` | A lasting name for the entry, any text that is used only once in the file | made from level, list and item |
+
+### Swaps without emeralds
+
+Leave out `price` and use `extra`. This sells 2 gold ingots for 3 iron ingots:
+
+```json
+{ "item": "minecraft:gold_ingot", "count": 2, "extra": { "item": "minecraft:iron_ingot", "count": 3 } }
+```
+
+Two items are possible with a list: `"extra": [ "minecraft:apple", { "item": "minecraft:stick", "count": 4 } ]`. An offer of the game only has room for two things to give, so it is either emeralds and one extra, or two extras.
+
+### Original offers
+
+`limit`, `xp`, `price_multiplier` and `price` can be set together with `original`, the rest stays random. If an original offer does not exist any more, for example after an update of a mod, the entry is skipped and reported.
+
+### The id
+
+Villagers remember for each offer which entry it came from. That is how a new price or a lock reaches offers that exist already. The order in the file does not matter. If you do not write an id, the entry gets one from its level, list and item. Write your own if you want to move an entry to another level and keep the connection.
+
+If the same item is in one list several times, the ids also depend on price, count and extra. Give such entries an id of their own.
+
+## What happens to villagers that exist already
+
+- New goods come when the villager rolls new offers or reaches the next level.
+- A new price, count or limit applies at once. Used stock, demand and discounts stay.
+- If someone is trading, the window shows the new state, and a trade with the old price is refused.
+- An entry you remove from the file stays with villagers that have it until they roll again. It is not locked any more.
+
+## Mistakes
+
+A mistake never stops the game. The entry is left out, the rest counts. If a level has no usable entry left, it keeps its normal offers. What was locked stays locked while its file has a mistake. Entries of mods that are not installed are skipped without a warning. Settings Tradescope does not know are reported and kept in the file.
+
+## A complete example
+
+```json
+{
+  "trader": "minecraft:cleric",
+  "mode": "replace",
+  "levels": {
+    "1": {
+      "pick_sells": 1,
+      "pick_buys": [1, 2],
+      "sells": [
+        { "item": "minecraft:redstone", "count": 2, "price": 1 },
+        { "item": "minecraft:potion[potion_contents={potion:\"minecraft:healing\"}]", "price": 4, "limit": 6, "chance": "rare" }
+      ],
+      "buys": [
+        { "item": "minecraft:rotten_flesh", "count": 32, "price": 1 },
+        { "tag": "c:ingots/gold", "count": 3, "price": 1, "limit": 12 }
+      ]
+    },
+    "2": {
+      "sells": [
+        {
+          "id": "ghast_tear",
+          "item": "minecraft:ghast_tear",
+          "price": 12,
+          "extra": { "item": "minecraft:gold_ingot", "count": 2 },
+          "limit": 4,
+          "xp": 10,
+          "price_multiplier": 0.2,
+          "name": "Still warm",
+          "tooltip": ["From the far side of the Nether.", "Handle with care."],
+          "requires": "minecraft:nether/root",
+          "requires_text": "Visit the Nether first."
+        }
+      ]
+    }
+  }
+}
+```

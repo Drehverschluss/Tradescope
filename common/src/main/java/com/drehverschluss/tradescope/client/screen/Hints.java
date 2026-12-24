@@ -101,6 +101,7 @@ final class Hints {
 
     /** Why a click puts nothing on the table. */
     static Component refused(TradeTable table, Attempt attempt) {
+        if (attempt.reason() == TradeReason.LOCKED && table.info(attempt.offer()).isLocked()) return table.info(attempt.offer()).lock().get();
         TradeTable.Need need = attempt.reason() == TradeReason.ITEMS_MISSING ? table.need(attempt.offer()) : null;
         if (need != null) return text("hint.missing_items", need.needed() - need.left(), need.item().getHoverName());
         return attempt.reason() == TradeReason.NOT_ENOUGH_STOCK ? text("hint.no_more") : attempt.reason().message();
@@ -116,7 +117,7 @@ final class Hints {
             OfferTerms terms = table.terms(table.lines().get(plan.culprit()).offer());
             lines.add((terms.kind() != OfferTerms.Kind.SELL ? terms.offer().getResult() : terms.itemsA() > 0 ? terms.offer().getCostA() : terms.offer().getCostB()).getHoverName());
         }
-        lines.add(bad(plan.reason().message()));
+        lines.add(bad(plan.reason() == TradeReason.LOCKED ? table.info(table.lines().get(plan.culprit()).offer()).lock().orElse(plan.reason().message()) : plan.reason().message()));
         return lines;
     }
 

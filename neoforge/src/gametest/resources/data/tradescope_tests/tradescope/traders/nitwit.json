@@ -1,0 +1,4 @@
+{
+  "trader": "minecraft:nitwit",
+  "levels": { "1": { "sells": [ { "item": "minecraft:stick", "price": 7 } ] } }
+}

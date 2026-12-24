@@ -25,7 +25,9 @@ public enum StyleSprite {
     EXPERIENCE_GAIN("container/villager/experience_bar_result"),
     /** Icons are white, the style colors "icon" and "icon_disabled" tint them. */
     ICON_REROLL("tradescope:icon/reroll"),
-    ICON_CLEAR("tradescope:icon/clear");
+    ICON_CLEAR("tradescope:icon/clear"),
+    /** On goods that are not unlocked yet. Drawn with its own colors, 8 x 9 pixels. */
+    ICON_LOCK("tradescope:icon/lock");
 
     private final ResourceLocation vanilla;
 

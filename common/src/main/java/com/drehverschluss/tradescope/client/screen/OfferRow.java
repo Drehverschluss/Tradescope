@@ -25,8 +25,9 @@ import net.minecraft.world.item.trading.MerchantOffer;
  * @param stock   what stands in the lower line
  * @param percent discount or surcharge, 0 for no sign; only if the price is also below or above the normal one
  * @param low     the sign stands in the lower line because the prices need the whole upper one
+ * @param locked  the player cannot trade it yet, the lower line says so instead of the stock
  */
-record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting countColor, List<Price> prices, String stock, int percent, boolean good, boolean low) {
+record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting countColor, List<Price> prices, String stock, int percent, boolean good, boolean low, boolean locked) {
     static final int WIDTH = 86, HEIGHT = 18;
     /** Text starts here, right of the slot. */
     private static final int TEXT_X = 21, BADGE_END = WIDTH - 1, GAP = 4;
@@ -73,8 +74,10 @@ record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting co
         boolean low = width(prices) > besideBadge;
 
         String left = TradeScreen.number(terms.stock()), stock = Hints.text("screen.stock", left).getString();
+        boolean locked = table.info(index).isLocked();
+        if (locked) stock = Hints.text("screen.locked").getString();
         if (!TinyFont.canWrite(stock) || TinyFont.width(stock) > (low ? besideBadge : room)) stock = left;
-        return new OfferRow(offer, item, countColor, prices, stock, percent, good, low);
+        return new OfferRow(offer, item, countColor, prices, stock, percent, good, low, locked);
     }
 
     private static Price price(String old, String prefix, ItemStack stack, StyleColor color) {
@@ -104,8 +107,9 @@ record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting co
         if (pointed) graphics.fill(x, y, x + WIDTH, y + HEIGHT, style.color(StyleColor.ROW_POINTED));
         TradeScreen.slots(graphics, style, StyleSprite.SLOT_LIST, x, y, 1, 1);
         screen.item(graphics, item, item.getCount(), countColor, x + 1, y + 1);
-        if (offer.isOutOfStock()) TradeScreen.dim(graphics, style, x + 1, y + 1);
+        if (locked || offer.isOutOfStock()) TradeScreen.dim(graphics, style, x + 1, y + 1);
         if (hovered) TradeScreen.highlight(graphics, x + 1, y + 1);
+        if (locked) TradeScreen.lock(graphics, style, x + 1, y + 1);
 
         int left = x + TEXT_X, top = low ? y + 1 : y + 2; // one pixel of air above a sign in the lower line
         for (Price price : prices) {
@@ -122,7 +126,7 @@ record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting co
             graphics.drawString(font, price.amount(), left + 9, top, style.color(price.color()), style.textShadow());
             left += 9 + font.width(price.amount()) - 1 + GAP;
         }
-        TinyFont.draw(graphics, stock, x + TEXT_X, y + 12, style.color(offer.isOutOfStock() ? StyleColor.PRICE_WORSE : StyleColor.STOCK));
+        TinyFont.draw(graphics, stock, x + TEXT_X, y + 12, style.color(locked || offer.isOutOfStock() ? StyleColor.PRICE_WORSE : StyleColor.STOCK));
         if (percent != 0) Badge.draw(graphics, style, x + badgeStart(), y + (low ? 10 : 5), percent, good);
     }
 }

@@ -1,0 +1,119 @@
+package com.drehverschluss.tradescope.trader;
+
+import com.drehverschluss.tradescope.trade.OfferInfo;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.UUID;
+import javax.annotation.Nullable;
+import net.minecraft.ChatFormatting;
+import net.minecraft.advancements.AdvancementHolder;
+import net.minecraft.advancements.DisplayInfo;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.item.trading.Merchant;
+import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.item.trading.MerchantOffers;
+
+/** Offers a player only gets with an advancement. The server decides, both trade windows only show it. */
+public final class OfferLocks {
+    /** Players whose advancements have changed during this tick. */
+    private static final Set<UUID> CHANGED = new HashSet<>();
+
+    private OfferLocks() {}
+
+    static void clear() {
+        CHANGED.clear();
+    }
+
+    /** Is this offer locked for the player who is trading with the merchant? */
+    public static boolean isLocked(Merchant merchant, MerchantOffer offer) {
+        return OfferMark.of(offer) != null && merchant.getTradingPlayer() instanceof ServerPlayer player && lock(player, merchant, offer) != null;
+    }
+
+    /** Does an offer need an advancement at all? For blocks that trade without a player: nobody is there who could have it. */
+    public static boolean needsPlayer(MerchantOffer offer) {
+        OfferMark mark = OfferMark.of(offer);
+        return mark != null && mark.gated();
+    }
+
+    /** The reason, or null if the offer is open. */
+    @Nullable
+    private static Component lock(ServerPlayer player, Merchant merchant, MerchantOffer offer) {
+        OfferMark mark = OfferMark.of(offer);
+        if (mark == null) return null;
+        TraderEntry entry = TraderFiles.entry(merchant, mark);
+        // A mistake in the file must not open what was locked. Without a file, or without the entry in it, there is no lock.
+        if (entry == null) return mark.gated() && TraderFiles.isDamaged(merchant) ? hidden() : null;
+        if (entry.requires() == null) return null;
+        AdvancementHolder advancement = player.server.getAdvancements().get(entry.requires());
+        if (advancement != null && player.getAdvancements().getOrStartProgress(advancement).isDone()) return null;
+        if (entry.requiresText() != null) return Component.translatable(entry.requiresText()); // a text that is no key stays as it is
+        Optional<DisplayInfo> display = advancement == null ? Optional.empty() : advancement.value().display();
+        return display.filter(info -> !info.isHidden()).<Component>map(info -> TraderFiles.message("lock.advancement", "Needs the advancement \"%s\".", info.getTitle())).orElseGet(OfferLocks::hidden);
+    }
+
+    private static Component hidden() {
+        return TraderFiles.message("lock.hidden", "Not unlocked yet.");
+    }
+
+    /** Everything the files say about the offers of the open menu, by position. */
+    public static Map<Integer, OfferInfo> infos(ServerPlayer player, Merchant merchant, MerchantOffers offers) {
+        Map<Integer, OfferInfo> infos = new TreeMap<>();
+        for (int i = 0; i < offers.size(); i++) {
+            OfferMark mark = OfferMark.of(offers.get(i));
+            if (mark == null) continue;
+            TraderEntry entry = TraderFiles.entry(merchant, mark);
+            OfferInfo info = new OfferInfo(Optional.ofNullable(lock(player, merchant, offers.get(i))), entry == null ? List.of() : lines(entry));
+            if (!info.equals(OfferInfo.NONE)) infos.put(i, info);
+        }
+        return infos;
+    }
+
+    /** A text that is no translation key stays as it is. */
+    private static List<Component> lines(TraderEntry entry) {
+        List<Component> lines = new ArrayList<>();
+        if (entry.name() != null) lines.add(Component.translatable(entry.name()));
+        for (String line : entry.tooltip()) lines.add(Component.translatable(line).withStyle(ChatFormatting.GRAY));
+        return lines;
+    }
+
+    // ---------------------------------------------------------------- changes while a window is open
+
+    /** An advancement has made progress or was taken away. That can happen in the middle of a trade, so it is only noted here. */
+    public static void advancementChanged(ServerPlayer player) {
+        if (player.containerMenu instanceof MerchantMenu) CHANGED.add(player.getUUID());
+    }
+
+    /** At the end of every tick. */
+    public static void tick(MinecraftServer server) {
+        if (CHANGED.isEmpty()) return;
+        for (UUID id : CHANGED) {
+            ServerPlayer player = server.getPlayerList().getPlayer(id);
+            if (player != null && player.containerMenu instanceof MerchantMenu menu
+                && menu.trader.getOffers().stream().map(OfferMark::of).anyMatch(mark -> mark != null && mark.gated())) refresh(player, menu);
+        }
+        CHANGED.clear();
+    }
+
+    static void refreshOpenMenus(MinecraftServer server) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) if (player.containerMenu instanceof MerchantMenu menu) refresh(player, menu);
+    }
+
+    /** The vanilla menu forgets what it has calculated, and the window gets the offers as they are now. */
+    private static void refresh(ServerPlayer player, MerchantMenu menu) {
+        MerchantOffers offers = menu.trader.getOffers();
+        menu.slotsChanged(player.getInventory());
+        menu.broadcastChanges();
+        if (offers.isEmpty()) return;
+        int level = menu.trader instanceof Villager villager ? villager.getVillagerData().getLevel() : 1;
+        player.sendMerchantOffers(menu.containerId, offers, level, menu.trader.getVillagerXp(), menu.trader.showProgressBar(), menu.trader.canRestock());
+    }
+}

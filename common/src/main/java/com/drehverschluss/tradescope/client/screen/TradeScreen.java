@@ -5,10 +5,10 @@ import static com.drehverschluss.tradescope.client.screen.Hints.muted;
 import static com.drehverschluss.tradescope.client.screen.Hints.text;
 
 import com.drehverschluss.tradescope.client.ClientTrading;
-import com.drehverschluss.tradescope.client.TradeTable;
 import com.drehverschluss.tradescope.client.TradeTable.Attempt;
 import com.drehverschluss.tradescope.client.TradeTable.Demand;
 import com.drehverschluss.tradescope.client.TradeTable.Entry;
+import com.drehverschluss.tradescope.client.TradeTable;
 import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
@@ -22,6 +22,7 @@ import com.drehverschluss.tradescope.trade.TradePlan;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -73,6 +74,7 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
     private static final int EXPERIENCE_X = 104, EXPERIENCE_MAX_X = 152, EXPERIENCE_Y = 9, EXPERIENCE_WIDTH = 102, EXPERIENCE_HEIGHT = 5;
     static final int SEARCH_X = 47, SEARCH_Y = 20, SEARCH_WIDTH = 53, SEARCH_HEIGHT = 12, HEADING_Y = 22;
     static final int SCROLLER_X = 97, SCROLLER_Y = 35, SCROLLER_WIDTH = 6, SCROLLER_HEIGHT = 27, SCROLL_TRACK = 143;
+    private static final int LOCK_WIDTH = 8, LOCK_HEIGHT = 9;
     private static final int HIDDEN = -10000;
     private static final ItemStack EMERALD = new ItemStack(Items.EMERALD);
 
@@ -186,10 +188,12 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
             state = answer;
             if (settled) table.clear();
             if (answer != null && !answer.reason().ok()) refuse(answer.reason());
+            else if (answer != null && !answer.update()) refusal = null;
         }
         MerchantOffers before = table.offers();
-        if (!table.update(menu.getOffers(), minecraft.player.getInventory().items, minecraft.player.registryAccess()) && refusal == null) refuse(TradeReason.OFFERS_CHANGED);
+        if (!table.update(menu.getOffers(), state == null ? Map.of() : state.infos(), minecraft.player.getInventory().items, minecraft.player.registryAccess()) && refusal == null) refuse(TradeReason.OFFERS_CHANGED);
         if (table.offers() != before) {
+            if (refusal != null && table.isEmpty()) refusalVersion = -1; // the new offers can come twice, the reason has to stay
             hoverTarget = null; // the same place may be another offer now
             list.offersChanged(search.getValue());
             showNothingFound();
@@ -320,7 +324,10 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
     /** Why a click on this item of the inventory has nothing to do. */
     private Component noUse(int slot) {
         if (table.currency().isMoney(table.left(slot))) return text("hint.is_money");
-        if (demands[slot].isEmpty()) return demands[slot].usedUp().isEmpty() ? text("hint.not_wanted") : TradeReason.SOLD_OUT.message();
+        if (demands[slot].isEmpty()) {
+            return demands[slot].closed().isEmpty() ? text("hint.not_wanted")
+                : demands[slot].closed().stream().flatMap(offer -> table.info(offer).lock().stream()).findFirst().orElse(TradeReason.SOLD_OUT.message());
+        }
         return text("hint.choose");
     }
 
@@ -540,6 +547,14 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
         graphics.pose().popPose();
     }
 
+    /** In the lower left corner of a dimmed item, so the item and its number stay visible. */
+    static void lock(GuiGraphics graphics, Style style, int x, int y) {
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 350);
+        graphics.blitSprite(style.sprite(StyleSprite.ICON_LOCK), x, y + 16 - LOCK_HEIGHT, LOCK_WIDTH, LOCK_HEIGHT);
+        graphics.pose().popPose();
+    }
+
     static void highlight(GuiGraphics graphics, int x, int y) {
         renderSlotHighlight(graphics, x, y, 0);
     }
@@ -659,6 +674,17 @@ public class TradeScreen extends AbstractContainerScreen<MerchantMenu> {
         } finally {
             hoveredSlot = null;
         }
+    }
+
+    /** The item tooltip of the game. Only if a trader file has own lines for these goods, they stand below it. */
+    @Override
+    protected List<Component> getTooltipFromContainerItem(ItemStack stack) {
+        List<Component> lines = super.getTooltipFromContainerItem(stack);
+        int offer = hoveredSlot != displaySlot ? -1 : hoverTarget instanceof Target.Offer row ? row.index() : hoverTarget instanceof Target.OnTable onTable ? onTable.entry().offer() : -1;
+        if (offer < 0 || table.info(offer).lines().isEmpty()) return lines;
+        lines = new ArrayList<>(lines);
+        lines.addAll(table.info(offer).lines());
+        return lines;
     }
 
     /** Plain text without an item. */

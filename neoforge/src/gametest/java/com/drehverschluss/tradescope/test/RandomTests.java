@@ -5,6 +5,7 @@ import com.drehverschluss.tradescope.network.TradeRequest;
 import com.drehverschluss.tradescope.trade.SlotUse;
 import com.drehverschluss.tradescope.trade.TradeLine;
 import com.drehverschluss.tradescope.trade.TradeReason;
+import com.drehverschluss.tradescope.trader.OfferLocks;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -106,6 +107,8 @@ final class RandomTests {
         }
         scene.removeMerchants();
         scene.clearGround();
+        if (random.nextInt(50) == 0) Files.random(scene, random);
+        for (Bot bot : bots) Files.unlock(bot, random.nextBoolean());
         scene.villager();
         String[] jobs = {"farmer", "fletcher", "mason", "librarian", "toolsmith", "shepherd"};
         scene.villager("minecraft:" + jobs[random.nextInt(jobs.length)], 1, null);
@@ -153,7 +156,8 @@ final class RandomTests {
         else if (choice < 945) sort(bot);
         else if (choice < 960) scene.step("close", () -> { log.add(name(bot) + " closes"); bot.close(); });
         else if (choice < 975) merchantGone(bot);
-        else if (choice < 985) price(bot);
+        else if (choice < 982) price(bot);
+        else if (choice < 986) files(bot);
         else if (choice < 990) away(bot);
         else if (choice < 995) spectator(bot);
         else if (random.nextInt(5) > 0) trade(bot); // the next two are slow
@@ -265,6 +269,7 @@ final class RandomTests {
         // Outside of the window; not while dragging: vanilla would build a slow crash report, k2_invalid_slots tests that.
         int slot = random.nextInt(10) == 0 && type != ClickType.QUICK_CRAFT ? -999 : random.nextInt(3) == 0 ? random.nextInt(3) : random.nextInt(bot.player().containerMenu.slots.size());
         int button = type == ClickType.SWAP ? random.nextInt(10) == 0 ? 40 : random.nextInt(9) : type == ClickType.QUICK_CRAFT ? random.nextInt(11) : random.nextInt(2);
+        if (type == ClickType.QUICK_MOVE && slot == 2 && MerchantTests.vanillaLosesGoods(bot)) return;
         log.add(name(bot) + " clicks " + type + " " + button + " on slot " + slot);
         scene.vanillaStep("click", () -> bot.click(slot, button, type));
     }
@@ -331,6 +336,22 @@ final class RandomTests {
         refreshResults();
         // The client does not know yet.
         scene.trade("trade with the old price", bot, request);
+    }
+
+    /** Other trader files apply while the window is open, or a player gets or loses the advancement that opens the locked offers. */
+    private void files(Bot bot) {
+        TradeRequest request = request(bot);
+        if (random.nextBoolean()) {
+            log.add("other trader files");
+            Files.random(scene, random);
+        } else {
+            boolean open = random.nextBoolean();
+            log.add(name(bot) + (open ? " gets" : " loses") + " the advancement");
+            Files.unlock(bot, open);
+            if (random.nextBoolean()) OfferLocks.tick(scene.level.getServer());
+        }
+        // The client does not know yet.
+        scene.trade("trade after a change", bot, request);
     }
 
     /** The merchant dies, is unloaded, or the block with the villager is broken, all while somebody trades. */

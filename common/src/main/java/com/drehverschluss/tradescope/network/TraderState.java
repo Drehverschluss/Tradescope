@@ -3,11 +3,16 @@ package com.drehverschluss.tradescope.network;
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.server.MerchantSession;
 import com.drehverschluss.tradescope.server.Reroll;
+import com.drehverschluss.tradescope.trade.OfferInfo;
 import com.drehverschluss.tradescope.trade.PriceReason;
 import com.drehverschluss.tradescope.trade.TradeReason;
+import com.drehverschluss.tradescope.trader.OfferLocks;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
@@ -28,17 +33,21 @@ import net.minecraft.world.item.trading.MerchantOffers;
  * @param level      level of a villager, 0 if the merchant is something else (keep what vanilla sent)
  * @param reroll     may the offers be rolled again, or why not
  * @param prices     why the special prices differ from the normal ones
+ * @param infos      what a trader file says about single offers, by position
+ * @param update     not the answer to a request, that one may still come
  */
 public record TraderState(int containerId, int revision, TradeReason reason, MerchantOffers offers, int experience, int level, TradeReason reroll,
-                          Set<PriceReason> prices)
+                          Set<PriceReason> prices, Map<Integer, OfferInfo> infos, boolean update)
     implements CustomPacketPayload {
     public static final Type<TraderState> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "trader_state"));
     public static final StreamCodec<RegistryFriendlyByteBuf, TraderState> STREAM_CODEC = StreamCodec.ofMember(TraderState::write, TraderState::read);
 
+    private static final StreamCodec<RegistryFriendlyByteBuf, Map<Integer, OfferInfo>> INFOS = ByteBufCodecs.map(HashMap::new, ByteBufCodecs.VAR_INT, OfferInfo.STREAM_CODEC);
+
     private static TraderState read(RegistryFriendlyByteBuf buffer) {
         return new TraderState(buffer.readVarInt(), buffer.readVarInt(), TradeReason.STREAM_CODEC.decode(buffer), MerchantOffers.STREAM_CODEC.decode(buffer),
             buffer.readVarInt(), buffer.readVarInt(), TradeReason.STREAM_CODEC.decode(buffer),
-            buffer.readEnumSet(PriceReason.class));
+            buffer.readEnumSet(PriceReason.class), INFOS.decode(buffer), buffer.readBoolean());
     }
 
     private void write(RegistryFriendlyByteBuf buffer) {
@@ -48,11 +57,13 @@ public record TraderState(int containerId, int revision, TradeReason reason, Mer
         buffer.writeVarInt(experience).writeVarInt(level);
         TradeReason.STREAM_CODEC.encode(buffer, reroll);
         buffer.writeEnumSet(prices.isEmpty() ? EnumSet.noneOf(PriceReason.class) : EnumSet.copyOf(prices), PriceReason.class);
+        INFOS.encode(buffer, infos);
+        buffer.writeBoolean(update);
     }
 
-    static TraderState of(ServerPlayer player, int containerId, TradeReason reason) {
+    static TraderState of(ServerPlayer player, int containerId, TradeReason reason, boolean update) {
         if (!(player.containerMenu instanceof MerchantMenu menu) || menu.containerId != containerId) {
-            return new TraderState(containerId, 0, reason, new MerchantOffers(), 0, 0, TradeReason.MENU_CLOSED, Set.of());
+            return new TraderState(containerId, 0, reason, new MerchantOffers(), 0, 0, TradeReason.MENU_CLOSED, Set.of(), Map.of(), update);
         }
         // Copies: in singleplayer the client gets this very object.
         MerchantOffers offers = new MerchantOffers();
@@ -63,7 +74,8 @@ public record TraderState(int containerId, int revision, TradeReason reason, Mer
         }
         int level = menu.trader instanceof Villager villager ? villager.getVillagerData().getLevel() : 0;
         MerchantSession session = MerchantSession.of(player, menu);
-        return new TraderState(containerId, session.revision(), reason, offers, menu.trader.getVillagerXp(), level, Reroll.check(menu.trader), session.priceReasons());
+        return new TraderState(containerId, session.revision(), reason, offers, menu.trader.getVillagerXp(), level, Reroll.check(menu.trader), session.priceReasons(),
+            OfferLocks.infos(player, menu.trader, menu.trader.getOffers()), update);
     }
 
     @Override

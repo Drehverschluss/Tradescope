@@ -1,0 +1,58 @@
+package com.drehverschluss.tradescope.trader;
+
+import com.google.gson.JsonObject;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import javax.annotation.Nullable;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.item.trading.Merchant;
+
+/**
+ * What one trader sells and wants, read from a file. The format is described in docs/trader-files.md.
+ *
+ * @param source  where the file is, for messages
+ * @param trader  profession of a villager or type of another merchant
+ * @param add     add to the normal offers instead of replacing them
+ * @param pools   by level ("1" to "5") or by name; a level that is missing here keeps its normal offers
+ * @param damaged some entries could not be read
+ * @param raw     the file as it was written, also with everything Tradescope does not know: to change a file, change this
+ */
+public record TraderFile(String source, ResourceLocation trader, boolean add, Map<String, Pool> pools, boolean damaged, JsonObject raw) {
+    /** How many entries are drawn: a number between both, or the same number twice. */
+    public record Pick(int min, int max) {
+        int roll(RandomSource random) {
+            return min == max ? min : random.nextIntBetweenInclusive(min, max);
+        }
+    }
+
+    /**
+     * The entries of a level or a group.
+     *
+     * @param chance    how likely the whole group is there, 0 to 1
+     * @param pick      drawn from both lists together, like the game does it; null if they are drawn on their own
+     * @param pickSells drawn from what the trader sells, null for everything
+     * @param pickBuys  drawn from what the trader wants, null for everything
+     */
+    public record Pool(double chance, @Nullable Pick pick, @Nullable Pick pickSells, @Nullable Pick pickBuys, List<TraderEntry> sells, List<TraderEntry> buys) {}
+
+    int size() {
+        return pools.values().stream().mapToInt(pool -> pool.sells().size() + pool.buys().size()).sum();
+    }
+
+    /** The pools to draw from now: the one for the level of a villager, or all of them for other merchants. */
+    List<Pool> poolsFor(Merchant merchant) {
+        if (!(merchant instanceof Villager villager)) return List.copyOf(pools.values());
+        Pool pool = pools.get("" + villager.getVillagerData().getLevel());
+        return pool == null ? List.of() : List.of(pool);
+    }
+
+    /** By id. */
+    public Map<String, TraderEntry> entries() {
+        Map<String, TraderEntry> entries = new LinkedHashMap<>();
+        for (Pool pool : pools.values()) for (List<TraderEntry> side : List.of(pool.sells(), pool.buys())) for (TraderEntry entry : side) entries.put(entry.id(), entry);
+        return entries;
+    }
+}
