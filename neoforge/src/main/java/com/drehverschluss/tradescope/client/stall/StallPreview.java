@@ -129,7 +129,7 @@ public final class StallPreview {
         MarketRules.Known known = MarketRules.known(minecraft.level);
         Area area = known.areas().isEmpty() ? null : MarketRules.areaOf(known.areas(), spot);
         Optional<Component> land = ClientMarkets.problemAt(spot);
-        ghost = new Ghost(spot, data, trouble, trouble == null ? land : Optional.empty(), area == null || area.isPlot() ? 0 : known.free(), same ? last.parts : StallModel.parts(data, spot.facing()));
+        ghost = new Ghost(spot, data, trouble, trouble == null ? land : Optional.empty(), area == null || area.isPlot() ? 0 : known.free(), same ? last.parts : StallModel.parts(data, spot.facing(), true));
         if (!same) moving = MovingPictures.of(ghost.parts.stream().flatMap(List::stream).toList());
     }
 

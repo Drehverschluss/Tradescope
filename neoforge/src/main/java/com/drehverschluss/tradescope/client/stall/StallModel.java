@@ -79,7 +79,7 @@ public final class StallModel extends BakedModelWrapper<BakedModel> {
         for (Map.Entry<ResourceLocation, Resource> file : FILES.listMatchingResources(Minecraft.getInstance().getResourceManager()).entrySet()) {
             try (Reader reader = file.getValue().openAsReader()) {
                 JsonObject json = GsonHelper.parse(reader);
-                stalls.put(FILES.fileToId(file.getKey()), new StallGeometry(json, sprites));
+                stalls.put(FILES.fileToId(file.getKey()), new StallGeometry(FILES.fileToId(file.getKey()), json, sprites));
             } catch (Exception e) { // whatever is wrong with the file: only this stall is missing
                 Constants.LOG.error("The look of a stall could not be read: {}", file.getKey(), e);
             }
@@ -118,21 +118,22 @@ public final class StallModel extends BakedModelWrapper<BakedModel> {
         return lamps;
     }
 
-    /** The whole stall outside of a chunk. */
-    public static List<List<BakedQuad>> parts(StallData data, Direction facing) {
+    /** The whole stall outside of a chunk. @param moving also what moves in the world, standing still */
+    public static List<List<BakedQuad>> parts(StallData data, Direction facing, boolean moving) {
         RegistryAccess registries = Minecraft.getInstance().level.registryAccess();
         StallData known = StallForm.shown(registries, data);
         List<StallForm.Lamp> lamps = StallMaterials.lamps(known, StallForm.tier(registries, known).lamps());
         List<List<BakedQuad>> parts = new ArrayList<>();
-        for (int part = 0; part < StallSpace.PARTS; part++) parts.add(allQuads(known, lamps, facing, part));
+        for (int part = 0; part < StallSpace.PARTS; part++) parts.add(allQuads(known, lamps, facing, part, moving));
         return parts;
     }
 
     /** Everything of one part outside of a chunk: for the preview and the item. */
-    static List<BakedQuad> allQuads(StallData data, List<StallForm.Lamp> lamps, Direction facing, int part) {
+    static List<BakedQuad> allQuads(StallData data, List<StallForm.Lamp> lamps, Direction facing, int part, boolean moving) {
         StallGeometry geometry = StallGeometry.of(data);
         if (geometry == null) return List.of();
         List<BakedQuad> quads = geometry.part(data, facing, part).quads();
+        if (moving) quads.addAll(geometry.still(data, facing, part));
         RandomSource random = RandomSource.create(42);
         for (Lamp lamp : lamps(lamps, new StallEntity.Look(data, false), facing, part)) addAll(quads, lamp, facing, random, null);
         return quads;

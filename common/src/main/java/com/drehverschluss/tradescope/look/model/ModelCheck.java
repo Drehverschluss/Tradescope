@@ -46,7 +46,16 @@ interface ModelCheck {
 
     /** At most one decimal place. */
     static String number(double value) {
-        BigDecimal rounded = BigDecimal.valueOf(value).setScale(1, RoundingMode.HALF_UP).stripTrailingZeros();
+        return number(value, 1);
+    }
+
+    /** A second in an animation, at most two decimal places. */
+    static String exact(double value) {
+        return number(value, 2);
+    }
+
+    private static String number(double value, int places) {
+        BigDecimal rounded = BigDecimal.valueOf(value).setScale(places, RoundingMode.HALF_UP).stripTrailingZeros();
         return rounded.signum() == 0 ? "0" : rounded.toPlainString();
     }
 

@@ -3,9 +3,11 @@ package com.drehverschluss.tradescope.client.stall;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
 
 /**
@@ -16,7 +18,11 @@ public final class MovingPictures {
     private MovingPictures() {}
 
     public static Set<ResourceLocation> of(List<BakedQuad> quads) {
-        return quads.stream().map(quad -> quad.getSprite().contents()).filter(contents -> contents.getUniqueFrames().limit(2).count() > 1).map(contents -> contents.name()).collect(Collectors.toSet());
+        return ofSprites(quads.stream().map(BakedQuad::getSprite));
+    }
+
+    static Set<ResourceLocation> ofSprites(Stream<TextureAtlasSprite> sprites) {
+        return sprites.map(TextureAtlasSprite::contents).distinct().filter(contents -> contents.getUniqueFrames().limit(2).count() > 1).map(contents -> contents.name()).collect(Collectors.toSet());
     }
 
     /** In every frame they are seen. */

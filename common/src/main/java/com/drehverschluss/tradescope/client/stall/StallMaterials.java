@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.client.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.look.motion.MotionClock;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallForm;
 import com.google.gson.JsonArray;
@@ -35,7 +36,7 @@ public final class StallMaterials {
     private static final FileToIdConverter FILES = FileToIdConverter.json("tradescope/stall_looks");
     private static final ResourceLocation PARTS = own("tradescope/stall_materials/market.json");
     /** "counter_master" is the counter on the last level. */
-    private static final String LANTERN = "lantern", MASTER = "counter_master", LEVELS = "levels";
+    private static final String LANTERN = "lantern", MASTER = "counter_master", LEVELS = "levels", PAUSE = "pause";
     private static final Set<String> MATERIALS = Set.of("counter", "posts", "cloth", "cloth_2", "trim", "emblem", "side");
     /** These shine at night as they do on the stalls of Tradescope. */
     private static final Set<String> GLOWING = Set.of("block/lava_still", "block/lava_flow", "block/magma", "block/nether_portal", "block/fire_0", "block/fire_1", "block/soul_fire_0", "block/soul_fire_1", "block/end_rod");
@@ -55,6 +56,7 @@ public final class StallMaterials {
             ResourceLocation look = FILES.fileToId(found.getKey());
             try {
                 JsonObject file = read(found.getValue()), parts = read(packs.getResourceOrThrow(PARTS));
+                pause(look, file, stalls);
                 for (int tier = 1; tier <= StallData.TIERS; tier++) {
                     ResourceLocation id = look.withSuffix("_" + tier);
                     Map<String, String> materials = materials(look, file, tier);
@@ -63,13 +65,29 @@ public final class StallMaterials {
                     if (stalls.containsKey(id)) continue;
                     JsonObject market = read(packs.getResourceOrThrow(own("tradescope/stalls/market_" + tier + ".json")));
                     exchange(look, market, GsonHelper.getAsJsonArray(parts, "tiers").get(tier - 1).getAsJsonObject(), materials, sprites);
-                    stalls.put(id, new StallGeometry(market, sprites));
+                    stalls.put(id, new StallGeometry(id, market, sprites));
                 }
             } catch (Exception e) { // a word is enough for a mistake in the file
                 Constants.LOG.error("The materials of the look {} from {} are left out: {}", look, found.getValue().sourcePackId(), e.getMessage() == null ? e.toString() : e.getMessage());
             }
         }
         lanterns = Map.copyOf(hanging);
+    }
+
+    /** "pause": [8, 20] is how long a stall waits before "sometimes" comes again, in seconds. Of all levels with a model that moves. */
+    private static void pause(ResourceLocation look, JsonObject file, Map<ResourceLocation, StallGeometry> stalls) {
+        if (!file.has(PAUSE)) return;
+        try {
+            JsonArray numbers = GsonHelper.getAsJsonArray(file, PAUSE);
+            if (numbers.size() != 2) throw new IllegalArgumentException("two numbers are needed");
+            MotionClock.Pause pause = new MotionClock.Pause(numbers.get(0).getAsDouble(), numbers.get(1).getAsDouble());
+            for (int tier = 1; tier <= StallData.TIERS; tier++) {
+                StallGeometry stall = stalls.get(look.withSuffix("_" + tier));
+                if (stall != null && stall.moving() != null) stall.moving().setPause(pause);
+            }
+        } catch (RuntimeException e) { // the usual pause is as good
+            Constants.LOG.warn("The look {}: \"pause\" is left out: {}", look, e.getMessage() == null ? e.toString() : e.getMessage());
+        }
     }
 
     private static JsonObject read(Resource file) throws IOException {
@@ -92,7 +110,7 @@ public final class StallMaterials {
     private static void add(ResourceLocation look, JsonObject json, Map<String, String> materials, int tier) {
         for (Map.Entry<String, JsonElement> one : json.entrySet()) {
             String name = one.getKey();
-            if (name.equals(LEVELS) || name.equals(MASTER) || name.startsWith("_")) continue;
+            if (name.equals(LEVELS) || name.equals(MASTER) || name.equals(PAUSE) || name.startsWith("_")) continue;
             if (MATERIALS.contains(name) || name.equals(LANTERN)) materials.put(name, GsonHelper.convertToString(one.getValue(), name));
             else if (tier == 1) Constants.LOG.warn("The materials of the look {}: \"{}\" is unknown and does nothing", look, name);
         }

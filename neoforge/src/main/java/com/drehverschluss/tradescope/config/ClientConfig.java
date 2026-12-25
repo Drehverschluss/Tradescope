@@ -14,6 +14,7 @@ public final class ClientConfig {
     public static final ModConfigSpec.BooleanValue MARKET_AREAS;
     public static final ModConfigSpec.IntValue STALL_NAME_DISTANCE;
     public static final ModConfigSpec.IntValue STALL_FIGURE_DISTANCE;
+    public static final ModConfigSpec.IntValue STALL_MOTION_DISTANCE;
     public static final ModConfigSpec.BooleanValue STALL_VILLAGERS_LOOK;
     public static final ModConfigSpec.BooleanValue STALL_VILLAGERS_TALK;
 
@@ -55,6 +56,10 @@ public final class ClientConfig {
         STALL_FIGURE_DISTANCE = builder
             .comment("How close you have to be to see the owner or the merchant behind the counter, in blocks. Less is faster with many stalls.")
             .defineInRange("stallFigureDistance", 32, 8, 128);
+        STALL_MOTION_DISTANCE = builder
+            .comment("How close you have to be for parts of a stall to move, like the wings of the dragon, in blocks. Further away they stand still. 0: nothing ever moves.",
+                "Less is faster with many stalls.")
+            .defineInRange("stallMotionDistance", 32, 0, 64);
         STALL_VILLAGERS_LOOK = builder
             .comment("Villagers behind the counter turn their heads to whoever comes near.")
             .define("stallVillagersLook", true);

@@ -46,6 +46,8 @@ final class StallLookPage extends StallPage {
     private ResourceLocation chosen;
     /** When the large one began to turn. It starts from the front like the small ones, and another level lets it go on. */
     private long turning;
+    /** When the large one began to move: anew with every other look and level, so its best part is soon to be seen. */
+    private long moving;
     /** What the pictures show, 0 before the page was opened. */
     private int tier, scroll;
     @Nullable
@@ -64,7 +66,7 @@ final class StallLookPage extends StallPage {
     void open() {
         tier = window.view.data().tier();
         chosen = null;
-        turning = Util.getMillis();
+        moving = turning = Util.getMillis();
         scroll = Math.max(0, looks().indexOf(shown()) / COLUMNS - ROWS + 1);
     }
 
@@ -125,7 +127,10 @@ final class StallLookPage extends StallPage {
         if (tier == 0) open();
         for (int i = 1; i <= StallData.TIERS; i++) {
             int one = i;
-            tiers.add(window.button(TIER_X + (i - 1) * TIER_STEP, TIER_Y + extra(), TIER_SIZE, TIER_SIZE, Component.literal("" + i), () -> tier = one));
+            tiers.add(window.button(TIER_X + (i - 1) * TIER_STEP, TIER_Y + extra(), TIER_SIZE, TIER_SIZE, Component.literal("" + i), () -> {
+                if (tier != one) moving = Util.getMillis();
+                tier = one;
+            }));
         }
         take = window.button(LARGE_X, TAKE_Y + extra(), LARGE_WIDTH, BUTTON_HEIGHT, text("look.window.take"), this::take);
         window.button(LARGE_X, BACK_Y + extra(), LARGE_WIDTH, BUTTON_HEIGHT, text("editor.back"), window::showSetup);
@@ -154,7 +159,7 @@ final class StallLookPage extends StallPage {
     void click(double x, double y, int button) {
         Look look = button == 0 ? at(x, y) : null;
         if (look == null) return;
-        if (look != shown()) turning = Util.getMillis();
+        if (look != shown()) moving = turning = Util.getMillis();
         chosen = look.id();
         window.click();
     }
@@ -190,7 +195,7 @@ final class StallLookPage extends StallPage {
             graphics.fill(left, top, left + CELL_WIDTH, top + CELL_HEIGHT, style.color(StyleColor.FIELD_TEXT));
             graphics.fill(left + 1, top + 1, left + CELL_WIDTH - 1, top + CELL_HEIGHT - 1, 0xFF000000 | style.color(StyleColor.FIELD_CHOSEN));
         } else if (ItemWindow.inside(x, y, left, top, CELL_WIDTH, CELL_HEIGHT)) graphics.fill(left + 1, top + 1, left + CELL_WIDTH - 1, top + CELL_HEIGHT - 1, style.color(StyleColor.FIELD_ROW));
-        pictures.draw(graphics, like(look), left + 3, top + 3, CELL_WIDTH - 6, 48, SMALL_TURN, open ? 1 : DARK);
+        pictures.draw(graphics, like(look), left + 3, top + 3, CELL_WIDTH - 6, 48, SMALL_TURN, open ? 1 : DARK, -1);
         String name = window.fit(look.name(), left + 1, top + 53, CELL_WIDTH - 2);
         graphics.drawString(font, name, left + (CELL_WIDTH - font.width(name) + 1) / 2, top + 53, style.color(open ? StyleColor.FIELD_TEXT : StyleColor.FIELD_MUTED));
         graphics.pose().pushPose();
@@ -211,7 +216,7 @@ final class StallLookPage extends StallPage {
     private void large(GuiGraphics graphics, Style style, Font font) {
         Look look = shown();
         // Always bright: whoever cannot have it yet shall want it
-        pictures.draw(graphics, like(look), LARGE_X + 3, LARGE_Y + 3, LARGE_WIDTH - 6, LARGE_HEIGHT - 6, SMALL_TURN + (Util.getMillis() - turning) % ROUND * 360F / ROUND, 1);
+        pictures.draw(graphics, like(look), LARGE_X + 3, LARGE_Y + 3, LARGE_WIDTH - 6, LARGE_HEIGHT - 6, SMALL_TURN + (Util.getMillis() - turning) % ROUND * 360F / ROUND, 1, (Util.getMillis() - moving) / 1000.0);
         if (!ClientLooks.mayTake(look.id())) {
             graphics.pose().pushPose();
             graphics.pose().translate(0, 0, 250); // in front of the stall

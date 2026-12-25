@@ -13,8 +13,10 @@ import com.drehverschluss.tradescope.client.screen.SwapScreen;
 import com.drehverschluss.tradescope.client.screen.TradeScreen;
 import com.drehverschluss.tradescope.client.stall.GamePicture;
 import com.drehverschluss.tradescope.client.stall.LookPictures;
+import com.drehverschluss.tradescope.client.stall.MovingLayers;
 import com.drehverschluss.tradescope.client.stall.StallLooks;
 import com.drehverschluss.tradescope.client.stall.StallModel;
+import com.drehverschluss.tradescope.client.stall.StallMotions;
 import com.drehverschluss.tradescope.client.stall.StallPreview;
 import com.drehverschluss.tradescope.client.stall.StallRenderer;
 import com.drehverschluss.tradescope.client.stall.StallSmoke;
@@ -137,9 +139,12 @@ public class TradescopeNeoForgeClient {
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> {
             StallSmoke.tick();
             StallSparks.tick();
+            StallMotions.tick();
         });
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> StallVillagers.tick());
         NeoForge.EVENT_BUS.addListener(StallPreview::draw);
+        modEventBus.addListener(MovingLayers::register);
+        NeoForge.EVENT_BUS.addListener(MovingLayers::drawAll);
         NeoForge.EVENT_BUS.addListener(StallPreview::highlight);
     }
 }

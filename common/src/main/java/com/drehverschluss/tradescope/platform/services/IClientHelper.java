@@ -3,6 +3,7 @@ package com.drehverschluss.tradescope.platform.services;
 import com.drehverschluss.tradescope.stall.StallData;
 import java.util.List;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.core.Direction;
 
@@ -50,8 +51,14 @@ public interface IClientHelper {
     /** Do they make their usual sounds now and then? */
     boolean stallVillagersTalk();
 
-    /** Every face of a whole stall with its lamps, by part and seen from the corner of that part. For drawing it outside of a chunk. */
-    List<List<BakedQuad>> stallQuads(StallData data, Direction facing);
+    /** Blocks from which dragons, crystals and heads of a stall move. Further away they stand where they are, at 0 always as in the model. */
+    int stallMotionDistance();
+
+    /** Every face of a whole stall with its lamps, by part and seen from the corner of that part. For drawing it outside of a chunk. @param moving also what could move, standing still */
+    List<List<BakedQuad>> stallQuads(StallData data, Direction facing, boolean moving);
+
+    /** For what moves at the stalls in the world: looks like the chunk, and everything in it is drawn at once. @param cutout for pictures with clear pixels */
+    RenderType movingLayer(boolean cutout);
 
     /** The screen of the loader with every client and server setting. */
     Screen allSettings(Screen parent);

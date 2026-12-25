@@ -57,7 +57,7 @@ The pink box is the room your stall has: 3 blocks wide, 2 deep and 5 high. The p
 Change, delete and add cubes as you like. Two rules:
 
 - Stay inside the pink box. A roof may stick out by 2 pixels, and the corner of a turned cube may reach 2 pixels into the ground.
-- Turn a cube around one axis only, by 22.5 or 45 degrees.
+- Turn a cube around one axis only, by 22.5 or 45 degrees. Parts that move are free of this, see [Movement](#movement).
 
 ![The groups in Blockbench](stall-looks/step_2.png)
 
@@ -74,6 +74,7 @@ On the right you see groups. Some names have a meaning, so put your cubes in the
 | `fire` | Everything in this group shines and burns. Nobody bumps into it |
 | `deco`, `flags`, `garlands`, `signs`, `hanging`, `emblem`, `plants` | Things nobody should bump into, as long as they do not stand on the ground |
 | `frame` | Only for you, like the pink box |
+| `animated_...` | Parts that move, see [Movement](#movement) |
 
 All other names are free. For lanterns and candles, copy the ones in the template and move them. To get another kind, give them a picture with the name of the block, for example `soul_lantern` or `purple_candle`.
 
@@ -159,7 +160,69 @@ Only different colors work too. Copy [market.json](../common/src/main/resources/
 
 ## Movement
 
-Parts that turn or float are not possible yet. This is planned for a later version. Until then Tradescope tells you if a model has an animation, or a group whose name starts with `animated_` or `click_`.
+Parts of your stall can turn, float, nod or beat their wings, like the dragon of the End stall. You make the movement in Blockbench, and Tradescope plays it. You need Blockbench 5 or newer.
+
+![A crystal that turns and floats in the game](stall-looks/moving.gif)
+
+These steps let a crystal turn and float.
+
+### 1. Put the part into its own group
+
+Make a new group and give it a name that starts with `animated_`, for example `animated_crystal`. Put all cubes into it that should move together. Leave a little room around them, so they do not touch anything while they turn.
+
+In this group you can turn cubes to any angle and around several axes. Groups inside of it can move too, for example the tip of a wing.
+
+### 2. Set the pivot point
+
+Click the group and set its **Pivot Point**. The part turns around this point. For a crystal it is the middle, for a wing the joint, for a head the neck.
+
+![The group and its pivot point](stall-looks/move_1.png)
+
+### 3. Make the animation
+
+1. Click **Animate** at the top right.
+2. Click the plus under **Animations** and call the animation `idle`. Right-click it and set **Loop Mode** to **Loop**. The number beside the plus is the length: write 4, for 4 seconds.
+3. Click your group on the right. It appears in the timeline.
+
+### 4. Set the keyframes
+
+1. Go to second 0 in the timeline and click the plus beside **Rotation**. All values stay 0.
+2. Go to second 4, click the plus again and set **Y** to 360. The crystal now turns around once.
+3. Click the plus beside **Position** at the seconds 0, 2 and 4. Set **Y** to 1.5 at second 2. The crystal now floats up and down.
+4. Choose how it moves from one keyframe to the next: **Linear** for the rotation, so it turns evenly, and **Smooth** for the position.
+
+![The animation in Blockbench](stall-looks/move_2.png)
+
+Press the space bar to watch it. The end has to look like the beginning, otherwise it jumps.
+
+### 5. Something that happens now and then
+
+Make a second animation and call it `sometimes`, with **Loop Mode** set to **Play Once**. It plays once and then waits between 8 and 20 seconds, at every stall on its own. It is added to `idle`, so both can move the same group. Let all values begin and end at 0 (size at 1), otherwise it jumps.
+
+For another pause, write this into `assets/my_pack/tradescope/stall_looks/<name>.json`. If there is no such file, make it:
+
+```json
+{
+  "pause": [5, 10]
+}
+```
+
+The numbers are seconds, the shortest and the longest pause.
+
+### 6. Save it and read it in
+
+Save the model and go on with [step 5 above](#5-read-it-into-the-game). There is nothing else to do.
+
+### Good to know
+
+- Nobody bumps into a part that moves, and clicks go through it.
+- While it moves, a part may stick out of the pink box by 3 pixels.
+- One or two moving things per level are enough. More looks restless.
+- Players see the movement up to 32 blocks away. They can change this or turn it off, then every part stands as you built it. So hide things like steam inside of another part, and let the animation bring them out.
+- A size of 0 makes a part invisible.
+- Only groups with `animated_` can move, only with numbers, not with formulas. Sounds, particles and inverse kinematics are not possible.
+- Blockbench does not show glowing, real candle flames, particles and the pause. You see those in the game.
+- Parts to click on (`click_`) are planned for a later version.
 
 ## Common mistakes
 
@@ -172,6 +235,14 @@ Parts that turn or float are not possible yet. This is planned for a later versi
 | "is neither in the game nor in a mod" | You loaded your own picture out of a folder called `textures`. Move it to another folder and load it again |
 | "is turned by 30 degrees" | The game only knows 22.5 and 45 degrees |
 | "The group is turned" | Turn the cubes in it instead, and set the rotation of the group to 0 |
+| A part does not move | The name of its group has to start with `animated_`, and the animation has to be called `idle` or `sometimes`. Look also at **Parts move from** in the settings of Tradescope |
+| "Animations only work with files of Blockbench 5" | The file is from an older version. Open it in Blockbench 5 and save it |
+| "has a name that does nothing" | Call the animation `idle` or `sometimes` |
+| "moves the group" or "moves the single part" | Put the cubes into a group whose name starts with `animated_`, and move this group |
+| "is a formula" | Write a number into this keyframe |
+| "has two values at the same time" | Delete the keyframe and make it again |
+| "sticks out ... at second ..." | Look at this second in Blockbench, and make the part smaller or move it less |
+| "jumps" | Only a hint. The first and the last keyframe should be the same. If the part looks the same there, for example a star after a quarter turn, all is well |
 | "is stretched or rescaled" | Turn off Rescale and make the cube larger |
 | "Nobody has room behind the counter" | Something stands in the gray figure. Leave 10 x 10 pixels free around it |
 | Other players see the market stall | They need the resource pack too. In a modpack put it into `kubejs/assets` |
@@ -211,5 +282,6 @@ Parts that turn or float are not possible yet. This is planned for a later versi
 | `lantern` | The lanterns, here the name of the block: `minecraft:soul_lantern` |
 | `side` | Barrels and crates beside the counter |
 | `levels` | Other blocks for single levels: `"levels": { "1": { "cloth": "minecraft:block/gray_wool" } }` |
+| `pause` | Only for [your own model](#movement): seconds between two times of the animation `sometimes`, `"pause": [8, 20]` if missing |
 
-All but `lantern` are pictures of blocks or items, also of mods. Pictures of your own go to `assets/<pack>/textures/block/<picture>.png` and are written `<pack>:block/<picture>`.
+All but `lantern`, `levels` and `pause` are pictures of blocks or items, also of mods. Pictures of your own go to `assets/<pack>/textures/block/<picture>.png` and are written `<pack>:block/<picture>`.

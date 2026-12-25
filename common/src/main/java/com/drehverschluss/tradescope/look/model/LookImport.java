@@ -225,10 +225,36 @@ public final class LookImport {
 
     /** One part of the model in every line, so somebody can read it and change a word. */
     private static String lines(JsonObject look) {
-        StringBuilder text = new StringBuilder("{\n  \"textures\": ").append(LINES.toJson(look.get("textures"))).append(",\n  \"elements\": [\n");
-        List<JsonElement> elements = look.getAsJsonArray("elements").asList();
-        for (int i = 0; i < elements.size(); i++) text.append("    ").append(LINES.toJson(elements.get(i))).append(i + 1 < elements.size() ? ",\n" : "\n");
-        return text.append("  ]\n}\n").toString();
+        StringBuilder text = new StringBuilder("{\n  \"textures\": ").append(LINES.toJson(look.get("textures")));
+        rows(text, "elements", "  ", look.getAsJsonArray("elements"), LINES::toJson);
+        if (look.has("moving")) rows(text, "moving", "  ", look.getAsJsonArray("moving"), one -> group(one.getAsJsonObject(), "    "));
+        if (look.has("animations")) rows(text, "animations", "  ", look.getAsJsonArray("animations"), one -> animation(one.getAsJsonObject()));
+        return text.append("\n}\n").toString();
+    }
+
+    private static void rows(StringBuilder text, String name, String deep, JsonArray rows, Function<JsonElement, String> row) {
+        text.append(",\n").append(deep).append('"').append(name).append("\": [\n");
+        for (int i = 0; i < rows.size(); i++) text.append(deep).append("  ").append(row.apply(rows.get(i))).append(i + 1 < rows.size() ? ",\n" : "\n");
+        text.append(deep).append(']');
+    }
+
+    /** A group that moves, with its inner groups below it. */
+    private static String group(JsonObject group, String deep) {
+        StringBuilder text = new StringBuilder("{\n").append(deep).append("  ").append(fields(group, "name", "pivot", "rotation"));
+        if (group.has("elements")) rows(text, "elements", deep + "  ", group.getAsJsonArray("elements"), LINES::toJson);
+        if (group.has("parts")) rows(text, "parts", deep + "  ", group.getAsJsonArray("parts"), one -> group(one.getAsJsonObject(), deep + "    "));
+        return text.append('\n').append(deep).append('}').toString();
+    }
+
+    /** One line for every curve. */
+    private static String animation(JsonObject animation) {
+        List<String> groups = animation.getAsJsonObject("parts").entrySet().stream().map(group -> "      " + LINES.toJson(group.getKey()) + ": {\n"
+            + String.join(",\n", group.getValue().getAsJsonObject().entrySet().stream().map(curve -> "        " + LINES.toJson(curve.getKey()) + ": " + LINES.toJson(curve.getValue())).toList()) + "\n      }").toList();
+        return "{" + fields(animation, "name", "loop", "length") + ", \"parts\": {\n" + String.join(",\n", groups) + "\n    }}";
+    }
+
+    private static String fields(JsonObject json, String... names) {
+        return String.join(", ", Stream.of(names).map(name -> "\"" + name + "\": " + LINES.toJson(json.get(name))).toList());
     }
 
     private static String form(JsonArray tiers) {

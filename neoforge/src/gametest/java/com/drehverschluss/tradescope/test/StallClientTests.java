@@ -529,17 +529,27 @@ final class StallClientTests {
         }
         see("a picture that only the list of a look brings", () -> sprite("tradescope_tests:stall/bat"), "tradescope_tests:stall/bat");
         see("the star of the game, whatever the resource packs say", () -> pictures(StallData.NEW.withForm(LookTests.own("wither")).withTier(5)).stream().filter(name -> name.contains("nether_star")).toList().toString(), "[tradescope:stall/item/nether_star]");
+        see("what moves at the dragon", () -> com.drehverschluss.tradescope.client.stall.StallGeometry.of(StallData.NEW.withForm(LookTests.own("end")).withTier(5)).moving().motion.animations().keySet().toString(), "[idle, sometimes]");
+        see("nothing moves at a market stall", () -> String.valueOf(com.drehverschluss.tradescope.client.stall.StallGeometry.of(StallData.NEW.withTier(5)).moving()), "null");
+        // Every face is there while it stands still, for the item and the preview: two bones and two skins a wing, three cubes a crystal
+        see("faces of the dragon standing still", () -> java.util.stream.IntStream.range(0, com.drehverschluss.tradescope.stall.StallSpace.PARTS).map(part -> {
+            StallData dragon = StallData.NEW.withForm(LookTests.own("end")).withTier(5);
+            return com.drehverschluss.tradescope.client.stall.StallGeometry.of(dragon).still(dragon, Direction.NORTH, part).size();
+        }).sum(), 2 * (2 * 6 + 2 * 2) + 2 * 3 * 6);
     }
 
     private static String sprite(String id) {
         return MC.getTextureAtlas(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS).apply(net.minecraft.resources.ResourceLocation.parse(id)).contents().name().toString();
     }
 
-    /** All pictures on a stall. */
+    /** All pictures on a stall, also on what moves. */
     private static java.util.Set<String> pictures(StallData data) {
         java.util.Set<String> pictures = new java.util.TreeSet<>();
-        for (int part = 0; part < com.drehverschluss.tradescope.stall.StallSpace.PARTS; part++)
-            for (var quad : com.drehverschluss.tradescope.client.stall.StallGeometry.of(data).part(data, Direction.NORTH, part).quads()) pictures.add(quad.getSprite().contents().name().toString());
+        var geometry = com.drehverschluss.tradescope.client.stall.StallGeometry.of(data);
+        for (int part = 0; part < com.drehverschluss.tradescope.stall.StallSpace.PARTS; part++) {
+            for (var quad : geometry.part(data, Direction.NORTH, part).quads()) pictures.add(quad.getSprite().contents().name().toString());
+            for (var quad : geometry.still(data, Direction.NORTH, part)) pictures.add(quad.getSprite().contents().name().toString());
+        }
         return pictures;
     }
 

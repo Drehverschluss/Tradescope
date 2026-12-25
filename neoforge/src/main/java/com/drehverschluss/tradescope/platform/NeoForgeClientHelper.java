@@ -1,8 +1,10 @@
 package com.drehverschluss.tradescope.platform;
 
+import com.drehverschluss.tradescope.client.stall.MovingLayers;
 import com.drehverschluss.tradescope.client.stall.StallModel;
 import com.drehverschluss.tradescope.stall.StallData;
 import java.util.List;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.core.Direction;
 import com.drehverschluss.tradescope.Constants;
@@ -104,7 +106,17 @@ public class NeoForgeClientHelper implements IClientHelper {
     }
 
     @Override
-    public List<List<BakedQuad>> stallQuads(StallData data, Direction facing) {
-        return StallModel.parts(data, facing);
+    public int stallMotionDistance() {
+        return ClientConfig.STALL_MOTION_DISTANCE.get();
+    }
+
+    @Override
+    public List<List<BakedQuad>> stallQuads(StallData data, Direction facing, boolean moving) {
+        return StallModel.parts(data, facing, moving);
+    }
+
+    @Override
+    public RenderType movingLayer(boolean cutout) {
+        return cutout ? MovingLayers.CUTOUT : MovingLayers.SOLID;
     }
 }

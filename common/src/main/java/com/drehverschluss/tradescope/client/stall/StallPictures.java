@@ -2,6 +2,8 @@ package com.drehverschluss.tradescope.client.stall;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.client.ClientServices;
+import com.drehverschluss.tradescope.look.motion.Motion;
+import com.drehverschluss.tradescope.look.motion.Places;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallForm;
 import com.drehverschluss.tradescope.stall.StallSpace;
@@ -9,6 +11,7 @@ import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexBuffer;
@@ -20,6 +23,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
@@ -46,10 +50,22 @@ public final class StallPictures implements AutoCloseable {
 
     private record Key(ResourceLocation form, int tier) {}
 
-    /** @param geometry after a reload of the resource packs there is another one */
-    private record Mesh(VertexBuffer buffer, StallGeometry geometry, Set<ResourceLocation> moving) {}
+    /** @param buffer everything that stands still, @param rest what can move, as it stands without an animation, null if there is nothing, @param geometry after a reload of the resource packs there is another one */
+    private record Mesh(VertexBuffer buffer, @Nullable VertexBuffer rest, StallGeometry geometry, Set<ResourceLocation> moving) {
+        void close() {
+            buffer.close();
+            if (rest != null) rest.close();
+        }
+    }
+
+    private static final int[] NO_LIGHTS = new int[StallSpace.PARTS];
+    /** The large one: seconds until "sometimes" comes for the first time, and from one to the next. Longer ones have a second of rest after them. */
+    private static final double FIRST = 2, AGAIN = 6;
 
     private final Map<Key, Mesh> meshes = new HashMap<>();
+    /** Filled again in every frame with what moves. */
+    @Nullable
+    private VertexBuffer now;
     private final OwnerFigure owner = new OwnerFigure(Minecraft.getInstance().getEntityModels());
 
     /**
@@ -58,8 +74,9 @@ public final class StallPictures implements AutoCloseable {
      * @param data       with the owner behind the counter
      * @param turned     degrees around itself
      * @param brightness 1 for the real colors
+     * @param seconds    so long it has been moving, less than 0 if it stands still
      */
-    public void draw(GuiGraphics graphics, StallData data, int x, int y, int width, int height, float turned, float brightness) {
+    public void draw(GuiGraphics graphics, StallData data, int x, int y, int width, int height, float turned, float brightness, double seconds) {
         Mesh mesh = mesh(data);
         if (mesh == null) return;
         MovingPictures.keepMoving(mesh.moving);
@@ -80,8 +97,13 @@ public final class StallPictures implements AutoCloseable {
         RenderSystem.enableDepthTest();
         RenderSystem.enableCull();
         RenderSystem.disableBlend();
-        mesh.buffer.bind();
-        mesh.buffer.drawWithShader(new Matrix4f(RenderSystem.getModelViewMatrix()).mul(pose.last().pose()), RenderSystem.getProjectionMatrix(), RenderSystem.getShader());
+        Matrix4f seen = new Matrix4f(RenderSystem.getModelViewMatrix()).mul(pose.last().pose());
+        VertexBuffer moving = mesh.rest == null || seconds < 0 || ClientServices.CLIENT.stallMotionDistance() == 0 ? mesh.rest : moving(mesh.geometry.moving(), data, seconds);
+        for (VertexBuffer buffer : new VertexBuffer[] {mesh.buffer, moving}) {
+            if (buffer == null) continue;
+            buffer.bind();
+            buffer.drawWithShader(seen, RenderSystem.getProjectionMatrix(), RenderSystem.getShader());
+        }
         VertexBuffer.unbind();
         RenderSystem.setShaderColor(1, 1, 1, 1);
         // Its owner
@@ -97,14 +119,49 @@ public final class StallPictures implements AutoCloseable {
         pose.popPose();
     }
 
-    @javax.annotation.Nullable
+    /** What moves at this second. */
+    @Nullable
+    private VertexBuffer moving(MovingParts parts, StallData data, double seconds) {
+        Motion.Animation always = parts.motion.animation(Motion.IDLE), rare = parts.motion.animation(Motion.SOMETIMES);
+        parts.pose().rest();
+        if (always != null) parts.pose().add(always, seconds);
+        if (rare != null && seconds >= FIRST) {
+            double since = (seconds - FIRST) % Math.max(AGAIN, rare.length() + 1);
+            if (since < rare.length()) parts.pose().add(rare, since);
+        }
+        parts.pose().finish();
+        MeshData built = faces(parts, data);
+        if (built == null) return null;
+        if (now == null) now = new VertexBuffer(VertexBuffer.Usage.DYNAMIC);
+        now.bind();
+        now.upload(built);
+        return now;
+    }
+
+    /** As the parts stand right now, in pixels. Null if there is nothing to see. */
+    @Nullable
+    private static MeshData faces(MovingParts parts, StallData data) {
+        BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        parts.draw(builder, builder, Places.NOWHERE_ELSE, null, MovingParts.Shades.of(Minecraft.getInstance().level, Direction.NORTH), data.keeper() == StallData.Keeper.MERCHANT, data.light() == StallData.Light.OFF, NO_LIGHTS);
+        return builder.build();
+    }
+
+    private static VertexBuffer buffer(MeshData built) {
+        VertexBuffer buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
+        buffer.bind();
+        buffer.upload(built);
+        VertexBuffer.unbind();
+        return buffer;
+    }
+
+    @Nullable
     private Mesh mesh(StallData data) {
         StallData visible = data.visible();
         Key key = new Key(visible.form(), visible.tier());
         StallGeometry geometry = StallGeometry.exactly(data);
         Mesh known = meshes.get(key);
         if (known != null && known.geometry == geometry) return known;
-        if (known != null) known.buffer.close();
+        if (known != null) known.close();
         meshes.remove(key);
         if (geometry == null) {
             if (REPORTED.add(key.toString())) Constants.LOG.warn("There is no model for the stall {} on level {}, assets/{}/tradescope/stalls/{}_{}.json", key.form, key.tier, key.form.getNamespace(), key.form.getPath(), key.tier);
@@ -112,7 +169,7 @@ public final class StallPictures implements AutoCloseable {
         }
         List<BakedQuad> all = new ArrayList<>();
         BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        List<List<BakedQuad>> parts = ClientServices.CLIENT.stallQuads(data, Direction.NORTH);
+        List<List<BakedQuad>> parts = ClientServices.CLIENT.stallQuads(data, Direction.NORTH, false);
         for (int part = 0; part < parts.size(); part++) {
             BlockPos offset = StallSpace.offset(Direction.NORTH, part);
             for (BakedQuad quad : parts.get(part)) {
@@ -122,11 +179,15 @@ public final class StallPictures implements AutoCloseable {
         }
         var data_ = builder.build();
         if (data_ == null) return null; // a model without a single face
-        VertexBuffer buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
-        buffer.bind();
-        buffer.upload(data_);
-        VertexBuffer.unbind();
-        Mesh mesh = new Mesh(buffer, geometry, MovingPictures.of(all));
+        VertexBuffer buffer = buffer(data_), rest = null;
+        Set<ResourceLocation> moving = new HashSet<>(MovingPictures.of(all));
+        if (geometry.moving() != null) {
+            geometry.moving().pose().rest().finish();
+            MeshData still = faces(geometry.moving(), data);
+            if (still != null) rest = buffer(still);
+            moving.addAll(geometry.moving().pictures());
+        }
+        Mesh mesh = new Mesh(buffer, rest, geometry, moving);
         meshes.put(key, mesh);
         return mesh;
     }
@@ -144,7 +205,9 @@ public final class StallPictures implements AutoCloseable {
 
     @Override
     public void close() {
-        for (Mesh mesh : meshes.values()) mesh.buffer.close();
+        for (Mesh mesh : meshes.values()) mesh.close();
         meshes.clear();
+        if (now != null) now.close();
+        now = null;
     }
 }

@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.look.model;
 
 import com.drehverschluss.tradescope.look.model.BlockbenchModel.Cube;
 import com.drehverschluss.tradescope.look.model.BlockbenchModel.Turn;
+import com.drehverschluss.tradescope.look.motion.Places;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -42,7 +43,8 @@ final class Shapes3d {
 
     static List<double[]> corners(Cube cube) {
         List<double[]> corners = new ArrayList<>();
-        for (double x : new double[] {cube.from()[0], cube.to()[0]}) for (double y : new double[] {cube.from()[1], cube.to()[1]}) for (double z : new double[] {cube.from()[2], cube.to()[2]}) corners.add(turned(x, y, z, cube.turn(), 1));
+        for (double x : new double[] {cube.from()[0], cube.to()[0]}) for (double y : new double[] {cube.from()[1], cube.to()[1]}) for (double z : new double[] {cube.from()[2], cube.to()[2]})
+            corners.add(cube.moves() ? Places.of(cube.place(), 0, x, y, z) : turned(x, y, z, cube.turn(), 1));
         return corners;
     }
 

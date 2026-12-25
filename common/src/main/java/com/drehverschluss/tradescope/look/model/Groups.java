@@ -15,7 +15,8 @@ final class Groups {
         "lesezeichen", "umhang", "grubenlampen", "glocke", "braustand", "wappen", "schild", "behang", "himmelstuch", "endstab", "kristall", "chorus", "rosen",
         "deco", "flags", "garlands", "signs", "hanging", "emblem", "plants");
     /** Come with a later version, so nobody gets something that silently stands still. */
-    private static final Set<String> NOT_YET = Set.of("bewegt_", "klick_", "animated_", "click_");
+    private static final Set<String> NOT_YET = Set.of("klick_", "click_");
+    private static final Set<String> MOVING = Set.of("bewegt_", "animated_");
 
     private Groups() {}
 
@@ -36,6 +37,11 @@ final class Groups {
 
     static boolean isLoose(String group) {
         return LOOSE.contains(group);
+    }
+
+    /** Everything in it may move, also its inner groups. */
+    static boolean isMoving(String group) {
+        return MOVING.stream().anyMatch(group::startsWith);
     }
 
     static boolean isNotYet(String group) {

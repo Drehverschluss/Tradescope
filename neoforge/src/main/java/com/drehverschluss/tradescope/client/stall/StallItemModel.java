@@ -59,15 +59,15 @@ final class StallItemModel extends BakedModelWrapper<BakedModel> {
             StallData known = StallForm.shown(Minecraft.getInstance().level.registryAccess(), data);
             StallGeometry geometry = StallGeometry.of(known);
             if (geometry == null) return;
-            float scale = 16 / Math.max(StallSpace.WIDTH * 16F, geometry.top(known));
+            float scale = 16 / Math.max(StallSpace.WIDTH * 16F, geometry.top(known, true));
             for (int part = 0; part < StallSpace.PARTS; part++) {
                 BlockPos offset = StallSpace.offset(Direction.NORTH, part);
-                for (BakedQuad quad : StallModel.allQuads(known, StallMaterials.lamps(known, StallForm.tier(Minecraft.getInstance().level.registryAccess(), known).lamps()), Direction.NORTH, part)) {
+                for (BakedQuad quad : StallModel.allQuads(known, StallMaterials.lamps(known, StallForm.tier(Minecraft.getInstance().level.registryAccess(), known).lamps()), Direction.NORTH, part, true)) {
                     int[] vertices = quad.getVertices().clone();
                     for (int vertex = 0; vertex < 4; vertex++) {
                         int at = vertex * vertices.length / 4;
                         vertices[at] = small(vertices[at], offset.getX() - 0.5F, scale, 0.5F);
-                        vertices[at + 1] = small(vertices[at + 1], offset.getY() - geometry.top(known) / 32, scale, 0.5F);
+                        vertices[at + 1] = small(vertices[at + 1], offset.getY() - geometry.top(known, true) / 32, scale, 0.5F);
                         vertices[at + 2] = small(vertices[at + 2], offset.getZ() - 1, scale, 0.5F);
                     }
                     quads.add(new BakedQuad(vertices, quad.getTintIndex(), quad.getDirection(), quad.getSprite(), quad.isShade(), quad.hasAmbientOcclusion()));

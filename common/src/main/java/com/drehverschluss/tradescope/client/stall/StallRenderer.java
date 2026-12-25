@@ -32,13 +32,16 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 
 /**
- * The only things of a stall that are drawn every frame: the owner or a villager behind the counter and the sign above, all only in free sight. Everything else is part of the chunk.
+ * The only things of a stall that are drawn every frame: what moves ({@link StallMotions}), and the owner or a villager behind the counter and the sign above, those only in free
+ * sight. Everything else is part of the chunk.
  * The sign is no name tag of an entity on purpose: mods that show those through walls leave it alone.
  */
 public class StallRenderer implements BlockEntityRenderer<StallEntity> {
     /** Are the figure and the sign in sight? Looked up a few times a second. */
     private record Sight(long until, boolean figure, boolean sign) {}
 
+    /** Blocks from which a stall without anything that moves is looked at at all. */
+    private static final int NEAR = 136;
     private static final int SIGHT_TICKS = 5;
     /** Blocks from which the name of a merchant can be read. */
     private static final double NAME_DISTANCE = 6;
@@ -57,6 +60,7 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
     public void render(StallEntity stall, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         double distance = Math.sqrt(room(stall).distanceToSqr(eye));
+        StallMotions.draw(stall, distance, partialTick, pose, buffers); // wherever the merchant is: the dragon sits on the roof
         StallData data = stall.look().data();
         StallWorker.Shown worker = data.keeper() == StallData.Keeper.VILLAGER ? stall.look().worker().orElse(null) : null;
         if (worker == null && (data.owner().isEmpty() || data.keeper() != StallData.Keeper.OWNER)) return;
@@ -176,7 +180,23 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
 
     @Override
     public int getViewDistance() {
-        return 136;
+        return NEAR;
+    }
+
+    /** What moves is there as long as the stall itself is: a dragon without wings looks broken from every distance. */
+    @Override
+    public boolean shouldRender(StallEntity stall, Vec3 eye) {
+        double most = StallMotions.of(stall) == null ? NEAR : Math.max(NEAR, (Minecraft.getInstance().options.getEffectiveRenderDistance() + 3) * 16);
+        return Vec3.atCenterOf(stall.getBlockPos()).closerThan(eye, most);
+    }
+
+    /**
+     * The game leaves out what belongs to a section of the world nobody sees. The main part is at the bottom, but the dragon can be in the section above it. Asked on other threads
+     * while a section is built.
+     */
+    @Override
+    public boolean shouldRenderOffScreen(StallEntity stall) {
+        return StallMotions.of(stall) != null;
     }
 
     /**
@@ -185,6 +205,8 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
      */
     public AABB getRenderBoundingBox(StallEntity stall) {
         AABB room = room(stall);
+        MovingParts parts = StallMotions.of(stall);
+        if (parts != null) room = room.minmax(parts.room(stall.facing()).move(stall.getBlockPos()));
         if (stall.look().data().keeper() != StallData.Keeper.OWNER) return room;
         Vec3 bottom = Vec3.atLowerCornerOf(stall.getBlockPos()).add(signPlace(stall));
         double half = signWidth(stall) / 2;
@@ -192,8 +214,7 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
     }
 
     private static AABB room(StallEntity stall) {
-        AABB box = new AABB(stall.getBlockPos());
-        for (int part = 0; part < StallSpace.PARTS; part++) box = box.minmax(new AABB(stall.getBlockPos().offset(StallSpace.offset(stall.facing(), part))));
-        return box;
+        // From the first part to the last one: they are opposite corners
+        return new AABB(stall.getBlockPos().offset(StallSpace.offset(stall.facing(), 0))).minmax(new AABB(stall.getBlockPos().offset(StallSpace.offset(stall.facing(), StallSpace.PARTS - 1))));
     }
 }

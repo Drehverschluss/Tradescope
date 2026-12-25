@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.look.model.BlockbenchModel.Cube;
 import com.drehverschluss.tradescope.look.model.BlockbenchModel.Face;
 import com.drehverschluss.tradescope.look.model.BlockbenchModel.Group;
+import com.drehverschluss.tradescope.look.model.BlockbenchModel.Moving;
 import com.drehverschluss.tradescope.look.model.BlockbenchModel.Picture;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -177,6 +178,9 @@ final class ModelConverter {
             }
             if (glow != null) shining.add(cube);
         }
+        int standing = elements.size();
+        JsonArray moving = new JsonArray();
+        for (Moving group : model.moving) moving.add(moving(group, shining, elements));
         for (int i = 0; i < elements.size(); i++) {
             JsonObject element = elements.get(i).getAsJsonObject();
             if (element.getAsJsonObject("faces").entrySet().stream().anyMatch(face -> clear.contains(face.getValue().getAsJsonObject().get("texture").getAsString()))) element.addProperty("cutout", true);
@@ -184,7 +188,12 @@ final class ModelConverter {
         JsonObject look = new JsonObject(), names = new JsonObject();
         textures.forEach(names::addProperty);
         look.add("textures", names);
-        look.add("elements", elements);
+        JsonArray still = new JsonArray();
+        for (int i = 0; i < standing; i++) still.add(elements.get(i));
+        look.add("elements", still);
+        if (!moving.isEmpty()) look.add("moving", moving);
+        JsonArray animations = MotionFile.animations(model);
+        if (!animations.isEmpty()) look.add("animations", animations);
 
         Set<Cube> loose = new HashSet<>(light);
         JsonObject form = new JsonObject();
@@ -201,6 +210,33 @@ final class ModelConverter {
         form.add("outline", boxes(Shapes3d.outline(counter, posts)));
         if (!figure.isEmpty()) form.add("figure_boxes", boxes(Shapes3d.collision(figure)));
         return new Level(look, form);
+    }
+
+    /** A group that moves, with everything in it. @param all gets its faces too, to look at their pictures later */
+    private JsonObject moving(Moving group, List<Cube> shining, JsonArray all) {
+        JsonObject json = MotionFile.group(group);
+        JsonArray elements = new JsonArray(), inner = new JsonArray();
+        for (Cube cube : group.cubes()) {
+            if (!cube.type().equals("cube") || !Groups.isDrawn(cube.group())) continue;
+            List<JsonObject> made = elements(cube);
+            if (made.isEmpty()) continue;
+            boolean solid = true;
+            for (int i = 0; i < 3; i++) solid &= cube.to()[i] - cube.from()[i] >= 0.1;
+            if (solid && cube.faces().size() >= 3 && cube.faces().size() < 6) made.addAll(insides(made.getFirst())); // seen from everywhere, so also from inside
+            Integer glow = glow(cube);
+            for (JsonObject element : made) {
+                if (isOwnFigure(cube.group())) element.addProperty("figure", true);
+                if (glow != null) element.addProperty("glow", true);
+                if (glow != null && isFlame(model, cube)) element.addProperty("flame", true);
+                elements.add(element);
+                all.add(element);
+            }
+            if (glow != null) shining.add(cube);
+        }
+        if (!elements.isEmpty()) json.add("elements", elements);
+        for (Moving one : group.inner()) inner.add(moving(one, shining, all));
+        if (!inner.isEmpty()) json.add("parts", inner);
+        return json;
     }
 
     /** The brightest part in every block of the stall. */
@@ -280,6 +316,12 @@ final class ModelConverter {
             turn.add("origin", numbers(cube.turn().origin()));
             turn.addProperty("axis", "xyz".substring(cube.turn().axis(), cube.turn().axis() + 1));
             turn.addProperty("angle", cube.turn().angle());
+            element.add("rotation", turn);
+        }
+        if (cube.moves() && (cube.rotation()[0] != 0 || cube.rotation()[1] != 0 || cube.rotation()[2] != 0)) {
+            JsonObject turn = new JsonObject();
+            turn.add("origin", numbers(cube.origin()));
+            turn.add("angles", numbers(cube.rotation()));
             element.add("rotation", turn);
         }
         cube.faces().forEach((side, face) -> {

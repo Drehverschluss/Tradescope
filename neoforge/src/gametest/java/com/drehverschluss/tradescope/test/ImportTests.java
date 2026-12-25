@@ -36,11 +36,18 @@ final class ImportTests {
 
     private ImportTests() {}
 
+    /** Null if the models are not there: they are not in the repository. */
+    @Nullable
+    static Path models() {
+        Path originals = originals();
+        return originals == null ? null : originals.getParent();
+    }
+
     static void register() {
         Path originals = originals();
         // The models themselves are not in the repository: they contain pictures of the game.
         if (originals == null) TestMod.LOG.warn("[SKIPPED] l1_same_as_in_the_mod: the models are not there");
-        else for (String name : List.of("market", "butcher", "end")) for (boolean five : new boolean[] {false, true}) TestList.add("l1_same_as_in_the_mod_" + name + (five ? "_format_5" : ""), scene -> sameAsInTheMod(originals, name, five));
+        else for (String name : List.of("market", "butcher", "end", "nether")) for (boolean five : new boolean[] {false, true}) TestList.add("l1_same_as_in_the_mod_" + name + (five ? "_format_5" : ""), scene -> sameAsInTheMod(originals, name, five));
         TestList.add("l2_everything_wrong_at_once", clean(scene -> wrong()));
         TestList.add("l2_no_model_at_all", clean(scene -> broken()));
         TestList.add("l3_never_out_of_the_folder", clean(scene -> outside()));
@@ -51,7 +58,7 @@ final class ImportTests {
         TestList.add("l5_lamps_glow_and_english_names", clean(scene -> english()));
     }
 
-    private static void same(String what, Object expected, Object found) {
+    static void same(String what, Object expected, Object found) {
         check(expected.equals(found), what + ": " + found + " instead of " + expected);
     }
 
@@ -61,7 +68,7 @@ final class ImportTests {
         return null;
     }
 
-    private static Consumer<Scene> clean(Consumer<Scene> test) {
+    static Consumer<Scene> clean(Consumer<Scene> test) {
         return scene -> {
             var before = LookImport.pictures;
             var original = LookImport.original;
@@ -90,7 +97,7 @@ final class ImportTests {
 
     // ---------------------------------------------------------------- the same as in the mod
 
-    private static JsonObject json(Path path) {
+    static JsonObject json(Path path) {
         try {
             return JsonParser.parseString(Files.readString(path)).getAsJsonObject();
         } catch (IOException e) {
@@ -102,19 +109,21 @@ final class ImportTests {
         Path folder = originals.resolve(switch (name) {
             case "butcher" -> "Fleischer";
             case "end" -> "Ende";
+            case "nether" -> "Nether";
             default -> ".";
         });
         Map<Integer, Object> models = new LinkedHashMap<>();
         BufferedImage cloth = null;
         for (int level = 1; level <= 5; level++) {
-            JsonObject file = json(folder.resolve("stall_" + name + "_" + level + ".bbmodel"));
+            String model = "stall_" + name + "_" + level + ".bbmodel";
+            JsonObject file = json(Files.exists(folder.resolve("Bewegt").resolve(model)) ? folder.resolve("Bewegt").resolve(model) : folder.resolve(model));
             for (JsonElement texture : file.getAsJsonArray("textures")) if (texture.getAsJsonObject().get("name").getAsString().equals("red_wool.png")) cloth = image(texture.getAsJsonObject().get("source").getAsString());
-            models.put(level, Mods.create(MODEL + "BlockbenchModel", five ? formatFive(file) : file, "tradescope"));
+            models.put(level, Mods.create(MODEL + "BlockbenchModel", five && !file.has("groups") ? formatFive(file) : file, "tradescope"));
         }
         List<Object> who = new ArrayList<>();
         Object[] somebody = Mods.type(MODEL + "Shapes3d$Somebody").getEnumConstants();
         if (!name.equals("butcher")) who.add(somebody[0]);
-        if (!name.equals("end")) who.add(somebody[1]);
+        if (name.equals("market") || name.equals("butcher")) who.add(somebody[1]);
         Map<String, Object> cloths = name.equals("market") ? Map.of("emblem_market", Map.entry("red_wool", cloth)) : Map.of();
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath("tradescope", name);
         Object contents = Mods.call(LookImport.class, "contents", id, models, List.of(1, 2, 3, 4, 5), who, "block/stall/", cloths);
@@ -217,7 +226,7 @@ final class ImportTests {
     // ---------------------------------------------------------------- small models made here
 
     /** A counter, somebody behind it, and what a test adds. */
-    private static final class Model {
+    static final class Model {
         final JsonObject file = new JsonObject();
         final Map<String, JsonArray> groups = new LinkedHashMap<>();
         final JsonArray elements = new JsonArray(), textures = new JsonArray();
@@ -294,7 +303,7 @@ final class ImportTests {
         }
     }
 
-    private static JsonArray array(double... values) {
+    static JsonArray array(double... values) {
         JsonArray array = new JsonArray();
         for (double value : values) array.add(value);
         return array;
@@ -310,12 +319,12 @@ final class ImportTests {
         }
     }
 
-    private static LookImport.Result run(String name, boolean replace) {
+    static LookImport.Result run(String name, boolean replace) {
         return LookImport.run(name, ResourceLocation.fromNamespaceAndPath("my_pack", "look"), replace);
     }
 
     /** The keys of the messages, without the name of the file around them. */
-    private static List<String> keys(List<Component> messages) {
+    static List<String> keys(List<Component> messages) {
         return messages.stream().map(message -> {
             TranslatableContents text = (TranslatableContents) message.getContents();
             if (text.getKey().endsWith(".in_file")) text = (TranslatableContents) ((Component) text.getArgs()[1]).getContents();
@@ -356,10 +365,10 @@ final class ImportTests {
         model.file.add("animations", animations);
         model.save("wrong");
         LookImport.Result result = run("wrong", false);
-        same("problems", List.of("angle", "animation", "beyond.above", "beyond.back", "beyond.below", "beyond.front", "beyond.left", "beyond.right", "group_turned", "mesh", "moving_picture", "no_lamp", "no_picture", "not_embedded", "not_yet", "not_yet", "scaled", "two_axes",
+        same("problems", List.of("angle", "animation_name", "beyond.above", "beyond.back", "beyond.below", "beyond.front", "beyond.left", "beyond.right", "group_turned", "mesh", "moving_picture", "no_lamp", "no_picture", "not_embedded", "not_yet", "old_format", "scaled", "two_axes",
             "unknown_picture"), keys(result.problems()));
         String all = String.join("\n", result.problems().stream().map(Component::getString).toList());
-        for (String part : List.of("Part \"beam\" (at 19.5, 61, 0 in the group \"roof\") is 5 pixels too far to the left (seen from the front, +X)", "is turned by 30 degrees", "minecraft:block/nothing", "\"animated_wheel\"")) check(all.contains(part), "\"" + part + "\" is not in\n" + all);
+        for (String part : List.of("Part \"beam\" (at 19.5, 61, 0 in the group \"roof\") is 5 pixels too far to the left (seen from the front, +X)", "is turned by 30 degrees", "minecraft:block/nothing", "\"click_bell\"")) check(all.contains(part), "\"" + part + "\" is not in\n" + all);
         check(!Files.exists(LookImport.packs()), "nothing is written if something is wrong");
 
         Model nobody = new Model();

@@ -58,6 +58,9 @@ public final class StallGeometry {
 
     private final Map<Side, List<Part>> baked = new ConcurrentHashMap<>();
     private boolean hasFigure, glows;
+    /** What moves is no part of the chunk. Null for most stalls: nothing does. */
+    @Nullable
+    private final MovingParts moving;
 
     public static void setAll(Map<ResourceLocation, StallGeometry> stalls) {
         all = Map.copyOf(stalls);
@@ -83,10 +86,11 @@ public final class StallGeometry {
     }
 
     /** Throws if the file is wrong, the caller says so in the log. */
-    public StallGeometry(JsonObject json, Function<ResourceLocation, TextureAtlasSprite> sprites) {
+    public StallGeometry(ResourceLocation name, JsonObject json, Function<ResourceLocation, TextureAtlasSprite> sprites) {
         Map<String, TextureAtlasSprite> textures = new HashMap<>();
         for (Map.Entry<String, JsonElement> texture : GsonHelper.getAsJsonObject(json, "textures").entrySet()) textures.put(texture.getKey(), sprites.apply(ResourceLocation.parse(texture.getValue().getAsString())));
         for (JsonElement element : GsonHelper.getAsJsonArray(json, "elements")) cubes.add(cube(element.getAsJsonObject(), textures));
+        moving = json.has("moving") ? new MovingParts(name, json, textures) : null;
         hasFigure = cubes.stream().anyMatch(Cube::figure);
         glows = cubes.stream().anyMatch(cube -> cube.glow || cube.flame);
         top = highest(false);
@@ -100,9 +104,26 @@ public final class StallGeometry {
         return highest;
     }
 
-    /** The highest point in pixels. */
+    /** The highest point in pixels, also of everything that moves. */
     public float top(StallData data) {
-        return data.keeper() == StallData.Keeper.MERCHANT ? topWithFigure : top;
+        return top(data, false);
+    }
+
+    /** @param rest only as long as nothing moves */
+    public float top(StallData data, boolean rest) {
+        boolean figure = data.keeper() == StallData.Keeper.MERCHANT;
+        float standing = figure ? topWithFigure : top;
+        return moving == null ? standing : Math.max(standing, (float) moving.top(figure, rest));
+    }
+
+    @Nullable
+    public MovingParts moving() {
+        return moving;
+    }
+
+    /** What moves in this part of the stall, as it stands at rest, for whatever draws a whole stall without moving it. */
+    public List<BakedQuad> still(StallData data, Direction facing, int part) {
+        return moving == null ? List.of() : moving.still(facing, part, data.keeper() == StallData.Keeper.MERCHANT, data.light() == StallData.Light.OFF);
     }
 
     private static Cube cube(JsonObject json, Map<String, TextureAtlasSprite> textures) {
@@ -130,20 +151,24 @@ public final class StallGeometry {
             JsonObject shown = face.getValue().getAsJsonObject();
             TextureAtlasSprite sprite = textures.get(GsonHelper.getAsString(shown, "texture"));
             if (side == null || sprite == null) throw new IllegalArgumentException("unknown side or texture: " + face);
-            JsonArray uv = GsonHelper.getAsJsonArray(shown, "uv");
-            faces.put(side, new Face(new BlockFaceUV(new float[] {uv.get(0).getAsFloat(), uv.get(1).getAsFloat(), uv.get(2).getAsFloat(), uv.get(3).getAsFloat()}, GsonHelper.getAsInt(shown, "rotation", 0)), sprite));
+            faces.put(side, new Face(uv(shown), sprite));
         }
         return new Cube(centered(from), centered(to), rotation, faces, GsonHelper.getAsBoolean(json, "cutout", false), GsonHelper.getAsBoolean(json, "figure", false),
             GsonHelper.getAsBoolean(json, "glow", false), GsonHelper.getAsBoolean(json, "flame", false), StallSpace.partAt(middle.x, middle.y, middle.z));
     }
 
-    private static Vector3f vector(JsonObject json, String name) {
+    static BlockFaceUV uv(JsonObject face) {
+        JsonArray uv = GsonHelper.getAsJsonArray(face, "uv");
+        return new BlockFaceUV(new float[] {uv.get(0).getAsFloat(), uv.get(1).getAsFloat(), uv.get(2).getAsFloat(), uv.get(3).getAsFloat()}, GsonHelper.getAsInt(face, "rotation", 0));
+    }
+
+    static Vector3f vector(JsonObject json, String name) {
         JsonArray values = GsonHelper.getAsJsonArray(json, name);
         return new Vector3f(values.get(0).getAsFloat(), values.get(1).getAsFloat(), values.get(2).getAsFloat());
     }
 
     /** The game turns models around the middle of a block, the files count from the middle of the stall. */
-    private static Vector3f centered(Vector3f point) {
+    static Vector3f centered(Vector3f point) {
         return new Vector3f(point).add(8, 0, 8);
     }
 
