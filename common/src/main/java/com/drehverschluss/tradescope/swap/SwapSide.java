@@ -3,6 +3,8 @@ package com.drehverschluss.tradescope.swap;
 import com.drehverschluss.tradescope.inventory.InventoryDraft;
 import com.drehverschluss.tradescope.network.swap.OfferedItem;
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.server.BoxWatch;
+import com.drehverschluss.tradescope.server.Boxes;
 import com.drehverschluss.tradescope.trade.SlotUse;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -27,6 +29,9 @@ final class SwapSide {
     SwapTrouble trouble = SwapTrouble.NONE;
     /** The places of the offer with something in it that is changing by itself, one bit for each. */
     int restless;
+    /** The places of the offer with a box that is not empty, one bit for each. */
+    int locked;
+    private final BoxWatch boxes = new BoxWatch();
     /** What has changed by itself, as it is now, and when it did so the last time. */
     private final List<Unrest> unrest = new ArrayList<>();
     /** Lines the player may still send at once; one comes back after a while. */
@@ -74,15 +79,17 @@ final class SwapSide {
         // As long as nobody could agree in between, it still counts as one change.
         unrest.removeIf(one -> now - one.last() >= Swap.CALM + Services.CONFIG.swapQuietTicks() || offer.stream().noneMatch(use -> ItemStack.isSameItemSameComponents(use.item(), one.item())));
         List<ItemStack> places = Places.of(offer);
-        int restlessNow = 0;
+        int restlessNow = 0, lockedNow = 0;
         for (int i = 0; i < places.size(); i++) {
             ItemStack place = places.get(i);
             if (unrest.stream().anyMatch(one -> now - one.last() < Swap.CALM && ItemStack.isSameItemSameComponents(one.item(), place))) restlessNow |= 1 << i;
+            if (Boxes.isLocked(place)) lockedNow |= 1 << i; // in every tick: a backpack can be filled without the item changing
         }
-        SwapTrouble troubleNow = after(other) == null ? SwapTrouble.NO_ROOM : restlessNow != 0 ? SwapTrouble.CHANGING : SwapTrouble.NONE;
-        boolean same = troubleNow == trouble && restlessNow == restless;
+        SwapTrouble troubleNow = after(other) == null ? SwapTrouble.NO_ROOM : lockedNow != 0 ? SwapTrouble.FULL_BOX : restlessNow != 0 ? SwapTrouble.CHANGING : SwapTrouble.NONE;
+        boolean same = troubleNow == trouble && restlessNow == restless && lockedNow == locked;
         trouble = troubleNow;
         restless = restlessNow;
+        locked = lockedNow;
         return !same;
     }
 
@@ -97,6 +104,8 @@ final class SwapSide {
             boolean same = item.exact() ? use.matches(now, player.registryAccess()) : now.is(use.item().getItem());
             // The very thing that is offered already, only the client does not know yet how it has changed.
             SlotUse known = offer.stream().filter(one -> one.slot() == use.slot() && one.item().is(use.item().getItem())).findFirst().orElse(null);
+            // The client shows such a box as locked. One that was offered while it was empty stays, and the time stands still.
+            if (known == null && Boxes.isLocked(now)) continue;
             uses.add(new SlotUse(use.slot(), Math.min(use.count(), Inventory.INVENTORY_SIZE * 99), same ? now.copyWithCount(1) : known != null ? known.item() : use.item().copyWithCount(1)));
         }
         List<SlotUse> there = Follow.follow(uses, inventory(), inventory()).offer();
@@ -119,6 +128,10 @@ final class SwapSide {
         for (int i = 0; i < now.size(); i++) if (seen == null ? !now.get(i).isEmpty() : !ItemStack.matches(seen.get(i), now.get(i))) news.put(i, now.get(i).copy());
         if (seen == null || !news.isEmpty()) seen = copy(now);
         return news;
+    }
+
+    void tellLocked() {
+        boxes.update(player, player.inventoryMenu.containerId);
     }
 
     /** The client has forgotten the other inventory. */

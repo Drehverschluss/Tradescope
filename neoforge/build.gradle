@@ -5,6 +5,11 @@ plugins {
 
 // The tests against made and lost items: a mod of its own (tradescope_tests) that is never part of the jar.
 sourceSets {
+    // Empty stand-ins for classes of other mods, only to compile against. They are in no jar and in no run.
+    stubs
+    main {
+        compileClasspath += stubs.output
+    }
     gametest {
         compileClasspath += sourceSets.main.output
     }
@@ -77,6 +82,14 @@ neoForge {
             }
         }
         [testWireClient, testServer, testServerAgain].each { it.systemProperty 'tradescope.notes', rootProject.file('run/tests/notes').absolutePath }
+
+        // 100 full stalls on a server that stops or dies while saving. Run it again and again with the same -Ptradescope.folder=<name>, every start checks all of them.
+        testSaves {
+            server()
+            gameDirectory = rootProject.file('run/tests/' + (project.findProperty('tradescope.folder') ?: 'saves'))
+            systemProperty 'tradescope.test', 'saves'
+            programArgument '--nogui'
+        }
 
         // Two real clients trade with each other on a dedicated server, over a slow connection, see swapWire below.
         testSwapServer {

@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.network.stall.StallNetwork;
+import com.drehverschluss.tradescope.server.BoxWatch;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import java.util.HashMap;
 import java.util.Map;
@@ -31,6 +32,7 @@ public final class StallMenu extends MerchantMenu {
     /** Items by the mark of their row: on the client what it has got, on the server what it has sent (the values are not used there). */
     public final Map<Long, ItemStack> known = new HashMap<>();
     private int revision, sentVersion = -1;
+    private final BoxWatch boxes = new BoxWatch();
 
     public StallMenu(int containerId, Inventory inventory) {
         super(containerId, inventory);
@@ -69,7 +71,9 @@ public final class StallMenu extends MerchantMenu {
     @Override
     public void broadcastChanges() {
         super.broadcastChanges();
-        if (stall != null && trader.getTradingPlayer() instanceof ServerPlayer player && player.containerMenu == this && sentVersion != stall.version()) StallNetwork.update(player, this);
+        if (stall == null || !(trader.getTradingPlayer() instanceof ServerPlayer player) || player.containerMenu != this) return;
+        boxes.update(player, containerId);
+        if (sentVersion != stall.version()) StallNetwork.update(player, this);
     }
 
     public void sent() {

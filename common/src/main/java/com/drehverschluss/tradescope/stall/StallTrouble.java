@@ -6,7 +6,7 @@ import net.minecraft.network.chat.Component;
 /** Why a stall cannot be placed, turned or taken down, and the place it is about. */
 public record StallTrouble(Reason reason, BlockPos pos, Component what) {
     public enum Reason {
-        HEIGHT, BORDER, UNLOADED, BLOCK, FLUID, ENTITY, YOU, GROUND, GONE, NOT_YOURS, NOT_EMPTY, INVENTORY_FULL;
+        HEIGHT, BORDER, UNLOADED, BLOCK, FLUID, ENTITY, YOU, GROUND, GONE, NOT_YOURS, FORBIDDEN, NOT_EMPTY, INVENTORY_FULL;
 
         public String key() {
             return "tradescope.stall.trouble." + name().toLowerCase(java.util.Locale.ROOT);

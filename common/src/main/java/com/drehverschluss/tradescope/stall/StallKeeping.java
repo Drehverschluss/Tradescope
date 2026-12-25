@@ -7,6 +7,7 @@ import com.drehverschluss.tradescope.network.stall.StallView;
 import com.drehverschluss.tradescope.network.stall.StallWriting;
 import com.drehverschluss.tradescope.network.swap.OfferedItem;
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.server.Boxes;
 import com.drehverschluss.tradescope.stall.StallShop.Row;
 import com.drehverschluss.tradescope.trade.SlotUse;
 import com.drehverschluss.tradescope.trade.TradeReason;
@@ -68,7 +69,7 @@ public final class StallKeeping {
             case LIGHT_AUTO -> light(stall, StallData.Light.AUTO);
             case LIGHT_ON -> light(stall, StallData.Light.ON);
             case LIGHT_OFF -> light(stall, StallData.Light.OFF);
-            case TURN -> trouble(Stalls.turn(stall, stall.facing().getClockWise(), menu::follow));
+            case TURN -> trouble(Stalls.turn(stall, stall.facing().getClockWise(), player, menu::follow));
             case TAKE_DOWN -> {
                 StallTrouble trouble = Stalls.takeDown(player, stall);
                 if (trouble == null) player.closeContainer();
@@ -158,6 +159,7 @@ public final class StallKeeping {
         if (row != null && (row.buys() || !row.held().isEmpty())) return text("take_out_first");
         if (row == null && shop.rows().size() >= stall.places()) return text("no_place");
         ItemStack item = use.item();
+        if (Boxes.isLocked(item)) return Boxes.why(item);
         if (size(player, item) > MOST_DATA) return text("too_much_data");
         ItemStack goods = item.copyWithCount(Math.min(use.count(), item.getMaxStackSize()));
         if (!canBeSaved(player, goods)) return text("not_savable");
@@ -178,6 +180,7 @@ public final class StallKeeping {
     private static Component fill(ServerPlayer player, StallShop shop, Row row, StallRequest request) {
         SlotUse only = from(player, request.from());
         if (only == null && request.from().isPresent()) return text("item_gone");
+        if (only != null && Boxes.isLocked(only.item())) return Boxes.why(only.item());
         List<ItemStack> wanted = row.buys() ? row.price() : List.of(row.item());
         if (wanted.isEmpty()) return text("price_first");
         List<ItemStack> held = new ArrayList<>(row.held().stream().map(ItemStack::copy).toList());
@@ -192,7 +195,7 @@ public final class StallKeeping {
             List<Integer> slots = only != null ? List.of(only.slot()) : IntStream.range(Inventory.getSelectionSize(), draft.size()).boxed().toList();
             for (int slot : slots) {
                 ItemStack stack = draft.get(slot);
-                if (stack.isEmpty() || !ItemStack.isSameItemSameComponents(stack, like)) continue;
+                if (stack.isEmpty() || !ItemStack.isSameItemSameComponents(stack, like) || Boxes.isLocked(stack)) continue;
                 int count = Math.min(room - moved, only != null ? Math.min(only.count(), stack.getCount()) : stack.getCount());
                 if (count > 0 && draft.take(slot, count)) moved += count;
             }
@@ -287,16 +290,20 @@ public final class StallKeeping {
         if (row != null && row.mark() != request.mark()) return text("changed");
         if (row == null && shop.rows().size() >= stall.places()) return text("no_place");
         boolean buys = row == null || row.buys();
+        List<ItemStack> price = request.price().stream().map(Boxes::asPattern).toList();
+        // Nobody could ever trade with such a pattern.
+        for (ItemStack pattern : price) if (Boxes.isLocked(pattern)) return Boxes.why(pattern);
+        if (buys && Boxes.isLocked(request.item())) return Boxes.why(request.item());
         // The goods are what really lies there, whatever the client says.
-        ItemStack item = buys ? request.item() : row.item();
+        ItemStack item = buys ? Boxes.asPattern(request.item()) : row.item();
         if (buys && !isPattern(player, item)) return text("bad_pattern");
-        if (request.amount() < 1 || request.amount() > item.getMaxStackSize() || request.price().size() > StallShop.PRICES) return text("bad_pattern");
-        for (int i = 0; i < request.price().size(); i++) {
-            ItemStack pay = request.price().get(i);
-            if (!isPattern(player, pay) || i > 0 && ItemStack.isSameItemSameComponents(pay, request.price().getFirst())) return text("bad_pattern");
+        if (request.amount() < 1 || request.amount() > item.getMaxStackSize() || price.size() > StallShop.PRICES) return text("bad_pattern");
+        for (int i = 0; i < price.size(); i++) {
+            ItemStack pay = price.get(i);
+            if (!isPattern(player, pay) || i > 0 && ItemStack.isSameItemSameComponents(pay, price.getFirst())) return text("bad_pattern");
         }
-        if (row == null) shop.add(true, item, request.amount(), request.price(), List.of());
-        else shop.change(row, item, request.amount(), request.price());
+        if (row == null) shop.add(true, item, request.amount(), price, List.of());
+        else shop.change(row, item, request.amount(), price);
         return null;
     }
 
@@ -339,7 +346,7 @@ public final class StallKeeping {
         int next = progress.tier() < StallData.TIERS ? StallProgress.needed(progress.tier() + 1) : 0;
         var server = player.server;
         int selling = data.owner().flatMap(owner -> owner.id()).map(owner -> StallList.of(server).count(server, owner)).orElse(0);
-        List<StallView.Shown> rows = stall.shop().rows().stream().map(row -> new StallView.Shown(row.id(), row.mark(), row.buys(), row.amount(), copy(row.price()), row.count(), row.buys() ? copy(row.held()) : List.of())).toList();
+        List<StallView.Shown> rows = stall.shop().rows().stream().map(row -> new StallView.Shown(row.id(), row.mark(), row.buys(), row.amount(), copy(row.price()), row.count(), row.buys() ? copy(row.held()) : List.of(), StallTrading.isLocked(row))).toList();
         return new StallView(menu.containerId, answered, Optional.ofNullable(problem), data, data.isOwner(player.getUUID()), stall.isEmpty(),
             new StallView.Level(progress.tier(), progress.experience(), StallProgress.needed(progress.tier()), next, places),
             new StallView.Stalls(selling, data.owner().flatMap(owner -> owner.id()).map(owner -> StallList.most(server, owner)).orElse(0), Optional.ofNullable(sellingRefused(stall))), rows, copy(stall.shop().earnings()));

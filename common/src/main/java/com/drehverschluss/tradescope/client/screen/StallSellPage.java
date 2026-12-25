@@ -5,7 +5,9 @@ import static com.drehverschluss.tradescope.client.screen.Hints.muted;
 import static com.drehverschluss.tradescope.client.screen.Hints.text;
 import static com.drehverschluss.tradescope.client.screen.ItemWindow.inside;
 
+import com.drehverschluss.tradescope.client.ClientBoxes;
 import com.drehverschluss.tradescope.client.ClientStall;
+import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.items.ItemTarget;
 import com.drehverschluss.tradescope.client.items.ItemTarget.Amount;
 import com.drehverschluss.tradescope.client.screen.ItemWindow.ShownItem;
@@ -16,6 +18,7 @@ import com.drehverschluss.tradescope.network.stall.StallRequest.Action;
 import com.drehverschluss.tradescope.network.stall.StallSave;
 import com.drehverschluss.tradescope.network.stall.StallView;
 import com.drehverschluss.tradescope.network.stall.StallView.Shown;
+import com.drehverschluss.tradescope.server.Boxes;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallShop;
 import io.netty.buffer.Unpooled;
@@ -45,7 +48,7 @@ final class StallSellPage extends StallPage {
     private static final int RIGHT_X = 206, RIGHT_WIDTH = 66, EARNINGS_X = 212, EARNINGS_PLACES = 3, COLLECT_X = 210, COLLECT_Y = 55, COLLECT_WIDTH = 58, COLLECT_HEIGHT = 14, SAVE_Y = 76, SET_UP_Y = 97;
     private static final int TEXT_X = 21, DOT_X = 80, GAP = 4, COUNT_END = 94, EXPERIENCE_X = 150, EXPERIENCE_MAX_X = 170, EXPERIENCE_Y = 9, EXPERIENCE_WIDTH = 102, EXPERIENCE_HEIGHT = 5;
     private static final int X = OfferList.X, Y = OfferList.Y, WIDTH = OfferList.WIDTH, ROW_X = OfferList.ROW_X, ROW_WIDTH = OfferRow.WIDTH, ROW_HEIGHT = OfferRow.HEIGHT;
-    private static final int COLUMNS = 9, HOTBAR = 9, ROWS = 3, LARGE_STEP = 10, NOWHERE = -1;
+    private static final int COLUMNS = 9, HOTBAR = 9, ROWS = 3, LARGE_STEP = 10, NOWHERE = -1, IN_LIST = -2, CLICK_DISTANCE = 4;
 
     /** Changes of one row that are not saved yet. The keys of new rows are negative, all others are the ids of the server. */
     private record Note(ItemStack item, int amount, List<ItemStack> price, int sent) {
@@ -92,6 +95,7 @@ final class StallSellPage extends StallPage {
     /** At the mouse pointer, only a picture of what is in the inventory. */
     private ItemStack held = ItemStack.EMPTY;
     private int heldFrom = NOWHERE, pressedSlot = NOWHERE, pressedButton;
+    private double pressedX, pressedY;
     /** The hotbar in the place of the inventory, if the window has no room for both. */
     private boolean hotbar;
 
@@ -280,7 +284,7 @@ final class StallSellPage extends StallPage {
     /** What is at the pointer is only as real as what is left in its slot. */
     @Override
     void tick() {
-        if (held.isEmpty()) return;
+        if (held.isEmpty() || heldFrom == IN_LIST) return; // that one is only a pattern
         ItemStack there = inventory().getItem(heldFrom);
         if (!ItemStack.isSameItemSameComponents(there, held)) putBack();
         else if (there.getCount() < held.getCount()) held.setCount(there.getCount());
@@ -294,7 +298,8 @@ final class StallSellPage extends StallPage {
         void take(ItemStack stack, Amount amount);
     }
 
-    private record Target(int x, int y, boolean filled, Taker taker) {}
+    /** @param real only for something out of the own inventory, never for a pattern */
+    private record Target(int x, int y, boolean filled, boolean real, Taker taker) {}
 
     /** Every place that takes the item at the pointer. */
     private List<Target> targets() {
@@ -303,17 +308,43 @@ final class StallSellPage extends StallPage {
         for (Row row : rows) {
             int y = row.y - scroll;
             if (row.tier > 0 || y < Y || y + ROW_HEIGHT > Y + visible()) continue;
-            if (row.entry == null) targets.add(new Target(ROW_X, y, false, row.buys ? this::wish : this::lay));
-            else targets.add(new Target(ROW_X, y, true, (stack, amount) -> into(row.entry, stack, amount)));
+            if (row.entry == null) targets.add(new Target(ROW_X, y, false, !row.buys, row.buys ? this::wish : this::lay));
+            else targets.add(new Target(ROW_X, y, true, !row.entry.buys, (stack, amount) -> into(row.entry, stack, amount)));
         }
         Entry entry = entry();
         if (entry == null) return targets;
-        targets.add(new Target(GOODS_X, ITEM_Y, true, (stack, amount) -> into(entry, stack, amount)));
+        targets.add(new Target(GOODS_X, ITEM_Y, true, !entry.buys, (stack, amount) -> into(entry, stack, amount)));
         for (int i = 0; i < StallShop.PRICES; i++) {
             int place = i;
-            if (i <= entry.note.price.size()) targets.add(new Target(PRICE_X + i * 18, ITEM_Y, i < entry.note.price.size(), (stack, amount) -> price(entry, place, stack, amount)));
+            if (i <= entry.note.price.size()) targets.add(new Target(PRICE_X + i * 18, ITEM_Y, i < entry.note.price.size(), false, (stack, amount) -> price(entry, place, stack, amount)));
         }
         return targets;
+    }
+
+    /** The places that take what is at the pointer. */
+    private List<Target> openTargets() {
+        return heldFrom == IN_LIST ? targets().stream().filter(target -> !target.real).toList() : targets();
+    }
+
+    @Override
+    List<ItemTarget> patternPlaces() {
+        return targets().stream().filter(target -> !target.real).map(target -> new ItemTarget(target.x, target.y, 18, 18, target.filled, target.taker::take)).toList();
+    }
+
+    @Override
+    boolean isHolding() {
+        return !held.isEmpty();
+    }
+
+    @Override
+    void hold(ItemStack stack, double x, double y, int button) {
+        putBack();
+        if (stack.isEmpty() || window.isBusy()) return;
+        held = stack.copy();
+        heldFrom = pressedSlot = IN_LIST;
+        pressedButton = button;
+        pressedX = x;
+        pressedY = y;
     }
 
     private static int count(ItemStack stack, Amount amount) {
@@ -329,6 +360,7 @@ final class StallSellPage extends StallPage {
 
     /** Something the stall wants, only a pattern. The number counts. */
     private void wish(ItemStack stack, Amount amount) {
+        stack = Boxes.asPattern(stack);
         if (isTooLarge(stack)) return;
         selected = --lastNew;
         notes.put(selected, new Note(stack.copyWithCount(1), count(stack, amount), List.of(), 0));
@@ -340,9 +372,11 @@ final class StallSellPage extends StallPage {
     private void into(Entry entry, ItemStack stack, Amount amount) {
         selected = entry.key;
         if (entry.buys) {
+            stack = Boxes.asPattern(stack);
             if (isTooLarge(stack)) return;
             boolean more = amount == Amount.ONE && ItemStack.isSameItemSameComponents(entry.note.item, stack);
-            change(entry, stack, more ? entry.note.amount + 1 : count(stack, amount), entry.note.price);
+            boolean keeps = amount == Amount.LISTED && stack.getCount() == 1; // one from a list only means the item
+            change(entry, stack, more ? entry.note.amount + 1 : keeps ? entry.note.amount : count(stack, amount), entry.note.price);
         } else if (ItemStack.isSameItemSameComponents(entry.note.item, stack)) {
             ClientStall.ask(window.getMenu(), Action.FILL, entry.key, heldFrom, count(stack, amount));
         } else if (entry.count() > 0) {
@@ -355,7 +389,8 @@ final class StallSellPage extends StallPage {
         window.click();
     }
 
-    private void price(Entry entry, int place, ItemStack stack, Amount amount) {
+    private void price(Entry entry, int place, ItemStack given, Amount amount) {
+        ItemStack stack = Boxes.asPattern(given);
         if (isTooLarge(stack)) return;
         List<ItemStack> price = new ArrayList<>(entry.note.price);
         ItemStack before = place < price.size() ? price.get(place) : ItemStack.EMPTY, now = ItemTarget.put(before, stack, amount);
@@ -397,10 +432,17 @@ final class StallSellPage extends StallPage {
         return stack.getCount() <= held.getCount() ? ItemStack.EMPTY : stack.copyWithCount(stack.getCount() - held.getCount());
     }
 
+    /** A box with something in it, neither goods nor a pattern. */
+    private boolean isLockedBox(int slot) {
+        if (!ClientBoxes.isLocked(slot)) return false;
+        window.refuse(Boxes.why(inventory().getItem(slot)));
+        return true;
+    }
+
     private void take(int slot, boolean half) {
         ItemStack stack = inventory().getItem(slot);
         putBack();
-        if (stack.isEmpty()) return;
+        if (stack.isEmpty() || isLockedBox(slot)) return;
         held = stack.copyWithCount(half ? Math.ceilDiv(stack.getCount(), 2) : stack.getCount());
         heldFrom = slot;
     }
@@ -411,7 +453,7 @@ final class StallSellPage extends StallPage {
     }
 
     private void drop(Target target, boolean one) {
-        target.taker.take(held.copy(), one ? Amount.ONE : Amount.ALL);
+        target.taker.take(held.copy(), one ? Amount.ONE : heldFrom == IN_LIST ? Amount.LISTED : Amount.ALL);
         if (one) held.shrink(1);
         if (!one || held.isEmpty()) putBack();
     }
@@ -419,7 +461,7 @@ final class StallSellPage extends StallPage {
     /** Shift-click: to the row in the middle if it can use the item, otherwise into a new one. */
     private void send(int slot, boolean half) {
         ItemStack stack = inventory().getItem(slot);
-        if (stack.isEmpty()) return;
+        if (stack.isEmpty() || isLockedBox(slot)) return;
         int count = half ? Math.ceilDiv(stack.getCount(), 2) : stack.getCount();
         Entry entry = entry();
         boolean goods = entry != null && !entry.buys && ItemStack.isSameItemSameComponents(entry.note.item, stack) && entry.count() < stack.getMaxStackSize();
@@ -516,7 +558,7 @@ final class StallSellPage extends StallPage {
         }
         if (window.isBusy()) return;
         if (!held.isEmpty()) {
-            Target target = targets().stream().filter(place -> inside(x, y, place.x, place.y, 18, 18)).findFirst().orElse(null);
+            Target target = openTargets().stream().filter(place -> inside(x, y, place.x, place.y, 18, 18)).findFirst().orElse(null);
             if (target != null) drop(target, button == 1);
             else if (slot >= 0 && slot != heldFrom) take(slot, button == 1);
             else putBack();
@@ -561,8 +603,8 @@ final class StallSellPage extends StallPage {
         scrolling = false;
         int from = pressedSlot;
         pressedSlot = NOWHERE;
-        if (from == NOWHERE || button != pressedButton || held.isEmpty() || slotAt(x, y) == from) return;
-        targets().stream().filter(place -> inside(x, y, place.x, place.y, 18, 18)).findFirst().ifPresent(target -> drop(target, false));
+        if (from == NOWHERE || button != pressedButton || held.isEmpty() || (from == IN_LIST ? Math.hypot(x - pressedX, y - pressedY) < CLICK_DISTANCE : slotAt(x, y) == from)) return;
+        openTargets().stream().filter(place -> inside(x, y, place.x, place.y, 18, 18)).findFirst().ifPresent(target -> drop(target, false));
         putBack();
     }
 
@@ -655,6 +697,11 @@ final class StallSellPage extends StallPage {
         return entry.real != null && window.view.rows().indexOf(entry.real) >= places();
     }
 
+    /** The owner can only take it out, nobody buys it. */
+    private static boolean hasFullBox(Entry entry) {
+        return entry.real != null && entry.real.locked();
+    }
+
     private void entry(GuiGraphics graphics, Style style, Row row) {
         Entry entry = row.entry;
         Note note = entry.note;
@@ -665,11 +712,10 @@ final class StallSellPage extends StallPage {
             graphics.drawString(font(), "" + pay.getCount(), left + 9, y + 1, style.color(StyleColor.PRICE), style.textShadow());
             left += 9 + font().width("" + pay.getCount()) - 1 + GAP;
         }
-        boolean problem = note.price.isEmpty() || entry.count() == 0 || isLocked(entry);
-        Component status = isLocked(entry) ? text("screen.locked") : note.price.isEmpty() ? text("stall.window.tiny.no_price") : entry.buys ? text("screen.stock", entry.uses())
+        boolean closed = isLocked(entry) || hasFullBox(entry), problem = note.price.isEmpty() || entry.count() == 0 || closed;
+        Component status = closed ? text("screen.locked") : note.price.isEmpty() ? text("stall.window.tiny.no_price") : entry.buys ? text("screen.stock", entry.uses())
             : entry.count() == 0 ? text("stall.window.tiny.empty") : text("stall.window.tiny.stock", entry.count());
-        if (isLocked(entry)) ItemWindow.dim(graphics, style, x, y);
-        if (isLocked(entry)) ItemWindow.lock(graphics, style, x, y);
+        if (closed) ItemWindow.locked(graphics, style, x, y);
         tiny(graphics, status, ROW_X + TEXT_X, note.price.isEmpty() ? y + 6 : y + 11, style.color(problem || entry.buys && entry.uses() == 0 ? StyleColor.PRICE_WORSE : StyleColor.STOCK));
         if (entry.changed) EditorList.dot(graphics, style, ROW_X + DOT_X, row.y + 7);
     }
@@ -760,6 +806,7 @@ final class StallSellPage extends StallPage {
         for (int slot = both || hotbar ? 0 : HOTBAR; slot < (hotbar ? HOTBAR : HOTBAR + COLUMNS * ROWS); slot++) {
             ItemStack stack = inventory(slot);
             if (!stack.isEmpty()) window.item(graphics, stack, stack.getCount(), null, slotX(slot) + 1, slotY(slot) + 1);
+            if (!stack.isEmpty() && ClientBoxes.isLocked(slot)) ItemWindow.locked(graphics, style, slotX(slot) + 1, slotY(slot) + 1);
             if (inside(x, y, slotX(slot), slotY(slot), 18, 18)) ItemWindow.highlight(graphics, slotX(slot) + 1, slotY(slot) + 1);
         }
     }
@@ -767,7 +814,7 @@ final class StallSellPage extends StallPage {
     /** The places the item at the pointer fits into. */
     @Override
     void drawFront(GuiGraphics graphics, Style style, int x, int y) {
-        if (!held.isEmpty()) ItemTarget.glow(graphics, targets().stream().map(place -> new ItemTarget(place.x, place.y, 18, 18, place.filled, (stack, amount) -> {})).toList(), x, y);
+        if (!held.isEmpty() || ItemLists.isDragging()) ItemTarget.glow(graphics, (held.isEmpty() ? targets().stream().filter(place -> !place.real).toList() : openTargets()).stream().map(place -> new ItemTarget(place.x, place.y, 18, 18, place.filled, (stack, amount) -> {})).toList(), x, y);
     }
 
     @Override
@@ -819,8 +866,8 @@ final class StallSellPage extends StallPage {
         Entry entry = entry();
         if (entry == null) return tabAt(x, y) == 1 ? List.of(text("editor.hint.hotbar")) : null;
         boolean top = y >= ITEM_Y - 14 && y < ITEM_Y + 18;
-        if (top && x >= PRICE_X && x < FIELD_X + FIELD_WIDTH) return List.of(text(entry.buys ? "stall.window.hint.you_pay" : "stall.window.hint.price"), muted(text("editor.hint.extra_use")));
-        if (top && x >= FIELD_X && x < GOODS_X + 28) return List.of(text(entry.buys ? "stall.window.hint.wanted" : "stall.window.hint.amount"), muted(text("stall.window.hint.wheel")));
+        if (top && x >= PRICE_X && x < FIELD_X + FIELD_WIDTH) return pattern(text(entry.buys ? "stall.window.hint.you_pay" : "stall.window.hint.price"), muted(text("editor.hint.extra_use")));
+        if (top && x >= FIELD_X && x < GOODS_X + 28) return entry.buys ? pattern(text("stall.window.hint.wanted"), muted(text("stall.window.hint.wheel"))) : List.of(text("stall.window.hint.amount"), muted(text("stall.window.hint.wheel")));
         if (inside(x, y, BUTTON_X, FILL_Y, BUTTON_WIDTH, BUTTON_HEIGHT)) {
             if (entry.buys) return isPriceOpen(entry) ? List.of(bad(text(entry.note.price.isEmpty() ? "stall.answer.price_first" : "stall.window.hint.save_first"))) : List.of(text("stall.window.hint.pay_in"), muted(text("stall.window.hint.shift")));
             return entry.count() >= entry.note.item.getMaxStackSize() ? List.of(bad(text("stall.answer.row_full"))) : List.of(text("stall.window.hint.fill"), muted(text("stall.window.hint.shift")));
@@ -830,12 +877,20 @@ final class StallSellPage extends StallPage {
         return null;
     }
 
+    /** What can be said about a place for patterns, and that a list of all items helps, if there is one. */
+    private static List<Component> pattern(Component... lines) {
+        List<Component> all = new ArrayList<>(List.of(lines));
+        if (!ItemLists.isEmpty()) all.add(muted(text("editor.hint.from_list")));
+        return all;
+    }
+
     private List<Component> rowHint(Row row) {
         if (row.tier > 0) return List.of(text("stall.window.hint.tier", row.tier));
         Entry entry = row.entry;
-        if (entry == null) return List.of(text(row.buys ? "stall.window.hint.new_wish" : "stall.window.hint.new_goods"));
+        if (entry == null) return row.buys ? pattern(text("stall.window.hint.new_wish")) : List.of(text("stall.window.hint.new_goods"));
         List<Component> lines = new ArrayList<>(List.of(entry.note.item.getHoverName()));
         if (isLocked(entry)) lines.add(bad(text("stall.window.hint.locked")));
+        if (hasFullBox(entry)) lines.add(bad(text("stall.window.hint.full_box")));
         if (entry.note.price.isEmpty()) lines.add(bad(text(entry.buys ? "stall.window.hint.no_payment" : "stall.window.hint.no_price")));
         else if (entry.buys && entry.uses() == 0) lines.add(bad(text("stall.window.hint.nothing_paid_in")));
         else if (!entry.buys && entry.count() == 0) lines.add(bad(text("stall.window.hint.empty")));

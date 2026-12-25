@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.client.ClientPackets;
 import com.drehverschluss.tradescope.client.ClientSwap;
 import com.drehverschluss.tradescope.client.TradeScreens;
 import com.drehverschluss.tradescope.client.items.ItemLists;
+import com.drehverschluss.tradescope.client.screen.ItemWindow;
 import com.drehverschluss.tradescope.client.screen.SettingsScreen;
 import com.drehverschluss.tradescope.client.screen.StallScreen;
 import com.drehverschluss.tradescope.client.screen.SwapScreen;
@@ -18,6 +19,7 @@ import com.drehverschluss.tradescope.network.NeoForgeNetwork;
 import com.drehverschluss.tradescope.stall.OwnStallMenu;
 import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.stall.Stalls;
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.MerchantMenu;
@@ -59,6 +61,7 @@ public class TradescopeNeoForgeClient {
         // This event comes before everything else that reacts to a click, also before the mixins of EMI.
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, InputEvent.MouseButton.Pre.class, event -> {
             ItemLists.mouseDone(); // if the event after the last one never came
+            if (event.getAction() == GLFW.GLFW_PRESS && event.getButton() == GLFW.GLFW_MOUSE_BUTTON_RIGHT && Minecraft.getInstance().screen instanceof ItemWindow<?> window) window.hideBox();
             boolean caught = event.getAction() == GLFW.GLFW_PRESS ? ItemLists.mousePressed(event.getButton()) : event.getAction() == GLFW.GLFW_RELEASE && ItemLists.mouseReleased(event.getButton());
             if (caught) event.setCanceled(true);
         });
@@ -72,6 +75,18 @@ public class TradescopeNeoForgeClient {
                 window.keyPressed(event.getKeyCode(), event.getScanCode(), event.getModifiers());
                 event.setCanceled(true);
             } else if (ItemLists.keyPressed(event.getKeyCode(), event.getScanCode(), event.getModifiers())) event.setCanceled(true);
+            else if (event.getScreen() instanceof ItemWindow<?> window && ItemWindow.opensBox(event.getKeyCode(), event.getScanCode())) {
+                window.keyPressed(event.getKeyCode(), event.getScanCode(), event.getModifiers()); // the letter still belongs to a search field
+                event.setCanceled(true);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ScreenEvent.MouseButtonPressed.Pre.class, event -> {
+            if (!(event.getScreen() instanceof ItemWindow<?> window) || !ItemWindow.opensBoxWithMouse(event.getButton())) return;
+            window.mouseClicked(event.getMouseX(), event.getMouseY(), event.getButton());
+            event.setCanceled(true);
+        });
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ScreenEvent.MouseScrolled.Pre.class, event -> {
+            if (event.getScreen() instanceof ItemWindow<?> window) window.hideBox();
         });
     }
 

@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.server.FtbTeams;
 import com.mojang.authlib.GameProfile;
 import java.util.List;
 import java.util.UUID;
@@ -105,9 +106,10 @@ public class StallEntity extends BlockEntity {
         contentChanged();
     }
 
-    /** Somebody has traded here. The owner never brings experience, and one customer only some of it each day. */
+    /** Somebody has traded here. The owner and the own party never bring experience, and one customer only some of it each day. */
     void traded(ServerPlayer customer) {
-        if (seller() == null || look.data.isOwner(customer.getUUID())) return;
+        UUID seller = seller();
+        if (seller == null || seller.equals(customer.getUUID()) || !Services.CONFIG.partiesBringExperience() && FtbTeams.areTogether(seller, customer.getUUID())) return;
         StallProgress before = progress(), now = before.after(customer.getUUID(), level.getGameTime());
         if (now.equals(before)) return;
         setProgress(now);
@@ -205,33 +207,64 @@ public class StallEntity extends BlockEntity {
 
     // ---------------------------------------------------------------- saving, sending
 
+    /**
+     * Only the world itself gets to know what a stall keeps, see {@link #saveForWorld}. Everybody else who asks for its data makes a copy: builders, schematics, structure
+     * blocks, /clone. A copy is a new stall, empty, on the first level and without an owner, otherwise goods and levels could be made out of nothing. So this adds nothing.
+     */
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
+    }
+
+    /** Everything. Only for the chunk this stall is saved with, and for /clone ... move, which takes the old one away. */
+    public void saveForWorld(CompoundTag tag, HolderLookup.Provider registries) {
         saveLook(tag, registries);
-        if (level != null && level.isClientSide) return; // it knows nothing about the rest
         StallProgress.CODEC.encodeStart(NbtOps.INSTANCE, progress()).resultOrPartial(Constants.LOG::error).ifPresent(saved -> tag.put("progress", saved));
         tag.put("shop", shop.save(registries));
     }
 
     /** All that somebody without an open window ever gets to know. */
     private void saveLook(CompoundTag tag, HolderLookup.Provider registries) {
-        StallData.CODEC.encodeStart(registries.createSerializationContext(NbtOps.INSTANCE), look.data)
-            .resultOrPartial(error -> Constants.LOG.error("Stall at {} could not be saved: {}", worldPosition, error)).ifPresent(data -> tag.put("stall", data));
+        saveLook(tag, look.data, registries);
         tag.putBoolean("candles", look.candles);
     }
 
+    private void saveLook(CompoundTag tag, StallData data, HolderLookup.Provider registries) {
+        StallData.CODEC.encodeStart(registries.createSerializationContext(NbtOps.INSTANCE), data)
+            .resultOrPartial(error -> Constants.LOG.error("Stall at {} could not be saved: {}", worldPosition, error)).ifPresent(saved -> tag.put("stall", saved));
+    }
+
+    /**
+     * A chunk loads its stalls before they are in a world, and clients get what {@link #getUpdateTag} says. Whoever hands data to a stall that stands in the world already is
+     * a builder or a command with a copy, maybe one that a player has made up. The stall takes nothing of it.
+     */
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
-        StallData data = StallData.CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), tag.getCompound("stall"))
+        if (level == null || level.isClientSide) load(tag, registries);
+    }
+
+    private void load(CompoundTag tag, HolderLookup.Provider registries) {
+        StallData data = !tag.contains("stall") ? StallData.NEW : StallData.CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), tag.getCompound("stall"))
             .resultOrPartial(error -> Constants.LOG.error("Stall at {} could not be read: {}", worldPosition, error)).orElse(StallData.NEW);
         look = new Look(data, tag.getBoolean("candles"));
         progress = tag.contains("progress") ? StallProgress.CODEC.parse(NbtOps.INSTANCE, tag.get("progress")).resultOrPartial(Constants.LOG::error).orElse(null) : null;
         shop.load(tag.getCompound("shop"), registries);
         version++;
-        if (level instanceof ServerLevel) StallList.note(this); // a copy made by a command counts from the beginning
         if (level != null && level.isClientSide) Stalls.onShown.accept(this);
+    }
+
+    /** What /clone takes along. With "move" it is this very stall, otherwise a new one that looks the same: only operators can do that. */
+    public CompoundTag saveForClone(boolean moves, HolderLookup.Provider registries) {
+        CompoundTag tag = new CompoundTag();
+        if (moves) saveForWorld(tag, registries);
+        else saveLook(tag, StallData.NEW.withForm(look.data.form()).withTier(look.data.tier()).withLight(look.data.light()), registries);
+        return tag;
+    }
+
+    public void loadFromClone(CompoundTag tag, HolderLookup.Provider registries) {
+        load(tag, registries);
+        StallList.note(this); // it counts from the beginning
     }
 
     /** Also when its chunk is unloaded. */

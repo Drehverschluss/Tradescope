@@ -610,5 +610,18 @@
   "tradescope.configuration.windows.tooltip": "Gilt für Händler, Marktstände und den Handel zwischen Spielern",
   "tradescope.configuration.windows.button": "Öffnen",
   "tradescope.configuration.leaveItemsOnGround": "Beim Handeln nichts aufheben",
-  "tradescope.configuration.leaveItemsOnGround.tooltip": "Solange ein Handelsfenster offen ist, bleiben Items, Pfeile und Dreizacke am Boden liegen und kommen erst danach ins Inventar. So kann niemand jemandem beim Handeln das Inventar füllen."
+  "tradescope.configuration.leaveItemsOnGround.tooltip": "Solange ein Handelsfenster offen ist, bleiben Items, Pfeile und Dreizacke am Boden liegen und kommen erst danach ins Inventar. So kann niemand jemandem beim Handeln das Inventar füllen.",
+  "tradescope.box.full": "Nicht leer. Zuerst ausräumen.",
+  "tradescope.box.linked": "Mit einem anderen verknüpft, bleibt deshalb immer bei dir.",
+  "tradescope.box.never": "Das lässt sich nicht zwischen Spielern handeln.",
+  "tradescope.reason.box_locked": "Da ist etwas drin. Abgeben lassen sich nur leere Kisten und Rucksäcke.",
+  "tradescope.reason.stall_box_locked": "Nicht mehr leer. Der Besitzer muss es herausnehmen.",
+  "tradescope.swap.full_box": "Nicht leer",
+  "tradescope.stall.window.hint.full_box": "Da ist jetzt etwas drin, deshalb kann es niemand kaufen. Nimm es heraus und räum es aus.",
+  "tradescope.configuration.tradeFullBoxes": "Volle Kisten handeln",
+  "tradescope.configuration.tradeFullBoxes.tooltip": "Shulkerkisten und Bündel lassen sich zwischen Spielern und am Marktstand handeln, auch wenn etwas drin ist. Rucksäcke müssen immer leer sein.",
+  "tradescope.stall.trouble.forbidden": "Dort darfst du nicht bauen",
+  "tradescope.stall.forbidden": "Hier darfst du nicht bauen, oder ein Teil des Stands käme auf Land, auf dem du es nicht darfst. Er bleibt bei dir.",
+  "tradescope.configuration.partyWithoutExperience": "Eigene Party bringt keine Erfahrung",
+  "tradescope.configuration.partyWithoutExperience.tooltip": "Mitglieder der Party des Besitzers bringen dem Stand keine Erfahrung, wie der Besitzer selbst. Handeln dürfen sie ganz normal. Wirkt nur mit FTB Teams."
 }

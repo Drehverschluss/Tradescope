@@ -8,6 +8,7 @@
     "AbstractVillagerAccessor",
     "AbstractVillagerMixin",
     "CloneCommandsMixin",
+    "LevelChunkMixin",
     "MerchantContainerMixin",
     "MerchantOfferMixin",
     "PickedUpMixin",

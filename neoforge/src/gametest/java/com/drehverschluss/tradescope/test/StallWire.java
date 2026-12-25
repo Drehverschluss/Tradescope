@@ -25,10 +25,10 @@ import org.lwjgl.glfw.GLFW;
 /** One of the two real clients of {@link StallWireServer}: Dev1 owns the stall, Dev2 is the customer. Real clicks, everything overlaps on its way over a slow connection. */
 final class StallWire {
     static final int PORT = 25597;
-    private static final int WILD = 150;
+    private static final int WILD = 150, WILD_PAUSE = 120;
     private static Script s;
     private static boolean owner;
-    private static long nextTry;
+    private static long nextTry, lastWild;
 
     private StallWire() {}
 
@@ -144,8 +144,8 @@ final class StallWire {
         s.act("slow connection", () -> Delay.set(MC.getConnection().getConnection(), delay));
         Random random = new Random(owner ? delay : delay + 1);
         for (int i = 0; i < WILD; i++) {
-            s.act("wild", () -> wild(random));
-            s.pause(6);
+            // By the clock: steps run once a frame, and with a high frame rate all of them would be over before a single answer has come.
+            s.step("wild", 10_000, () -> { wild(random); lastWild = System.currentTimeMillis(); }, () -> System.currentTimeMillis() - lastWild > WILD_PAUSE);
         }
         s.step("closed", 60_000, () -> { if (MC.screen != null) MC.player.closeContainer(); }, () -> MC.screen == null);
         ClientTests.quiet(delay);

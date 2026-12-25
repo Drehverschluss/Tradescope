@@ -109,6 +109,22 @@ public final class Stalls {
 
     // ---------------------------------------------------------------- opening
 
+    /**
+     * Is this click meant for a stall, whose land it may ever stand on? Buying works everywhere, and the owner always gets at it: so no mod that protects land is asked first.
+     * Sneaking with something in the hand goes the usual way, that places blocks.
+     */
+    public static boolean takesClick(Player player, Level level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        if (!state.is(block) || player.isSpectator() || Services.PLATFORM.isMachine(player)) return false;
+        return !(player.isSecondaryUseActive() && !(player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty())) && find(level, pos, state) != null;
+    }
+
+    /** Server only, for a click {@link #takesClick} has said yes to. */
+    public static void clicked(ServerPlayer player, BlockPos pos) {
+        StallEntity stall = find(player.level(), pos, player.level().getBlockState(pos));
+        if (stall != null) click(player, stall);
+    }
+
     /** A right click on any part. Whoever looks after the stall gets its window, everybody else buys there. */
     static void click(ServerPlayer player, StallEntity stall) {
         if (reason(player, stall) != TradeReason.OK) return;
@@ -180,6 +196,15 @@ public final class Stalls {
         return null;
     }
 
+    /**
+     * May this player build in every column of the stall? The game and other mods that protect land only look at the main part, but the rest can reach into the land of somebody
+     * else. Stops at the first no, so the other mod tells it only once. Server only.
+     */
+    static boolean mayBuild(ServerPlayer player, Spot spot) {
+        for (int part = 0; part < StallSpace.WIDTH * StallSpace.DEPTH; part++) if (!Services.PLATFORM.mayBuild(player, spot.main.offset(StallSpace.offset(spot.facing, part)))) return false;
+        return true;
+    }
+
     public static StallEntity place(Level level, BlockPos main, Direction facing, StallData data) {
         return place(level, main, facing, data, null);
     }
@@ -208,12 +233,15 @@ public final class Stalls {
     /** Server only: turns a standing stall. Everything it keeps comes along, and if there is no room it stays as it is. */
     @Nullable
     public static StallTrouble turn(StallEntity stall, Direction facing) {
-        return turn(stall, facing, turned -> {});
+        return turn(stall, facing, null, turned -> {});
     }
 
-    /** @param then gets the new main part: the old one is gone, and so are all windows that look at it */
+    /**
+     * @param by   only turns it where this player may build, null: everywhere
+     * @param then gets the new main part: the old one is gone, and so are all windows that look at it
+     */
     @Nullable
-    public static StallTrouble turn(StallEntity stall, Direction facing, Consumer<StallEntity> then) {
+    public static StallTrouble turn(StallEntity stall, Direction facing, @Nullable ServerPlayer by, Consumer<StallEntity> then) {
         if (stall.isRemoved()) return new StallTrouble(Reason.GONE, stall.getBlockPos());
         Direction old = stall.facing();
         if (facing == old) return null;
@@ -222,7 +250,9 @@ public final class Stalls {
         StallTrouble trouble = null;
         // Around the middle of the back first: turned halfway it needs no other place at all then.
         for (BlockPos main : List.of(back, front)) {
-            StallTrouble found = check(level, new Spot(main, facing), stall.look().data(), null, stall);
+            Spot spot = new Spot(main, facing);
+            StallTrouble found = check(level, spot, stall.look().data(), null, stall);
+            if (found == null && by != null && !mayBuild(by, spot)) found = new StallTrouble(Reason.FORBIDDEN, main);
             if (found != null) {
                 if (trouble == null) trouble = found;
                 continue;

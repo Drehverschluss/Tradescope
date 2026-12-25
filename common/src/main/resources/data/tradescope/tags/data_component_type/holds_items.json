@@ -1,0 +1,10 @@
+{
+  "values": [
+    { "id": "create:toolbox_inventory", "required": false },
+    { "id": "create:package_contents", "required": false },
+    { "id": "supplementaries:quiver_content", "required": false },
+    { "id": "supplementaries:lunch_basket_content", "required": false },
+    { "id": "tide:satchel_contents", "required": false },
+    { "id": "relics:astral_satchel/entries", "required": false }
+  ]
+}

@@ -19,10 +19,10 @@ import net.minecraft.world.item.ItemStack;
  * @param update   not the answer to a trade, that one may still come
  */
 public record StallGoods(int containerId, int revision, TradeReason reason, List<Shown> rows, boolean mayKeep, boolean update) implements CustomPacketPayload {
-    /** The item came with {@link StallItem}. {@code full}: the stall has no room for what it would get. */
-    public record Shown(long mark, boolean buys, int amount, List<ItemStack> price, int uses, boolean full) {
+    /** The item came with {@link StallItem}. {@code closed}: why nobody can trade here right now, or OK. */
+    public record Shown(long mark, boolean buys, int amount, List<ItemStack> price, int uses, TradeReason closed) {
         static final StreamCodec<RegistryFriendlyByteBuf, Shown> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.VAR_LONG, Shown::mark, ByteBufCodecs.BOOL, Shown::buys, ByteBufCodecs.VAR_INT, Shown::amount, ItemStack.LIST_STREAM_CODEC, Shown::price, ByteBufCodecs.VAR_INT, Shown::uses, ByteBufCodecs.BOOL, Shown::full, Shown::new);
+            ByteBufCodecs.VAR_LONG, Shown::mark, ByteBufCodecs.BOOL, Shown::buys, ByteBufCodecs.VAR_INT, Shown::amount, ItemStack.LIST_STREAM_CODEC, Shown::price, ByteBufCodecs.VAR_INT, Shown::uses, TradeReason.STREAM_CODEC, Shown::closed, Shown::new);
     }
 
     public static final Type<StallGoods> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall_goods"));

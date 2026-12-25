@@ -51,6 +51,7 @@ final class SwapClientTests {
         parts.put("still", () -> { restless(); tight(); });
         parts.put("chat", () -> { writing(); reading(); noTrace(); });
         parts.put("clicks", SwapClientTests::everyClick);
+        parts.put("boxes", SwapClientTests::boxes);
         parts.put("mods", () -> { reachable(); mods(); endings(); });
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
         parts.forEach((name, part) -> { if (only.stream().anyMatch(name::startsWith)) part.run(); });
@@ -68,6 +69,41 @@ final class SwapClientTests {
         clickAt(own(9), 1);
         s.pause(10);
         see("half of the rest", () -> places(true), "[30 minecraft:iron_ingot, 3 minecraft:ender_pearl]");
+    }
+
+    /** Full ones stay locked, and one that is filled after it was offered stops the time for both. */
+    private static void boxes() {
+        open();
+        onServer("boxes", player -> {
+            player.getInventory().setItem(9, Deals.box(new ItemStack(Items.DIAMOND)));
+            player.getInventory().setItem(10, BoxTests.emptyBox());
+            player.getInventory().setItem(11, BoxTests.elsewhere("mine"));
+        });
+        waitFor("locked", () -> com.drehverschluss.tradescope.client.ClientBoxes.isLocked(9));
+        clickAt(own(9), 0);
+        see("why", () -> ((net.minecraft.network.chat.Component) Mods.get(MC.screen, "clickProblem")).getString(), "Not empty. Take everything out first.");
+        see("not offered", () -> places(true), "[]");
+        clickAt(own(10), 0);
+        clickAt(own(11), 0);
+        withAlex("alex offers", bot -> bot.offer(35, 5));
+        waitFor("quiet", () -> swap().mayConfirm());
+        see("empty ones", () -> places(true), "[1 minecraft:shulker_box, 1 minecraft:recovery_compass]");
+        withAlex("alex agrees", Bot::confirm);
+        waitFor("agreed", () -> swap().view().theyReady());
+        shot("boxes_swap_empty");
+        onServer("filled", player -> BoxTests.fill("mine", true));
+        waitFor("the time stands still", () -> !swap().view().running());
+        see("both see it", () -> swap().view().trouble() + " " + swap().view().locked() + " " + swap().view().theyReady() + " " + tradeButton(), "FULL_BOX 2 false " + GREY.replace("Trade", "Trade (5)"));
+        at(NOWHERE);
+        shot("boxes_swap_full");
+        clickAt(TRADE_BUTTON, 0);
+        quiet(100);
+        onServer("emptied", player -> BoxTests.fill("mine", false));
+        waitFor("quiet again", () -> swap().mayConfirm());
+        withAlex("alex agrees", Bot::confirm);
+        clickAt(TRADE_BUTTON, 0);
+        waitFor("traded", () -> places(false).equals("[]"));
+        see("diamonds", () -> MC.player.getInventory().countItem(Items.DIAMOND), 5);
     }
 
     // ---------------------------------------------------------------- helpers
@@ -606,11 +642,14 @@ final class SwapClientTests {
             open();
             onServer("a backpack", player -> player.getInventory().setItem(14, new ItemStack(Mods.item("sophisticatedbackpacks:backpack"))));
             waitFor("backpack", () -> !MC.player.getInventory().getItem(14).isEmpty());
-            clickAt(own(14), 0);
-            at(own(14));
+            s.act("open it", () -> { int[] at = own(14).get(); move(at[0], at[1]); });
+            s.pause(2);
             s.act("open it", () -> key(GLFW.GLFW_KEY_B));
             quiet(100);
-            s.act("backpack", () -> s.check("either the backpack or the trade: " + MC.screen, MC.screen instanceof SwapScreen == server(player -> { alex.read(); return alex.client.ended == null; })));
+            s.act("backpack", () -> s.check("it stays closed and the trade goes on: " + MC.screen, MC.screen instanceof SwapScreen && server(player -> { alex.read(); return alex.client.ended == null; })));
+            s.act("write", () -> key(GLFW.GLFW_KEY_ENTER));
+            s.act("type a b", () -> { key(GLFW.GLFW_KEY_B); type("b"); });
+            see("a letter in the chat is a letter", () -> ((net.minecraft.client.gui.components.EditBox) Mods.get(MC.screen, "chat")).getValue(), "b");
         }
         if (Mods.loaded("jei") || Mods.loaded("roughlyenoughitems") || Mods.loaded("emi")) {
             open();

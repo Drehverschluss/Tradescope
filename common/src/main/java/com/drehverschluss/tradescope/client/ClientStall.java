@@ -70,7 +70,7 @@ public final class ClientStall {
         for (StallGoods.Shown row : goods.rows()) {
             ItemStack item = stall.known.get(row.mark()).copyWithCount(row.amount());
             marks.add(row.mark());
-            if (row.full()) infos.put(offers.size(), new OfferInfo(Optional.of(TradeReason.STALL_FULL.message()), List.of()));
+            if (!row.closed().ok()) infos.put(offers.size(), new OfferInfo(Optional.of(row.closed().message()), List.of()));
             offers.add(row.buys() ? ExactOffer.wants(row.mark(), item, row.price(), row.uses()) : ExactOffer.sells(row.mark(), item, row.price(), row.uses()));
         }
         stall.known.keySet().retainAll(marks);

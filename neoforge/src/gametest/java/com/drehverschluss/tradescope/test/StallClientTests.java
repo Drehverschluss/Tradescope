@@ -53,6 +53,8 @@ final class StallClientTests {
         parts.put("setup", StallClientTests::settingUp);
         parts.put("customer", () -> { customer(); halves(); });
         parts.put("level", () -> { levelUp(); limit(); });
+        parts.put("boxes", StallClientTests::boxes);
+        parts.put("land", StallClientTests::land);
         parts.put("mods", StallClientTests::mods);
         parts.put("clicks", StallClientTests::everyClick);
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
@@ -173,6 +175,155 @@ final class StallClientTests {
         open();
         press(SELL_MYSELF);
         s.step("the page for selling", () -> {}, () -> idle() && ((StallScreen) MC.screen).getMenu() != null && Mods.get(MC.screen, "page") == sellPage());
+    }
+
+    // ---------------------------------------------------------------- land of somebody else, with FTB Chunks
+
+    private static void land() {
+        if (!Mods.loaded("ftbchunks")) {
+            s.act("no claims", () -> s.check("FTB Chunks to test with", false));
+            return;
+        }
+        BlockPos[] border = new BlockPos[1];
+        place(1, null);
+        onServer("somebody else claims the chunk in the west", player -> {
+            for (StallEntity old; (old = stall(player)) != null; ) player.serverLevel().setBlock(old.getBlockPos(), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+            border[0] = new BlockPos((player.blockPosition().getX() >> 4) + 1 << 4, player.blockPosition().getY(), (player.blockPosition().getZ() >> 4 << 4) + 6);
+            Bot landlord = new Bot(player.serverLevel(), "Landlord", Vec3.atBottomCenterOf(border[0].offset(8, 0, 0)));
+            LandTests.claim(landlord.player(), new net.minecraft.world.level.ChunkPos(border[0].west()));
+            landlord.disconnect();
+            player.getInventory().clearContent();
+            player.getInventory().setItem(0, Stalls.toItem(StallData.NEW));
+        });
+        // one column of the stall would stand in the west, then the whole stall
+        for (int east : new int[] {0, -4, 3}) {
+            onServer("stand in front", player -> { player.getInventory().selected = 0; player.teleportTo(player.serverLevel(), border[0].getX() + east + 0.5, border[0].getY(), border[0].getZ() - 2.5, 0, 35); });
+            s.pause(30);
+            s.act("select", () -> MC.player.getInventory().selected = 0);
+            s.act("place it", () -> MC.gameMode.useItemOn(MC.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atBottomCenterOf(border[0].offset(east, 0, 0)), Direction.UP, border[0].offset(east, -1, 0), false)));
+            s.pause(15);
+            shot("land_" + (east == 0 ? "border" : east < 0 ? "inside" : "free"));
+            boolean free = east > 0;
+            s.act("result", () -> {
+                s.same("a stall stands, " + east + " blocks east of the border", MC.level.getBlockState(border[0].offset(east, 0, 0)).is(Stalls.block), free);
+                s.same("it is in the hand", MC.player.getInventory().getItem(0).is(Stalls.item) && server(player -> player.getInventory().getItem(0).is(Stalls.item)), !free);
+            });
+            s.pause(60);
+        }
+        noGhosts("placing at a border");
+        onServer("take it away", player -> { for (StallEntity old; (old = stall(player)) != null; ) player.serverLevel().setBlock(old.getBlockPos(), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3); });
+        s.act("forget the place", () -> main = null);
+    }
+
+    // ---------------------------------------------------------------- boxes
+
+    /** For the lists of all items, see {@link ItemListTests}. */
+    static void with(Script script) {
+        s = script;
+    }
+
+    static String all() {
+        return text();
+    }
+
+    static String problem() {
+        Object notice = Mods.get(MC.screen, "notice");
+        return notice == null ? "" : ((net.minecraft.network.chat.Component) notice).getString();
+    }
+
+    private static void fillInventory(ServerPlayer player) {
+        ItemStack bundle = new ItemStack(Items.BUNDLE);
+        bundle.set(net.minecraft.core.component.DataComponents.BUNDLE_CONTENTS, new net.minecraft.world.item.component.BundleContents(List.of(new ItemStack(Items.STICK), new ItemStack(Items.COAL))));
+        Inventory inventory = player.getInventory();
+        inventory.setItem(0, Deals.box(new ItemStack(Items.DIAMOND)));
+        inventory.setItem(9, Deals.box(new ItemStack(Items.DIAMOND)));
+        inventory.setItem(10, BoxTests.emptyBox());
+        inventory.setItem(11, bundle);
+        inventory.setItem(12, new ItemStack(Items.BUNDLE));
+        inventory.setItem(13, new ItemStack(Items.EMERALD, 30));
+        if (Mods.loaded("sophisticatedbackpacks")) {
+            ItemStack full = new ItemStack(Mods.item("sophisticatedbackpacks:gold_backpack"));
+            BoxTests.put(full, new ItemStack(Items.DIAMOND));
+            inventory.setItem(14, full);
+            inventory.setItem(15, new ItemStack(Mods.item("sophisticatedbackpacks:gold_backpack")));
+        }
+        if (Mods.loaded("relics")) inventory.setItem(16, new ItemStack(Mods.item("relics:astral_satchel")));
+    }
+
+    private static String locked() {
+        StringBuilder slots = new StringBuilder();
+        for (int i = 0; i < 36; i++) if (com.drehverschluss.tradescope.client.ClientBoxes.isLocked(i)) slots.append(i).append(' ');
+        return slots.toString().trim();
+    }
+
+    private static void boxes() {
+        String all = Mods.loaded("sophisticatedbackpacks") ? "0 9 11 14" : "0 9 11";
+        place(5, null);
+        onServer("boxes", StallClientTests::fillInventory);
+        sellMyself();
+        s.pause(15);
+        see("full ones are locked", StallClientTests::locked, all);
+        for (int slot : new int[] {9, 11, 0}) {
+            clickAt(() -> slot(slot), 0);
+            see("not even at the pointer", () -> ((ItemStack) Mods.get(sellPage(), "held")).isEmpty(), true);
+            see("why", StallClientTests::problem, "Not empty. Take everything out first.");
+            s.act("shift", () -> hold(SHIFT));
+            press(() -> slot(slot));
+            s.act("no shift", () -> hold());
+        }
+        see("nothing in the stall", StallClientTests::text, "[]");
+        shot("boxes_own");
+        carry(10, line("goods"));
+        carry(12, line("goods"));
+        s.act("empty ones", () -> s.check("empty boxes are goods: " + text(), text().contains("sells 1 shulker_box") && text().contains("sells 1 bundle")));
+        clickAt(() -> slot(13), 0);
+        clickAt(PRICE, 1);
+        s.act("put the rest back", () -> key(GLFW.GLFW_KEY_ESCAPE));
+        press(SAVE);
+        shot("boxes_own_goods");
+        keysAndClicks("own stall");
+        place(5, "Alex");
+        onServer("boxes", player -> {
+            fillInventory(player);
+            Mods.call(stall(player).shop(), "add", true, new ItemStack(Items.SHULKER_BOX), 1, List.of(new ItemStack(Items.EMERALD, 5)), List.of(new ItemStack(Items.EMERALD, 20)));
+            Mods.call(stall(player).shop(), "add", false, Deals.box(new ItemStack(Items.DIAMOND)), 1, List.of(new ItemStack(Items.EMERALD, 5)), List.of(Deals.box(new ItemStack(Items.DIAMOND))));
+            player.getInventory().setItem(10, new ItemStack(Items.SHULKER_BOX));
+        });
+        open();
+        s.pause(15);
+        see("full ones are locked for customers as well", StallClientTests::locked, all);
+        clickAt(() -> slot(9), 0);
+        see("why", () -> ((net.minecraft.network.chat.Component) Mods.get(MC.screen, "clickProblem")).getString(), "Not empty. Take everything out first.");
+        shot("boxes_customer");
+        clickAt(() -> slot(10), 0);
+        press(TRADE);
+        s.step("answer", () -> {}, ClientTests::ready);
+        s.act("sold", () -> s.check("the empty box is sold", server(player -> count(player, Items.EMERALD)) == 35 && server(player -> player.getInventory().getItem(10).isEmpty())));
+        keysAndClicks("customer");
+    }
+
+    /** Keys and clicks of other mods that open or use a box anywhere else. */
+    static void keysAndClicks(String where) {
+        String[] before = new String[1];
+        net.minecraft.client.gui.screens.Screen[] window = new net.minecraft.client.gui.screens.Screen[1];
+        s.act("before", () -> { before[0] = everything(); window[0] = MC.screen; });
+        for (int slot : new int[] {14, 15, 16, 11, 9}) {
+            at(() -> slot(slot));
+            s.act("key B", () -> key(GLFW.GLFW_KEY_B));
+            s.pause(3);
+            s.act("right click", () -> click(1));
+            s.pause(2);
+            s.act("wheel", () -> { wheel(1); wheel(-1); wheel(1); });
+            s.pause(3);
+            s.act("the same window", () -> {
+                s.check(where + ": slot " + slot + " has opened " + MC.screen, MC.screen == window[0]);
+                if (Mods.loaded("relics")) s.check(where + ": the satchel is open", Mods.get(Mods.type("it.hurts.sskirillss.relics.client.astral.AstralStorageOverlay"), "active") == null);
+            });
+            s.act("empty hand", () -> { if (MC.screen instanceof StallScreen && !((ItemStack) Mods.get(sellPage(), "held")).isEmpty()) key(GLFW.GLFW_KEY_ESCAPE); });
+            s.pause(2);
+        }
+        s.pause(10);
+        s.act("the same", () -> s.same(where + ": everything after keys and clicks on boxes", everything(), before[0]));
     }
 
     // ---------------------------------------------------------------- the owner
@@ -484,7 +635,7 @@ final class StallClientTests {
     }
 
     /** Inventory, stall and ground, each item with its number. */
-    private static String everything() {
+    static String everything() {
         return server(player -> {
             Map<String, Integer> count = new java.util.TreeMap<>();
             for (ItemStack stack : player.getInventory().items) add(count, stack);

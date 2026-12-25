@@ -21,6 +21,11 @@ public class NeoForgeConfigHelper implements IConfigHelper {
     }
 
     @Override
+    public boolean tradesFullBoxes() {
+        return ServerConfig.TRADE_FULL_BOXES.get();
+    }
+
+    @Override
     public boolean editorOperatorsOnly() {
         return ServerConfig.EDITOR_OPERATORS_ONLY.get();
     }
@@ -98,6 +103,11 @@ public class NeoForgeConfigHelper implements IConfigHelper {
     @Override
     public int stallTradesPerCustomer() {
         return ServerConfig.STALL_TRADES_PER_CUSTOMER.get();
+    }
+
+    @Override
+    public boolean partiesBringExperience() {
+        return !ServerConfig.STALL_PARTY_WITHOUT_EXPERIENCE.get();
     }
 
     @Override

@@ -124,7 +124,13 @@ final class Market {
             for (ItemStack pay : row.price()) add(expected, pay, (row.buys() ? 1L : -1L) * pay.getCount() * line.bundles());
         }
         Map<Ledger.Kind, Long> unchanged = of(bot);
+        boolean full = false;
+        for (StallTrade.Line line : lines) {
+            for (StallTrade.Use use : line.slots()) full |= use.slot() >= 0 && use.slot() < 36 && BoxTests.isFull(bot.item(use.slot()));
+            for (StallShop.Row row : shop().rows()) if (row.mark() == line.mark()) full |= row.held().stream().anyMatch(BoxTests::isFull);
+        }
         TradeReason reason = bot.stallTrade(lines);
+        check(!full || !reason.ok(), "a full box went to somebody else");
         compare(of(bot), reason.ok() ? expected : unchanged, "the customer after " + reason);
         compare(total(), before, "everything after a trade");
         mirror(bot, "a trade");

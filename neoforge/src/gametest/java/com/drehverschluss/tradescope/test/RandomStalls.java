@@ -63,11 +63,13 @@ final class RandomStalls {
             log.clear();
             random = new Random(SEED + i);
             TestList.pickup(i);
+            ServerConfig.TRADE_FULL_BOXES.set(i % 4 == 3);
             try {
                 prepare();
                 for (int n = 0; n < STEPS; n++) {
                     steps++;
                     if (random.nextInt(3) > 0) supply();
+                    if (random.nextInt(6) == 0) fillOrEmpty();
                     // Mostly a tick has passed since the last step, sometimes everything happens in the same one.
                     if (random.nextInt(4) > 0) for (Bot bot : scene.bots) if (!bot.player().containerMenu.stillValid(bot.player())) bot.player().closeContainer();
                     int choice = random.nextInt(100);
@@ -85,7 +87,7 @@ final class RandomStalls {
 
     private ItemStack item() {
         ItemStack stack = switch (random.nextInt(10)) {
-            case 0 -> Deals.box(new ItemStack(Items.DIAMOND, 1 + random.nextInt(2)));
+            case 0 -> box();
             case 1 -> InventoryTests.named("N" + random.nextInt(2));
             case 2 -> new ItemStack(Items.IRON_PICKAXE);
             case 3 -> new ItemStack(Items.COBBLESTONE, 64);
@@ -93,6 +95,22 @@ final class RandomStalls {
         };
         if (stack.isDamageableItem()) stack.setDamageValue(random.nextInt(2));
         return stack.copyWithCount(Math.min(stack.getCount(), stack.getMaxStackSize()));
+    }
+
+    private ItemStack box() {
+        return switch (random.nextInt(3)) {
+            case 0 -> Deals.box(new ItemStack(Items.DIAMOND, 1 + random.nextInt(2)));
+            case 1 -> BoxTests.emptyBox();
+            default -> BoxTests.elsewhere("Pack " + random.nextInt(3));
+        };
+    }
+
+    /** Somebody fills a backpack or empties it, wherever it is: the item stays the same. */
+    private void fillOrEmpty() {
+        String name = "Pack " + random.nextInt(3);
+        boolean full = random.nextBoolean();
+        log.add(name + (full ? " is full now" : " is empty now"));
+        BoxTests.fill(name, full);
     }
 
     private void prepare() {
@@ -162,7 +180,9 @@ final class RandomStalls {
         if (choice < 18) {
             int count = 1 + random.nextInt(64);
             what = "puts " + count + " of " + owner.item(slot) + " into a new row";
+            boolean full = BoxTests.isFull(owner.item(slot));
             answer = owner.stall(Action.PUT, 0, slot, count);
+            Scene.check(!full || answer != null, "a full box lies in the stall");
         } else if (choice < 22) {
             what = "puts " + owner.item(slot) + " into " + row;
             answer = owner.stall(Action.PUT, id, slot, 64);

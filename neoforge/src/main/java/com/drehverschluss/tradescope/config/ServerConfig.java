@@ -8,6 +8,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 public final class ServerConfig {
     public static final ModConfigSpec SPEC;
     public static final ModConfigSpec.BooleanValue LEAVE_ITEMS_ON_GROUND;
+    public static final ModConfigSpec.BooleanValue TRADE_FULL_BOXES;
     public static final ModConfigSpec.BooleanValue REROLL_ENABLED;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> REROLL_EXCLUDED;
     public static final ModConfigSpec.BooleanValue EDITOR_OPERATORS_ONLY;
@@ -24,6 +25,7 @@ public final class ServerConfig {
     public static final ModConfigSpec.ConfigValue<List<? extends Integer>> STALL_EXPERIENCE;
     public static final ModConfigSpec.IntValue STALL_EXPERIENCE_PER_TRADE;
     public static final ModConfigSpec.IntValue STALL_TRADES_PER_CUSTOMER;
+    public static final ModConfigSpec.BooleanValue STALL_PARTY_WITHOUT_EXPERIENCE;
     public static final ModConfigSpec.IntValue STALL_MOST;
     public static final ModConfigSpec.ConfigValue<String> STALL_LIMIT_HINT;
     public static final ModConfigSpec.BooleanValue STALL_LOG;
@@ -35,6 +37,11 @@ public final class ServerConfig {
             .comment("While such a window is open, the player picks up no items, arrows or tridents. They stay on the ground and come once the window is closed,",
                 "so nobody can fill the inventory of somebody who is trading. Experience comes as usual.")
             .define("leaveItemsOnGround", true);
+        TRADE_FULL_BOXES = builder
+            .comment("Shulker boxes and bundles can be traded between players and at market stalls while something is in them. Off: only empty ones, because nobody sees everything",
+                "that is inside. Backpacks and other boxes that keep their content somewhere else always have to be empty. Merchants take all of them either way.",
+                "The item tag tradescope:never_between_players locks items for good.")
+            .define("tradeFullBoxes", false);
         builder.pop();
         builder.comment("Rolling new offers for a villager nobody has traded with yet").push("reroll");
         REROLL_ENABLED = builder
@@ -94,6 +101,9 @@ public final class ServerConfig {
         STALL_TRADES_PER_CUSTOMER = builder
             .comment("How many trades of the same customer give experience within a day (24000 ticks). They can trade as often as they like. -1: all of them.")
             .defineInRange("tradesPerCustomer", 5, -1, 1000);
+        STALL_PARTY_WITHOUT_EXPERIENCE = builder
+            .comment("Members of the owner's party bring no experience, like the owner. They can trade as usual. Only has an effect with FTB Teams.")
+            .define("partyWithoutExperience", true);
         STALL_MOST = builder
             .comment("At how many stalls one player can sell. Empty stalls do not count. If the number goes down, all stalls go on selling. -1: no limit.",
                 "The permission tradescope.stalls.max (a number) replaces it for single players, /tradescope stalls add gives more on top.")

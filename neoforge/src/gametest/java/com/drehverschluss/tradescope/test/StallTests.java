@@ -141,7 +141,7 @@ final class StallTests {
     }
 
     /** What a right click on the floor does, with every event. The player looks south. */
-    private static void place(Bot bot, BlockPos main, ItemStack stack) {
+    static void place(Bot bot, BlockPos main, ItemStack stack) {
         ServerPlayer player = bot.player();
         player.teleportTo(player.serverLevel(), main.getX() + 0.5, main.getY(), main.getZ() - 2.5, 0, 30);
         player.setItemInHand(InteractionHand.MAIN_HAND, stack);
@@ -429,7 +429,8 @@ final class StallTests {
             scene.level.setBlock(main, Blocks.SHORT_GRASS.defaultBlockState(), Block.UPDATE_ALL);
             scene.level.setBlock(main.south(), Blocks.POPPY.defaultBlockState(), Block.UPDATE_ALL);
             int[] asked = new int[1];
-            Consumer<BlockEvent.EntityPlaceEvent> no = event -> { asked[0]++; event.setCanceled(true); };
+            // Tradescope asks before, for every column. Here the no only comes for the whole stall, once it stands.
+            Consumer<BlockEvent.EntityPlaceEvent> no = event -> { if (event instanceof BlockEvent.EntityMultiPlaceEvent) { asked[0]++; event.setCanceled(true); } };
             NeoForge.EVENT_BUS.addListener(BlockEvent.EntityPlaceEvent.class, no);
             Consumer<BlockEvent.EntityMultiPlaceEvent> never = event -> { asked[0]++; event.setCanceled(true); };
             NeoForge.EVENT_BUS.addListener(BlockEvent.EntityMultiPlaceEvent.class, never);
@@ -570,7 +571,7 @@ final class StallTests {
         Bot bot = scene.bot();
         with(scene, main -> {
             StallEntity stall = Stalls.place(scene.level, main, Direction.NORTH, of(bot));
-            CompoundTag tag = stall.saveWithFullMetadata(scene.level.registryAccess());
+            CompoundTag tag = CopyTests.saved(stall);
             StallEntity again = (StallEntity) net.minecraft.world.level.block.entity.BlockEntity.loadStatic(main, stall.getBlockState(), tag, scene.level.registryAccess());
             same(again.look(), stall.look(), "loaded again");
             ItemStack stack = Stalls.toItem(of(bot));

@@ -1,13 +1,19 @@
 package com.drehverschluss.tradescope.client.screen;
 
+import com.drehverschluss.tradescope.client.ClientBoxes;
 import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
+import com.drehverschluss.tradescope.server.Boxes;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -33,6 +39,8 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
     private static final int LOCK_WIDTH = 8, LOCK_HEIGHT = 9;
     static final int HIDDEN = -10000;
     static final ItemStack EMERALD = new ItemStack(Items.EMERALD);
+    /** Keys that open a box out of any inventory window. All others in the pack only work without a window. */
+    private static final Set<String> BOX_KEYS = Set.of("key.sophisticatedbackpacks.open_backpack");
     /** How long the notice above the window stays. */
     private static final int NOTICE_TICKS = 80;
 
@@ -106,6 +114,27 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
     @Override
     protected void slotClicked(Slot slot, int slotId, int mouseButton, ClickType type) {}
 
+    /**
+     * Other mods open or change a box in the inventory with a click or the wheel (Relics, Quark), some before this window gets to know of it. For the rest of this frame they
+     * find no slot under the mouse. This window never uses it for a click.
+     */
+    public final void hideBox() {
+        if (hoveredSlot != null && Boxes.isBox(hoveredSlot.getItem())) hoveredSlot = null;
+    }
+
+    /** Does this key open a box out of the inventory? The window of Tradescope would be gone then. */
+    public static boolean opensBox(int keyCode, int scanCode) {
+        return boxKeys().anyMatch(mapping -> mapping.matches(keyCode, scanCode));
+    }
+
+    public static boolean opensBoxWithMouse(int button) {
+        return boxKeys().anyMatch(mapping -> mapping.matchesMouse(button));
+    }
+
+    private static Stream<KeyMapping> boxKeys() {
+        return Arrays.stream(Minecraft.getInstance().options.keyMappings).filter(mapping -> BOX_KEYS.contains(mapping.getName()) && !mapping.isUnbound());
+    }
+
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {}
 
@@ -169,6 +198,12 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
         graphics.pose().translate(0, 0, 350);
         graphics.blitSprite(style.sprite(StyleSprite.ICON_LOCK), x, y + 16 - LOCK_HEIGHT, LOCK_WIDTH, LOCK_HEIGHT);
         graphics.pose().popPose();
+    }
+
+    /** A box of the own inventory that cannot go to another player, see {@link ClientBoxes}. */
+    static void locked(GuiGraphics graphics, Style style, int x, int y) {
+        dim(graphics, style, x, y);
+        lock(graphics, style, x, y);
     }
 
     static void highlight(GuiGraphics graphics, int x, int y) {

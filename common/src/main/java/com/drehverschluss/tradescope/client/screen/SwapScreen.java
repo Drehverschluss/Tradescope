@@ -4,12 +4,14 @@ import static com.drehverschluss.tradescope.client.screen.Hints.bad;
 import static com.drehverschluss.tradescope.client.screen.Hints.muted;
 import static com.drehverschluss.tradescope.client.screen.Hints.text;
 
+import com.drehverschluss.tradescope.client.ClientBoxes;
 import com.drehverschluss.tradescope.client.ClientSwap;
 import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
 import com.drehverschluss.tradescope.client.style.Styles;
 import com.drehverschluss.tradescope.network.swap.SwapTalk;
+import com.drehverschluss.tradescope.server.Boxes;
 import com.drehverschluss.tradescope.swap.Places;
 import com.drehverschluss.tradescope.swap.SwapTrouble;
 import com.drehverschluss.tradescope.trade.SlotUse;
@@ -347,6 +349,11 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         switch (target) {
             case Target.OwnSlot own -> {
                 ItemStack stack = minecraft.player.getInventory().getItem(own.slot());
+                if (ClientBoxes.isLocked(own.slot())) {
+                    clickProblem = Boxes.why(stack);
+                    play(SoundEvents.VILLAGER_NO);
+                    return;
+                }
                 Places.add(offer, new SlotUse(own.slot(), Math.min(most, left(own.slot())), stack.copyWithCount(1)));
                 if (!swap.offer(offer)) {
                     clickProblem = text("swap.hint.full", Places.MAX);
@@ -542,6 +549,8 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         if (!own && theirPlaces.isEmpty() && !ownPlaces.isEmpty()) note(graphics, text("swap.for_nothing"), left + PLACE_COLUMNS * 9, top + 18, 80, style.color(StyleColor.MORE));
         int restless = own ? swap.view().restless() : swap.view().theirRestless();
         for (int i = 0; i < places.size() && i < Places.MAX; i++) if ((restless >> i & 1) != 0) mark(graphics, left + i % PLACE_COLUMNS * 18, top + i / PLACE_COLUMNS * 18, style.color(StyleColor.MORE));
+        int locked = own ? swap.view().locked() : swap.view().theirLocked();
+        for (int i = 0; i < places.size() && i < Places.MAX; i++) if ((locked >> i & 1) != 0) locked(graphics, style, left + i % PLACE_COLUMNS * 18 + 1, top + i / PLACE_COLUMNS * 18 + 1);
         long now = Util.getMillis();
         for (ClientSwap.Blink blink : swap.blinks(own)) {
             if (blink.place() >= Places.MAX || blink.until() <= now || (blink.until() - now) / 300 % 2 == 0) continue;
@@ -553,8 +562,8 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
 
     /** The sign says what the player is doing, or what keeps the time from running. It is always whole, a long name gives way. */
     private void state(GuiGraphics graphics, Style style, Component name, boolean ready, SwapTrouble trouble, int y) {
-        Component state = text(trouble == SwapTrouble.NO_ROOM ? "swap.no_room" : trouble == SwapTrouble.CHANGING ? "swap.changing" : ready ? "swap.ready" : "swap.choosing");
-        StyleColor color = trouble == SwapTrouble.NO_ROOM ? StyleColor.BADGE_BAD : trouble == SwapTrouble.NONE && ready ? StyleColor.BADGE_GOOD : StyleColor.BADGE_OPEN;
+        Component state = text(trouble == SwapTrouble.NO_ROOM ? "swap.no_room" : trouble == SwapTrouble.FULL_BOX ? "swap.full_box" : trouble == SwapTrouble.CHANGING ? "swap.changing" : ready ? "swap.ready" : "swap.choosing");
+        StyleColor color = trouble == SwapTrouble.NO_ROOM || trouble == SwapTrouble.FULL_BOX ? StyleColor.BADGE_BAD : trouble == SwapTrouble.NONE && ready ? StyleColor.BADGE_GOOD : StyleColor.BADGE_OPEN;
         StyleColor letters = color == StyleColor.BADGE_BAD ? StyleColor.BADGE_BAD_TEXT : color == StyleColor.BADGE_GOOD ? StyleColor.BADGE_GOOD_TEXT : StyleColor.BADGE_OPEN_TEXT;
         int width = Badge.width(font, state), right = LEFT_X + STATE_WIDTH - 4;
         Badge.draw(graphics, font, style, right - width, y, state, color, letters);
@@ -574,6 +583,7 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         if (pointed) glow(graphics, slot.x, slot.y);
         if (left > 0 && left == slot.getItem().getCount()) super.renderSlot(graphics, slot);
         else if (left > 0) item(graphics, slot.getItem(), left, null, slot.x, slot.y);
+        if (left > 0 && ClientBoxes.isLocked(slot.getContainerSlot())) locked(graphics, style(), slot.x, slot.y);
         if (pointed) outline(graphics, slot.x - 1, slot.y - 1, 18, 18, style().color(StyleColor.MORE));
     }
 

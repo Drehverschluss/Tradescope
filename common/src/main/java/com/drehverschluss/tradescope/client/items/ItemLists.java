@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.client.items;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.client.screen.EditorScreen;
+import com.drehverschluss.tradescope.client.screen.StallScreen;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,7 +45,7 @@ public final class ItemLists {
     }
 
     /** Every window that is an {@link ItemTargetScreen}, for mods that want to know the classes in advance. */
-    public static final List<Class<? extends AbstractContainerScreen<?>>> WINDOWS = List.of(EditorScreen.class);
+    public static final List<Class<? extends AbstractContainerScreen<?>>> WINDOWS = List.of(EditorScreen.class, StallScreen.class);
     private static final int NONE = -1;
     private static final double FAR_AWAY = -100_000;
     private static final List<ItemList> LISTS = new ArrayList<>();

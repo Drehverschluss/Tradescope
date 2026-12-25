@@ -10,6 +10,8 @@ public enum SwapTrouble {
     NONE,
     /** Something this player offers is changing by itself. */
     CHANGING,
+    /** A box this player offers is not empty any more. */
+    FULL_BOX,
     /** What this player would get does not fit into the inventory. */
     NO_ROOM;
 

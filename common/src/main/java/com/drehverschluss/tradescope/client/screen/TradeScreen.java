@@ -4,6 +4,7 @@ import static com.drehverschluss.tradescope.client.screen.Hints.bad;
 import static com.drehverschluss.tradescope.client.screen.Hints.muted;
 import static com.drehverschluss.tradescope.client.screen.Hints.text;
 
+import com.drehverschluss.tradescope.client.ClientBoxes;
 import com.drehverschluss.tradescope.client.ClientEditing;
 import com.drehverschluss.tradescope.client.ClientStall;
 import com.drehverschluss.tradescope.client.ClientTrading;
@@ -17,6 +18,7 @@ import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
 import com.drehverschluss.tradescope.client.style.Styles;
 import com.drehverschluss.tradescope.network.TraderState;
+import com.drehverschluss.tradescope.server.Boxes;
 import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trade.ItemPicker.Clicked;
@@ -302,6 +304,10 @@ public class TradeScreen extends MerchantWindow {
             case Target.More more -> page[more.given() ? 0 : 1]++;
             default -> {
                 hover(target);
+                if (target instanceof Target.Stack stack && isLockedBox(stack.slot().getContainerSlot())) {
+                    clickProblem = Boxes.why(stack.slot().getItem());
+                    return;
+                }
                 Attempt attempt = attempt(target, amount);
                 clickProblem = attempt != null && attempt.reason().ok() ? null : attempt != null ? Hints.refused(table, attempt) : noUse(((Target.Stack) target).slot().getContainerSlot());
                 picked = attempt == null && target instanceof Target.Stack stack && !demands[stack.slot().getContainerSlot()].isEmpty()
@@ -311,6 +317,11 @@ public class TradeScreen extends MerchantWindow {
             }
         }
         play(SoundEvents.UI_BUTTON_CLICK.value());
+    }
+
+    /** Merchants take full boxes, other players do not. */
+    private boolean isLockedBox(int slot) {
+        return table.isStall() && ClientBoxes.isLocked(slot);
     }
 
     /** Why a click on this item of the inventory has nothing to do. */
@@ -547,7 +558,8 @@ public class TradeScreen extends MerchantWindow {
         if (left.isEmpty()) return;
         if (left.getCount() == slot.getItem().getCount()) super.renderSlot(graphics, slot);
         else item(graphics, left, left.getCount(), null, slot.x, slot.y);
-        if (demand.isEmpty()) dim(graphics, Styles.active(), slot.x, slot.y);
+        if (isLockedBox(slot.getContainerSlot())) locked(graphics, Styles.active(), slot.x, slot.y);
+        else if (demand.isEmpty()) dim(graphics, Styles.active(), slot.x, slot.y);
         if (picked != null && picked.slot() == slot.getContainerSlot()) highlight(graphics, slot.x, slot.y);
     }
 

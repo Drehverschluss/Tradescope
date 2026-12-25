@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.network.stall.StallNetwork;
+import com.drehverschluss.tradescope.server.BoxWatch;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import java.util.HashMap;
 import java.util.Map;
@@ -27,6 +28,7 @@ public final class OwnStallMenu extends AbstractContainerMenu {
     /** As in {@link StallMenu#known}. */
     public final Map<Long, ItemStack> known = new HashMap<>();
     private int answered, sentVersion = -1;
+    private final BoxWatch boxes = new BoxWatch();
 
     public OwnStallMenu(int containerId, Inventory inventory) {
         this(containerId, inventory, null);
@@ -63,7 +65,9 @@ public final class OwnStallMenu extends AbstractContainerMenu {
     @Override
     public void broadcastChanges() {
         super.broadcastChanges();
-        if (stall != null && player instanceof ServerPlayer owner && owner.containerMenu == this && sentVersion != stall.version()) StallNetwork.update(owner, this);
+        if (stall == null || !(player instanceof ServerPlayer owner) || owner.containerMenu != this) return;
+        boxes.update(owner, containerId);
+        if (sentVersion != stall.version()) StallNetwork.update(owner, this);
     }
 
     /** Number of the last request that was dealt with. */

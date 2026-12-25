@@ -12,6 +12,9 @@ public interface IConfigHelper {
     /** Does a player pick up nothing from the ground while a trade window is open? */
     boolean leavesItemsOnGround();
 
+    /** Can shulker boxes, bundles and everything else that carries its content in the item be traded between players while something is in them? */
+    boolean tradesFullBoxes();
+
     /** Is the editor only for operators, and not for everyone in creative mode? */
     boolean editorOperatorsOnly();
 
@@ -59,6 +62,9 @@ public interface IConfigHelper {
 
     /** How many trades of one customer give experience within a day, below 0 without a limit. */
     int stallTradesPerCustomer();
+
+    /** Do members of the owner's party (FTB Teams) bring experience like everybody else? */
+    boolean partiesBringExperience();
 
     /** Does every trade at a market stall go into the log of the server? */
     boolean logsStalls();

@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.network;
 
+import com.drehverschluss.tradescope.network.LockedSlots;
 import com.drehverschluss.tradescope.network.stall.StallGoods;
 import com.drehverschluss.tradescope.network.stall.StallItem;
 import com.drehverschluss.tradescope.network.stall.StallNetwork;
@@ -49,6 +50,7 @@ public final class NeoForgeNetwork {
         toClient(registrar, TraderState.TYPE, TraderState.STREAM_CODEC);
         toClient(registrar, EditorAnswer.TYPE, EditorAnswer.STREAM_CODEC);
         toClient(registrar, SomebodyWaits.TYPE, SomebodyWaits.STREAM_CODEC);
+        toClient(registrar, LockedSlots.TYPE, LockedSlots.STREAM_CODEC);
         // market stalls
         toServer(registrar, StallTurn.TYPE, StallTurn.STREAM_CODEC.cast(), StallTurn::receive);
         toServer(registrar, StallTrade.TYPE, StallTrade.STREAM_CODEC, StallNetwork::onTrade);

@@ -3,6 +3,7 @@ package com.drehverschluss.tradescope.test;
 import static com.drehverschluss.tradescope.test.Scene.check;
 import static com.drehverschluss.tradescope.test.Scene.same;
 
+import com.drehverschluss.tradescope.config.ServerConfig;
 import com.drehverschluss.tradescope.network.swap.OfferedItem;
 import com.drehverschluss.tradescope.network.swap.SwapConfirm;
 import com.drehverschluss.tradescope.network.swap.SwapOffer;
@@ -526,6 +527,7 @@ final class SwapTests {
     }
 
     private static void specialItems(Scene scene) {
+        ServerConfig.TRADE_FULL_BOXES.set(true); // here it is about the data of the items
         Bot[] bots = trading(scene);
         ItemStack box = Deals.box(new ItemStack(Items.DIAMOND, 7)), worn = new ItemStack(Items.IRON_PICKAXE);
         box.set(DataComponents.CUSTOM_NAME, Component.literal("Box"));
@@ -541,6 +543,7 @@ final class SwapTests {
     }
 
     private static void hugeBox(Scene scene) {
+        ServerConfig.TRADE_FULL_BOXES.set(true); // here it is about the data of the items
         Bot[] bots = trading(scene);
         ItemStack book = new ItemStack(Items.WRITABLE_BOOK);
         List<ItemStack> books = new ArrayList<>();

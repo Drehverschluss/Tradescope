@@ -86,11 +86,11 @@ final class Mods {
         }
     }
 
-    private static boolean fits(Class<?>[] types, Object[] args) {
+    static boolean fits(Class<?>[] types, Object[] args) {
         if (types.length != args.length) return false;
         for (int i = 0; i < types.length; i++) {
             if (args[i] == null || types[i].isInstance(args[i])) continue;
-            if (types[i] == int.class && args[i] instanceof Integer || types[i] == boolean.class && args[i] instanceof Boolean || types[i] == double.class && args[i] instanceof Double || types[i] == long.class && args[i] instanceof Long) continue;
+            if (types[i] == int.class && args[i] instanceof Integer || types[i] == boolean.class && args[i] instanceof Boolean || types[i] == double.class && args[i] instanceof Double || types[i] == long.class && args[i] instanceof Long || types[i] == short.class && args[i] instanceof Short || types[i] == float.class && args[i] instanceof Float) continue;
             return false;
         }
         return true;

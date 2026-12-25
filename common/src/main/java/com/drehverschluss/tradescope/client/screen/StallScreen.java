@@ -5,6 +5,9 @@ import static com.drehverschluss.tradescope.client.screen.Hints.muted;
 import static com.drehverschluss.tradescope.client.screen.Hints.text;
 
 import com.drehverschluss.tradescope.client.ClientStall;
+import com.drehverschluss.tradescope.client.items.ItemLists;
+import com.drehverschluss.tradescope.client.items.ItemTarget;
+import com.drehverschluss.tradescope.client.items.ItemTargetScreen;
 import com.drehverschluss.tradescope.client.screen.EditorDialog.Choice;
 import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
@@ -30,7 +33,7 @@ import org.lwjgl.glfw.GLFW;
  * The owner looks after the stall: an empty one, selling and buying, and setting it up. Real items only ever move when the server says so, and everything else is
  * a note until it is saved. No slot of the menu is reachable while the window is open, so other mods find none to click, sort or empty either.
  */
-public final class StallScreen extends ItemWindow<OwnStallMenu> {
+public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemTargetScreen {
     /** The column with the buttons of the stall itself, on two of the pages. */
     static final int SIDE_X = 200, SIDE_WIDTH = 76;
     private static final int LIGHT_Y = 31, TURN_Y = 52, TAKE_DOWN_Y = 100, REASON_Y = 119, SIDE_HEIGHT = 16, RIGHT = 276;
@@ -46,7 +49,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> {
     @Nullable
     private EditorDialog dialog;
     /** Close the window as soon as everything is saved. */
-    private boolean leaveWhenSaved;
+    private boolean leaveWhenSaved, leaving;
     private StyledButton light, turn, takeDown;
     @Nullable
     private Slot displaySlot;
@@ -74,6 +77,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> {
     protected void init() {
         super.init();
         ClientStall.shown(this);
+        ItemLists.opened(this);
         for (Slot slot : menu.slots) slot.x = slot.y = HIDDEN;
         light = turn = takeDown = null;
         page = view == null || view.data().keeper() != StallData.Keeper.OWNER ? empty : settingUp ? setup : sell;
@@ -152,7 +156,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> {
             if (before != null && now.data().keeper() == StallData.Keeper.OWNER) play(SoundEvents.VILLAGER_YES);
             show(false);
         }
-        if (leaveWhenSaved && !isBusy() && !isChanged()) super.onClose();
+        if (leaveWhenSaved && !isBusy() && !isChanged()) leave();
     }
 
     /** The button says it, above the window there are only problems. */
@@ -173,6 +177,35 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> {
         return sell.isChanged() || setup.isChanged();
     }
 
+    // ---------------------------------------------------------------- patterns from a list of all items
+
+    @Override
+    public List<ItemTarget> itemTargets() {
+        if (dialog != null || isBusy()) return List.of();
+        return page.patternPlaces().stream().map(place -> new ItemTarget(left + place.x(), top + place.y(), place.width(), place.height(), place.filled(), place.acceptor())).toList();
+    }
+
+    @Override
+    public boolean isHolding() {
+        return page.isHolding();
+    }
+
+    @Override
+    public void hold(ItemStack stack, double mouseX, double mouseY, int button) {
+        if (dialog == null && !isBusy()) page.hold(stack, mouseX - left, mouseY - top, button);
+    }
+
+    /** The menu is only gone once this window was closed. */
+    @Override
+    public boolean isBehind() {
+        return !leaving && minecraft != null && minecraft.screen != this && minecraft.player != null && minecraft.player.containerMenu == menu;
+    }
+
+    private void leave() {
+        leaving = true;
+        super.onClose();
+    }
+
     // ---------------------------------------------------------------- questions and leaving
 
     void ask(Component text, Choice... choices) {
@@ -189,7 +222,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> {
     public void onClose() {
         if (dialog != null) return;
         if (view == null || !isChanged()) {
-            super.onClose();
+            leave();
             return;
         }
         ask(text("stall.window.ask.unsaved"), new Choice(text("editor.save"), () -> {
@@ -197,7 +230,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> {
             leaveWhenSaved = true;
             sell.save();
             setup.save();
-        }), new Choice(text("editor.discard"), super::onClose), new Choice(text("editor.stay"), this::closeDialog));
+        }), new Choice(text("editor.discard"), this::leave), new Choice(text("editor.stay"), this::closeDialog));
     }
 
     // ---------------------------------------------------------------- mouse and keys
@@ -352,6 +385,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> {
     }
 
     private void tooltip(GuiGraphics graphics, int mouseX, int mouseY) {
+        if (ItemLists.isDragging()) return; // no text over what is on its way
         ShownItem shown = shownItemAt(mouseX, mouseY).orElse(null);
         if (shown == null) {
             displaySlot = null;

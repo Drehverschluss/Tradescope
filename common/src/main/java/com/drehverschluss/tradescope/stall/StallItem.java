@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.server.ChatNotes;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.advancements.CriteriaTriggers;
@@ -40,6 +41,10 @@ public class StallItem extends BlockItem {
         // The client shows the reason below the crosshair all the time.
         if (Stalls.check(level, spot, data, player, null) != null) return InteractionResult.FAIL;
         if (level.isClientSide) return InteractionResult.SUCCESS;
+        if (player instanceof ServerPlayer placing && !Stalls.mayBuild(placing, spot)) {
+            ChatNotes.tell(placing, "stall forbidden", Component.translatable("tradescope.stall.forbidden").withStyle(ChatFormatting.YELLOW));
+            return InteractionResult.FAIL; // it stays in the hand
+        }
         Stalls.place(level, spot.main(), spot.facing(), data, stack.get(StallProgress.COMPONENT));
         if (player instanceof ServerPlayer placing) CriteriaTriggers.PLACED_BLOCK.trigger(placing, spot.main(), stack);
         level.playSound(null, spot.main(), SoundType.WOOD.getPlaceSound(), SoundSource.BLOCKS, 1, 0.8F);

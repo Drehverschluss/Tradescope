@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope;
 
+import com.drehverschluss.tradescope.compat.create.CreateCannon;
 import com.drehverschluss.tradescope.config.ServerConfig;
 import com.drehverschluss.tradescope.network.NeoForgeNetwork;
 import com.drehverschluss.tradescope.network.TradeNetwork;
@@ -23,6 +24,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -45,6 +47,9 @@ public class TradescopeNeoForge {
         modContainer.registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC);
         modEventBus.addListener(NeoForgeNetwork::register);
         NeoForgeStalls.register(modEventBus);
+        modEventBus.addListener(FMLCommonSetupEvent.class, event -> event.enqueueWork(() -> {
+            if (Services.PLATFORM.isModLoaded("create")) CreateCannon.leaveOutStalls();
+        }));
         NeoForge.EVENT_BUS.addListener(TradescopeNeoForge::onMenuOpened);
         NeoForge.EVENT_BUS.addListener(TradescopeNeoForge::onMenuClosed);
         addPlayers();

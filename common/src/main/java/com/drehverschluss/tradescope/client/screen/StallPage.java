@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.client.screen;
 
+import com.drehverschluss.tradescope.client.items.ItemTarget;
 import com.drehverschluss.tradescope.client.screen.ItemWindow.ShownItem;
 import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.network.stall.StallView;
@@ -7,6 +8,7 @@ import java.util.List;
 import javax.annotation.Nullable;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 
 /** One page of {@link StallScreen}. All places are relative to the window. It keeps what is not saved yet while another page is shown. */
 abstract class StallPage {
@@ -69,6 +71,18 @@ abstract class StallPage {
     boolean key(int keyCode, int scanCode, int modifiers) {
         return false;
     }
+
+    /** Places for patterns from a list of all items, relative to the window. Never a place for something real. */
+    List<ItemTarget> patternPlaces() {
+        return List.of();
+    }
+
+    boolean isHolding() {
+        return false;
+    }
+
+    /** A pattern from a list goes to the pointer, empty: what is there goes back. In coordinates of the window. */
+    void hold(ItemStack stack, double x, double y, int button) {}
 
     boolean isWriting() {
         return false;

@@ -91,7 +91,7 @@ final class StallTradeTests {
         add("r14_clone_move", 3, market -> clone(market, "replace move"));
         add("r14_clone_move_filtered", 3, market -> clone(market, "filtered tradescope:market_stall move"));
         add("r14_clone_move_over_itself", 3, StallTradeTests::cloneOverItself);
-        add("r14_clone_makes_a_copy_that_counts", 3, StallTradeTests::cloneCopy);
+        add("r14_clone_makes_an_empty_copy", 3, StallTradeTests::cloneCopy);
         add("r14_clone_over_another_stall", 3, StallTradeTests::cloneOverAnother);
         add("r14_clone_move_without_the_main_part", 3, StallTradeTests::clonePart);
         add("r14_structure_and_data", 3, StallTradeTests::structure);
@@ -327,7 +327,7 @@ final class StallTradeTests {
         bot.set(9, of(Items.GOLD_INGOT, 64)).set(10, of(Items.GOLD_INGOT, 64));
         same(market.trade(bot, line(bread, 2, 9, 64, 10, 56)), TradeReason.STALL_FULL, "two do not fit");
         same(market.trade(bot, line(bread, 1, 9, 60)), TradeReason.OK, "the last place");
-        check(Market.shown(bot, bread.mark()).full() && Market.shown(bot, iron.mark()).full(), "nothing says that it is full");
+        check(Market.shown(bot, bread.mark()).closed() == TradeReason.STALL_FULL && Market.shown(bot, iron.mark()).closed() == TradeReason.STALL_FULL, "nothing says that it is full");
         same(market.trade(bot, line(iron, 1, 9, 1)), TradeReason.WRONG_ITEM, "gold is no sword");
         bot.set(12, of(Items.DIAMOND_SWORD, 1));
         same(market.trade(bot, line(iron, 1, 12, 1)), TradeReason.STALL_FULL, "no room");
@@ -335,7 +335,7 @@ final class StallTradeTests {
         Row wool = market.buy(of(Items.WHITE_WOOL, 4), List.of(of(Items.STICK, 1)), of(Items.STICK, 9));
         bot.set(14, of(Items.WHITE_WOOL, 8));
         same(market.trade(bot, line(wool, 1, 14, 4)), TradeReason.STALL_FULL, "no room for what the stall buys");
-        check(Market.shown(bot, wool.mark()).full(), "nothing says that it is full");
+        check(Market.shown(bot, wool.mark()).closed() == TradeReason.STALL_FULL, "nothing says that it is full");
         market.owner.player().getInventory().clearContent();
         market.owner.fill(of(Items.STONE, 64));
         market.owner.set(20, NONE).set(4, NONE);
@@ -574,6 +574,7 @@ final class StallTradeTests {
     }
 
     private static void itemsWithData(Market market) {
+        ServerConfig.TRADE_FULL_BOXES.set(true); // here it is about the data of the items
         List<ItemStack> goods = special(market);
         for (ItemStack stack : goods) market.sell(stack.copy(), 1, of(Items.EMERALD, 1));
         Bot bot = customer(market);
@@ -648,6 +649,7 @@ final class StallTradeTests {
     }
 
     private static void boxesOfBooks(Market market) {
+        ServerConfig.TRADE_FULL_BOXES.set(true); // here it is about the data of the items
         for (int i = 0; i < 10; i++) market.sell(fullBox(i), 1, of(Items.EMERALD, 1));
         int one = size(market, market.row(0).item());
         check(one > 300_000, "that is no large box: " + one);
@@ -792,6 +794,7 @@ final class StallTradeTests {
     }
 
     private static void savedAndLoaded(Market market) {
+        ServerConfig.TRADE_FULL_BOXES.set(true); // here it is about the data of the items
         for (ItemStack stack : special(market)) market.sell(stack.copy(), 1, of(Items.EMERALD, 1), of(Items.GOLD_INGOT, 2));
         market.buy(of(Items.WHEAT, 20), List.of(of(Items.EMERALD, 1), of(Items.STICK, 2)), of(Items.EMERALD, 5), of(Items.STICK, 9));
         Bot bot = customer(market);
@@ -799,7 +802,7 @@ final class StallTradeTests {
         same(market.trade(bot, line(market.row(0), 1, 10, 2)), TradeReason.OK, "a box");
         StallEntity stall = market.stall();
         var registries = market.scene.level.registryAccess();
-        CompoundTag tag = stall.saveWithFullMetadata(registries);
+        CompoundTag tag = CopyTests.saved(stall);
         StallEntity again = (StallEntity) net.minecraft.world.level.block.entity.BlockEntity.loadStatic(stall.getBlockPos(), stall.getBlockState(), tag, registries);
         compare(Market.of(again), Market.of(stall), "loaded again");
         for (int i = 0; i < stall.shop().rows().size(); i++) {
@@ -936,7 +939,7 @@ final class StallTradeTests {
             same(market.stall().progress(), full, "after turning");
             String id = bot.player().getUUID().toString(), ints = "" + net.minecraft.core.UUIDUtil.uuidToIntArray(bot.player().getUUID())[0];
             var registries = market.scene.level.registryAccess();
-            check(market.stall().saveWithFullMetadata(registries).toString().contains(ints), "it is not saved at all: " + ints);
+            check(CopyTests.saved(market.stall()).toString().contains(ints), "it is not saved at all: " + ints);
             String everybody = market.stall().getUpdateTag(registries).toString();
             check(!everybody.contains(ints) && !everybody.contains(id), "everybody nearby gets to know the customers");
             market.owner.player().getInventory().clearContent();
@@ -1121,7 +1124,8 @@ final class StallTradeTests {
 
     private static final int UP = 8;
 
-    private static void fillStall(Market market) {
+    static void fillStall(Market market) {
+        ServerConfig.TRADE_FULL_BOXES.set(true); // here it is about the data of the items
         market.sell(of(Items.IRON_INGOT, 48), 3, of(Items.GOLD_INGOT, 2));
         market.sell(special(market).getFirst().copy(), 1, of(Items.EMERALD, 9));
         market.buy(of(Items.WHEAT, 20), List.of(of(Items.EMERALD, 1)), of(Items.EMERALD, 5));
@@ -1201,9 +1205,12 @@ final class StallTradeTests {
         try {
             cloneTo(market, to, "replace normal");
             compare(Market.of(market.stall()), before, "the original");
-            compare(Market.of(at(market, to)), before, "the copy");
+            StallEntity copy = at(market, to);
+            check(copy.isEmpty() && copy.shop().rows().isEmpty(), "the copy has something in it");
+            same(copy.look().data(), StallData.NEW.withTier(3), "an operator copies form and level, but no owner");
+            same(copy.progress(), StallProgress.start(3), "progress of the copy");
             check(market.scene.ground().isEmpty(), "something lies on the ground");
-            same(com.drehverschluss.tradescope.stall.StallList.of(server).count(server, market.owner.player().getUUID()), 2, "the copy counts from the beginning");
+            same(com.drehverschluss.tradescope.stall.StallList.of(server).count(server, market.owner.player().getUUID()), 1, "the copy belongs to nobody");
         } finally {
             remove(market, to);
         }
@@ -1219,7 +1226,7 @@ final class StallTradeTests {
             Mods.call(other.shop(), "add", false, of(Items.COAL, 1), 1, List.of(of(Items.EMERALD, 1)), List.of(of(Items.COAL, 33)));
             try {
                 cloneTo(market, to, how);
-                compare(Market.of(at(market, to)), before, how + ": the stall on top");
+                compare(Market.of(at(market, to)), how.endsWith("move") ? before : java.util.Map.of(), how + ": the stall on top");
                 same(market.scene.ground().stream().map(entity -> entity.getItem().is(Stalls.item) ? "stall" : entity.getItem().toString()).sorted().toList(), List.of("33 minecraft:coal", "stall"), how + ": what falls down of the other one");
             } finally {
                 remove(market, to);
@@ -1259,15 +1266,16 @@ final class StallTradeTests {
         var template = new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate();
         template.fillFromWorld(level, market.main.offset(-1, 0, 0), new net.minecraft.core.Vec3i(3, 5, 2), false, null);
         market.scene.clearGround();
-        // The structure is a copy like the one of a chest. What stood there falls down once.
+        // The structure is an empty copy. What stood there falls down once.
         template.placeInWorld(level, market.main.offset(-1, 0, 0), market.main.offset(-1, 0, 0), new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings(), level.getRandom(), 2);
         java.util.Map<Ledger.Kind, Long> ground = new java.util.HashMap<>();
         market.scene.ground().forEach(entity -> { if (!entity.getItem().is(Stalls.item)) Market.add(ground, entity.getItem(), entity.getItem().getCount()); });
         compare(ground, before, "what stood there before");
-        compare(Market.of(market.stall()), before, "the copy");
+        check(market.stall().isEmpty(), "the copy has something in it");
     }
 
     private static void notSavable(Market market) {
+        ServerConfig.TRADE_FULL_BOXES.set(true); // here it is about the data of the items
         ItemStack book = of(Items.WRITTEN_BOOK, 1);
         book.set(DataComponents.WRITTEN_BOOK_CONTENT, new WrittenBookContent(Filterable.passThrough("Too long"), "Me", 0, List.of(Filterable.passThrough(Component.literal("x".repeat(40_000)))), true));
         check(ItemStack.CODEC.encodeStart(market.scene.level.registryAccess().createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE), book).isError(), "this item can be saved, it proves nothing");

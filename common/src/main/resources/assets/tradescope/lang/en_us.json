@@ -610,5 +610,18 @@
   "tradescope.configuration.windows.tooltip": "For merchants, market stalls and trading between players",
   "tradescope.configuration.windows.button": "Open",
   "tradescope.configuration.leaveItemsOnGround": "Pick up nothing while trading",
-  "tradescope.configuration.leaveItemsOnGround.tooltip": "While a trade window is open, items, arrows and tridents stay on the ground and only come into the inventory afterwards. So nobody can fill the inventory of somebody who is trading."
+  "tradescope.configuration.leaveItemsOnGround.tooltip": "While a trade window is open, items, arrows and tridents stay on the ground and only come into the inventory afterwards. So nobody can fill the inventory of somebody who is trading.",
+  "tradescope.box.full": "Not empty. Take everything out first.",
+  "tradescope.box.linked": "Linked with another one, so it always stays with you.",
+  "tradescope.box.never": "This cannot be traded between players.",
+  "tradescope.reason.box_locked": "Something is in there. Only empty boxes and backpacks can be given away.",
+  "tradescope.reason.stall_box_locked": "Not empty any more. The owner has to take it out.",
+  "tradescope.swap.full_box": "Not empty",
+  "tradescope.stall.window.hint.full_box": "There is something in it now, so nobody can buy it. Take it out and empty it.",
+  "tradescope.configuration.tradeFullBoxes": "Trade full boxes",
+  "tradescope.configuration.tradeFullBoxes.tooltip": "Shulker boxes and bundles can be traded between players and at market stalls while something is in them. Backpacks always have to be empty.",
+  "tradescope.stall.trouble.forbidden": "You may not build there",
+  "tradescope.stall.forbidden": "You may not build here, or a part of the stall would stand on land where you may not. It stays with you.",
+  "tradescope.configuration.partyWithoutExperience": "Own party brings no experience",
+  "tradescope.configuration.partyWithoutExperience.tooltip": "Members of the owner's party bring no experience to the stall, like the owner. They can trade as usual. Only has an effect with FTB Teams."
 }

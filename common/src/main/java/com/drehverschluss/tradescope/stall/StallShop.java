@@ -236,7 +236,13 @@ public final class StallShop {
 
     private static ListTag save(List<ItemStack> stacks, RegistryOps<Tag> ops) {
         ListTag list = new ListTag();
-        for (ItemStack stack : stacks) ItemStack.CODEC.encodeStart(ops, stack).resultOrPartial(error -> Constants.LOG.error("An item in a stall cannot be saved: {} ({})", stack, error)).ifPresent(list::add);
+        for (ItemStack stack : stacks) {
+            try {
+                ItemStack.CODEC.encodeStart(ops, stack).resultOrPartial(error -> Constants.LOG.error("An item in a stall cannot be saved: {} ({})", stack, error)).ifPresent(list::add);
+            } catch (RuntimeException e) { // a component of another mod: everything else is saved
+                Constants.LOG.error("An item in a stall cannot be saved: {}", stack.getItem(), e);
+            }
+        }
         return list;
     }
 

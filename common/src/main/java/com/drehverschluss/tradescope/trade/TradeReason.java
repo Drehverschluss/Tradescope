@@ -37,6 +37,10 @@ public enum TradeReason {
     // the stall of a player
     STALL_FULL,
     STALL_FAILED,
+    /** The customer pays with a box that is not empty. */
+    BOX_LOCKED,
+    /** The stall has a box that is not empty any more. */
+    STALL_BOX_LOCKED,
     // rolling new offers
     REROLL_DISABLED,
     REROLL_EXCLUDED,

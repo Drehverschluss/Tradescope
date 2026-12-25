@@ -251,6 +251,7 @@ public final class Swap {
     /** @param all also what can wait: the slots of the other inventory */
     private void update(boolean all) {
         for (SwapSide side : new SwapSide[] {a, b}) {
+            side.tellLocked();
             SwapSide other = other(side);
             boolean shown = Swaps.settings(other.player).showInventory();
             if (shown) {
@@ -259,7 +260,7 @@ public final class Swap {
             }
             if (!all && !side.outdated) continue;
             List<SlotUse> theirs = shown ? other.offer : other.offer.stream().map(use -> new SlotUse(-1, use.count(), use.item())).toList();
-            send(side, new SwapView(id, side.number, state, side.offer, theirs, side.ready, other.ready, (int) waiting(), !blocked, side.trouble, other.trouble, side.restless, other.restless, shown));
+            send(side, new SwapView(id, side.number, state, side.offer, theirs, side.ready, other.ready, (int) waiting(), !blocked, side.trouble, other.trouble, side.restless, other.restless, side.locked, other.locked, shown));
             side.outdated = false;
         }
         urgent = false;

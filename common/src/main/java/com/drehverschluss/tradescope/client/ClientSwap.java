@@ -73,7 +73,7 @@ public final class ClientSwap {
         id = opened.swap();
         partner = opened.name();
         partnerId = opened.partner();
-        view = new SwapView(id, 0, 0, List.of(), List.of(), false, false, 0, true, SwapTrouble.NONE, SwapTrouble.NONE, 0, 0, true);
+        view = new SwapView(id, 0, 0, List.of(), List.of(), false, false, 0, true, SwapTrouble.NONE, SwapTrouble.NONE, 0, 0, 0, 0, true);
         Arrays.fill(theirs, ItemStack.EMPTY);
     }
 
@@ -83,6 +83,7 @@ public final class ClientSwap {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null) return;
         current = new ClientSwap(opened);
+        ClientBoxes.clear();
         minecraft.setScreen(new SwapScreen(current, minecraft.player));
     }
 

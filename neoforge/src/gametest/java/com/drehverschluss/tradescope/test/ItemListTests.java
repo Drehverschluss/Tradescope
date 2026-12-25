@@ -6,6 +6,7 @@ import static com.drehverschluss.tradescope.test.EditorClientTests.*;
 import static com.drehverschluss.tradescope.test.TestClient.MC;
 
 import com.drehverschluss.tradescope.client.items.ItemLists;
+import com.drehverschluss.tradescope.client.items.ItemTargetScreen;
 import com.drehverschluss.tradescope.client.screen.EditorScreen;
 import com.drehverschluss.tradescope.client.screen.ItemWindow;
 import com.drehverschluss.tradescope.client.screen.MerchantWindow;
@@ -55,8 +56,89 @@ final class ItemListTests {
         parts.put("between", () -> { ready(true); keysBetween(); s.act("off", () -> cheat(false)); });
         parts.put("keys", () -> { ready(false); typing(); recipes(); recipesInTheTradeWindow(); answerBehindRecipes(); });
         parts.put("leaving", () -> { ready(false); interrupted(); });
+        parts.put("stall", ItemListTests::stall);
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
         parts.forEach((name, part) -> { if (only.stream().anyMatch(name::startsWith)) part.run(); });
+    }
+
+    // ---------------------------------------------------------------- the own market stall
+
+    private static String notes() {
+        StringBuilder text = new StringBuilder();
+        for (Object entry : (List<?>) Mods.get(StallClientTests.sellPage(), "entries")) {
+            Object note = Mods.call(entry, "note");
+            text.append((boolean) Mods.call(entry, "buys") ? "wants " : "sells ").append(Mods.call(note, "amount")).append(' ').append(((ItemStack) Mods.call(note, "item")).getItem()).append(" for ").append(Mods.call(note, "price")).append("; ");
+        }
+        return text.toString().replace("minecraft:", "").trim();
+    }
+
+    private static ItemStack stallHeld() {
+        return (ItemStack) Mods.get(StallClientTests.sellPage(), "held");
+    }
+
+    /** Wanted items and prices come out of the list, goods never do. */
+    private static void stall() {
+        StallClientTests.with(s);
+        StallClientTests.place(5, null);
+        s.act("goods", () -> server(player -> { player.getInventory().setItem(9, new ItemStack(Items.IRON_INGOT, 50)); player.getInventory().setItem(20, new ItemStack(Items.COBBLESTONE, 7)); return null; }));
+        s.pause(20);
+        StallClientTests.sellMyself();
+        waitFor("the list is loaded", ItemListTests::loaded);
+        s.pause(60);
+        s.act("cheat mode", () -> cheat(false));
+        search("diamond");
+        overlap("stall");
+        StallClientTests.carry(9, StallClientTests.line("goods"));
+        String[] real = new String[1];
+        s.act("count", () -> real[0] = StallClientTests.everything());
+        grab(inList(Items.DIAMOND));
+        s.act("glow", () -> s.check("only patterns: " + ((ItemTargetScreen) MC.screen).itemTargets().size(), ((ItemTargetScreen) MC.screen).itemTargets().size() == 2));
+        at(StallClientTests.line("wish"));
+        shot("list_stall_drag_" + mod);
+        s.act("let go", () -> button(0, false));
+        s.pause(3);
+        see("wanted", ItemListTests::notes, "sells 1 iron_ingot for []; wants 1 diamond for [];");
+        drag(inList(Items.DIAMOND_SWORD), StallClientTests.PRICE);
+        see("what the stall pays", ItemListTests::notes, "sells 1 iron_ingot for []; wants 1 diamond for [1 diamond_sword];");
+        clickAt(StallClientTests.line(0), 0);
+        for (var place : List.of(StallClientTests.line("goods"), StallClientTests.line(0), StallClientTests.GOODS)) {
+            drag(inList(Items.DIAMOND), place);
+            see("never as goods", ItemListTests::notes, "sells 1 iron_ingot for []; wants 1 diamond for [1 diamond_sword];");
+        }
+        drag(inList(Items.DIAMOND), StallClientTests.PRICE);
+        StallClientTests.turnWheel(StallClientTests.PRICE, 2);
+        drag(inList(Items.DIAMOND_BLOCK), StallClientTests.PRICE);
+        see("a price keeps its number", ItemListTests::notes, "sells 1 iron_ingot for [3 diamond_block]; wants 1 diamond for [1 diamond_sword];");
+        StallClientTests.press(StallClientTests.SAVE);
+        s.act("nothing real", () -> s.same("everything real after dragging", StallClientTests.everything(), real[0]));
+        // Recipes, and back to the same window
+        for (Supplier<int[]> place : List.of(StallClientTests.line(0), StallClientTests.GOODS, StallClientTests.PRICE, (Supplier<int[]>) () -> slot(20))) {
+            at(place);
+            s.act("remember", () -> window = MC.screen);
+            s.act("key", () -> key(GLFW.GLFW_KEY_U));
+            waitFor("recipes", () -> MC.screen != window);
+            s.pause(5);
+            s.act("escape", () -> key(GLFW.GLFW_KEY_ESCAPE));
+            waitFor("back", () -> MC.screen == window);
+            s.pause(3);
+        }
+        // Cheat mode: a pattern at the pointer, never a real item
+        s.act("cheat mode", () -> cheat(true));
+        for (int[] held : new int[][] {{}, {SHIFT}, {CTRL}, {ALT}}) for (int button = 0; button < 3; button++) for (var place : List.of(StallClientTests.line("goods"), StallClientTests.GOODS)) {
+            int b = button;
+            at(inList(Items.DIAMOND));
+            s.act("cheat", () -> { hold(held); click(b); hold(); });
+            s.pause(2);
+            s.act("back", () -> { if (MC.screen != window && MC.screen != null) key(GLFW.GLFW_KEY_ESCAPE); });
+            waitFor("back", () -> MC.screen == window);
+            clickAt(place, 0);
+            s.act("empty hand", () -> { if (!stallHeld().isEmpty()) key(GLFW.GLFW_KEY_ESCAPE); });
+            s.pause(1);
+        }
+        quiet(20);
+        see("nothing has changed", ItemListTests::notes, "sells 1 iron_ingot for [3 diamond_block]; wants 1 diamond for [1 diamond_sword];");
+        s.act("nothing real", () -> s.same("everything real after cheating", StallClientTests.everything(), real[0]));
+        s.act("off", () -> cheat(false));
     }
 
     // ---------------------------------------------------------------- the three mods

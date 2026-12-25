@@ -20,10 +20,12 @@ public final class TestMod {
     static Consumer<TradeWithVillagerEvent> onTrade = event -> {};
 
     public TestMod(IEventBus modBus) {
+        BoxTests.registerCapability(modBus);
         modBus.addListener(RegisterGameTestsEvent.class, event -> event.register(TestList.class));
         NeoForge.EVENT_BUS.addListener(TradeWithVillagerEvent.class, event -> onTrade.accept(event));
         if (System.getProperty("tradescope.test", "").equals("server")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> WireServer.tick(event.getServer()));
         if (System.getProperty("tradescope.test", "").equals("stallserver")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> StallWireServer.tick(event.getServer()));
+        if (System.getProperty("tradescope.test", "").equals("saves")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> StallSaves.tick(event.getServer()));
         if (System.getProperty("tradescope.test", "").equals("swapserver")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> SwapWireServer.tick(event.getServer()));
     }
 }

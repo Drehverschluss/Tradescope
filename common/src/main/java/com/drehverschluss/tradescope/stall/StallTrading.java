@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.network.stall.StallGoods;
 import com.drehverschluss.tradescope.network.stall.StallTrade;
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.server.Boxes;
 import com.drehverschluss.tradescope.stall.StallShop.Row;
 import com.drehverschluss.tradescope.stall.StallShop.Sale;
 import com.drehverschluss.tradescope.trade.Currency;
@@ -38,10 +39,16 @@ public final class StallTrading {
         StallShop shop = menu.stall().shop();
         List<StallGoods.Shown> rows = new ArrayList<>();
         for (Row row : shown(menu.stall())) {
-            int uses = uses(shop, row);
-            rows.add(new StallGoods.Shown(row.mark(), row.buys(), row.amount(), row.price().stream().map(ItemStack::copy).toList(), uses, uses == 0 && row.uses() > 0));
+            int uses = isLocked(row) ? 0 : uses(shop, row);
+            TradeReason closed = isLocked(row) ? TradeReason.STALL_BOX_LOCKED : uses == 0 && row.uses() > 0 ? TradeReason.STALL_FULL : TradeReason.OK;
+            rows.add(new StallGoods.Shown(row.mark(), row.buys(), row.amount(), row.price().stream().map(ItemStack::copy).toList(), uses, closed));
         }
         return new StallGoods(menu.containerId, menu.revision(), reason, rows, Stalls.isOperator(player), update);
+    }
+
+    /** Something in this row does not change hands as it is now. Only the owner can take it out. */
+    static boolean isLocked(Row row) {
+        return Boxes.isLocked(row.item()) || row.held().stream().anyMatch(Boxes::isLocked);
     }
 
     /** As often as there are goods and room for what the stall gets. */
@@ -77,10 +84,14 @@ public final class StallTrading {
             if (rows.contains(row)) return TradeReason.INVALID_REQUEST;
             if (line.bundles() < 1) return TradeReason.BAD_AMOUNT;
             if (line.bundles() > MOST_BUNDLES) return TradeReason.AMOUNT_TOO_LARGE;
+            if (isLocked(row)) return TradeReason.STALL_BOX_LOCKED;
             rows.add(row);
         }
 
         Inventory inventory = player.getInventory();
+        for (StallTrade.Line line : request.lines()) for (StallTrade.Use use : line.slots()) {
+            if (use.slot() >= 0 && use.slot() < inventory.items.size() && Boxes.isLocked(inventory.items.get(use.slot()))) return TradeReason.BOX_LOCKED;
+        }
         MerchantOffers offers = new MerchantOffers();
         List<TradeLine> lines = new ArrayList<>();
         for (int i = 0; i < rows.size(); i++) {

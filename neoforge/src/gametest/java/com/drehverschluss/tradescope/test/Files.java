@@ -149,4 +149,15 @@ final class Files {
         Report report = use(scene, texts);
         Scene.check(report.problems().isEmpty(), "random files: " + report.problems());
     }
+
+    /** Written and read again like a region file does it. */
+    static net.minecraft.nbt.CompoundTag throughBytes(net.minecraft.nbt.CompoundTag tag) {
+        try {
+            var bytes = new java.io.ByteArrayOutputStream();
+            net.minecraft.nbt.NbtIo.writeCompressed(tag, bytes);
+            return net.minecraft.nbt.NbtIo.readCompressed(new java.io.ByteArrayInputStream(bytes.toByteArray()), net.minecraft.nbt.NbtAccounter.unlimitedHeap());
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
 }

@@ -52,6 +52,7 @@ final class RandomSwaps {
             log.clear();
             random = new Random(SEED + i);
             TestList.pickup(i);
+            ServerConfig.TRADE_FULL_BOXES.set(i % 4 == 3);
             try {
                 prepare();
                 for (int n = 0; n < STEPS; n++) step();
@@ -70,7 +71,11 @@ final class RandomSwaps {
         ItemStack stack = switch (random.nextInt(9)) {
             case 0, 1 -> new ItemStack(Items.WHEAT, 1 + random.nextInt(64));
             case 2, 3 -> new ItemStack(Items.EMERALD, 1 + random.nextInt(64));
-            case 4 -> Deals.box(new ItemStack(Items.DIAMOND, 1 + random.nextInt(3)));
+            case 4 -> switch (random.nextInt(3)) {
+                case 0 -> Deals.box(new ItemStack(Items.DIAMOND, 1 + random.nextInt(3)));
+                case 1 -> BoxTests.emptyBox();
+                default -> BoxTests.elsewhere("Pack " + random.nextInt(3));
+            };
             case 5 -> InventoryTests.named("N" + random.nextInt(3));
             case 6 -> new ItemStack(Items.IRON_PICKAXE);
             case 7 -> new ItemStack(Items.ENDER_PEARL, 1 + random.nextInt(16));
@@ -109,6 +114,7 @@ final class RandomSwaps {
             open();
             return;
         }
+        if (random.nextInt(12) == 0) fillOrEmpty();
         Bot bot = bots[random.nextInt(2)];
         int choice = random.nextInt(100);
         if (choice < 24) offer(bot);
@@ -123,6 +129,14 @@ final class RandomSwaps {
         else if (choice < 97) scene.step("leave", () -> { log.add(name(bot) + " leaves"); bot.leave(); });
         else if (choice < 98) die(bot);
         else scene.step("settings", () -> { log.add(name(bot) + " hides or shows"); bot.settings(true, random.nextBoolean()); });
+    }
+
+    /** Somebody fills a backpack or empties it: the item stays the same. */
+    private void fillOrEmpty() {
+        String name = "Pack " + random.nextInt(3);
+        boolean full = random.nextBoolean();
+        log.add(name + (full ? " is full now" : " is empty now"));
+        BoxTests.fill(name, full);
     }
 
     private void pass(int ticks) {
@@ -170,6 +184,7 @@ final class RandomSwaps {
         trades++;
         log.add("  traded");
         Scene.same(done(bot), finished + 1, "one trade");
+        for (List<SlotUse> offer : List.of(view.own(), view.theirs())) Scene.check(offer.stream().noneMatch(use -> BoxTests.isFull(use.item())), "a full box went to the other player: " + offer);
         if (change) return; // the dropped item makes the simple sum wrong, the step has counted everything
         String wrong = Ledger.compare(expected[0], Ledger.of(bot.player()), List.of(), null), wrongToo = Ledger.compare(expected[1], Ledger.of(other.player()), List.of(), null);
         Scene.check(wrong == null && wrongToo == null, "not what the screens have shown: " + wrong + " / " + wrongToo);

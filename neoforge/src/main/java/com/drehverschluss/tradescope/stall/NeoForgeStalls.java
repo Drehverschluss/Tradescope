@@ -7,6 +7,8 @@ import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.Item;
@@ -97,6 +99,12 @@ public final class NeoForgeStalls {
         // Tools of other mods that break many blocks at once ask only here.
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, BlockEvent.BreakEvent.class, event -> {
             if (event.getState().is(Stalls.block) && !Stalls.isLeftover(event.getLevel(), event.getPos(), event.getState())) event.setCanceled(true);
+        });
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, PlayerInteractEvent.RightClickBlock.class, event -> {
+            if (!Stalls.takesClick(event.getEntity(), event.getLevel(), event.getPos())) return;
+            if (event.getEntity() instanceof ServerPlayer player && event.getHand() == InteractionHand.MAIN_HAND) Stalls.clicked(player, event.getPos());
+            event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide));
+            event.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedOutEvent.class, event -> Stalls.forget(event.getEntity().getUUID()));
         modEventBus.addListener(BuildCreativeModeTabContentsEvent.class, event -> {

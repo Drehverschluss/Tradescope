@@ -43,12 +43,12 @@ public record StallView(int containerId, int answered, Optional<Component> probl
             ByteBufCodecs.VAR_INT, Stalls::now, ByteBufCodecs.VAR_INT, Stalls::most, ComponentSerialization.OPTIONAL_STREAM_CODEC, Stalls::refusal, Stalls::new);
     }
 
-    /** The item came with {@link StallItem}. {@code paidIn}: real items for buying, {@code count}: pieces of the goods. */
-    public record Shown(int id, long mark, boolean buys, int amount, List<ItemStack> price, int count, List<ItemStack> paidIn) {
+    /** The item came with {@link StallItem}. {@code paidIn}: real items for buying, {@code count}: pieces of the goods, {@code locked}: a box in it is not empty. */
+    public record Shown(int id, long mark, boolean buys, int amount, List<ItemStack> price, int count, List<ItemStack> paidIn, boolean locked) {
         static final StreamCodec<RegistryFriendlyByteBuf, Shown> STREAM_CODEC = StreamCodec.ofMember(Shown::write, Shown::read);
 
         private void write(RegistryFriendlyByteBuf buffer) {
-            buffer.writeVarInt(id).writeVarLong(mark).writeBoolean(buys).writeVarInt(amount).writeVarInt(count);
+            buffer.writeVarInt(id).writeVarLong(mark).writeBoolean(buys).writeVarInt(amount).writeVarInt(count).writeBoolean(locked);
             ItemStack.LIST_STREAM_CODEC.encode(buffer, price);
             ItemStack.LIST_STREAM_CODEC.encode(buffer, paidIn);
         }
@@ -58,7 +58,8 @@ public record StallView(int containerId, int answered, Optional<Component> probl
             long mark = buffer.readVarLong();
             boolean buys = buffer.readBoolean();
             int amount = buffer.readVarInt(), count = buffer.readVarInt();
-            return new Shown(id, mark, buys, amount, ItemStack.LIST_STREAM_CODEC.decode(buffer), count, ItemStack.LIST_STREAM_CODEC.decode(buffer));
+            boolean locked = buffer.readBoolean();
+            return new Shown(id, mark, buys, amount, ItemStack.LIST_STREAM_CODEC.decode(buffer), count, ItemStack.LIST_STREAM_CODEC.decode(buffer), locked);
         }
     }
 

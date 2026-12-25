@@ -678,7 +678,7 @@ final class ClientTests {
         quiet(50);
         s.act("opened", () -> {
             TestMod.LOG.info("[INFO] Sophisticated Backpacks, key B: window {}", MC.screen == null ? null : MC.screen.getClass().getSimpleName());
-            s.check("the merchant is free as soon as the backpack is open", MC.screen instanceof TradeScreen || server(player -> villager.getTradingPlayer() == null));
+            s.check("the backpack stays closed", MC.screen instanceof TradeScreen && server(player -> villager.getTradingPlayer() == player));
         });
         s.act("back", () -> { if (MC.screen != null) MC.screen.onClose(); });
         quiet(50);
