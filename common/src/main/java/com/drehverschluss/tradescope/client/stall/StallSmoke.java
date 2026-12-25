@@ -30,7 +30,7 @@ public final class StallSmoke {
         RandomSource random = minecraft.level.random;
         Vec3 eye = minecraft.gameRenderer.getMainCamera().getPosition();
         StallLooks.forEach((main, stall) -> {
-            if (stall.smoke().isEmpty() || stall.look().data().light() == StallData.Light.OFF || random.nextFloat() >= CHANCE) return;
+            if (stall.hidden() || stall.smoke().isEmpty() || stall.look().data().light() == StallData.Light.OFF || random.nextFloat() >= CHANCE) return;
             if (setting == ParticleStatus.DECREASED && random.nextInt(3) == 0) return;
             Vec3 from = stall.smoke().get(), at = StallSpace.toWorld(stall.facing(), from.x, from.y, from.z).add(Vec3.atLowerCornerOf(main));
             if (at.distanceToSqr(eye) > DISTANCE * DISTANCE || !minecraft.level.isLoaded(BlockPos.containing(at))) return;

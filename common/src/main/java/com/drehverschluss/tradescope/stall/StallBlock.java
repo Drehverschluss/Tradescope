@@ -164,7 +164,7 @@ public class StallBlock extends Block implements EntityBlock {
     public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
         if (state.getValue(LIGHT) == 0) return;
         StallEntity stall = Stalls.find(level, pos, state);
-        if (stall == null) return;
+        if (stall == null || Stalls.isBeingBuilt.test(stall.getBlockPos())) return;
         for (StallForm.Lamp lamp : stall.tier().lamps()) {
             if (lamp.part() != state.getValue(PART) || !lamp.switches() || !stall.look().burns(lamp) || !(lamp.block().getBlock() instanceof AbstractCandleBlock candle)) continue;
             for (Vec3 flame : ((AbstractCandleBlockAccessor) candle).tradescope$getParticleOffsets(lamp.shown(true))) {

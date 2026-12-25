@@ -60,28 +60,34 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
     public void render(StallEntity stall, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         double distance = Math.sqrt(room(stall).distanceToSqr(eye));
-        StallMotions.draw(stall, distance, partialTick, pose, buffers); // wherever the merchant is: the dragon sits on the roof
+        Rebuild rebuild = StallBuilding.of(stall);
+        if (rebuild != null) rebuild.drawn = true;
+        if (rebuild != null && rebuild.isWhole()) rebuild.drawMoving(partialTick, pose, stall.getBlockPos(), buffers);
+        else StallMotions.draw(stall, distance, partialTick, pose, buffers); // wherever the merchant is: the dragon sits on the roof
         StallData data = stall.look().data();
         StallWorker.Shown worker = data.keeper() == StallData.Keeper.VILLAGER ? stall.look().worker().orElse(null) : null;
         if (worker == null && (data.owner().isEmpty() || data.keeper() != StallData.Keeper.OWNER)) return;
         // While somebody breaks the main part, the game draws cracks over everything that uses its own buffers here, also over the face.
         if (!(buffers instanceof MultiBufferSource.BufferSource)) buffers = Minecraft.getInstance().renderBuffers().bufferSource();
-        Vec3 place = stall.tier().keeper().map(at -> StallSpace.toWorld(stall.facing(), at.x, at.y, at.z)).orElse(null);
+        Rebuild.Stand stand = stall.tier().keeper().map(at -> new Rebuild.Stand(StallSpace.toWorld(stall.facing(), at.x, at.y, at.z), stall.facing())).orElse(null);
+        if (rebuild != null) stand = rebuild.stand(stall.getLevel(), stand);
+        Vec3 place = stand == null ? null : stand.place();
         boolean figure = place != null && distance <= ClientServices.CLIENT.stallFigureDistance();
         boolean sign = worker == null && distance <= ClientServices.CLIENT.stallNameDistance() && ClientServices.CLIENT.stallNameDistance() > 0 && Minecraft.renderNames();
         if (!figure && !sign) return;
         Sight sight = sight(stall, eye, place);
-        if (figure && sight.figure && worker != null) StallVillagers.draw(stall, worker, place, partialTick, pose, buffers, lightAt(stall, place));
-        else if (figure && sight.figure) figure(stall, data.owner().get(), place, pose, buffers);
+        if (figure && sight.figure && worker != null) StallVillagers.draw(stall, worker, place, stand.facing(), partialTick, pose, buffers, lightAt(stall, place));
+        else if (figure && sight.figure) figure(stall, data.owner().get(), stand, pose, buffers);
         if (sign && sight.sign) sign(stall, pose, buffers, light);
         if (worker != null && sight.figure && looksAt(stall, place)) name(stall, worker.title(), place, eye.subtract(Vec3.atLowerCornerOf(stall.getBlockPos())), pose, buffers, light);
     }
 
     /** Standing as in the model file. */
-    private void figure(StallEntity stall, ResolvableProfile owner, Vec3 place, PoseStack pose, MultiBufferSource buffers) {
+    private void figure(StallEntity stall, ResolvableProfile owner, Rebuild.Stand stand, PoseStack pose, MultiBufferSource buffers) {
+        Vec3 place = stand.place();
         pose.pushPose();
         pose.translate(place.x, place.y, place.z);
-        pose.mulPose(Axis.YP.rotationDegrees(180 - stall.facing().toYRot()));
+        pose.mulPose(Axis.YP.rotationDegrees(180 - stand.facing().toYRot()));
         this.owner.draw(owner, pose, buffers, lightAt(stall, place), -1);
         pose.popPose();
     }
@@ -101,10 +107,10 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
         // head, shoulders and belly
         if (place != null) for (double[] point : new double[][] {{0, 1.8, 0}, {0.3, 1.4, 0.3}, {-0.3, 1.4, -0.3}, {0, 0.9, 0}}) figure = figure || free(stall.getLevel(), eye, corner.add(place).add(point[0], point[1], point[2]));
         // The sign has its own answer: above a high stall it can be seen while the counter is hidden. Its middle and both ends, every line of it.
-        Vec3 bottom = corner.add(signPlace(stall));
+        Vec3 above = signPlace(stall), bottom = corner.add(above == null ? Vec3.ZERO : above);
         Vec3 across = new Vec3(eye.z - bottom.z, 0, bottom.x - eye.x).normalize().scale(signWidth(stall) * 0.45);
         boolean sign = false;
-        for (int line = 0; line < signLines(stall).size(); line++) for (int end = -1; end <= 1; end++) sign = sign || free(stall.getLevel(), eye, bottom.add(across.scale(end)).add(0, (line + 0.5) * LINE, 0));
+        if (above != null) for (int line = 0; line < signLines(stall).size(); line++) for (int end = -1; end <= 1; end++) sign = sign || free(stall.getLevel(), eye, bottom.add(across.scale(end)).add(0, (line + 0.5) * LINE, 0));
         Sight sight = new Sight(now + SIGHT_TICKS, figure, sign);
         sights.put(stall, sight);
         return sight;
@@ -159,8 +165,11 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
         return signLines(stall).stream().mapToInt(font::width).max().orElse(0) * LETTERS;
     }
 
-    /** The middle of its lower edge, above the roof or the head of the owner, seen from the corner of the main part. */
+    /** The middle of its lower edge, above the roof or the head of the owner, seen from the corner of the main part. Null: there is no sign while a new stall is built. */
+    @Nullable
     private static Vec3 signPlace(StallEntity stall) {
+        Rebuild rebuild = StallBuilding.of(stall);
+        if (rebuild != null && rebuild.isWhole()) return rebuild.top(2);
         StallGeometry geometry = StallGeometry.of(stall.look().data());
         return StallSpace.toWorld(stall.facing(), 0, Math.max(geometry == null ? 0 : geometry.top(stall.look().data()), 34) + 2, 0);
     }
@@ -169,6 +178,7 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
     private void sign(StallEntity stall, PoseStack pose, MultiBufferSource buffers, int light) {
         List<FormattedCharSequence> lines = signLines(stall);
         Vec3 place = signPlace(stall);
+        if (place == null) return;
         int background = (int) (Minecraft.getInstance().options.getBackgroundOpacity(0.25F) * 255) << 24;
         pose.pushPose();
         pose.translate(place.x, place.y + lines.size() * LINE, place.z);
@@ -207,8 +217,11 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
         AABB room = room(stall);
         MovingParts parts = StallMotions.of(stall);
         if (parts != null) room = room.minmax(parts.room(stall.facing()).move(stall.getBlockPos()));
-        if (stall.look().data().keeper() != StallData.Keeper.OWNER) return room;
-        Vec3 bottom = Vec3.atLowerCornerOf(stall.getBlockPos()).add(signPlace(stall));
+        Rebuild rebuild = StallBuilding.of(stall);
+        if (rebuild != null) room = room.minmax(rebuild.room());
+        Vec3 above = stall.look().data().keeper() != StallData.Keeper.OWNER ? null : signPlace(stall);
+        if (above == null) return room;
+        Vec3 bottom = Vec3.atLowerCornerOf(stall.getBlockPos()).add(above);
         double half = signWidth(stall) / 2;
         return room.minmax(new AABB(bottom.x - half, bottom.y, bottom.z - half, bottom.x + half, bottom.y + signLines(stall).size() * LINE, bottom.z + half));
     }

@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.client.stall;
 
+import com.drehverschluss.tradescope.look.rebuild.Construction;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallSpace;
 import com.google.gson.JsonArray;
@@ -42,21 +43,30 @@ public final class StallGeometry {
         }
     }
 
+    /** The faces of one cube, the same ones as in its {@link Part}. @param number of the cube, see {@link #things} */
+    public record Piece(int number, int part, List<BakedQuad> quads, boolean cutout) {}
+
+    /** One look at all of it, by part and by cube. */
+    private record Baked(List<Part> parts, List<Piece> pieces) {}
+
     private record Face(BlockFaceUV uv, TextureAtlasSprite sprite) {}
 
-    private record Cube(Vector3f from, Vector3f to, @Nullable BlockElementRotation rotation, Map<Direction, Face> faces, boolean cutout, boolean figure, boolean glow, boolean flame, int part) {}
+    private record Cube(Vector3f from, Vector3f to, @Nullable BlockElementRotation rotation, Map<Direction, Face> faces, boolean cutout, boolean figure, boolean glow, boolean flame, int part, Vector3f middle) {}
 
     private static final FaceBakery BAKERY = new FaceBakery();
     /** Where the light stands among the numbers of a vertex, see DefaultVertexFormat.BLOCK. */
     private static final int LIGHT = 6;
     /** All of the current resource packs, by form and tier. */
     private static volatile Map<ResourceLocation, StallGeometry> all = Map.of();
+    /** Counts how often all of them were read again: pictures lie somewhere else on the atlas then. */
+    private static volatile int version;
     private final List<Cube> cubes = new ArrayList<>();
+    private final List<Construction.Thing> things;
     private float top, topWithFigure;
     /** With or without the figure that belongs to the model, and with or without the light: then nothing glows and no fire burns. */
     private record Side(Direction facing, boolean figure, boolean dark) {}
 
-    private final Map<Side, List<Part>> baked = new ConcurrentHashMap<>();
+    private final Map<Side, Baked> baked = new ConcurrentHashMap<>();
     private boolean hasFigure, glows;
     /** What moves is no part of the chunk. Null for most stalls: nothing does. */
     @Nullable
@@ -64,6 +74,11 @@ public final class StallGeometry {
 
     public static void setAll(Map<ResourceLocation, StallGeometry> stalls) {
         all = Map.copyOf(stalls);
+        version++;
+    }
+
+    public static int version() {
+        return version;
     }
 
     /** The look of a stall, null if there is no file for it. */
@@ -90,6 +105,9 @@ public final class StallGeometry {
         Map<String, TextureAtlasSprite> textures = new HashMap<>();
         for (Map.Entry<String, JsonElement> texture : GsonHelper.getAsJsonObject(json, "textures").entrySet()) textures.put(texture.getKey(), sprites.apply(ResourceLocation.parse(texture.getValue().getAsString())));
         for (JsonElement element : GsonHelper.getAsJsonArray(json, "elements")) cubes.add(cube(element.getAsJsonObject(), textures));
+        Map<String, String> pictures = new HashMap<>();
+        textures.forEach((key, sprite) -> pictures.put(key, sprite.contents().name().toString()));
+        things = List.copyOf(Construction.things(GsonHelper.getAsJsonArray(json, "elements"), pictures));
         moving = json.has("moving") ? new MovingParts(name, json, textures) : null;
         hasFigure = cubes.stream().anyMatch(Cube::figure);
         glows = cubes.stream().anyMatch(cube -> cube.glow || cube.flame);
@@ -129,21 +147,12 @@ public final class StallGeometry {
     private static Cube cube(JsonObject json, Map<String, TextureAtlasSprite> textures) {
         Vector3f from = vector(json, "from"), to = vector(json, "to");
         BlockElementRotation rotation = null;
-        Vector3f middle = new Vector3f(from).add(to).mul(0.5F);
+        Vector3f middle = Construction.middle(json);
         if (json.has("rotation")) {
             JsonObject turn = GsonHelper.getAsJsonObject(json, "rotation");
             Vector3f origin = vector(turn, "origin");
             Direction.Axis axis = Direction.Axis.byName(GsonHelper.getAsString(turn, "axis"));
-            if (axis == null) throw new IllegalArgumentException("unknown axis");
-            float angle = GsonHelper.getAsFloat(turn, "angle"), radians = (float) Math.toRadians(angle);
-            middle.sub(origin);
-            switch (axis) {
-                case X -> middle.rotateX(radians);
-                case Y -> middle.rotateY(radians);
-                case Z -> middle.rotateZ(radians);
-            }
-            middle.add(origin);
-            rotation = new BlockElementRotation(centered(origin).div(16), axis, angle, false);
+            rotation = new BlockElementRotation(centered(origin).div(16), axis, GsonHelper.getAsFloat(turn, "angle"), false);
         }
         Map<Direction, Face> faces = new EnumMap<>(Direction.class);
         for (Map.Entry<String, JsonElement> face : GsonHelper.getAsJsonObject(json, "faces").entrySet()) {
@@ -154,7 +163,7 @@ public final class StallGeometry {
             faces.put(side, new Face(uv(shown), sprite));
         }
         return new Cube(centered(from), centered(to), rotation, faces, GsonHelper.getAsBoolean(json, "cutout", false), GsonHelper.getAsBoolean(json, "figure", false),
-            GsonHelper.getAsBoolean(json, "glow", false), GsonHelper.getAsBoolean(json, "flame", false), StallSpace.partAt(middle.x, middle.y, middle.z));
+            GsonHelper.getAsBoolean(json, "glow", false), GsonHelper.getAsBoolean(json, "flame", false), StallSpace.partAt(middle.x, middle.y, middle.z), middle);
     }
 
     static BlockFaceUV uv(JsonObject face) {
@@ -178,17 +187,44 @@ public final class StallGeometry {
     }
 
     private Part part(Direction facing, int part, boolean figure, boolean dark) {
-        return baked.computeIfAbsent(new Side(facing, figure && hasFigure, dark && glows), side -> bake(side.facing, side.figure, side.dark)).get(part);
+        return baked(facing, figure, dark).parts.get(part);
     }
 
-    private List<Part> bake(Direction facing, boolean figure, boolean dark) {
+    /** What stands still, cube by cube. */
+    List<Piece> pieces(StallData data, Direction facing) {
+        return baked(facing, data.keeper() == StallData.Keeper.MERCHANT, data.light() == StallData.Light.OFF).pieces;
+    }
+
+    /** All cubes in the order of the file. */
+    List<Construction.Thing> things() {
+        return things;
+    }
+
+    /** Of a cube, in pixels. */
+    Vector3f middle(int number) {
+        return cubes.get(number).middle;
+    }
+
+    /** The lowest point of the figure of the model, NaN without one. */
+    float floor() {
+        return hasFigure ? (float) cubes.stream().filter(Cube::figure).mapToDouble(cube -> Math.min(cube.from.y, cube.to.y)).min().orElse(0) : Float.NaN;
+    }
+
+    private Baked baked(Direction facing, boolean figure, boolean dark) {
+        return baked.computeIfAbsent(new Side(facing, figure && hasFigure, dark && glows), side -> bake(side.facing, side.figure, side.dark));
+    }
+
+    private Baked bake(Direction facing, boolean figure, boolean dark) {
         List<Part> parts = new ArrayList<>();
+        List<Piece> pieces = new ArrayList<>();
         for (int part = 0; part < StallSpace.PARTS; part++) {
             List<BakedQuad> solid = new ArrayList<>(), cutout = new ArrayList<>();
             TextureAtlasSprite particle = null;
             Vector3f move = shift(facing, part);
-            for (Cube cube : cubes) {
+            for (int number = 0; number < cubes.size(); number++) {
+                Cube cube = cubes.get(number);
                 if (cube.part != part || cube.figure && !figure || cube.flame && dark) continue;
+                List<BakedQuad> own = new ArrayList<>(cube.faces.size());
                 for (Map.Entry<Direction, Face> face : cube.faces.entrySet()) {
                     Face shown = face.getValue();
                     // The bakery changes the numbers of the texture for a moment, two threads must not share them.
@@ -197,13 +233,17 @@ public final class StallGeometry {
                     if (cube.rotation != null) quad = evenly(quad);
                     if (cube.glow && !dark) quad = shining(quad);
                     move(quad.getVertices(), move);
+                    // A new one: Sodium looks up only once whether a face lies on the edge of its block, and takes the light from the block beside it then
+                    quad = new BakedQuad(quad.getVertices(), quad.getTintIndex(), quad.getDirection(), quad.getSprite(), quad.isShade());
                     (cube.cutout ? cutout : solid).add(quad);
+                    own.add(quad);
                     if (particle == null) particle = shown.sprite;
                 }
+                pieces.add(new Piece(number, part, List.copyOf(own), cube.cutout));
             }
             parts.add(new Part(List.copyOf(solid), List.copyOf(cutout), particle));
         }
-        return parts;
+        return new Baked(parts, List.copyOf(pieces));
     }
 
     /**

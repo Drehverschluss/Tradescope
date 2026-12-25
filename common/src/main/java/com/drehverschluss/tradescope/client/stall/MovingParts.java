@@ -17,6 +17,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import javax.annotation.Nullable;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.block.model.BlockElementFace;
@@ -52,7 +53,7 @@ public final class MovingParts {
         }
 
         /** Like the loader does it for faces that look along no axis. */
-        private float of(float x, float y, float z) {
+        float of(float x, float y, float z) {
             return Math.min(x * x * this.x + y * y * (up * (1 + y) + down * (1 - y)) / 2 + z * z * this.z, 1);
         }
     }
@@ -70,8 +71,14 @@ public final class MovingParts {
     /** Lowest and highest corner during all animations. */
     private final double[] low = {1e9, 1e9, 1e9}, high = {-1e9, -1e9, -1e9};
     private double top, topWithFigure, restTop, restTopWithFigure;
+    /** For every part the number of the outermost group it lies in, and the middle of these groups at rest in pixels. */
+    private final int[] groups;
+    private final double[][] middles;
     // Used again for every face. Only on the thread that draws.
-    private final double[] whole = new double[Places.SIZE], outer = new double[Places.SIZE];
+    private final double[] whole = new double[Places.SIZE], outer = new double[Places.SIZE], grown = new double[Places.SIZE];
+
+    /** While a stall is built its outermost groups grow and shrink as a whole. @param size 1 as in the model, 0 not there, @param lift in pixels */
+    public record Growth(double[] size, double[] lift) {}
 
     /** Throws if something is wrong with the groups or faces. If only the animations are wrong, everything stands still and the log says why. */
     MovingParts(ResourceLocation name, JsonObject json, Map<String, TextureAtlasSprite> textures) {
@@ -87,6 +94,16 @@ public final class MovingParts {
         for (int part = 0; part < motion.parts.size(); part++) for (JsonElement element : motion.parts.get(part).elements()) read(part, GsonHelper.convertToJsonObject(element, "element"), textures, found);
         places = found.stream().mapToInt(place -> place).toArray();
         moving = MovingPictures.ofSprites(faces.stream().map(Face::sprite));
+        groups = new int[motion.parts.size()];
+        int count = 0;
+        for (int part = 0; part < groups.length; part++) groups[part] = motion.parts.get(part).outer() < 0 ? count++ : groups[motion.parts.get(part).outer()];
+        middles = new double[count][4];
+        for (Face face : faces) for (int vertex = 0; vertex < 4; vertex++) {
+            double[] at = pose.of(face.part, face.at[vertex * 3], face.at[vertex * 3 + 1], face.at[vertex * 3 + 2]), middle = middles[groups[face.part]];
+            for (int axis = 0; axis < 3; axis++) middle[axis] += at[axis];
+            middle[3]++;
+        }
+        for (double[] middle : middles) for (int axis = 0; axis < 3; axis++) middle[axis] /= Math.max(1, middle[3]);
         measure();
     }
 
@@ -176,6 +193,11 @@ public final class MovingParts {
         return pause;
     }
 
+    /** The heights of the middles of all outermost groups at rest, in pixels. */
+    double[] heights() {
+        return Arrays.stream(middles).mapToDouble(middle -> middle[1]).toArray();
+    }
+
     /** To fill it for the next {@link #draw}. */
     public Pose pose() {
         return pose;
@@ -207,6 +229,11 @@ public final class MovingParts {
      * @param lights for every one of the {@link #places}
      */
     public void draw(VertexConsumer solid, VertexConsumer cutout, double[] to, Matrix4f after, Shades shades, boolean figure, boolean dark, int[] lights) {
+        draw(solid, cutout, to, after, shades, figure, dark, lights, null);
+    }
+
+    /** @param growth null: everything is as large as it is */
+    void draw(VertexConsumer solid, VertexConsumer cutout, double[] to, Matrix4f after, Shades shades, boolean figure, boolean dark, int[] lights, @Nullable Growth growth) {
         double[] m = whole;
         System.arraycopy(to, 0, outer, 0, Places.SIZE);
         if (after != null) {
@@ -216,7 +243,7 @@ public final class MovingParts {
             last[8] = after.m02(); last[9] = after.m12(); last[10] = after.m22(); last[11] = after.m32();
             Places.inside(last, 0, to, 0, outer, 0);
         }
-        double size = Math.cbrt(Math.abs(Places.volume(outer, 0)));
+        double scale = Math.cbrt(Math.abs(Places.volume(outer, 0)));
         int part = -1;
         double volume = 0;
         double[] p = pose.places;
@@ -226,7 +253,16 @@ public final class MovingParts {
             if (face.part != part) {
                 part = face.part;
                 volume = Places.volume(p, own);
-                Places.inside(outer, 0, p, own, m, 0);
+                if (growth == null) Places.inside(outer, 0, p, own, m, 0);
+                else {
+                    double size = growth.size[groups[part]], lift = growth.lift[groups[part]];
+                    if (size <= 0) volume = 0;
+                    for (int row = 0; row < 3; row++) {
+                        for (int column = 0; column < 4; column++) grown[row * 4 + column] = p[own + row * 4 + column] * size;
+                        grown[row * 4 + 3] += middles[groups[part]][row] * (1 - size) + (row == 1 ? lift : 0);
+                    }
+                    Places.inside(outer, 0, grown, 0, m, 0);
+                }
             }
             if (Math.abs(volume) < 1e-9 || face.figure && !figure || face.flame && dark) continue; // as large as nothing: not there
             // Where the face looks now, also if its group is larger in one direction than in another
@@ -242,7 +278,7 @@ public final class MovingParts {
             z /= length;
             boolean glows = face.glow && !dark;
             int gray = (int) ((glows ? shades.still : shades.of((float) x, (float) y, (float) z)) * 255), color = FastColor.ARGB32.color(255, gray, gray, gray), light = glows ? LightTexture.FULL_BRIGHT : lights[face.place];
-            float nx = (float) ((outer[0] * x + outer[1] * y + outer[2] * z) / size), ny = (float) ((outer[4] * x + outer[5] * y + outer[6] * z) / size), nz = (float) ((outer[8] * x + outer[9] * y + outer[10] * z) / size);
+            float nx = (float) ((outer[0] * x + outer[1] * y + outer[2] * z) / scale), ny = (float) ((outer[4] * x + outer[5] * y + outer[6] * z) / scale), nz = (float) ((outer[8] * x + outer[9] * y + outer[10] * z) / scale);
             VertexConsumer consumer = face.cutout ? cutout : solid;
             for (int i = 0; i < 4; i++) {
                 int vertex = volume < 0 ? 3 - i : i;

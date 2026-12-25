@@ -56,6 +56,8 @@
   "tradescope.configuration.stallFigureDistance.tooltip": "How close you have to be to see the owner or the merchant behind the counter, in blocks. Less is faster with many stalls.",
   "tradescope.configuration.stallMotionDistance": "Parts move from",
   "tradescope.configuration.stallMotionDistance.tooltip": "How close you have to be for parts of a stall to move, like the wings of the dragon, in blocks. Further away they stand still. 0: nothing ever moves. Less is faster with many stalls.",
+  "tradescope.configuration.stallBuildAnimation": "Stalls build themselves up",
+  "tradescope.configuration.stallBuildAnimation.tooltip": "A stall that gets another level or look builds itself up from the bottom to the top, also when it is placed, turned or taken down. Off: it changes at once.",
   "tradescope.style.vanilla": "Vanilla",
   "tradescope.style.vanilla.desc": "Looks like the windows of the game.",
   "tradescope.style.hudscope": "Hudscope",

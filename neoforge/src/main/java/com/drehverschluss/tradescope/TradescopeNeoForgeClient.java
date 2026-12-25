@@ -14,6 +14,7 @@ import com.drehverschluss.tradescope.client.screen.TradeScreen;
 import com.drehverschluss.tradescope.client.stall.GamePicture;
 import com.drehverschluss.tradescope.client.stall.LookPictures;
 import com.drehverschluss.tradescope.client.stall.MovingLayers;
+import com.drehverschluss.tradescope.client.stall.StallBuilding;
 import com.drehverschluss.tradescope.client.stall.StallLooks;
 import com.drehverschluss.tradescope.client.stall.StallModel;
 import com.drehverschluss.tradescope.client.stall.StallMotions;
@@ -50,6 +51,7 @@ import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.event.RegisterSpriteSourceTypesEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
@@ -117,6 +119,8 @@ public class TradescopeNeoForgeClient {
         LookImport.original = GamePicture::isOriginal;
         Stalls.onGone = StallLooks::gone;
         Stalls.burningLamp = StallLooks::burningLamp;
+        Stalls.isBeingBuilt = StallLooks::isHidden;
+        NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, event -> StallBuilding.frame(event.getPartialTick().getGameTimeDeltaPartialTick(false)));
         MarketRules.onClient = () -> ClientMarkets.known(Minecraft.getInstance().level == null ? null : Minecraft.getInstance().level.dimension());
         NeoForgeStalls.isMarking = () -> ClientMarkets.view().marking().isPresent();
         NeoForge.EVENT_BUS.addListener(LevelEvent.Unload.class, event -> {
@@ -140,6 +144,7 @@ public class TradescopeNeoForgeClient {
             StallSmoke.tick();
             StallSparks.tick();
             StallMotions.tick();
+            StallBuilding.tick();
         });
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> StallVillagers.tick());
         NeoForge.EVENT_BUS.addListener(StallPreview::draw);

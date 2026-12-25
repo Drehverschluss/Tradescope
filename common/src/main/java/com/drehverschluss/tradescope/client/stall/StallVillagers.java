@@ -9,6 +9,7 @@ import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.core.Direction;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -36,12 +37,12 @@ public final class StallVillagers {
     }
 
     /** @param place its feet, seen from the corner of the main part */
-    static void draw(StallEntity stall, StallWorker.Shown shown, Vec3 place, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
+    static void draw(StallEntity stall, StallWorker.Shown shown, Vec3 place, Direction facing, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
         Villager villager = VillagerFigures.of(shown);
         if (villager == null) return;
         Vec3 feet = feet(stall, place);
-        Head head = head(stall, feet);
-        float ahead = stall.facing().toYRot();
+        Head head = head(stall, feet, facing);
+        float ahead = facing.toYRot();
         villager.moveTo(feet.x, feet.y, feet.z, ahead, 0);
         villager.yBodyRot = villager.yBodyRotO = ahead;
         villager.yHeadRot = ahead + head.yaw;
@@ -52,7 +53,7 @@ public final class StallVillagers {
     }
 
     /** Only the head turns, as fast as the one of a villager in the world. */
-    private static Head head(StallEntity stall, Vec3 feet) {
+    private static Head head(StallEntity stall, Vec3 feet, Direction facing) {
         Head head = HEADS.computeIfAbsent(stall, one -> new Head());
         long now = stall.getLevel().getGameTime();
         if (now == head.tick) return head;
@@ -62,7 +63,7 @@ public final class StallVillagers {
         Player player = ClientServices.CLIENT.stallVillagersLook() ? stall.getLevel().getNearestPlayer(feet.x, feet.y + 1.6, feet.z, SEES, false) : null;
         if (player != null) {
             Vec3 way = player.getEyePosition().subtract(feet.add(0, 1.6, 0));
-            float wanted = Mth.wrapDegrees((float) (Mth.atan2(way.z, way.x) * Mth.RAD_TO_DEG) - 90 - stall.facing().toYRot());
+            float wanted = Mth.wrapDegrees((float) (Mth.atan2(way.z, way.x) * Mth.RAD_TO_DEG) - 90 - facing.toYRot());
             if (Math.abs(wanted) < 110) { // nobody looks behind himself
                 yaw = Mth.clamp(wanted, -MOST_YAW, MOST_YAW);
                 pitch = Mth.clamp((float) -(Mth.atan2(way.y, way.horizontalDistance()) * Mth.RAD_TO_DEG), -MOST_PITCH, MOST_PITCH);

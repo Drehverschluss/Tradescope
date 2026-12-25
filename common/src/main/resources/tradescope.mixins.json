@@ -26,6 +26,9 @@
     "VillagerMixin",
     "WanderingTraderMixin"
   ],
+  "client": [
+    "client.RenderSectionMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   },

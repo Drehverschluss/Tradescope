@@ -23,7 +23,7 @@ public final class StallSparks {
         if (minecraft.level == null || minecraft.isPaused() || !minecraft.level.tickRateManager().runsNormally()) return;
         Vec3 eye = minecraft.gameRenderer.getMainCamera().getPosition();
         StallLooks.forEach((main, stall) -> {
-            if (stall.sparks().isEmpty() || stall.look().data().light() == StallData.Light.OFF || main.distToCenterSqr(eye) > DISTANCE * DISTANCE) return;
+            if (stall.hidden() || stall.sparks().isEmpty() || stall.look().data().light() == StallData.Light.OFF || main.distToCenterSqr(eye) > DISTANCE * DISTANCE) return;
             for (Spark spark : stall.sparks()) fly(minecraft.level, spark.kind(), StallSpace.toWorld(stall.facing(), spark.at().x, spark.at().y, spark.at().z).add(Vec3.atLowerCornerOf(main)), minecraft.level.random);
         });
     }

@@ -1,10 +1,16 @@
 package com.drehverschluss.tradescope.mixin;
 
 import com.drehverschluss.tradescope.stall.StallEntity;
+import com.drehverschluss.tradescope.stall.Stalls;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -20,5 +26,16 @@ abstract class LevelChunkMixin {
     private CompoundTag tradescope$saveStall(CompoundTag tag, BlockPos pos, HolderLookup.Provider registries) {
         if (tag != null && !tag.getBoolean("keepPacked") && ((LevelChunk) (Object) this).getBlockEntities().get(pos) instanceof StallEntity stall) stall.saveForWorld(tag, registries);
         return tag;
+    }
+
+    /** Client only: the whole chunk comes from the server, so nothing in it is new. */
+    @WrapMethod(method = "replaceWithPacketData")
+    private void tradescope$load(FriendlyByteBuf buffer, CompoundTag tag, Consumer<ClientboundLevelChunkPacketData.BlockEntityTagOutput> output, Operation<Void> original) {
+        Stalls.chunkArrives = true;
+        try {
+            original.call(buffer, tag, output);
+        } finally {
+            Stalls.chunkArrives = false;
+        }
     }
 }

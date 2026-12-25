@@ -16,6 +16,8 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.Level;
+import org.joml.Matrix4f;
 
 /**
  * Dragons, crystals and heads of the stalls in the world: draws them and keeps a clock for every stall. All of them come into two layers of their own that are drawn once
@@ -23,13 +25,13 @@ import net.minecraft.core.Direction;
  */
 public final class StallMotions {
     /** What is known about one stall. With another look or level, or after a reload, it begins anew. */
-    private static final class State {
+    static final class State {
         private final MovingParts parts;
         private final MotionClock clock;
         private final int[] lights;
         private long litAt = Long.MIN_VALUE;
 
-        private State(MovingParts parts, BlockPos pos) {
+        State(MovingParts parts, BlockPos pos) {
             this.parts = parts;
             // A random number of its own for every place, also for places beside each other
             clock = new MotionClock(parts.motion, parts.pause(), new SplittableRandom(pos.asLong()).nextDouble(), new SplittableRandom());
@@ -62,8 +64,24 @@ public final class StallMotions {
     }
 
     /** In seconds. */
-    private static double now(float partialTick) {
+    static double now(float partialTick) {
         return (ticks + partialTick) / 20;
+    }
+
+    /** Grows by one with every tick, whatever the game does. */
+    static long looks() {
+        return looks;
+    }
+
+    /** @param anew it begins somewhere else than the one that is known */
+    static State state(StallEntity stall, MovingParts parts, boolean anew) {
+        State state = STATES.get(stall);
+        return anew || state == null || state.parts != parts ? new State(parts, stall.getBlockPos()) : state;
+    }
+
+    /** From now on this stall goes on with it. */
+    static void keep(StallEntity stall, State state) {
+        STATES.put(stall, state);
     }
 
     /** What moves at this stall, null if nothing does. */
@@ -79,27 +97,32 @@ public final class StallMotions {
         if (parts == null || stall.getLevel() == null) return;
         State state = STATES.get(stall);
         if (state == null || state.parts != parts) STATES.put(stall, state = new State(parts, stall.getBlockPos()));
-        int most = ClientServices.CLIENT.stallMotionDistance();
-        state.clock.tick(now(partialTick), distance <= most);
-        if (most == 0) parts.pose().rest().finish();
-        else state.clock.pose(parts.pose());
-        StallData data = stall.look().data();
-        parts.keepMoving();
         VertexConsumer solid = buffers.getBuffer(ClientServices.CLIENT.movingLayer(false)), cutout = buffers.getBuffer(ClientServices.CLIENT.movingLayer(true));
-        parts.draw(solid, cutout, TO_WORLD[stall.facing().get2DDataValue()], pose.last().pose(), shades(stall), data.keeper() == StallData.Keeper.MERCHANT, data.light() == StallData.Light.OFF, lights(stall, state));
+        draw(state, stall.getLevel(), stall.getBlockPos(), stall.facing(), stall.look().data(), distance, true, partialTick, pose.last().pose(), solid, cutout, null);
     }
 
-    private static MovingParts.Shades shades(StallEntity stall) {
-        if (looks != shadedAt) for (Direction facing : FACINGS) SHADES[facing.get2DDataValue()] = MovingParts.Shades.of(stall.getLevel(), facing);
+    /** @param runs otherwise its clock stands, @param place from the corner of the main part to where it is drawn */
+    static void draw(State state, Level level, BlockPos main, Direction facing, StallData data, double distance, boolean runs, float partialTick, Matrix4f place, VertexConsumer solid, VertexConsumer cutout, @Nullable MovingParts.Growth growth) {
+        MovingParts parts = state.parts;
+        int most = ClientServices.CLIENT.stallMotionDistance();
+        if (runs) state.clock.tick(now(partialTick), distance <= most);
+        if (most == 0) parts.pose().rest().finish();
+        else state.clock.pose(parts.pose());
+        parts.keepMoving();
+        parts.draw(solid, cutout, TO_WORLD[facing.get2DDataValue()], place, shades(level, facing), data.keeper() == StallData.Keeper.MERCHANT, data.light() == StallData.Light.OFF, lights(state, level, main, facing), growth);
+    }
+
+    private static MovingParts.Shades shades(Level level, Direction wanted) {
+        if (looks != shadedAt) for (Direction facing : FACINGS) SHADES[facing.get2DDataValue()] = MovingParts.Shades.of(level, facing);
         shadedAt = looks;
-        return SHADES[stall.facing().get2DDataValue()];
+        return SHADES[wanted.get2DDataValue()];
     }
 
     /** From the same blocks as the parts beside them that stand still. Once a tick is enough. */
-    private static int[] lights(StallEntity stall, State state) {
+    private static int[] lights(State state, Level level, BlockPos main, Direction facing) {
         if (looks == state.litAt) return state.lights;
         state.litAt = looks;
-        for (int i = 0; i < state.lights.length; i++) state.lights[i] = LevelRenderer.getLightColor(stall.getLevel(), stall.getBlockPos().offset(StallSpace.offset(stall.facing(), state.parts.places[i])));
+        for (int i = 0; i < state.lights.length; i++) state.lights[i] = LevelRenderer.getLightColor(level, main.offset(StallSpace.offset(facing, state.parts.places[i])));
         return state.lights;
     }
 }

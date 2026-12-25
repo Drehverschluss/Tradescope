@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.platform.services;
 
 import com.drehverschluss.tradescope.stall.StallData;
+import com.drehverschluss.tradescope.stall.StallForm;
 import java.util.List;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.RenderType;
@@ -56,6 +57,12 @@ public interface IClientHelper {
 
     /** Every face of a whole stall with its lamps, by part and seen from the corner of that part. For drawing it outside of a chunk. @param moving also what could move, standing still */
     List<List<BakedQuad>> stallQuads(StallData data, Direction facing, boolean moving);
+
+    /** The faces of one real lamp in a stall, seen from the corner of its part. */
+    List<BakedQuad> lampQuads(StallForm.Lamp lamp, boolean burns, Direction facing);
+
+    /** Does a stall that gets another look build itself up from the bottom to the top? */
+    boolean stallBuildAnimation();
 
     /** For what moves at the stalls in the world: looks like the chunk, and everything in it is drawn at once. @param cutout for pictures with clear pixels */
     RenderType movingLayer(boolean cutout);

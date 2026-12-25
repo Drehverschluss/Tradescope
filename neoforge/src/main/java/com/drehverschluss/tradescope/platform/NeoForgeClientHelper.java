@@ -3,6 +3,7 @@ package com.drehverschluss.tradescope.platform;
 import com.drehverschluss.tradescope.client.stall.MovingLayers;
 import com.drehverschluss.tradescope.client.stall.StallModel;
 import com.drehverschluss.tradescope.stall.StallData;
+import com.drehverschluss.tradescope.stall.StallForm;
 import java.util.List;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
@@ -113,6 +114,16 @@ public class NeoForgeClientHelper implements IClientHelper {
     @Override
     public List<List<BakedQuad>> stallQuads(StallData data, Direction facing, boolean moving) {
         return StallModel.parts(data, facing, moving);
+    }
+
+    @Override
+    public List<BakedQuad> lampQuads(StallForm.Lamp lamp, boolean burns, Direction facing) {
+        return StallModel.lampQuads(lamp, burns, facing);
+    }
+
+    @Override
+    public boolean stallBuildAnimation() {
+        return ClientConfig.STALL_BUILD_ANIMATION.get();
     }
 
     @Override

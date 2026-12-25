@@ -101,7 +101,7 @@ public final class StallModel extends BakedModelWrapper<BakedModel> {
         Direction facing = state.getValue(StallBlock.FACING);
         int part = state.getValue(StallBlock.PART);
         StallLooks.Shown stall = StallLooks.at(StallSpace.mainOf(pos, facing, part));
-        if (stall == null || stall.facing() != facing) return data;
+        if (stall == null || stall.hidden() || stall.facing() != facing) return data;
         StallGeometry own = StallGeometry.own(stalls, stall.look().data());
         StallGeometry geometry = own != null ? own : StallGeometry.own(stalls, stall.look().data().shownAs(StallData.MARKET));
         return geometry == null ? data : data.derive().with(SHOWN, new Shown(geometry.part(stall.look().data(), facing, part), lamps(own != null ? stall.lamps() : stall.market(), stall.look(), facing, part))).build();
@@ -109,13 +109,21 @@ public final class StallModel extends BakedModelWrapper<BakedModel> {
 
     private static List<Lamp> lamps(List<StallForm.Lamp> all, StallEntity.Look look, Direction facing, int part) {
         List<Lamp> lamps = new ArrayList<>();
-        for (StallForm.Lamp lamp : all) {
-            if (lamp.part() != part) continue;
-            BlockState shown = lamp.shown(look.burns(lamp));
-            Vec3 middle = StallSpace.toWorld(facing, lamp.at().x + 8, lamp.at().y, lamp.at().z + 8).subtract(Vec3.atLowerCornerOf(StallSpace.offset(facing, part)));
-            lamps.add(new Lamp(shown, Minecraft.getInstance().getBlockRenderer().getBlockModel(shown), middle.subtract(0.5, 0, 0.5).toVector3f()));
-        }
+        for (StallForm.Lamp lamp : all) if (lamp.part() == part) lamps.add(lamp(lamp, look.burns(lamp), facing));
         return lamps;
+    }
+
+    private static Lamp lamp(StallForm.Lamp lamp, boolean burns, Direction facing) {
+        BlockState shown = lamp.shown(burns);
+        Vec3 middle = StallSpace.toWorld(facing, lamp.at().x + 8, lamp.at().y, lamp.at().z + 8).subtract(Vec3.atLowerCornerOf(StallSpace.offset(facing, lamp.part())));
+        return new Lamp(shown, Minecraft.getInstance().getBlockRenderer().getBlockModel(shown), middle.subtract(0.5, 0, 0.5).toVector3f());
+    }
+
+    /** One lamp by itself, seen from the corner of its part. */
+    public static List<BakedQuad> lampQuads(StallForm.Lamp lamp, boolean burns, Direction facing) {
+        List<BakedQuad> quads = new ArrayList<>();
+        addAll(quads, lamp(lamp, burns, facing), facing, RandomSource.create(42), null);
+        return quads;
     }
 
     /** The whole stall outside of a chunk. @param moving also what moves in the world, standing still */

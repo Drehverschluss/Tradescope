@@ -1,0 +1,85 @@
+package com.drehverschluss.tradescope.client.stall;
+
+import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.stall.Stalls;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+
+/**
+ * Tells shaders which block a face belongs to while it is drawn outside of the chunk. Without that they take every face for something that shines by itself: without shades, and a
+ * real lantern does not glow. Only with Iris, asked by reflection, so it is not needed.
+ */
+final class ShaderBlocks {
+    /** Any block without anything special, and one the shader knows nothing of, so it goes by its light. */
+    static final int PLAIN = 1, SHINING = -1;
+    @Nullable
+    private static Class<?> builder;
+    private static MethodHandle begin, settings, ids, helpers, appearance;
+    /** Asked for a lamp here, every stall says it has one: so it is known whether Iris asks at all. Not all versions do. */
+    static final BlockPos NOWHERE = new BlockPos(0, -100_000, 0);
+    @Nullable
+    private static Boolean asks;
+
+    static {
+        if (Services.PLATFORM.isModLoaded("iris")) try {
+            MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+            Class<?> all = Class.forName("net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings");
+            settings = lookup.findStaticGetter(all, "INSTANCE", all).asType(MethodType.methodType(Object.class));
+            ids = lookup.unreflect(all.getMethod("getBlockStateIds")).asType(MethodType.methodType(Object.class, Object.class));
+            Class<?> platform = Class.forName("net.irisshaders.iris.platform.IrisPlatformHelpers");
+            helpers = lookup.unreflect(platform.getMethod("getInstance")).asType(MethodType.methodType(Object.class));
+            appearance = lookup.unreflect(platform.getMethod("getBlockAppearance", BlockAndTintGetter.class, BlockState.class, Direction.class, BlockPos.class));
+            appearance = appearance.asType(MethodType.methodType(BlockState.class, Object.class, BlockAndTintGetter.class, BlockState.class, Direction.class, BlockPos.class));
+            Class<?> found = Class.forName("net.irisshaders.iris.vertices.BlockSensitiveBufferBuilder");
+            begin = lookup.findVirtual(found, "beginBlock", MethodType.methodType(void.class, int.class, byte.class, byte.class, int.class, int.class, int.class))
+                .asType(MethodType.methodType(void.class, Object.class, int.class, byte.class, byte.class, int.class, int.class, int.class));
+            builder = found;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            failed(e);
+        }
+    }
+
+    private ShaderBlocks() {}
+
+    private static void failed(Throwable e) {
+        builder = null;
+        Constants.LOG.warn("This version of Iris cannot be told which block is drawn. A stall may be a little brighter with shaders while it is rebuilt. ({})", e.toString());
+    }
+
+    static boolean areUsed() {
+        return builder != null;
+    }
+
+    /** What the shader pack calls this lamp, if the lamps in the chunk are real ones for it as well. */
+    static int of(BlockState state, BlockAndTintGetter level) {
+        if (builder == null) return SHINING;
+        try {
+            if (asks == null) asks = ((BlockState) appearance.invokeExact((Object) helpers.invokeExact(), level, Stalls.block.defaultBlockState(), Direction.UP, NOWHERE)).is(Blocks.LANTERN);
+            if (!asks) return SHINING;
+            return (Object) ids.invokeExact((Object) settings.invokeExact()) instanceof Object2IntMap<?> known ? known.getOrDefault((Object) state, SHINING) : SHINING;
+        } catch (Throwable e) {
+            failed(e);
+            return SHINING;
+        }
+    }
+
+    /** For everything that comes into this buffer from now on. @param x the block it lies in, counted like its corners */
+    static void begin(VertexConsumer buffer, int block, int x, int y, int z) {
+        if (builder == null || !builder.isInstance(buffer)) return;
+        try {
+            begin.invokeExact((Object) buffer, block, (byte) 0, (byte) 0, x, y, z);
+        } catch (Throwable e) {
+            failed(e);
+        }
+    }
+}

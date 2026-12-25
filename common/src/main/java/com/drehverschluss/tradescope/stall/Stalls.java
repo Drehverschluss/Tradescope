@@ -16,6 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
@@ -64,6 +65,10 @@ public final class Stalls {
     public static BlockEntityType<StallEntity> entityType;
     /** Client only: whoever builds chunks hears about new, changed and gone stalls here. */
     public static Consumer<StallEntity> onShown = stall -> {}, onGone = stall -> {};
+    /** Client only, main thread: a chunk is loaded right now, with all stalls in it. None of them was placed or changed in this moment. */
+    public static boolean chunkArrives;
+    /** Client only: is the stall with this main part just being built? It has no flames then. */
+    public static Predicate<BlockPos> isBeingBuilt = main -> false;
     /** Client only: the lamp that burns in this part, or the part itself. For shaders, which know lamps by their block. */
     public static BiFunction<BlockPos, BlockState, BlockState> burningLamp = (pos, state) -> state;
     /** Parts come and go on purpose right now, so a missing part does not take the others with it. */

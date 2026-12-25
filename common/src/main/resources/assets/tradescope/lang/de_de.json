@@ -56,6 +56,8 @@
   "tradescope.configuration.stallFigureDistance.tooltip": "Wie nah du sein musst, um den Besitzer oder Händler hinter der Theke zu sehen, in Blöcken. Weniger ist schneller bei vielen Ständen.",
   "tradescope.configuration.stallMotionDistance": "Bewegung zu sehen ab",
   "tradescope.configuration.stallMotionDistance.tooltip": "Wie nah du sein musst, damit sich Teile eines Stands bewegen, zum Beispiel die Flügel des Drachen, in Blöcken. Weiter weg stehen sie still. 0: Nichts bewegt sich. Weniger ist schneller bei vielen Ständen.",
+  "tradescope.configuration.stallBuildAnimation": "Umbau zeigen",
+  "tradescope.configuration.stallBuildAnimation.tooltip": "Bekommt ein Stand eine neue Stufe oder ein anderes Aussehen, baut er sich von unten nach oben um, auch beim Aufstellen, Drehen und Abbauen. Aus: Er wechselt sofort.",
   "tradescope.style.vanilla": "Vanilla",
   "tradescope.style.vanilla.desc": "Sieht aus wie die Fenster des Spiels.",
   "tradescope.style.hudscope": "Hudscope",
