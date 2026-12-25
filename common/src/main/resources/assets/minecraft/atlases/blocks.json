@@ -1,0 +1,25 @@
+{
+  "sources": [
+    {
+      "type": "tradescope:from_game",
+      "resource": "minecraft:entity/cow/cow",
+      "sprite": "tradescope:stall/entity/cow/cow",
+      "width": 64,
+      "height": 32
+    },
+    {
+      "type": "tradescope:from_game",
+      "resource": "minecraft:entity/pig/pig",
+      "sprite": "tradescope:stall/entity/pig/pig",
+      "width": 64,
+      "height": 32
+    },
+    {
+      "type": "tradescope:from_game",
+      "resource": "minecraft:entity/sheep/sheep",
+      "sprite": "tradescope:stall/entity/sheep/sheep",
+      "width": 64,
+      "height": 32
+    }
+  ]
+}

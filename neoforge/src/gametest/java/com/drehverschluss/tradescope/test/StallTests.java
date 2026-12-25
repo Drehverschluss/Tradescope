@@ -3,6 +3,7 @@ package com.drehverschluss.tradescope.test;
 import static com.drehverschluss.tradescope.test.Scene.check;
 import static com.drehverschluss.tradescope.test.Scene.same;
 
+import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.network.stall.StallRequest;
 import com.drehverschluss.tradescope.stall.StallBlock;
 import com.drehverschluss.tradescope.stall.StallData;
@@ -12,18 +13,29 @@ import com.drehverschluss.tradescope.stall.StallSpace;
 import com.drehverschluss.tradescope.stall.StallTrouble;
 import com.drehverschluss.tradescope.stall.StallTrouble.Reason;
 import com.drehverschluss.tradescope.stall.Stalls;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.mojang.authlib.GameProfile;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Registry;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.ServerOpListEntry;
+import net.minecraft.util.GsonHelper;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Cow;
@@ -40,6 +52,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.BlockEvent;
+import org.joml.Vector3f;
 
 /** Q: market stalls. A stall always is exactly one, 30 parts in the world or one item, and only the owner and operators take it down. */
 final class StallTests {
@@ -83,6 +96,7 @@ final class StallTests {
         TestList.add("q8_figure_of_the_model", StallTests::figure);
         TestList.add("q11_commands", StallTests::commands);
         TestList.add("q11_recipe", StallTests::recipe);
+        TestList.add("q12_every_form", StallTests::everyForm);
         TestList.addSlow("q9_water_flows_around", 200, StallTests::water);
         TestList.addSlow("q9_neighbor_chunk_not_loaded", 1200, StallTests::unloaded);
         for (String machine : new String[] {"drill", "piston", "roller"}) TestList.addSlowWith("create", "q10_create_" + machine, 400, helper -> CreateMachines.test(helper, machine));
@@ -154,6 +168,93 @@ final class StallTests {
 
     private static void deop(Bot bot) {
         bot.player().getServer().getPlayerList().getOps().remove(bot.player().getGameProfile());
+    }
+
+    // ---------------------------------------------------------------- all forms
+
+    private static JsonObject resource(String path) {
+        try (InputStream file = StallTests.class.getClassLoader().getResourceAsStream(path)) {
+            check(file != null, path + " is missing");
+            return GsonHelper.parse(new InputStreamReader(file, StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The game has a file with the same name and adds all of them up. */
+    private static String everyAtlas() {
+        try {
+            StringBuilder all = new StringBuilder();
+            for (URL file : Collections.list(StallTests.class.getClassLoader().getResources("assets/minecraft/atlases/blocks.json"))) all.append(new String(file.openStream().readAllBytes(), StandardCharsets.UTF_8));
+            return all.toString();
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Every form of the mod: a name in both languages, five levels with a look, all pictures, nothing outside of its room, and it can be placed and taken away. */
+    private static void everyForm(Scene scene) {
+        Registry<StallForm> forms = scene.level.registryAccess().registryOrThrow(StallForm.REGISTRY);
+        List<ResourceLocation> own = forms.keySet().stream().filter(form -> form.getNamespace().equals(Constants.MOD_ID)).sorted().toList();
+        same(own.size(), 15, "forms");
+        JsonObject english = resource("assets/tradescope/lang/en_us.json"), german = resource("assets/tradescope/lang/de_de.json");
+        String atlas = everyAtlas();
+        for (ResourceLocation id : own) {
+            String name = id.toLanguageKey("stall_form");
+            check(english.has(name) && german.has(name), "no name for " + id);
+            same(forms.get(id).tiers().size(), StallData.TIERS, "levels of " + id);
+            for (int tier = 1; tier <= StallData.TIERS; tier++) {
+                String what = id + " " + tier;
+                StallData data = StallData.NEW.withForm(id).withTier(tier).withLight(StallData.Light.ON);
+                StallForm.Tier size = StallForm.tier(scene.level.registryAccess(), data);
+                AABB whole = size.whole(data, Direction.NORTH).bounds();
+                check(whole.minX >= -1 && whole.maxX <= 2 && whole.minY >= 0 && whole.maxY <= 5 && whole.minZ >= 0 && whole.maxZ <= 2, what + " reaches out of its room: " + whole);
+                check(size.keeper().isPresent(), what + " has no place for its owner");
+                check(!size.lamps().isEmpty(), what + " has no light");
+                looks(resource("assets/tradescope/tradescope/stalls/" + id.getPath() + "_" + tier + ".json"), atlas, what);
+                with(scene, main -> {
+                    Stalls.place(scene.level, main, Direction.NORTH, data);
+                    standing(scene.level, main, what);
+                    check(shining(scene.level, main) > 0, what + " does not shine");
+                    scene.level.removeBlock(main.above(2), false);
+                    oneItem(scene.level, main, data, what);
+                });
+            }
+        }
+    }
+
+    /** At most two pixels of a roof may stick out. */
+    private static void looks(JsonObject look, String atlas, String what) {
+        for (Map.Entry<String, JsonElement> texture : look.getAsJsonObject("textures").entrySet()) {
+            ResourceLocation id = ResourceLocation.parse(texture.getValue().getAsString());
+            if (id.getPath().startsWith("stall/")) check(atlas.contains("\"sprite\": \"" + id + "\""), what + ": " + id + " is not in the atlas");
+            else if (id.getNamespace().equals(Constants.MOD_ID)) check(StallTests.class.getClassLoader().getResource("assets/tradescope/textures/" + id.getPath() + ".png") != null, what + ": no picture " + id);
+            else check(id.getPath().startsWith("block/") || id.getPath().startsWith("item/"), what + ": " + id + " would come from a resource pack");
+        }
+        check(!look.getAsJsonArray("elements").isEmpty(), what + " shows nothing");
+        for (JsonElement one : look.getAsJsonArray("elements")) {
+            JsonObject cube = one.getAsJsonObject(), turn = cube.getAsJsonObject("rotation");
+            for (int corner = 0; corner < 8; corner++) {
+                Vector3f point = new Vector3f(at(cube, corner & 1, 0), at(cube, corner >> 1 & 1, 1), at(cube, corner >> 2, 2));
+                if (turn != null) {
+                    var numbers = turn.getAsJsonArray("origin");
+                    Vector3f origin = new Vector3f(numbers.get(0).getAsFloat(), numbers.get(1).getAsFloat(), numbers.get(2).getAsFloat());
+                    float angle = (float) Math.toRadians(turn.get("angle").getAsFloat());
+                    point.sub(origin);
+                    switch (turn.get("axis").getAsString()) {
+                        case "x" -> point.rotateX(angle);
+                        case "y" -> point.rotateY(angle);
+                        default -> point.rotateZ(angle);
+                    }
+                    point.add(origin);
+                }
+                check(Math.abs(point.x) <= 26 && point.y >= -0.1F && point.y <= 80.1F && Math.abs(point.z) <= 18, what + " reaches out of its room: " + point);
+            }
+        }
+    }
+
+    private static float at(JsonObject cube, int end, int axis) {
+        return cube.getAsJsonArray(end == 0 ? "from" : "to").get(axis).getAsFloat();
     }
 
     // ---------------------------------------------------------------- one item

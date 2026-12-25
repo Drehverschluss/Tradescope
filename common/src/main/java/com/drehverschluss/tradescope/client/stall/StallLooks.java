@@ -7,7 +7,9 @@ import com.drehverschluss.tradescope.stall.StallForm;
 import com.drehverschluss.tradescope.stall.StallSpace;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -16,6 +18,7 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * What every stall around the player shows, for the threads that build chunks. They must not ask the main part itself: it is a block entity, and with Sodium a section
@@ -23,8 +26,8 @@ import net.minecraft.world.level.block.state.BlockState;
  * always on the main thread.
  */
 public final class StallLooks {
-    /** @param source who has told this, only to compare on the main thread, @param lamps those of the form, @param market those of the market stall that is shown if the look of the form is missing */
-    public record Shown(Object source, Direction facing, StallEntity.Look look, List<StallForm.Lamp> lamps, List<StallForm.Lamp> market) {}
+    /** @param source who has told this, only to compare on the main thread, @param lamps those of the form, @param market those of the market stall that is shown if the look of the form is missing, @param smoke where the chimney is */
+    public record Shown(Object source, Direction facing, StallEntity.Look look, List<StallForm.Lamp> lamps, List<StallForm.Lamp> market, Optional<Vec3> smoke) {}
 
     private static final Map<BlockPos, Shown> SHOWN = new ConcurrentHashMap<>();
     /** The world the list belongs to. */
@@ -57,7 +60,7 @@ public final class StallLooks {
         StallData data = stall.look().data();
         // The form as both sides know it, see StallForm.known
         StallData known = data.shownAs(StallForm.known(registries, data.form()));
-        SHOWN.put(stall.getBlockPos().immutable(), new Shown(stall, stall.facing(), new StallEntity.Look(known, stall.look().candles()), StallForm.tier(registries, known).lamps(), StallForm.tier(registries, known.shownAs(StallData.MARKET)).lamps()));
+        SHOWN.put(stall.getBlockPos().immutable(), new Shown(stall, stall.facing(), new StallEntity.Look(known, stall.look().candles()), StallForm.tier(registries, known).lamps(), StallForm.tier(registries, known.shownAs(StallData.MARKET)).lamps(), StallForm.tier(registries, known).smoke()));
         // The other parts may lie in other sections, and those may have been built before this part was here.
         for (int part = 0; part < StallSpace.PARTS; part++) world.sendBlockUpdated(stall.getBlockPos().offset(StallSpace.offset(stall.facing(), part)), stall.getBlockState(), stall.getBlockState(), Block.UPDATE_IMMEDIATE);
     }
@@ -71,6 +74,11 @@ public final class StallLooks {
     public static void clear() {
         SHOWN.clear();
         level = null;
+    }
+
+    /** By the place of the main part. */
+    static void forEach(BiConsumer<BlockPos, Shown> what) {
+        SHOWN.forEach(what);
     }
 
     public static int size() {

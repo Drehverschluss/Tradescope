@@ -158,6 +158,7 @@ public final class StallGeometry {
                     // The bakery changes the numbers of the texture for a moment, two threads must not share them.
                     BlockFaceUV uv = new BlockFaceUV(shown.uv.uvs.clone(), 0);
                     BakedQuad quad = BAKERY.bakeQuad(cube.from, cube.to, new BlockElementFace(null, -1, "", uv), shown.sprite, face.getKey(), rotation(facing), cube.rotation, true);
+                    if (cube.rotation != null) quad = evenly(quad);
                     move(quad.getVertices(), move);
                     (cube.cutout ? cutout : solid).add(quad);
                     if (particle == null) particle = shown.sprite;
@@ -166,6 +167,30 @@ public final class StallGeometry {
             parts.add(new Part(List.copyOf(solid), List.copyOf(cutout), particle));
         }
         return parts;
+    }
+
+    /**
+     * The game shades a face by the direction it looks to the most. At exactly 45 degrees that is a matter of rounding, so the boards of one roof were bright and dark by
+     * chance. Here up and down win, then north and south.
+     */
+    private static BakedQuad evenly(BakedQuad quad) {
+        int[] vertices = quad.getVertices();
+        Vector3f middle = corner(vertices, 1), normal = corner(vertices, 2).sub(middle).cross(corner(vertices, 0).sub(middle)).normalize();
+        if (!normal.isFinite()) return quad;
+        Direction direction = quad.getDirection();
+        float most = 0;
+        for (Direction one : Direction.values()) { // down, up, north, south, west, east
+            float much = normal.dot(one.step());
+            if (much <= most + 0.001F) continue;
+            most = much;
+            direction = one;
+        }
+        return direction == quad.getDirection() ? quad : new BakedQuad(vertices, quad.getTintIndex(), direction, quad.getSprite(), quad.isShade());
+    }
+
+    private static Vector3f corner(int[] vertices, int vertex) {
+        int at = vertex * vertices.length / 4;
+        return new Vector3f(Float.intBitsToFloat(vertices[at]), Float.intBitsToFloat(vertices[at + 1]), Float.intBitsToFloat(vertices[at + 2]));
     }
 
     public static BlockModelRotation rotation(Direction facing) {

@@ -4,7 +4,6 @@
     "barrel_top": "minecraft:block/barrel_top",
     "blue_wool": "minecraft:block/blue_wool",
     "emblem_harbor": "tradescope:block/stall/emblem_harbor",
-    "fish_sign": "tradescope:block/stall/fish_sign",
     "fishing_net": "tradescope:block/stall/fishing_net",
     "iron_block": "minecraft:block/iron_block",
     "paint_blue": "tradescope:block/stall/paint_blue",
@@ -15,6 +14,7 @@
     "stripped_dark_oak_log": "minecraft:block/stripped_dark_oak_log",
     "stripped_spruce_log": "minecraft:block/stripped_spruce_log",
     "stripped_spruce_log_top": "minecraft:block/stripped_spruce_log_top",
+    "tropical_fish": "minecraft:item/tropical_fish",
     "white_wool": "minecraft:block/white_wool"
   },
   "elements": [
@@ -145,7 +145,7 @@
     {"from":[-16.132,55.4922,-9.97],"to":[-0.132,67.6062,-9.006],"faces":{"north":{"uv":[0,3.886,16,16],"texture":"white_wool"},"south":{"uv":[0,3.886,16,16],"texture":"white_wool"},"west":{"uv":[0,3.886,0.964,16],"texture":"white_wool"},"up":{"uv":[0,6,16,6.964],"texture":"white_wool"},"down":{"uv":[0,6,16,6.964],"texture":"white_wool"}}},
     {"from":[-0.132,55.4922,-9.97],"to":[15.868,67.6062,-9.006],"faces":{"north":{"uv":[0,3.886,16,16],"texture":"white_wool"},"south":{"uv":[0,3.886,16,16],"texture":"white_wool"},"up":{"uv":[0,6,16,6.964],"texture":"white_wool"},"down":{"uv":[0,6,16,6.964],"texture":"white_wool"}}},
     {"from":[15.868,55.4922,-9.97],"to":[18.132,67.6062,-9.006],"faces":{"north":{"uv":[0,3.886,2.264,16],"texture":"white_wool"},"east":{"uv":[0,3.886,0.964,16],"texture":"white_wool"},"south":{"uv":[0,3.886,2.264,16],"texture":"white_wool"},"up":{"uv":[0,6,2.264,6.964],"texture":"white_wool"},"down":{"uv":[0,6,2.264,6.964],"texture":"white_wool"}}},
-    {"from":[-6.6,52.9242,-10.238],"to":[9.4,68.9242,-9.888],"faces":{"north":{"uv":[0,0,16,16],"texture":"fish_sign"},"south":{"uv":[0,0,16,16],"texture":"fish_sign"}},"cutout":true},
+    {"from":[-6.6,52.9242,-10.238],"to":[9.4,68.9242,-9.888],"faces":{"north":{"uv":[1,1,15,15],"texture":"tropical_fish"}},"cutout":true},
     {"from":[-18.236,51.4882,-9.874],"to":[-2.236,55.9102,-9.102],"rotation":{"origin":[0,55.62419,-9.138],"axis":"x","angle":-22.5},"faces":{"north":{"uv":[0,0,16,4.422],"texture":"blue_wool"},"south":{"uv":[0,0,16,4.422],"texture":"blue_wool"},"west":{"uv":[0,0,0.772,4.422],"texture":"blue_wool"},"up":{"uv":[0,0,16,0.772],"texture":"blue_wool"},"down":{"uv":[0,0,16,0.772],"texture":"blue_wool"}}},
     {"from":[-2.236,51.4882,-9.874],"to":[13.764,55.9102,-9.102],"rotation":{"origin":[0,55.62419,-9.138],"axis":"x","angle":-22.5},"faces":{"north":{"uv":[0,0,16,4.422],"texture":"blue_wool"},"south":{"uv":[0,0,16,4.422],"texture":"blue_wool"},"up":{"uv":[0,0,16,0.772],"texture":"blue_wool"},"down":{"uv":[0,0,16,0.772],"texture":"blue_wool"}}},
     {"from":[13.764,51.4882,-9.874],"to":[18.036,55.9102,-9.102],"rotation":{"origin":[0,55.62419,-9.138],"axis":"x","angle":-22.5},"faces":{"north":{"uv":[0,0,4.272,4.422],"texture":"blue_wool"},"east":{"uv":[0,0,0.772,4.422],"texture":"blue_wool"},"south":{"uv":[0,0,4.272,4.422],"texture":"blue_wool"},"up":{"uv":[0,0,4.272,0.772],"texture":"blue_wool"},"down":{"uv":[0,0,4.272,0.772],"texture":"blue_wool"}}},

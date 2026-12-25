@@ -44,20 +44,22 @@ public record StallForm(List<Tier> tiers) {
             Lamp.CODEC.listOf().fieldOf("lamps").forGetter(Tier::lamps),
             BOXES.fieldOf("boxes").forGetter(size -> size.boxes),
             BOXES.optionalFieldOf("figure_boxes", List.of()).forGetter(size -> size.figureBoxes),
-            Vec3.CODEC.optionalFieldOf("keeper").forGetter(Tier::keeper)).apply(tier, Tier::new));
+            Vec3.CODEC.optionalFieldOf("keeper").forGetter(Tier::keeper),
+            Vec3.CODEC.optionalFieldOf("smoke").forGetter(Tier::smoke)).apply(tier, Tier::new));
 
         private final List<Lamp> lamps;
         private final List<List<Double>> boxes, figureBoxes;
-        private final Optional<Vec3> keeper;
+        private final Optional<Vec3> keeper, smoke;
         /** Without and with the figure of the model, by direction and part, made when they are needed. Two threads may both make one, they are equal. */
         private final VoxelShape[][][] shapes = new VoxelShape[2][4][StallSpace.PARTS];
         private final VoxelShape[][] whole = new VoxelShape[2][4];
 
-        private Tier(List<Lamp> lamps, List<List<Double>> boxes, List<List<Double>> figureBoxes, Optional<Vec3> keeper) {
+        private Tier(List<Lamp> lamps, List<List<Double>> boxes, List<List<Double>> figureBoxes, Optional<Vec3> keeper, Optional<Vec3> smoke) {
             this.lamps = lamps;
             this.boxes = boxes;
             this.figureBoxes = figureBoxes;
             this.keeper = keeper;
+            this.smoke = smoke;
         }
 
         public List<Lamp> lamps() {
@@ -67,6 +69,11 @@ public record StallForm(List<Tier> tiers) {
         /** Where somebody behind the counter stands. */
         public Optional<Vec3> keeper() {
             return keeper;
+        }
+
+        /** Where smoke rises from a chimney. */
+        public Optional<Vec3> smoke() {
+            return smoke;
         }
 
         /** What one part stops, seen from its corner. */
