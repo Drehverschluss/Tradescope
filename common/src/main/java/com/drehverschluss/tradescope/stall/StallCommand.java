@@ -105,7 +105,7 @@ public final class StallCommand {
 
     private static ArgumentBuilder<CommandSourceStack, ?> form() {
         return Commands.argument("form", ResourceLocationArgument.id())
-            .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(context.getSource().registryAccess().registryOrThrow(StallForm.REGISTRY).keySet(), builder));
+            .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(StallForm.all(context.getSource().registryAccess()), builder));
     }
 
     /** With and without a position at the end. */
@@ -127,7 +127,7 @@ public final class StallCommand {
     }
 
     private static void checkForm(CommandContext<CommandSourceStack> context, ResourceLocation form) throws CommandSyntaxException {
-        if (!context.getSource().registryAccess().registryOrThrow(StallForm.REGISTRY).containsKey(form)) throw new SimpleCommandExceptionType(Component.translatable("tradescope.stall.command.unknown", form.toString())).create();
+        if (!StallForm.all(context.getSource().registryAccess()).contains(form)) throw new SimpleCommandExceptionType(Component.translatable("tradescope.stall.command.unknown", form.toString())).create();
     }
 
     private static ArgumentBuilder<CommandSourceStack, ?> turn(String name, Function<Direction, Direction> way) {

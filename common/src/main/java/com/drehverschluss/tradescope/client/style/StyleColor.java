@@ -19,6 +19,8 @@ public enum StyleColor {
     /** Less important text in a field, and behind a row of a list in it that the mouse is on. */
     FIELD_MUTED(0xFFD0D0D0),
     FIELD_ROW(0x40FFFFFF),
+    /** Behind the picture that was clicked. */
+    FIELD_CHOSEN(0xFF6E6E6E),
     FIELD_COST(0xFFFF8080),
     FIELD_GAIN(0xFF80FF80),
     FIELD_PAYOUT(0xFF80FF20),

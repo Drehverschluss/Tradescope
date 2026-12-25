@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope;
 
+import com.drehverschluss.tradescope.client.ClientLooks;
 import com.drehverschluss.tradescope.client.ClientMarkets;
 import com.drehverschluss.tradescope.client.ClientPackets;
 import com.drehverschluss.tradescope.client.ClientSwap;
@@ -11,15 +12,18 @@ import com.drehverschluss.tradescope.client.screen.StallScreen;
 import com.drehverschluss.tradescope.client.screen.SwapScreen;
 import com.drehverschluss.tradescope.client.screen.TradeScreen;
 import com.drehverschluss.tradescope.client.stall.GamePicture;
+import com.drehverschluss.tradescope.client.stall.LookPictures;
 import com.drehverschluss.tradescope.client.stall.StallLooks;
 import com.drehverschluss.tradescope.client.stall.StallModel;
 import com.drehverschluss.tradescope.client.stall.StallPreview;
 import com.drehverschluss.tradescope.client.stall.StallRenderer;
 import com.drehverschluss.tradescope.client.stall.StallSmoke;
+import com.drehverschluss.tradescope.client.stall.StallSparks;
 import com.drehverschluss.tradescope.client.stall.StallVillagers;
 import com.drehverschluss.tradescope.client.stall.VillagerFigures;
 import com.drehverschluss.tradescope.client.style.StyleLoader;
 import com.drehverschluss.tradescope.config.ClientConfig;
+import com.drehverschluss.tradescope.look.model.LookImport;
 import com.drehverschluss.tradescope.market.MarketRules;
 import com.drehverschluss.tradescope.network.NeoForgeNetwork;
 import com.drehverschluss.tradescope.stall.NeoForgeStalls;
@@ -107,6 +111,8 @@ public class TradescopeNeoForgeClient {
 
     private static void stalls(IEventBus modEventBus) {
         Stalls.onShown = StallLooks::changed;
+        LookImport.pictures = picture -> Minecraft.getInstance().getResourceManager().getResource(picture.withPath(path -> "textures/" + path + ".png")).isPresent();
+        LookImport.original = GamePicture::isOriginal;
         Stalls.onGone = StallLooks::gone;
         Stalls.burningLamp = StallLooks::burningLamp;
         MarketRules.onClient = () -> ClientMarkets.known(Minecraft.getInstance().level == null ? null : Minecraft.getInstance().level.dimension());
@@ -116,15 +122,22 @@ public class TradescopeNeoForgeClient {
             StallLooks.clear();
             VillagerFigures.clear();
             ClientMarkets.forget();
+            ClientLooks.forget();
         });
         modEventBus.addListener(RegisterMenuScreensEvent.class, TradescopeNeoForgeClient::stallWindows);
         modEventBus.addListener(StallModel::bake);
-        modEventBus.addListener(RegisterSpriteSourceTypesEvent.class, event -> event.register(GamePicture.ID, GamePicture.TYPE));
+        modEventBus.addListener(RegisterSpriteSourceTypesEvent.class, event -> {
+            event.register(GamePicture.ID, GamePicture.TYPE);
+            event.register(LookPictures.ID, LookPictures.TYPE);
+        });
         modEventBus.addListener(EntityRenderersEvent.RegisterRenderers.class, event -> event.registerBlockEntityRenderer(Stalls.entityType, StallRenderer::new));
         modEventBus.addListener(RegisterKeyMappingsEvent.class, event -> event.register(StallPreview.TURN));
         modEventBus.addListener(RegisterGuiLayersEvent.class, event -> event.registerAbove(VanillaGuiLayers.CROSSHAIR, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall_hints"), StallPreview::hints));
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> StallPreview.tick());
-        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> StallSmoke.tick());
+        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> {
+            StallSmoke.tick();
+            StallSparks.tick();
+        });
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> StallVillagers.tick());
         NeoForge.EVENT_BUS.addListener(StallPreview::draw);
         NeoForge.EVENT_BUS.addListener(StallPreview::highlight);

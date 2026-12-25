@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.config.ServerConfig;
+import com.drehverschluss.tradescope.look.LookUnlocks;
 import com.drehverschluss.tradescope.market.MarketWatch;
 import com.drehverschluss.tradescope.market.Marking;
 import java.util.UUID;
@@ -123,8 +124,7 @@ public final class NeoForgeStalls {
                 return;
             }
             if (!Stalls.takesClick(event.getEntity(), event.getLevel(), event.getPos())) return;
-            if (event.getEntity() instanceof ServerPlayer player && event.getHand() == InteractionHand.MAIN_HAND) Stalls.clicked(player, event.getPos());
-            event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide));
+            event.setCancellationResult(Stalls.clicked(event.getEntity(), event.getHand(), event.getHitVec()));
             event.setCanceled(true);
         });
         // Out of the files of the world, but it stands at a stall: see StallWorker.isAtStall and Clearing
@@ -139,6 +139,7 @@ public final class NeoForgeStalls {
         });
         NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedInEvent.class, event -> {
             if (!(event.getEntity() instanceof ServerPlayer player)) return;
+            LookUnlocks.joined(player);
             MarketWatch.joined(player);
             Clearing.joined(player);
         });

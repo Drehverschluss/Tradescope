@@ -1,0 +1,7 @@
+{
+  "name": "tradescope.look.wither",
+  "hint": "tradescope.look.wither.hint",
+  "done": "tradescope.look.wither.done",
+  "order": 30,
+  "unlock": { "advancement": "tradescope:looks/wither" }
+}

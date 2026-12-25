@@ -1,9 +1,15 @@
 package com.drehverschluss.tradescope.test;
 
 import java.util.function.Consumer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.repository.Pack;
+import net.minecraft.server.packs.repository.PackSource;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.AddPackFindersEvent;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.event.entity.player.TradeWithVillagerEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -22,6 +28,10 @@ public final class TestMod {
     public TestMod(IEventBus modBus) {
         BoxTests.registerCapability(modBus);
         modBus.addListener(RegisterGameTestsEvent.class, event -> event.register(TestList.class));
+        // Looks of every kind, also wrong ones. Only without a window, in the pictures they would be in the way.
+        if (System.getProperty("neoforge.enabledGameTestNamespaces") != null) modBus.addListener(AddPackFindersEvent.class, event -> {
+            if (event.getPackType() == PackType.SERVER_DATA) event.addPackFinders(ResourceLocation.fromNamespaceAndPath(ID, "look_pack"), PackType.SERVER_DATA, Component.literal("Looks for tests"), PackSource.BUILT_IN, true, Pack.Position.TOP);
+        });
         NeoForge.EVENT_BUS.addListener(TradeWithVillagerEvent.class, event -> onTrade.accept(event));
         if (System.getProperty("tradescope.test", "").equals("server")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> WireServer.tick(event.getServer()));
         if (System.getProperty("tradescope.test", "").equals("stallserver")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> StallWireServer.tick(event.getServer()));

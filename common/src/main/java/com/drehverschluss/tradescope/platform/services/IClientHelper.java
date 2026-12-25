@@ -1,6 +1,10 @@
 package com.drehverschluss.tradescope.platform.services;
 
+import com.drehverschluss.tradescope.stall.StallData;
+import java.util.List;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.core.Direction;
 
 /** The client config. Client only. */
 public interface IClientHelper {
@@ -37,7 +41,7 @@ public interface IClientHelper {
     /** Blocks from which the name of a stall can be read, 0 never. */
     int stallNameDistance();
 
-    /** Blocks from which the owner behind the counter is drawn, 0 never. */
+    /** Blocks from which the owner or the merchant behind the counter is drawn, never less than 8: trading only works by clicking them. */
     int stallFigureDistance();
 
     /** Do the villagers behind the counters turn their heads to whoever comes near? */
@@ -45,6 +49,9 @@ public interface IClientHelper {
 
     /** Do they make their usual sounds now and then? */
     boolean stallVillagersTalk();
+
+    /** Every face of a whole stall with its lamps, by part and seen from the corner of that part. For drawing it outside of a chunk. */
+    List<List<BakedQuad>> stallQuads(StallData data, Direction facing);
 
     /** The screen of the loader with every client and server setting. */
     Screen allSettings(Screen parent);

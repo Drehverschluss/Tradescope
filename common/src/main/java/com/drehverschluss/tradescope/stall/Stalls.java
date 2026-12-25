@@ -154,13 +154,19 @@ public final class Stalls {
         return takesClick(player, level, hit.getBlockPos()) || takesPlacing(player, level, hand, hit);
     }
 
-    /** Server only, for a click {@link #takesClick} has said yes to. */
-    public static void clicked(ServerPlayer player, BlockPos pos) {
-        StallEntity stall = find(player.level(), pos, player.level().getBlockState(pos));
-        if (stall != null) click(player, stall);
+    /**
+     * On both sides, for a click {@link #takesClick} has said yes to. The point is the one the game has checked against the reach of the player. Working it out again from where
+     * the player looks would be wrong after a quick turn: the server hears about that only after the click. Beside the merchant the click does nothing, but it is used up, so
+     * nobody places a block at the counter by accident.
+     */
+    public static InteractionResult clicked(Player player, InteractionHand hand, BlockHitResult hit) {
+        StallEntity stall = find(player.level(), hit.getBlockPos(), player.level().getBlockState(hit.getBlockPos()));
+        if (stall == null || !stall.isMeantAt(hit.getLocation())) return InteractionResult.CONSUME;
+        if (player instanceof ServerPlayer visitor && hand == InteractionHand.MAIN_HAND) click(visitor, stall);
+        return InteractionResult.sidedSuccess(player.level().isClientSide);
     }
 
-    /** A right click on any part. Whoever looks after the stall gets its window, everybody else buys there. */
+    /** A right click on whoever stands there, or on any part if there is nobody. Whoever looks after the stall gets its window, everybody else buys there. */
     static void click(ServerPlayer player, StallEntity stall) {
         if (reason(player, stall) != TradeReason.OK) return;
         if (stall.worker() != null) {

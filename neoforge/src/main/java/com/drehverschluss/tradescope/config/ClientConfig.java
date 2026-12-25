@@ -53,8 +53,8 @@ public final class ClientConfig {
             .comment("How close you have to be to read whose stall it is, in blocks. 0: never.")
             .defineInRange("stallNameDistance", 10, 0, 64);
         STALL_FIGURE_DISTANCE = builder
-            .comment("How close you have to be to see the owner or the merchant behind the counter, in blocks. 0: never.")
-            .defineInRange("stallFigureDistance", 32, 0, 128);
+            .comment("How close you have to be to see the owner or the merchant behind the counter, in blocks. Less is faster with many stalls.")
+            .defineInRange("stallFigureDistance", 32, 8, 128);
         STALL_VILLAGERS_LOOK = builder
             .comment("Villagers behind the counter turn their heads to whoever comes near.")
             .define("stallVillagersLook", true);

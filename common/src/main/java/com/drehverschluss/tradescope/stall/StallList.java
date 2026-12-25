@@ -8,6 +8,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -67,6 +68,14 @@ public final class StallList extends SavedData {
         if (places == null) return 0;
         if (places.removeIf(place -> isGone(server, owner, place))) setDirty();
         return places.size();
+    }
+
+    /** Only those this player sells at. */
+    public void forEachLoaded(MinecraftServer server, UUID owner, Consumer<StallEntity> what) {
+        for (GlobalPos place : Set.copyOf(selling.getOrDefault(owner, Set.of()))) {
+            ServerLevel level = server.getLevel(place.dimension());
+            if (level != null && level.isLoaded(place.pos()) && level.getBlockEntity(place.pos()) instanceof StallEntity stall) what.accept(stall);
+        }
     }
 
     /** At how many stalls this player can sell, below 0 without a limit. Whoever has more already goes on selling at all of them. */

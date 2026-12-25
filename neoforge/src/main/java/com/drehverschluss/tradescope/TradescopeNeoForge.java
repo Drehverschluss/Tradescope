@@ -2,6 +2,8 @@ package com.drehverschluss.tradescope;
 
 import com.drehverschluss.tradescope.compat.create.CreateCannon;
 import com.drehverschluss.tradescope.config.ServerConfig;
+import com.drehverschluss.tradescope.look.LookUnlocks;
+import com.drehverschluss.tradescope.look.Looks;
 import com.drehverschluss.tradescope.market.MarketWatch;
 import com.drehverschluss.tradescope.network.NeoForgeNetwork;
 import com.drehverschluss.tradescope.network.TradeNetwork;
@@ -57,7 +59,10 @@ public class TradescopeNeoForge {
         NeoForge.EVENT_BUS.addListener(TradescopeNeoForge::onMenuClosed);
         addPlayers();
         // Trader files: before the first merchant of the world loads, and again when /reload is done.
-        NeoForge.EVENT_BUS.addListener(ServerAboutToStartEvent.class, event -> TraderFiles.apply(event.getServer()));
+        NeoForge.EVENT_BUS.addListener(ServerAboutToStartEvent.class, event -> {
+            TraderFiles.apply(event.getServer());
+            Looks.apply(event.getServer());
+        });
         NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> {
             TraderFiles.clear();
             BusyMerchants.clear();
@@ -65,10 +70,14 @@ public class TradescopeNeoForge {
             Swaps.clear();
             MarketWatch.clear();
             Clearing.stopped();
+            LookUnlocks.clear();
         });
         NeoForge.EVENT_BUS.addListener(OnDatapackSyncEvent.class, event -> {
             MinecraftServer server = event.getPlayerList().getServer();
-            if (event.getPlayer() == null) TraderFiles.tell(server, TraderFiles.apply(server));
+            if (event.getPlayer() != null) return;
+            TraderFiles.tell(server, TraderFiles.apply(server));
+            Looks.apply(server);
+            LookUnlocks.applied(server);
         });
         NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, event -> TradescopeCommand.register(event.getDispatcher()));
         NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> {
@@ -79,9 +88,12 @@ public class TradescopeNeoForge {
             StallStaff.tick();
             Clearing.tick();
             MarketWatch.tick(event.getServer());
+            LookUnlocks.tick(event.getServer());
         });
         NeoForge.EVENT_BUS.addListener(AdvancementEvent.AdvancementProgressEvent.class, event -> {
-            if (event.getEntity() instanceof ServerPlayer player) OfferLocks.advancementChanged(player);
+            if (!(event.getEntity() instanceof ServerPlayer player)) return;
+            OfferLocks.advancementChanged(player);
+            LookUnlocks.advancementChanged(player);
         });
     }
 

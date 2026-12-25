@@ -37,7 +37,7 @@ final class StallItemModel extends BakedModelWrapper<BakedModel> {
         @Override
         public BakedModel resolve(BakedModel model, ItemStack stack, @Nullable ClientLevel level, @Nullable LivingEntity holder, int seed) {
             if (Minecraft.getInstance().level == null) return model;
-            StallData data = StallItem.data(stack);
+            StallData data = StallItem.data(stack).visible();
             return models.computeIfAbsent(new Look(data.form(), data.tier(), data.light(), data.keeper() == StallData.Keeper.MERCHANT), look -> new Whole(originalModel, data));
         }
     };
@@ -56,13 +56,13 @@ final class StallItemModel extends BakedModelWrapper<BakedModel> {
 
         Whole(BakedModel original, StallData data) {
             super(original);
-            StallData known = data.shownAs(StallForm.known(Minecraft.getInstance().level.registryAccess(), data.form()));
+            StallData known = StallForm.shown(Minecraft.getInstance().level.registryAccess(), data);
             StallGeometry geometry = StallGeometry.of(known);
             if (geometry == null) return;
             float scale = 16 / Math.max(StallSpace.WIDTH * 16F, geometry.top(known));
             for (int part = 0; part < StallSpace.PARTS; part++) {
                 BlockPos offset = StallSpace.offset(Direction.NORTH, part);
-                for (BakedQuad quad : StallModel.allQuads(known, StallForm.tier(Minecraft.getInstance().level.registryAccess(), known).lamps(), Direction.NORTH, part)) {
+                for (BakedQuad quad : StallModel.allQuads(known, StallMaterials.lamps(known, StallForm.tier(Minecraft.getInstance().level.registryAccess(), known).lamps()), Direction.NORTH, part)) {
                     int[] vertices = quad.getVertices().clone();
                     for (int vertex = 0; vertex < 4; vertex++) {
                         int at = vertex * vertices.length / 4;

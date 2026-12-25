@@ -1,5 +1,10 @@
 package com.drehverschluss.tradescope.platform;
 
+import com.drehverschluss.tradescope.client.stall.StallModel;
+import com.drehverschluss.tradescope.stall.StallData;
+import java.util.List;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.core.Direction;
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.config.ClientConfig;
 import com.drehverschluss.tradescope.platform.services.IClientHelper;
@@ -96,5 +101,10 @@ public class NeoForgeClientHelper implements IClientHelper {
     public void setStyle(String id) {
         ClientConfig.STYLE.set(id);
         ClientConfig.SPEC.save();
+    }
+
+    @Override
+    public List<List<BakedQuad>> stallQuads(StallData data, Direction facing) {
+        return StallModel.parts(data, facing);
     }
 }

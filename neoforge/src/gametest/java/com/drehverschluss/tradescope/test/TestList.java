@@ -91,6 +91,9 @@ public final class TestList {
         LandTests.register();
         MarketTests.register();
         ClearingTests.register();
+        LookTests.register();
+        ClickTests.register();
+        ImportTests.register();
         RandomStalls.register();
         RandomTests.register();
         RandomSwaps.register();

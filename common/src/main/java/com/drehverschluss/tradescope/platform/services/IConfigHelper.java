@@ -67,6 +67,9 @@ public interface IConfigHelper {
     /** Do members of the owner's party (FTB Teams) bring experience like everybody else? */
     boolean partiesBringExperience();
 
+    /** Does a player read in the chat that there is a new look for the own stalls? */
+    boolean tellsAboutLooks();
+
     /** Does every trade at a market stall go into the log of the server? */
     boolean logsStalls();
 

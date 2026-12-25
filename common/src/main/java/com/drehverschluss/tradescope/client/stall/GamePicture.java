@@ -4,8 +4,11 @@ import com.drehverschluss.tradescope.Constants;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.io.InputStream;
 import javax.annotation.Nullable;
+import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.atlas.SpriteResourceLoader;
@@ -48,6 +51,20 @@ public record GamePicture(ResourceLocation resource, ResourceLocation sprite, in
         Constants.LOG.warn("The picture {} of the game is {} x {} instead of {} x {}, stalls are drawn without it", resource, contents.width(), contents.height(), width, height);
         contents.close();
         return null;
+    }
+
+    /** Exactly the same pixels as in the game, whatever resource packs are on. */
+    public static boolean isOriginal(ResourceLocation picture, BufferedImage image) {
+        IoSupplier<InputStream> file = Minecraft.getInstance().getVanillaPackResources().getResource(PackType.CLIENT_RESOURCES, TEXTURE_ID_CONVERTER.idToFile(picture));
+        if (file == null) return false;
+        try (InputStream in = file.get()) {
+            BufferedImage game = ImageIO.read(in);
+            if (game == null || game.getWidth() != image.getWidth() || game.getHeight() != image.getHeight()) return false;
+            for (int x = 0; x < game.getWidth(); x++) for (int y = 0; y < game.getHeight(); y++) if (game.getRGB(x, y) != image.getRGB(x, y)) return false;
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     @Override

@@ -7,10 +7,10 @@ import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -125,13 +125,12 @@ public class StallBlock extends Block implements EntityBlock {
 
     // ---------------------------------------------------------------- using
 
-    /** Any part will do. */
+    /** Mostly the loader has taken the click before, see {@link Stalls#takesClick}. */
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         StallEntity stall = Stalls.find(level, pos, state);
         if (stall == null || Services.PLATFORM.isMachine(player)) return InteractionResult.PASS;
-        if (player instanceof ServerPlayer visitor) Stalls.click(visitor, stall);
-        return InteractionResult.sidedSuccess(level.isClientSide);
+        return Stalls.clicked(player, InteractionHand.MAIN_HAND, hit);
     }
 
     // ---------------------------------------------------------------- breaking

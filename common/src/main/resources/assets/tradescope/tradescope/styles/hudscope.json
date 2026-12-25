@@ -14,6 +14,8 @@
     "stall_sell_hotbar": "tradescope:textures/gui/styles/hudscope/stall_sell_hotbar.png",
     "stall_setup": "tradescope:textures/gui/styles/hudscope/stall_setup.png",
     "stall_setup_hotbar": "tradescope:textures/gui/styles/hudscope/stall_setup_hotbar.png",
+    "stall_look": "tradescope:textures/gui/styles/hudscope/stall_look.png",
+    "stall_look_hotbar": "tradescope:textures/gui/styles/hudscope/stall_look_hotbar.png",
     "filter": "nearest",
     "margin": 5
   },
@@ -59,6 +61,7 @@
     "field_text": "#F0DCCB",
     "field_muted": "#9A857D",
     "field_row": "#5C3E28",
+    "field_chosen": "#423028",
     "field_cost": "#FF8674",
     "field_gain": "#86DE70",
     "field_payout": "#B0F060",

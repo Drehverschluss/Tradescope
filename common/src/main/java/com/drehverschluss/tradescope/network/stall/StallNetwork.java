@@ -9,6 +9,7 @@ import com.drehverschluss.tradescope.stall.StallTrading;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import net.minecraft.network.chat.Component;
@@ -24,7 +25,7 @@ public final class StallNetwork {
     public static void onTrade(ServerPlayer player, StallTrade request) {
         TradeReason reason = StallTrading.execute(player, request);
         if (player.containerMenu instanceof StallMenu menu && menu.containerId == request.containerId()) send(player, menu, reason, false);
-        else Services.NETWORK.sendToPlayer(player, new StallGoods(request.containerId(), 0, reason, List.of(), false, false));
+        else Services.NETWORK.sendToPlayer(player, new StallGoods(request.containerId(), 0, reason, List.of(), false, false, Optional.empty()));
     }
 
     public static void onRequest(ServerPlayer player, StallRequest request) {
@@ -33,6 +34,10 @@ public final class StallNetwork {
 
     public static void onSave(ServerPlayer player, StallSave request) {
         answer(player, request.containerId(), request.number(), StallKeeping.save(player, request));
+    }
+
+    public static void onLook(ServerPlayer player, LookChoice request) {
+        answer(player, request.containerId(), request.number(), StallKeeping.chooseLook(player, request));
     }
 
     /** The text filter of the server may take a while. */

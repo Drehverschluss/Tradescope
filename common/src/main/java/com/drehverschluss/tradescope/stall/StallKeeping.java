@@ -1,6 +1,9 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.inventory.InventoryDraft;
+import com.drehverschluss.tradescope.look.LookUnlocks;
+import com.drehverschluss.tradescope.look.Looks;
+import com.drehverschluss.tradescope.network.stall.LookChoice;
 import com.drehverschluss.tradescope.network.stall.StallRequest;
 import com.drehverschluss.tradescope.network.stall.StallSave;
 import com.drehverschluss.tradescope.network.stall.StallView;
@@ -122,6 +125,22 @@ public final class StallKeeping {
     @Nullable
     private static Component light(StallEntity stall, StallData.Light light) {
         if (stall.look().data().light() != light) stall.setData(stall.look().data().withLight(light));
+        return null;
+    }
+
+    /** The own stall looks like this from now on, at once. Nothing but the look changes. */
+    @Nullable
+    public static Component chooseLook(ServerPlayer player, LookChoice request) {
+        Component refusal = refusal(player, request.containerId());
+        if (refusal != null) return refusal;
+        StallEntity stall = ((OwnStallMenu) player.containerMenu).stall();
+        StallData data = stall.look().data();
+        if (!data.form().equals(StallData.MARKET) || data.keeper() != StallData.Keeper.OWNER && data.keeper() != StallData.Keeper.NOBODY) return text("look_only_own");
+        if (!Looks.isThere(request.look())) return text("look_gone");
+        // Operators in creative mode can take every look, to build markets. It stays, also if the owner has not unlocked it.
+        boolean granted = StallStaff.mayHire(player), has = stall.owner() != null && LookUnlocks.has(player.server, stall.owner(), request.look());
+        if (!has && !granted) return text("look_locked");
+        stall.chooseLook(Optional.of(request.look()), !has);
         return null;
     }
 

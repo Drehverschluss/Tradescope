@@ -14,6 +14,7 @@ import com.drehverschluss.tradescope.trade.TradePlan;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -37,13 +38,14 @@ public final class StallTrading {
 
     public static StallGoods goods(ServerPlayer player, StallMenu menu, TradeReason reason, boolean update) {
         StallShop shop = menu.stall().shop();
+        StallData data = menu.stall().look().data();
         List<StallGoods.Shown> rows = new ArrayList<>();
         for (Row row : shown(menu.stall())) {
             int uses = isLocked(row) ? 0 : uses(shop, row);
             TradeReason closed = isLocked(row) ? TradeReason.STALL_BOX_LOCKED : uses == 0 && row.uses() > 0 ? TradeReason.STALL_FULL : TradeReason.OK;
             rows.add(new StallGoods.Shown(row.mark(), row.buys(), row.amount(), row.price().stream().map(ItemStack::copy).toList(), uses, closed));
         }
-        return new StallGoods(menu.containerId, menu.revision(), reason, rows, Stalls.isOperator(player), update);
+        return new StallGoods(menu.containerId, menu.revision(), reason, rows, Stalls.isOperator(player), update, data.showsLook() ? data.look() : Optional.empty());
     }
 
     /** Something in this row does not change hands as it is now. Only the owner can take it out. */

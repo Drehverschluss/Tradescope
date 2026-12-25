@@ -1,0 +1,1 @@
+{ "name": "Both", "order": 200, "unlock": { "advancement": ["tradescope_tests:first", "tradescope_tests:second"] } }

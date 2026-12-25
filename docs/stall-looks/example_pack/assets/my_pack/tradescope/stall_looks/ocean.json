@@ -1,0 +1,10 @@
+{
+  "counter": "minecraft:block/prismarine_bricks",
+  "counter_master": "minecraft:block/dark_prismarine",
+  "posts": "minecraft:block/stripped_warped_stem",
+  "cloth": "minecraft:block/cyan_wool",
+  "cloth_2": "minecraft:block/white_wool",
+  "trim": "minecraft:block/sea_lantern",
+  "emblem": "minecraft:item/nautilus_shell",
+  "lantern": "minecraft:soul_lantern"
+}

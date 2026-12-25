@@ -14,7 +14,7 @@ import net.minecraft.world.inventory.MerchantMenu;
 /** Requests of the clients, handled on the server thread one after the other. Every request gets an answer. */
 public final class TradeNetwork {
     /** Raise it when a packet changes. */
-    public static final String VERSION = "11";
+    public static final String VERSION = "12";
 
     private TradeNetwork() {}
 

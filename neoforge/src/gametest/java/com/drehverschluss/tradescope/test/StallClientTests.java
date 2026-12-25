@@ -51,6 +51,7 @@ final class StallClientTests {
         Map<String, Runnable> parts = new LinkedHashMap<>();
         parts.put("owner", () -> { selling(); buying(); leaving(); });
         parts.put("setup", StallClientTests::settingUp);
+        parts.put("look", StallClientTests::looks);
         parts.put("customer", () -> { customer(); halves(); });
         parts.put("level", () -> { levelUp(); limit(); });
         parts.put("staff", () -> StallStaffClientTests.script(script));
@@ -89,11 +90,13 @@ final class StallClientTests {
             Stalls.place(player.serverLevel(), main, Direction.NORTH, owner == null ? data : data.withKeeper(StallData.Keeper.OWNER));
         });
         s.step("the client sees it", () -> {}, () -> MC.level.getBlockEntity(main) instanceof StallEntity now && now.look().data().tier() == tier && MC.player.distanceToSqr(Vec3.atBottomCenterOf(main)) < 16);
-        s.pause(25); // the server ignores clicks until the client has answered the teleport
+        // The server ignores clicks until the client has answered the teleport
+        s.step("the teleport is answered", () -> {}, () -> Mods.get(MC.getSingleplayerServer().getPlayerList().getPlayers().getFirst().connection, "awaitingPositionFromClient") == null);
+        s.pause(25);
     }
 
     static void open() {
-        s.step("a right click", () -> MC.gameMode.useItemOn(MC.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(main), Direction.NORTH, main, false)),
+        s.step("a right click", () -> MC.gameMode.useItemOn(MC.player, InteractionHand.MAIN_HAND, Aim.at(MC.level, main)),
             () -> MC.screen instanceof TradeScreen ? ready() : MC.screen instanceof StallScreen && idle());
         s.pause(3);
     }
@@ -434,13 +437,120 @@ final class StallClientTests {
         press(SAVE_TEXT);
         s.act("saved", () -> { var text = server(player -> stall(player).look().data().text()); s.check("saved text: " + text, text.line(0).bold() && text.line(0).color() == net.minecraft.world.item.DyeColor.YELLOW && text.line(1).text().isEmpty() && text.line(2).text().equals("eQ1")); });
         s.step("everybody sees it", () -> {}, () -> MC.level.getBlockEntity(main) instanceof StallEntity now && now.look().data().text().line(2).text().equals("eQ1"));
-        clickAt(() -> new int[] {238, 81}, 0); // text back
+        clickAt(() -> new int[] {238, 93}, 0); // text back
         press(SAVE_TEXT);
         s.act("empty again", () -> s.check("the usual text again", server(player -> stall(player).look().data().text().isEmpty())));
         press(TAKE_DOWN);
         s.step("yes", () -> ((AbstractWidget) ((List<?>) Mods.call(Mods.get(MC.screen, "dialog"), "buttons")).getFirst()).onClick(0, 0), () -> MC.screen == null);
         s.act("taken down", () -> s.check("one stall in the inventory", server(player -> stall(player) == null && player.getInventory().countItem(Stalls.item) == 1)));
         noGhosts("taking down");
+    }
+
+    // ---------------------------------------------------------------- how it looks
+
+    private static String shownLook() {
+        return MC.level.getBlockEntity(stallHere()) instanceof StallEntity stall ? stall.look().data().visible().form().getPath() : "none";
+    }
+
+    private static BlockPos stallHere() {
+        for (BlockPos pos : BlockPos.betweenClosed(main.offset(-3, -1, -3), main.offset(3, 1, 3))) if (MC.level.getBlockEntity(pos) instanceof StallEntity) return pos.immutable();
+        return main;
+    }
+
+    /** Main parts the client knows around the stall, and how many of them the chunks are built with. */
+    private static String known() {
+        int parts = 0;
+        for (BlockPos pos : BlockPos.betweenClosed(main.offset(-5, -1, -5), main.offset(5, 6, 5))) if (MC.level.getBlockEntity(pos) instanceof StallEntity) parts++;
+        return parts + " " + com.drehverschluss.tradescope.client.stall.StallLooks.size();
+    }
+
+    /** With the mouse: a look that is locked stays locked, one that is not is there at once, and nothing else changes. */
+    private static void looks() {
+        Supplier<int[]> look = () -> new int[] {238, 75}, end = () -> new int[] {121, 64}, wither = () -> new int[] {165, 64}, take = () -> new int[] {238, 176}, back = () -> new int[] {238, 194}, levelTwo = () -> new int[] {131, 190};
+        place(3, null);
+        onServer("looks", player -> {
+            for (String one : new String[] {"end", "nether", "wither"}) com.drehverschluss.tradescope.look.LookUnlocks.lock(player.server, player.getUUID(), LookTests.own(one));
+            com.drehverschluss.tradescope.look.LookUnlocks.unlock(player.server, player.getUUID(), LookTests.own("end"), com.drehverschluss.tradescope.look.Unlock.Way.COMMAND);
+            stall(player).setData(stall(player).look().data().withKeeper(StallData.Keeper.OWNER));
+            goods(player);
+        });
+        s.pause(20);
+        open();
+        String[] before = new String[1];
+        s.act("count", () -> before[0] = everything());
+        press(SET_UP);
+        press(look);
+        see("the page of the looks", () -> Mods.get(MC.screen, "page") == Mods.get(MC.screen, "look"), true);
+        press(take);
+        see("the market stall is in use already", StallClientTests::shownLook, "market");
+        press(wither);
+        press(take);
+        s.pause(20);
+        see("a locked look", StallClientTests::shownLook, "market");
+        press(end);
+        Supplier<Object> turned = () -> net.minecraft.Util.getMillis() - (long) Mods.get(Mods.get(MC.screen, "look"), "turning") > 1000;
+        s.step("the large picture turns", () -> {}, () -> (boolean) turned.get());
+        press(levelTwo);
+        see("another level turns on", turned, true);
+        press(end);
+        see("the same look turns on", turned, true);
+        press(wither);
+        see("another look starts from the front", turned, false);
+        press(end);
+        see("the pictures only", () -> server(player -> stall(player).look().data().tier()), 3);
+        press(take);
+        s.step("taken, and everybody sees it", () -> {}, () -> shownLook().equals("end"));
+        see("its level", () -> server(player -> stall(player).look().data().tier()), 3);
+        press(back);
+        see("back on the page before", () -> Mods.get(MC.screen, "page") == Mods.get(MC.screen, "setup"), true);
+        for (int i = 0; i < 4; i++) {
+            press(TURN);
+            see("one stall for the client after turning " + (i + 1) + " times", StallClientTests::known, "1 1");
+        }
+        see("still the same look", StallClientTests::shownLook, "end");
+        s.act("goods", () -> s.same("everything in the stall and the inventory", everything(), before[0]));
+        // Somebody else reads what the owner has done
+        place(3, "Alex");
+        onServer("the look of Alex", player -> {
+            com.drehverschluss.tradescope.look.LookUnlocks.unlock(player.server, stall(player).owner(), LookTests.own("end"), com.drehverschluss.tradescope.look.Unlock.Way.ADVANCEMENT);
+            stall(player).setData(stall(player).look().data().withLook(java.util.Optional.of(LookTests.own("end"))));
+            goods(player);
+        });
+        open();
+        see("the hint at the name", () -> ((List<?>) Mods.call(MC.screen, "fieldHint", 20, 11, 0, 0)).stream().map(line -> ((net.minecraft.network.chat.Component) line).getString()).toList().toString(), "[Alex's Market Stall, Look: End (Dragon defeated)]");
+        noGhosts("looks");
+        // The market stall made of other things. What the file does not name, and what is not there, stays
+        String[] counters = {"diamond_block", "gold_block", "diamond_block", "diamond_block", "emerald_block"};
+        for (int tier = 1; tier <= StallData.TIERS; tier++) {
+            StallData market = StallData.NEW.withTier(tier), data = StallData.NEW.withForm(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(TestMod.ID, "for_everybody")).withTier(tier);
+            see("materials on level " + tier, () -> materials(data).stream().filter(one -> one.endsWith("_block") && !one.contains("hay")).toList().toString(), "[" + counters[tier - 1] + "]");
+            see("the rest on level " + tier, () -> materials(data).containsAll(materials(market).stream().filter(one -> !one.endsWith("_planks")).toList()), true);
+            see("lanterns on level " + tier, () -> lanterns(data).equals(lanterns(market).replace("lantern", "soul_lantern")), true);
+        }
+        see("a picture that only the list of a look brings", () -> sprite("tradescope_tests:stall/bat"), "tradescope_tests:stall/bat");
+        see("the star of the game, whatever the resource packs say", () -> pictures(StallData.NEW.withForm(LookTests.own("wither")).withTier(5)).stream().filter(name -> name.contains("nether_star")).toList().toString(), "[tradescope:stall/item/nether_star]");
+    }
+
+    private static String sprite(String id) {
+        return MC.getTextureAtlas(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS).apply(net.minecraft.resources.ResourceLocation.parse(id)).contents().name().toString();
+    }
+
+    /** All pictures on a stall. */
+    private static java.util.Set<String> pictures(StallData data) {
+        java.util.Set<String> pictures = new java.util.TreeSet<>();
+        for (int part = 0; part < com.drehverschluss.tradescope.stall.StallSpace.PARTS; part++)
+            for (var quad : com.drehverschluss.tradescope.client.stall.StallGeometry.of(data).part(data, Direction.NORTH, part).quads()) pictures.add(quad.getSprite().contents().name().toString());
+        return pictures;
+    }
+
+    /** Only their names, without the folders. */
+    private static java.util.Set<String> materials(StallData data) {
+        return new java.util.TreeSet<>(pictures(data).stream().map(name -> name.replaceAll(".*/", "")).toList());
+    }
+
+    private static String lanterns(StallData data) {
+        return com.drehverschluss.tradescope.client.stall.StallMaterials.lamps(data, com.drehverschluss.tradescope.stall.StallForm.tier(MC.level.registryAccess(), data).lamps()).stream()
+            .filter(lamp -> lamp.block().hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.HANGING)).map(lamp -> net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(lamp.block().getBlock()).getPath()).distinct().toList().toString();
     }
 
     // ---------------------------------------------------------------- a customer

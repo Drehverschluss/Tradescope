@@ -112,6 +112,11 @@ public class NeoForgeConfigHelper implements IConfigHelper {
     }
 
     @Override
+    public boolean tellsAboutLooks() {
+        return ServerConfig.LOOK_MESSAGE.get();
+    }
+
+    @Override
     public boolean logsStalls() {
         return ServerConfig.STALL_LOG.get();
     }

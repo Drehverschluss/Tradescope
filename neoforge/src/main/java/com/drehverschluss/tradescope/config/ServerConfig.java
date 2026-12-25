@@ -30,6 +30,7 @@ public final class ServerConfig {
     public static final ModConfigSpec.IntValue STALL_MOST;
     public static final ModConfigSpec.ConfigValue<String> STALL_LIMIT_HINT;
     public static final ModConfigSpec.BooleanValue STALL_LOG;
+    public static final ModConfigSpec.BooleanValue LOOK_MESSAGE;
     public static final ModConfigSpec.BooleanValue USE_FTB_CHUNKS;
     public static final ModConfigSpec.BooleanValue ONLY_ON_OWN_CLAIM;
     public static final ModConfigSpec.EnumValue<ClaimRule> PARTY_CLAIMS;
@@ -121,6 +122,9 @@ public final class ServerConfig {
         STALL_LOG = builder
             .comment("Write every trade at a stall into the log of the server: who has traded with whose stall, and which items.")
             .define("logStallTrades", true);
+        LOOK_MESSAGE = builder
+            .comment("Whoever unlocks a new look for the own stalls reads it in the chat, once for each look.")
+            .define("lookMessage", true);
         builder.pop();
         builder.comment("Where market stalls can be placed with FTB Chunks. Without that mod nothing in here has an effect. Stalls that stand already always stay and work.").push("ftbChunks");
         USE_FTB_CHUNKS = builder

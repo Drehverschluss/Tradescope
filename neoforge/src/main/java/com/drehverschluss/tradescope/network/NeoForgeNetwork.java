@@ -5,6 +5,8 @@ import com.drehverschluss.tradescope.market.MarketWatch;
 import com.drehverschluss.tradescope.network.market.MarketView;
 import com.drehverschluss.tradescope.network.market.PlaceAnswer;
 import com.drehverschluss.tradescope.network.market.PlaceQuestion;
+import com.drehverschluss.tradescope.network.stall.LookChoice;
+import com.drehverschluss.tradescope.network.stall.LookList;
 import com.drehverschluss.tradescope.network.stall.StallGoods;
 import com.drehverschluss.tradescope.network.stall.StallItem;
 import com.drehverschluss.tradescope.network.stall.StallNetwork;
@@ -61,6 +63,8 @@ public final class NeoForgeNetwork {
         toServer(registrar, StallRequest.TYPE, StallRequest.STREAM_CODEC, StallNetwork::onRequest);
         toServer(registrar, StallSave.TYPE, StallSave.STREAM_CODEC, StallNetwork::onSave);
         toServer(registrar, StallWriting.TYPE, StallWriting.STREAM_CODEC, StallNetwork::onWriting);
+        toServer(registrar, LookChoice.TYPE, LookChoice.STREAM_CODEC, StallNetwork::onLook);
+        toClient(registrar, LookList.TYPE, LookList.STREAM_CODEC);
         toClient(registrar, StallItem.TYPE, StallItem.STREAM_CODEC);
         toClient(registrar, StallGoods.TYPE, StallGoods.STREAM_CODEC);
         toClient(registrar, StallView.TYPE, StallView.STREAM_CODEC);

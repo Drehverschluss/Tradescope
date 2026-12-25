@@ -1,0 +1,1 @@
+{ "name": "Vendor or luck", "order": 203, "unlock": ["vendor", "luck", { "advancement": "tradescope_tests:second" }] }

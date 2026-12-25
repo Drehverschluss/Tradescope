@@ -100,6 +100,7 @@ final class Bot {
 
     /** Nobody remembers this player: a test that failed must not leave it with a special item, or every later run fails too. */
     private void forget() {
+        level.getServer().getPlayerList().getOps().remove(profile); // a run that was stopped in the middle can leave an operator behind
         try {
             Path players = level.getServer().getWorldPath(LevelResource.PLAYER_DATA_DIR);
             for (String end : new String[] {".dat", ".dat_old"}) Files.deleteIfExists(players.resolve(profile.getId() + end));
@@ -175,6 +176,7 @@ final class Bot {
             case StallGoods goods -> encoded(StallGoods.STREAM_CODEC, goods);
             case StallView view -> encoded(StallView.STREAM_CODEC, view);
             case MarketView view -> encoded(MarketView.STREAM_CODEC, view);
+            case com.drehverschluss.tradescope.network.stall.LookList looks -> encoded(com.drehverschluss.tradescope.network.stall.LookList.STREAM_CODEC, looks);
             case PlaceAnswer answer -> encoded(PlaceAnswer.STREAM_CODEC, answer);
             default -> packet;
         };
@@ -458,10 +460,20 @@ final class Bot {
         return player().containerMenu instanceof MerchantMenu;
     }
 
-    /** A right click on a block. */
+    /** A right click on a block, at a stall on whoever stands there. */
     void use(net.minecraft.core.BlockPos block) {
-        player().gameMode.useItemOn(player(), level, player().getMainHandItem(), InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(block), net.minecraft.core.Direction.UP, block, false));
+        use(Aim.at(level, block));
+    }
+
+    void use(net.minecraft.world.phys.BlockHitResult hit) {
+        player().gameMode.useItemOn(player(), level, player().getMainHandItem(), InteractionHand.MAIN_HAND, hit);
         read();
+    }
+
+    /** What the window for the looks asks for. Returns why it was refused. */
+    Component chooseLook(int containerId, ResourceLocation look) {
+        packet(com.drehverschluss.tradescope.network.stall.LookChoice.STREAM_CODEC, new com.drehverschluss.tradescope.network.stall.LookChoice(containerId, ++stallRequests, look));
+        return stallAnswer(stallRequests);
     }
 
     MerchantOffers offers() {

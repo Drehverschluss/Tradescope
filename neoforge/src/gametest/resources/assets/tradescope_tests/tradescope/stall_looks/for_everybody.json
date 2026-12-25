@@ -1,0 +1,8 @@
+{
+  "counter": "minecraft:block/diamond_block",
+  "counter_master": "minecraft:block/emerald_block",
+  "cloth": "minecraft:block/not_there",
+  "lantern": "minecraft:soul_lantern",
+  "levels": { "2": { "counter": "minecraft:block/gold_block" } },
+  "unknown": "minecraft:block/stone"
+}

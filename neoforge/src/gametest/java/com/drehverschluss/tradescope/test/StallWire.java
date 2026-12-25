@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.test;
 
 import static com.drehverschluss.tradescope.test.TestClient.MC;
 
+import com.drehverschluss.tradescope.client.ClientStall;
 import com.drehverschluss.tradescope.client.ClientTrading;
 import com.drehverschluss.tradescope.client.screen.StallScreen;
 import com.drehverschluss.tradescope.client.screen.TradeScreen;
@@ -18,7 +19,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
@@ -45,9 +45,12 @@ final class StallWire {
             open();
             StallClientTests.press(StallClientTests.SELL_MYSELF);
             goods();
+            // Only one of them is unlocked, by a command of the server
+            for (String look : new String[] {"wither", "end"}) s.step("choose " + look, 30_000, () -> ClientStall.chooseLook(((StallScreen) MC.screen).getMenu(), LookTests.own(look)), StallClientTests::idle);
             s.act("goods", () -> Wire.write("goods_Dev1", ""));
         }
         note("goods_Dev1");
+        seesLook("everybody sees the look");
         for (int delay : StallWireServer.DELAYS) round(delay);
         s.act("no delay", () -> Delay.set(MC.getConnection().getConnection(), 0));
         s.pause(60);
@@ -71,6 +74,8 @@ final class StallWire {
         s.step("the server dies", 120_000, () -> {}, () -> MC.level == null);
         join();
         note("again");
+        seesLook("the look after the crash");
+        if (!owner) s.act("unlocked while offline", () -> s.check("Dev2 has the Nether, unlocked while the player was offline", com.drehverschluss.tradescope.client.ClientLooks.has(LookTests.own("nether")) && !com.drehverschluss.tradescope.client.ClientLooks.has(LookTests.own("end"))));
         if (!owner) {
             s.pause(40);
             open();
@@ -95,6 +100,15 @@ final class StallWire {
         s.step("the server is done", 120_000, () -> {}, () -> Wire.has("done"));
     }
 
+    /** The main part may be anywhere around: the stall was turned. */
+    private static void seesLook(String what) {
+        s.step(what, 30_000, () -> {}, () -> {
+            for (BlockPos pos : BlockPos.betweenClosed(StallWireServer.MAIN.offset(-3, 0, -3), StallWireServer.MAIN.offset(3, 0, 3)))
+                if (MC.level.getBlockEntity(pos) instanceof com.drehverschluss.tradescope.stall.StallEntity stall) return stall.look().data().visible().form().equals(LookTests.own("end"));
+            return false;
+        });
+    }
+
     private static void note(String name) {
         s.step("wait for " + name, 200_000, () -> {}, () -> Wire.has(name));
     }
@@ -117,7 +131,7 @@ final class StallWire {
     private static boolean click() {
         for (BlockPos pos : BlockPos.betweenClosed(StallWireServer.MAIN.offset(-2, 0, -2), StallWireServer.MAIN.offset(2, 0, 2))) {
             if (!(MC.level.getBlockState(pos).getBlock() instanceof StallBlock)) continue;
-            MC.gameMode.useItemOn(MC.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(pos), Direction.NORTH, pos.immutable(), false));
+            MC.gameMode.useItemOn(MC.player, InteractionHand.MAIN_HAND, Aim.at(MC.level, pos));
             return true;
         }
         return false;

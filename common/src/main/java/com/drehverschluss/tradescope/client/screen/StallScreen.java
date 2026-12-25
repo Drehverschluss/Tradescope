@@ -36,17 +36,19 @@ import org.lwjgl.glfw.GLFW;
 public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemTargetScreen {
     /** The column with the buttons of the stall itself, on two of the pages. */
     static final int SIDE_X = 200, SIDE_WIDTH = 76;
-    private static final int LIGHT_Y = 31, TURN_Y = 52, TAKE_DOWN_Y = 100, REASON_Y = 119, SIDE_HEIGHT = 16, RIGHT = 276;
+    private static final int LIGHT_Y = 31, TURN_Y = 49, TAKE_DOWN_Y = 103, REASON_Y = 121, SIDE_HEIGHT = 16, RIGHT = 276;
 
     final StallEmptyPage empty = new StallEmptyPage(this);
     final StallSellPage sell = new StallSellPage(this);
     final StallSetupPage setup = new StallSetupPage(this);
     final StallWorkerPage worker = new StallWorkerPage(this);
+    final StallLookPage look = new StallLookPage(this);
     /** Null until the first answer of the server. */
     @Nullable
     StallView view;
     private StallPage page = empty;
-    private boolean settingUp;
+    /** What the owner sees while selling: the goods, or one of the two pages behind them. */
+    private boolean settingUp, choosingLook;
     @Nullable
     private EditorDialog dialog;
     /** Close the window as soon as everything is saved. */
@@ -81,7 +83,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
         ItemLists.opened(this);
         for (Slot slot : menu.slots) slot.x = slot.y = HIDDEN;
         light = turn = takeDown = null;
-        page = view != null && view.worker().isPresent() ? worker : view == null || view.data().keeper() != StallData.Keeper.OWNER ? empty : settingUp ? setup : sell;
+        page = view != null && view.worker().isPresent() ? worker : view == null || view.data().keeper() != StallData.Keeper.OWNER ? empty : choosingLook ? look : settingUp ? setup : sell;
         if (view != null) page.init();
         if (dialog != null) dialog.layout(font, width, height, this::style);
         update();
@@ -90,7 +92,26 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
     /** Another page, or the same one from the beginning. */
     void show(boolean settingUp) {
         this.settingUp = settingUp;
+        choosingLook = false;
         rebuildWidgets();
+    }
+
+    void showSetup() {
+        show(true);
+    }
+
+    /** What is not saved on the page before stays there. */
+    void showLooks() {
+        choosingLook = true;
+        look.open();
+        rebuildWidgets();
+    }
+
+    /** Also when recipes come in front of it: the pictures are made again then. */
+    @Override
+    public void removed() {
+        super.removed();
+        look.close();
     }
 
     // ---------------------------------------------------------------- widgets for the pages

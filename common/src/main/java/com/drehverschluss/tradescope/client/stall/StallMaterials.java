@@ -1,0 +1,160 @@
+package com.drehverschluss.tradescope.client.stall;
+
+import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.stall.StallData;
+import com.drehverschluss.tradescope.stall.StallForm;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonSyntaxException;
+import java.io.IOException;
+import java.io.Reader;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import javax.annotation.Nullable;
+import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
+import net.minecraft.client.renderer.texture.SpriteContents;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.FileToIdConverter;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.util.GsonHelper;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+
+/**
+ * The simple way to a look: the market stall made of other things, assets/&lt;namespace&gt;/tradescope/stall_looks/&lt;name&gt;.json. Every material is a picture for blocks, of the game
+ * or of any mod or pack. What the file does not name stays like at the market stall. Levels with a model of their own are left alone.
+ */
+public final class StallMaterials {
+    private static final FileToIdConverter FILES = FileToIdConverter.json("tradescope/stall_looks");
+    private static final ResourceLocation PARTS = own("tradescope/stall_materials/market.json");
+    /** "counter_master" is the counter on the last level. */
+    private static final String LANTERN = "lantern", MASTER = "counter_master", LEVELS = "levels";
+    private static final Set<String> MATERIALS = Set.of("counter", "posts", "cloth", "cloth_2", "trim", "emblem", "side");
+    /** These shine at night as they do on the stalls of Tradescope. */
+    private static final Set<String> GLOWING = Set.of("block/lava_still", "block/lava_flow", "block/magma", "block/nether_portal", "block/fire_0", "block/fire_1", "block/soul_fire_0", "block/soul_fire_1", "block/end_rod");
+    /** Lanterns that hang in the stall instead of the usual ones, by look and level. */
+    private static volatile Map<ResourceLocation, BlockState> lanterns = Map.of();
+
+    private StallMaterials() {}
+
+    private static ResourceLocation own(String path) {
+        return ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, path);
+    }
+
+    /** With every reload of the resource packs. Whatever is wrong is in the log, and the stall looks like a market stall there. */
+    public static void bake(ResourceManager packs, Function<ResourceLocation, TextureAtlasSprite> sprites, Map<ResourceLocation, StallGeometry> stalls) {
+        Map<ResourceLocation, BlockState> hanging = new HashMap<>();
+        for (Map.Entry<ResourceLocation, Resource> found : FILES.listMatchingResources(packs).entrySet()) {
+            ResourceLocation look = FILES.fileToId(found.getKey());
+            try {
+                JsonObject file = read(found.getValue()), parts = read(packs.getResourceOrThrow(PARTS));
+                for (int tier = 1; tier <= StallData.TIERS; tier++) {
+                    ResourceLocation id = look.withSuffix("_" + tier);
+                    Map<String, String> materials = materials(look, file, tier);
+                    BlockState lantern = lantern(look, materials.remove(LANTERN));
+                    if (lantern != null) hanging.put(id, lantern);
+                    if (stalls.containsKey(id)) continue;
+                    JsonObject market = read(packs.getResourceOrThrow(own("tradescope/stalls/market_" + tier + ".json")));
+                    exchange(look, market, GsonHelper.getAsJsonArray(parts, "tiers").get(tier - 1).getAsJsonObject(), materials, sprites);
+                    stalls.put(id, new StallGeometry(market, sprites));
+                }
+            } catch (Exception e) { // a word is enough for a mistake in the file
+                Constants.LOG.error("The materials of the look {} from {} are left out: {}", look, found.getValue().sourcePackId(), e.getMessage() == null ? e.toString() : e.getMessage());
+            }
+        }
+        lanterns = Map.copyOf(hanging);
+    }
+
+    private static JsonObject read(Resource file) throws IOException {
+        try (Reader reader = file.openAsReader()) {
+            return GsonHelper.parse(reader);
+        }
+    }
+
+    /** What the file says for this level. The part for single levels wins. */
+    private static Map<String, String> materials(ResourceLocation look, JsonObject file, int tier) {
+        Map<String, String> materials = new HashMap<>();
+        add(look, file, materials, tier);
+        if (file.has(LEVELS)) {
+            JsonObject levels = GsonHelper.getAsJsonObject(file, LEVELS);
+            if (levels.has("" + tier)) add(look, GsonHelper.getAsJsonObject(levels, "" + tier), materials, tier);
+        }
+        return materials;
+    }
+
+    private static void add(ResourceLocation look, JsonObject json, Map<String, String> materials, int tier) {
+        for (Map.Entry<String, JsonElement> one : json.entrySet()) {
+            String name = one.getKey();
+            if (name.equals(LEVELS) || name.equals(MASTER) || name.startsWith("_")) continue;
+            if (MATERIALS.contains(name) || name.equals(LANTERN)) materials.put(name, GsonHelper.convertToString(one.getValue(), name));
+            else if (tier == 1) Constants.LOG.warn("The materials of the look {}: \"{}\" is unknown and does nothing", look, name);
+        }
+        if (json.has(MASTER) && tier == StallData.TIERS) materials.put("counter", GsonHelper.getAsString(json, MASTER));
+    }
+
+    @Nullable
+    private static BlockState lantern(ResourceLocation look, @Nullable String name) {
+        if (name == null) return null;
+        ResourceLocation id = ResourceLocation.tryParse(name);
+        if (id == null || !BuiltInRegistries.BLOCK.containsKey(id)) throw new JsonSyntaxException("lantern: there is no block \"" + name + "\"");
+        BlockState state = BuiltInRegistries.BLOCK.get(id).defaultBlockState();
+        if (!state.hasProperty(BlockStateProperties.HANGING)) throw new JsonSyntaxException("lantern: \"" + name + "\" is no lantern that can hang");
+        return state.setValue(BlockStateProperties.HANGING, true);
+    }
+
+    private static void exchange(ResourceLocation look, JsonObject model, JsonObject parts, Map<String, String> materials, Function<ResourceLocation, TextureAtlasSprite> sprites) {
+        JsonObject textures = GsonHelper.getAsJsonObject(model, "textures");
+        JsonArray elements = GsonHelper.getAsJsonArray(model, "elements");
+        for (Map.Entry<String, String> one : materials.entrySet()) {
+            ResourceLocation picture = ResourceLocation.tryParse(one.getValue());
+            if (picture == null) throw new JsonSyntaxException(one.getKey() + ": \"" + one.getValue() + "\" is no name of a picture");
+            SpriteContents contents = sprites.apply(picture).contents();
+            if (contents.name().equals(MissingTextureAtlasSprite.getLocation())) {
+                Constants.LOG.warn("The materials of the look {}: {}: there is no picture {} for blocks, the one of the market stall stays", look, one.getKey(), picture);
+                continue;
+            }
+            String key = "material_" + one.getKey();
+            boolean clear = isClear(contents), glows = picture.getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE) && GLOWING.contains(picture.getPath());
+            for (JsonElement number : GsonHelper.getAsJsonArray(parts, one.getKey(), new JsonArray())) {
+                JsonObject element = elements.get(number.getAsInt()).getAsJsonObject();
+                if (clear) element.addProperty("cutout", true);
+                if (glows) element.addProperty("glow", true);
+                for (Map.Entry<String, JsonElement> face : GsonHelper.getAsJsonObject(element, "faces").entrySet()) {
+                    JsonObject shown = face.getValue().getAsJsonObject();
+                    // Small things of the market stall show a single color out of a picture with many. Another picture is laid on as large as the face is.
+                    if (textures.get(GsonHelper.getAsString(shown, "texture")).getAsString().equals("tradescope:block/stall/parts")) shown.add("uv", wholePixels(element, face.getKey()));
+                    shown.addProperty("texture", key);
+                }
+            }
+            textures.addProperty(key, picture.toString());
+        }
+    }
+
+    private static JsonArray wholePixels(JsonObject element, String side) {
+        JsonArray from = GsonHelper.getAsJsonArray(element, "from"), to = GsonHelper.getAsJsonArray(element, "to");
+        int across = side.equals("east") || side.equals("west") ? 2 : 0, down = side.equals("up") || side.equals("down") ? 2 : 1;
+        JsonArray uv = new JsonArray();
+        uv.add(0);
+        uv.add(0);
+        for (int axis : new int[] {across, down}) uv.add(Math.min(16, Math.max(0.5, to.get(axis).getAsDouble() - from.get(axis).getAsDouble())));
+        return uv;
+    }
+
+    private static boolean isClear(SpriteContents contents) {
+        for (int x = 0; x < contents.width(); x++) for (int y = 0; y < contents.height(); y++) if (contents.isTransparent(0, x, y)) return true;
+        return false;
+    }
+
+    /** The lanterns this look has, as bright as the usual ones. */
+    public static List<StallForm.Lamp> lamps(StallData shown, List<StallForm.Lamp> lamps) {
+        BlockState lantern = lanterns.get(shown.visible().form().withSuffix("_" + shown.tier()));
+        return lantern == null ? lamps : lamps.stream().map(lamp -> lamp.block().hasProperty(BlockStateProperties.HANGING) ? new StallForm.Lamp(lantern, lamp.at()) : lamp).toList();
+    }
+}

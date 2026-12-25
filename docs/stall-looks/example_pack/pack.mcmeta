@@ -1,0 +1,10 @@
+{
+  "pack": {
+    "description": "Example: a look for market stalls of Tradescope",
+    "pack_format": 34,
+    "supported_formats": [
+      34,
+      48
+    ]
+  }
+}

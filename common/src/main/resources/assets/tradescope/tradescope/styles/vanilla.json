@@ -14,6 +14,8 @@
     "stall_sell_hotbar": "tradescope:textures/gui/styles/vanilla/stall_sell_hotbar.png",
     "stall_setup": "tradescope:textures/gui/styles/vanilla/stall_setup.png",
     "stall_setup_hotbar": "tradescope:textures/gui/styles/vanilla/stall_setup_hotbar.png",
+    "stall_look": "tradescope:textures/gui/styles/vanilla/stall_look.png",
+    "stall_look_hotbar": "tradescope:textures/gui/styles/vanilla/stall_look_hotbar.png",
     "filter": "nearest"
   },
   "sprites": {
@@ -53,6 +55,7 @@
     "field_text": "#FFFFFF",
     "field_muted": "#D0D0D0",
     "field_row": "#40FFFFFF",
+    "field_chosen": "#6E6E6E",
     "field_cost": "#FF8080",
     "field_gain": "#80FF80",
     "field_payout": "#80FF20",

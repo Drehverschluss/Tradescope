@@ -93,6 +93,7 @@ final class StallWireServer {
             owner.teleportTo(server.overworld(), -0.7, -60, 0.8, 0, 10);
             customer.teleportTo(server.overworld(), 1.7, -60, 0.8, 0, 10);
             Stalls.place(server.overworld(), MAIN, Direction.NORTH, StallData.NEW.withTier(3).withOwner(owner.getGameProfile()));
+            server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "tradescope look unlock Dev1 tradescope:end");
             var a = owner.getInventory();
             var b = customer.getInventory();
             a.setItem(9, new ItemStack(Items.IRON_INGOT, 64));
@@ -230,7 +231,7 @@ final class StallWireServer {
         SCRIPT.failures += Integer.parseInt(Wire.read(CRASHED).split(" ")[1]);
         SCRIPT.act("somebody who is offline", () -> {
             UUID id = server.getProfileCache().get("Dev1").orElseThrow().getId();
-            for (String command : List.of("tradescope stalls add Dev1 2", "tradescope stalls get Dev1")) server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command);
+            for (String command : List.of("tradescope stalls add Dev1 2", "tradescope stalls get Dev1", "tradescope look unlock Dev2 tradescope:nether")) server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command);
             SCRIPT.same("stalls for somebody who is offline", StallList.most(server, id), 5);
         });
         SCRIPT.step("two clients", 240_000, () -> {}, StallWireServer::both);
@@ -239,6 +240,7 @@ final class StallWireServer {
             before = everything();
             StallList list = StallList.of(server);
             SCRIPT.same("the owner still sells at one stall", list.count(server, player("Dev1").getUUID()), 1);
+            SCRIPT.same("the look after the crash", stall().look().data().visible().form(), LookTests.own("end"));
             SCRIPT.check("owner and level are still there: " + stall().look().data(), stall().look().data().isOwner(player("Dev1").getUUID()) && stall().progress().experience() > 70);
             Wire.write("again", "");
         });

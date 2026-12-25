@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.client.stall;
 
+import com.drehverschluss.tradescope.client.ClientLooks;
 import com.drehverschluss.tradescope.client.ClientMarkets;
 import com.drehverschluss.tradescope.client.ClientServices;
 import com.drehverschluss.tradescope.market.Area;
@@ -9,7 +10,6 @@ import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.stall.StallBlock;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallEntity;
-import com.drehverschluss.tradescope.stall.StallForm;
 import com.drehverschluss.tradescope.stall.StallItem;
 import com.drehverschluss.tradescope.stall.StallSpace;
 import com.drehverschluss.tradescope.stall.StallTrouble;
@@ -19,10 +19,10 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.Set;
 import javax.annotation.Nullable;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
@@ -39,6 +39,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -90,6 +91,7 @@ public final class StallPreview {
     @Nullable
     private static Ghost ghost;
     private static int turns;
+    private static Set<ResourceLocation> moving = Set.of();
 
     private StallPreview() {}
 
@@ -120,22 +122,15 @@ public final class StallPreview {
             return;
         }
         ItemStack stack = minecraft.player.getItemInHand(hand);
-        StallData data = StallItem.data(stack);
+        StallData data = ClientLooks.placed(StallItem.data(stack));
         Stalls.Spot spot = Stalls.spot(new BlockPlaceContext(minecraft.player, hand, stack, hit), turns);
         StallTrouble trouble = Stalls.check(minecraft.level, spot, data, minecraft.player, null);
         boolean same = last != null && last.spot.facing() == spot.facing() && last.data.equals(data);
         MarketRules.Known known = MarketRules.known(minecraft.level);
         Area area = known.areas().isEmpty() ? null : MarketRules.areaOf(known.areas(), spot);
         Optional<Component> land = ClientMarkets.problemAt(spot);
-        ghost = new Ghost(spot, data, trouble, trouble == null ? land : Optional.empty(), area == null || area.isPlot() ? 0 : known.free(), same ? last.parts : quads(data, spot.facing()));
-    }
-
-    private static List<List<BakedQuad>> quads(StallData data, Direction facing) {
-        var registries = Minecraft.getInstance().level.registryAccess();
-        StallData known = data.shownAs(StallForm.known(registries, data.form()));
-        List<List<BakedQuad>> parts = new ArrayList<>();
-        for (int part = 0; part < StallSpace.PARTS; part++) parts.add(StallModel.allQuads(known, StallForm.tier(registries, known).lamps(), facing, part));
-        return parts;
+        ghost = new Ghost(spot, data, trouble, trouble == null ? land : Optional.empty(), area == null || area.isPlot() ? 0 : known.free(), same ? last.parts : StallModel.parts(data, spot.facing()));
+        if (!same) moving = MovingPictures.of(ghost.parts.stream().flatMap(List::stream).toList());
     }
 
     // ---------------------------------------------------------------- in the world
@@ -152,6 +147,7 @@ public final class StallPreview {
         Stalls.Spot way = shown.trouble != null ? shown.trouble.way() : shown.free > 0 && shown.fits() ? shown.spot : null;
         if (way != null) MarketGround.way(pose, buffers, way, shown.free, shown.fits() ? MarketGround.WHITE : RED);
         int color = shown.fits() ? GREEN : RED;
+        MovingPictures.keepMoving(moving);
         // Depth first, so nothing inside of the stall shines through.
         for (RenderType layer : new RenderType[] {Layers.DEPTH, Layers.COLOR}) {
             VertexConsumer consumer = buffers.getBuffer(layer);
@@ -189,7 +185,7 @@ public final class StallPreview {
         LevelRenderer.renderLineBox(pose, lines, box, (color >> 16 & 255) / 255F, (color >> 8 & 255) / 255F, (color & 255) / 255F, 1);
     }
 
-    /** The outline of a standing stall shows all of it, not the one part below the crosshair. */
+    /** The outline of a standing stall shows all of it, not the one part below the crosshair. It is only there where a click does something: on whoever stands behind the counter. */
     public static void highlight(RenderHighlightEvent.Block event) {
         Minecraft minecraft = Minecraft.getInstance();
         BlockPos pos = event.getTarget().getBlockPos();
@@ -197,10 +193,11 @@ public final class StallPreview {
         if (!state.is(Stalls.block)) return;
         StallEntity stall = Stalls.find(minecraft.level, pos, state);
         if (stall == null) return;
+        event.setCanceled(true);
+        if (!stall.isMeantAt(event.getTarget().getLocation())) return;
         Vec3 eye = event.getCamera().getPosition();
         BlockPos main = stall.getBlockPos();
         LevelRenderer.renderShape(event.getPoseStack(), event.getMultiBufferSource().getBuffer(RenderType.lines()), stall.tier().outline(stall.look().data(), state.getValue(StallBlock.FACING)), main.getX() - eye.x, main.getY() - eye.y, main.getZ() - eye.z, 0, 0, 0, 0.4F);
-        event.setCanceled(true);
     }
 
     // ---------------------------------------------------------------- on the screen

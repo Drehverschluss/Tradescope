@@ -177,13 +177,24 @@ final class MarketWireServer {
         remove(own);
     }
 
-    private static void opens(String name, BlockPos ground, String screen, String what) {
-        stand(name, ground, ItemStack.EMPTY, 1.73, 0.15); // at the counter, below it is nothing on the first level
+    /** An empty stall opens at its counter. Below it is nothing on the first level. */
+    private static void opens(String name, BlockPos ground, String window, String what) {
+        clicks(name, ground, 1.73, 0.15, window, what);
+    }
+
+    /** With somebody behind it the counter does nothing, only whoever stands there. */
+    private static void opensAtOwner(String name, BlockPos ground, String window, String what) {
+        clicks(name, ground, 1.73, 0.15, "none", what + ", at the counter");
+        clicks(name, ground, 2.5, 0.65, window, what);
+    }
+
+    private static void clicks(String name, BlockPos ground, double up, double south, String window, String what) {
+        stand(name, ground, ItemStack.EMPTY, up, south);
         S.act("sees", () -> TestMod.LOG.info("[INFO] {} is {}", name, answer));
         order(name, "click");
         S.pause(10);
         order(name, "screen");
-        S.act("window", () -> S.same(what + ", " + name + ": the window", answer, screen));
+        S.act("window", () -> S.same(what + ", " + name + ": the window", answer, window));
         order(name, "close");
         leave(name);
     }
@@ -263,8 +274,8 @@ final class MarketWireServer {
             server.getPlayerList().getOps().remove(player("Dev1").getGameProfile());
             server.getPlayerList().getOps().add(new ServerOpListEntry(new GameProfile(UUIDUtil.createOfflinePlayerUUID("Admin"), "Admin"), 4, false)); // without any operator nothing is protected
         });
-        opens("Dev1", middle.offset(-3, 0, 1), "TradeScreen", "a customer at the protected spawn");
-        opens("Dev2", middle.offset(-3, 0, 1), "StallScreen", "the owner at the protected spawn");
+        opensAtOwner("Dev1", middle.offset(-3, 0, 1), "TradeScreen", "a customer at the protected spawn");
+        opensAtOwner("Dev2", middle.offset(-3, 0, 1), "StallScreen", "the owner at the protected spawn");
     }
 
     /** With real commands and a click on the word in the chat. */

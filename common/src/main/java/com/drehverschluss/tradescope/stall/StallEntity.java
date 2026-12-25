@@ -1,6 +1,8 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.look.LookUnlocks;
+import com.drehverschluss.tradescope.look.Looks;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.FtbTeams;
 import com.mojang.authlib.GameProfile;
@@ -15,6 +17,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -59,6 +62,10 @@ public class StallEntity extends BlockEntity {
     /** Looked up once: a stall that was cleared away does not stand in the world any more. */
     @Nullable
     private Boolean stale;
+    /** An operator has given it a look that its owner has not unlocked. */
+    private boolean lookGranted;
+    /** {@link Looks#version} this stall was shown with the last time, 0 before that. */
+    private int looks;
     /** All parts are away, only the villager is still to be set free. */
     private boolean collapsed;
     /** Counts every change, so open windows know when to look again. */
@@ -70,6 +77,15 @@ public class StallEntity extends BlockEntity {
 
     public Look look() {
         return look;
+    }
+
+    /**
+     * Only at the main part. If a stall turns or another one takes its place, a client hears about all of it at once, and where the main part was is another part then. The
+     * game asks here whether it can go on with the old one, otherwise a second owner and flames without a stall would stay.
+     */
+    @Override
+    public boolean isValidBlockState(BlockState state) {
+        return super.isValidBlockState(state) && state.getValue(StallBlock.PART) == StallSpace.MAIN;
     }
 
     public Direction facing() {
@@ -148,6 +164,7 @@ public class StallEntity extends BlockEntity {
     void moveFrom(StallEntity old) {
         id = old.id();
         progress = old.progress;
+        lookGranted = old.lookGranted;
         shop.adopt(old.shop);
         movedAt = old.movedAt;
         if (old.worker == null) return;
@@ -235,6 +252,51 @@ public class StallEntity extends BlockEntity {
         world.sendParticles(ParticleTypes.HAPPY_VILLAGER, middle.x, worldPosition.getY() + 1.8, middle.z, 40, 1.2, 1, 1.2, 0);
     }
 
+    // ---------------------------------------------------------------- how it looks
+
+    /** Everything else stays as it is, also what lies in it. @param granted by an operator, for an owner who has not unlocked it */
+    void chooseLook(Optional<ResourceLocation> look, boolean granted) {
+        lookGranted = granted;
+        StallData data = look().data().withLook(look);
+        if (!data.equals(look().data())) setData(data);
+        else setChanged();
+    }
+
+    /** Its owner does not have this look any more, or somebody else owns it now: a market stall. A look whose files are missing is kept, it may come back. */
+    public void checkLook() {
+        UUID owner = owner();
+        ResourceLocation id = look.data.look().orElse(null);
+        if (id != null && owner != null && !lookGranted && Looks.isThere(id) && !LookUnlocks.has(level.getServer(), owner, id)) chooseLook(Optional.empty(), false);
+    }
+
+    /** The files of the looks were read again, or this stall was not loaded while they changed. */
+    private void refreshLook() {
+        boolean known = looks != 0;
+        looks = Looks.version();
+        if (look.data.look().isEmpty() && !known) return;
+        shine();
+        level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
+        if (look.data.look().isPresent()) StallSpace.free(this);
+    }
+
+    /** Can somebody be seen behind the counter? Not if there is nobody, or if what is known about the merchant cannot be read, or if this look has no place for one. */
+    public boolean isSomebodyThere() {
+        return switch (look.data.keeper()) {
+            case NOBODY -> false;
+            case OWNER -> look.data.owner().isPresent() && tier().keeper().isPresent();
+            case VILLAGER -> look.worker.isPresent() && tier().keeper().isPresent();
+            case MERCHANT -> tier().hasFigure();
+        };
+    }
+
+    /**
+     * Does a click at this point of the world want something from the stall? Only one on whoever stands behind the counter, otherwise it would open while somebody only builds or
+     * walks around there. Without anybody all of it counts. The same answer on both sides.
+     */
+    public boolean isMeantAt(Vec3 point) {
+        return !isSomebodyThere() || tier().isAtKeeper(look.data, facing(), point.subtract(Vec3.atLowerCornerOf(worldPosition)));
+    }
+
     /** Only while it is in a world. */
     public StallForm.Tier tier() {
         return StallForm.tier(level.registryAccess(), look.data);
@@ -271,6 +333,7 @@ public class StallEntity extends BlockEntity {
             return;
         }
         long time = level.getGameTime() + pos.asLong();
+        if (stall.looks != Looks.version() && stall.isWhole()) stall.refreshLook();
         if (stall.worker != null) stall.worker.tick((ServerLevel) level);
         if (time % 20 == 0 && candlesWanted(level) != stall.look.candles && stall.isWhole()) {
             stall.look = new Look(stall.look.data, candlesWanted(level), stall.look.worker);
@@ -278,6 +341,7 @@ public class StallEntity extends BlockEntity {
         }
         if (time % 100 != 0) return;
         stall.recognizeOwner();
+        stall.checkLook();
         StallList.note(stall);
         Clearing.look(stall);
     }
@@ -309,7 +373,9 @@ public class StallEntity extends BlockEntity {
     /** The light every part gives. */
     static int[] light(Level level, StallData data) {
         int[] light = new int[StallSpace.PARTS];
-        for (StallForm.Lamp lamp : StallForm.tier(level.registryAccess(), data).lamps())
+        StallForm.Tier tier = StallForm.tier(level.registryAccess(), data);
+        if (data.light() != StallData.Light.OFF) for (StallForm.Light one : tier.lights()) light[one.part()] = Math.max(light[one.part()], one.level());
+        for (StallForm.Lamp lamp : tier.lamps())
             if (burns(data.light(), candlesWanted(level), lamp)) light[lamp.part()] = Math.max(light[lamp.part()], lamp.shown(true).getLightEmission());
         return light;
     }
@@ -348,6 +414,7 @@ public class StallEntity extends BlockEntity {
         tag.put("shop", shop.save(registries));
         if (id != null) tag.putUUID("number", id); // "id" is the kind of block for the game
         if (worker != null) tag.put("worker", worker.save());
+        if (lookGranted) tag.putBoolean("look_granted", true);
     }
 
     /** All that somebody without an open window ever gets to know. */
@@ -383,6 +450,7 @@ public class StallEntity extends BlockEntity {
         progress = tag.contains("progress") ? StallProgress.CODEC.parse(NbtOps.INSTANCE, tag.get("progress")).resultOrPartial(Constants.LOG::error).orElse(null) : null;
         shop.load(tag.getCompound("shop"), registries);
         id = tag.hasUUID("number") ? tag.getUUID("number") : null;
+        lookGranted = tag.getBoolean("look_granted");
         version++;
         if (level != null && level.isClientSide) Stalls.onShown.accept(this);
     }
@@ -391,7 +459,7 @@ public class StallEntity extends BlockEntity {
     public CompoundTag saveForClone(boolean moves, HolderLookup.Provider registries) {
         CompoundTag tag = new CompoundTag();
         if (moves) saveForWorld(tag, registries);
-        else saveLook(tag, StallData.NEW.withForm(look.data.form()).withTier(look.data.tier()).withLight(look.data.light()), registries);
+        else saveLook(tag, StallData.NEW.withForm(look.data.form()).withTier(look.data.tier()).withLight(look.data.light()).withLook(look.data.look()), registries);
         return tag;
     }
 

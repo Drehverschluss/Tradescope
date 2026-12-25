@@ -1,0 +1,7 @@
+{
+  "name": "tradescope.look.end",
+  "hint": "tradescope.look.end.hint",
+  "done": "tradescope.look.end.done",
+  "order": 20,
+  "unlock": { "advancement": "minecraft:end/kill_dragon" }
+}

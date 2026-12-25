@@ -196,16 +196,18 @@ final class StallTests {
     private static void everyForm(Scene scene) {
         Registry<StallForm> forms = scene.level.registryAccess().registryOrThrow(StallForm.REGISTRY);
         List<ResourceLocation> own = forms.keySet().stream().filter(form -> form.getNamespace().equals(Constants.MOD_ID)).sorted().toList();
-        same(own.size(), 15, "forms");
+        same(own.size(), 18, "forms"); // 15 for merchants, 3 looks
         JsonObject english = resource("assets/tradescope/lang/en_us.json"), german = resource("assets/tradescope/lang/de_de.json");
         String atlas = everyAtlas();
         for (ResourceLocation id : own) {
             String name = id.toLanguageKey("stall_form");
+            boolean look = !StallForm.all(scene.level.registryAccess()).contains(id);
+            if (look) name = "tradescope.look." + id.getPath();
             check(english.has(name) && german.has(name), "no name for " + id);
             same(forms.get(id).tiers().size(), StallData.TIERS, "levels of " + id);
             for (int tier = 1; tier <= StallData.TIERS; tier++) {
                 String what = id + " " + tier;
-                StallData data = StallData.NEW.withForm(id).withTier(tier).withLight(StallData.Light.ON);
+                StallData data = (look ? StallData.NEW.withLook(java.util.Optional.of(id)) : StallData.NEW.withForm(id)).withTier(tier).withLight(StallData.Light.ON);
                 StallForm.Tier size = StallForm.tier(scene.level.registryAccess(), data);
                 AABB whole = size.whole(data, Direction.NORTH).bounds();
                 check(whole.minX >= -1 && whole.maxX <= 2 && whole.minY >= 0 && whole.maxY <= 5 && whole.minZ >= 0 && whole.maxZ <= 2, what + " reaches out of its room: " + whole);
@@ -246,7 +248,7 @@ final class StallTests {
         // Whoever clicks somebody behind the counter means the stall, but they stop nobody.
         if (size.keeper().isEmpty()) return;
         Vec3 head = size.keeper().get().add(0, 26, 0);
-        for (StallData.Keeper keeper : new StallData.Keeper[] {StallData.Keeper.VILLAGER, StallData.Keeper.OWNER}) for (Direction facing : Direction.Plane.HORIZONTAL) {
+        for (StallData.Keeper keeper : data.showsLook() ? new StallData.Keeper[] {StallData.Keeper.OWNER} : new StallData.Keeper[] {StallData.Keeper.VILLAGER, StallData.Keeper.OWNER}) for (Direction facing : Direction.Plane.HORIZONTAL) {
             StallData with = data.withKeeper(keeper);
             Vec3 at = com.drehverschluss.tradescope.stall.StallSpace.toWorld(facing, head.x, head.y, head.z);
             boolean aimed = false;

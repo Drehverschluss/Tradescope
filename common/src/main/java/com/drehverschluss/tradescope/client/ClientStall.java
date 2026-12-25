@@ -3,6 +3,7 @@ package com.drehverschluss.tradescope.client;
 import com.drehverschluss.tradescope.client.screen.StallScreen;
 import com.drehverschluss.tradescope.network.StallAccess;
 import com.drehverschluss.tradescope.network.TraderState;
+import com.drehverschluss.tradescope.network.stall.LookChoice;
 import com.drehverschluss.tradescope.network.stall.StallGoods;
 import com.drehverschluss.tradescope.network.stall.StallItem;
 import com.drehverschluss.tradescope.network.stall.StallRequest;
@@ -30,6 +31,7 @@ import java.util.Optional;
 import java.util.Set;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.ItemStack;
@@ -39,6 +41,8 @@ import net.minecraft.world.item.trading.MerchantOffers;
 public final class ClientStall {
     private static WeakReference<OwnStallMenu> menu = new WeakReference<>(null);
     private static StallView view;
+    private static WeakReference<StallMenu> boughtAt = new WeakReference<>(null);
+    private static Optional<ResourceLocation> look = Optional.empty();
     /** Number of the last request of this window. */
     private static int asked;
     /** Recipes may be in front of it when an answer comes. */
@@ -75,7 +79,14 @@ public final class ClientStall {
             offers.add(row.buys() ? ExactOffer.wants(row.mark(), item, row.price(), row.uses()) : ExactOffer.sells(row.mark(), item, row.price(), row.uses()));
         }
         stall.known.keySet().retainAll(marks);
+        boughtAt = new WeakReference<>(stall);
+        look = goods.look();
         ClientTrading.receive(new TraderState(goods.containerId(), goods.revision(), goods.reason(), offers, 0, 0, TradeReason.REROLL_NOT_VILLAGER, Set.of(), infos, false, goods.mayKeep() ? StallAccess.IN_CREATIVE : StallAccess.NONE, goods.update()));
+    }
+
+    /** The look its owner has chosen, for the window of a customer. */
+    public static Optional<ResourceLocation> look(MerchantMenu of) {
+        return boughtAt.get() == of ? look : Optional.empty();
     }
 
     static StallTrade trade(MerchantMenu with, int revision, List<TradeLine> lines) {
@@ -139,6 +150,10 @@ public final class ClientStall {
     public static int save(OwnStallMenu with, int row, long mark, ItemStack item, int amount, List<ItemStack> price) {
         Services.NETWORK.sendToServer(new StallSave(with.containerId, ++asked, row, mark, item, amount, price));
         return asked;
+    }
+
+    public static void chooseLook(OwnStallMenu with, ResourceLocation look) {
+        Services.NETWORK.sendToServer(new LookChoice(with.containerId, ++asked, look));
     }
 
     public static int write(OwnStallMenu with, StallText text) {

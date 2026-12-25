@@ -1,9 +1,13 @@
 package com.drehverschluss.tradescope.stall;
 
+import com.drehverschluss.tradescope.look.Look;
+import com.drehverschluss.tradescope.look.LookUnlocks;
+import com.drehverschluss.tradescope.look.Looks;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.ChatNotes;
 import com.drehverschluss.tradescope.server.Land;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.ChatFormatting;
 import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.network.chat.Component;
@@ -38,6 +42,10 @@ public class StallItem extends BlockItem {
         if (player == null || Services.PLATFORM.isMachine(player)) return InteractionResult.FAIL; // a stall needs an owner
         ItemStack stack = context.getItemInHand();
         StallData data = data(stack).withOwner(player.getGameProfile()).withKeeper(StallData.Keeper.NOBODY);
+        // Whoever does not have its look gets a market stall. Only the server knows for sure, the client shows it the same way.
+        boolean mine = data.look().isEmpty() || !(player instanceof ServerPlayer placing) || LookUnlocks.has(placing.server, placing.getUUID(), data.look().get()) || !Looks.isThere(data.look().get());
+        boolean granted = !mine && player.isCreative() && Stalls.isOperator(player);
+        if (!mine && !granted) data = data.withLook(Optional.empty());
         Stalls.Spot spot = Stalls.spot(context, Stalls.turns(player));
         // The client shows the reason below the crosshair all the time.
         if (Stalls.check(level, spot, data, player, null) != null) return InteractionResult.FAIL;
@@ -48,7 +56,8 @@ public class StallItem extends BlockItem {
             ChatNotes.tell((ServerPlayer) player, "stall " + refusal.reason(), text.copy().withStyle(ChatFormatting.YELLOW));
             return InteractionResult.FAIL; // it stays in the hand
         }
-        Stalls.place(level, spot.main(), spot.facing(), data, stack.get(StallProgress.COMPONENT));
+        StallEntity stall = Stalls.place(level, spot.main(), spot.facing(), data, stack.get(StallProgress.COMPONENT));
+        if (granted) stall.chooseLook(data.look(), true);
         if (player instanceof ServerPlayer placing) CriteriaTriggers.PLACED_BLOCK.trigger(placing, spot.main(), stack);
         level.playSound(null, spot.main(), SoundType.WOOD.getPlaceSound(), SoundSource.BLOCKS, 1, 0.8F);
         level.gameEvent(player, GameEvent.BLOCK_PLACE, spot.main());
@@ -67,6 +76,8 @@ public class StallItem extends BlockItem {
         super.appendHoverText(stack, context, lines, flag);
         StallData data = data(stack);
         lines.add(Component.translatable("tradescope.stall.item.tier", data.tier(), Component.translatable("merchant.level." + data.tier())).withStyle(ChatFormatting.GRAY));
+        Look look = data.showsLook() ? Looks.get(data.look().get()) : null;
+        if (look != null) lines.add(Component.translatable("tradescope.look.item", look.name()).withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable("tradescope.stall.item.light", Component.translatable("tradescope.stall.light." + data.light().getSerializedName())).withStyle(ChatFormatting.GRAY));
         if (data.owner().isPresent()) lines.add(Component.translatable("tradescope.stall.item.owner", data.ownerName()).withStyle(ChatFormatting.GRAY));
     }

@@ -27,6 +27,7 @@ import net.minecraft.client.resources.model.Material;
 import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
@@ -83,6 +84,7 @@ public final class StallModel extends BakedModelWrapper<BakedModel> {
                 Constants.LOG.error("The look of a stall could not be read: {}", file.getKey(), e);
             }
         }
+        StallMaterials.bake(Minecraft.getInstance().getResourceManager(), sprites, stalls);
         StallGeometry.setAll(stalls);
         event.getModels().computeIfPresent(ModelResourceLocation.inventory(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, Stalls.NAME)), (id, original) -> new StallItemModel(original));
         StallModel model = null;
@@ -114,6 +116,16 @@ public final class StallModel extends BakedModelWrapper<BakedModel> {
             lamps.add(new Lamp(shown, Minecraft.getInstance().getBlockRenderer().getBlockModel(shown), middle.subtract(0.5, 0, 0.5).toVector3f()));
         }
         return lamps;
+    }
+
+    /** The whole stall outside of a chunk. */
+    public static List<List<BakedQuad>> parts(StallData data, Direction facing) {
+        RegistryAccess registries = Minecraft.getInstance().level.registryAccess();
+        StallData known = StallForm.shown(registries, data);
+        List<StallForm.Lamp> lamps = StallMaterials.lamps(known, StallForm.tier(registries, known).lamps());
+        List<List<BakedQuad>> parts = new ArrayList<>();
+        for (int part = 0; part < StallSpace.PARTS; part++) parts.add(allQuads(known, lamps, facing, part));
+        return parts;
     }
 
     /** Everything of one part outside of a chunk: for the preview and the item. */

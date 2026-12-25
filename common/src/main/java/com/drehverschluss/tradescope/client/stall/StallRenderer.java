@@ -14,17 +14,10 @@ import java.util.WeakHashMap;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.model.PlayerModel;
-import net.minecraft.client.model.geom.ModelLayers;
-import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.resources.DefaultPlayerSkin;
-import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.network.chat.Component;
@@ -51,20 +44,13 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
     private static final double NAME_DISTANCE = 6;
     /** Blocks per pixel of the letters, and the height of a line of the sign. */
     private static final float LETTERS = 0.025F, LINE = 10 * LETTERS;
-    private final PlayerModel<AbstractClientPlayer> wide, slim;
+    private final OwnerFigure owner;
     private final Font font;
     private final Map<StallEntity, Sight> sights = new WeakHashMap<>();
 
     public StallRenderer(BlockEntityRendererProvider.Context context) {
-        wide = figure(context, false);
-        slim = figure(context, true);
+        owner = new OwnerFigure(context.getModelSet());
         font = context.getFont();
-    }
-
-    private static PlayerModel<AbstractClientPlayer> figure(BlockEntityRendererProvider.Context context, boolean slim) {
-        PlayerModel<AbstractClientPlayer> model = new PlayerModel<>(context.bakeLayer(slim ? ModelLayers.PLAYER_SLIM : ModelLayers.PLAYER), slim);
-        model.young = false;
-        return model;
     }
 
     @Override
@@ -87,16 +73,12 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
         if (worker != null && sight.figure && looksAt(stall, place)) name(stall, worker.title(), place, eye.subtract(Vec3.atLowerCornerOf(stall.getBlockPos())), pose, buffers, light);
     }
 
-    /** Like a player, without armor and cape, standing as in the model file. */
+    /** Standing as in the model file. */
     private void figure(StallEntity stall, ResolvableProfile owner, Vec3 place, PoseStack pose, MultiBufferSource buffers) {
-        PlayerSkin skin = owner.id().isPresent() ? Minecraft.getInstance().getSkinManager().getInsecureSkin(owner.gameProfile()) : DefaultPlayerSkin.get(owner.gameProfile());
         pose.pushPose();
         pose.translate(place.x, place.y, place.z);
         pose.mulPose(Axis.YP.rotationDegrees(180 - stall.facing().toYRot()));
-        pose.scale(-1, -1, 1);
-        pose.translate(0, -1.501F, 0);
-        int light = lightAt(stall, place);
-        (skin.model() == PlayerSkin.Model.SLIM ? slim : wide).renderToBuffer(pose, buffers.getBuffer(RenderType.entityTranslucent(skin.texture())), light, OverlayTexture.NO_OVERLAY);
+        this.owner.draw(owner, pose, buffers, lightAt(stall, place), -1);
         pose.popPose();
     }
 
@@ -130,7 +112,7 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
 
     // ---------------------------------------------------------------- the name of a merchant
 
-    /** The crosshair is on the villager or on its stall, and near enough. */
+    /** The crosshair is on the villager, and near enough. */
     private static boolean looksAt(StallEntity stall, Vec3 place) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.getCameraEntity() == null || !Minecraft.renderNames() || ClientServices.CLIENT.stallNameDistance() == 0) return false;
@@ -138,7 +120,7 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
         if (eye.distanceTo(feet.add(0, 1.6, 0)) > NAME_DISTANCE) return false;
         if (minecraft.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) {
             BlockState state = stall.getLevel().getBlockState(hit.getBlockPos());
-            if (state.is(Stalls.block)) return Stalls.find(stall.getLevel(), hit.getBlockPos(), state) == stall;
+            if (state.is(Stalls.block)) return Stalls.find(stall.getLevel(), hit.getBlockPos(), state) == stall && stall.isMeantAt(hit.getLocation());
         }
         return new AABB(feet.x - 0.35, feet.y + 0.9, feet.z - 0.35, feet.x + 0.35, feet.y + 2.1, feet.z + 0.35).clip(eye, eye.add(minecraft.getCameraEntity().getViewVector(1).scale(NAME_DISTANCE))).isPresent();
     }
