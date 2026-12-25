@@ -36,20 +36,22 @@ final class ConstructionTests {
     /** Every model of Tradescope, by its name. */
     private static Map<String, List<Thing>> models() {
         Map<String, List<Thing>> models = new TreeMap<>();
-        Path folder = net.neoforged.fml.ModList.get().getModFileById("tradescope").getFile().findResource("assets", "tradescope", "tradescope", "stalls");
-        try (Stream<Path> files = Files.list(folder)) {
-            for (Path file : files.toList()) {
-                JsonObject json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
-                Map<String, String> pictures = new HashMap<>();
-                for (Map.Entry<String, JsonElement> one : json.getAsJsonObject("textures").entrySet()) pictures.put(one.getKey(), one.getValue().getAsString());
-                List<Thing> things = new ArrayList<>(Construction.things(json.getAsJsonArray("elements"), pictures));
-                if (json.has("moving")) for (int i = 0; i < json.getAsJsonArray("moving").size(); i++) things.add(new Thing(i, 60, Kind.GROUP));
-                models.put(file.getFileName().toString().replace(".json", ""), things);
+        for (String mod : new String[] {"tradescope", "morevillagers"}) {
+            Path folder = net.neoforged.fml.ModList.get().getModFileById("tradescope").getFile().findResource("assets", mod, "tradescope", "stalls");
+            try (Stream<Path> files = Files.list(folder)) {
+                for (Path file : files.toList()) {
+                    JsonObject json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+                    Map<String, String> pictures = new HashMap<>();
+                    for (Map.Entry<String, JsonElement> one : json.getAsJsonObject("textures").entrySet()) pictures.put(one.getKey(), one.getValue().getAsString());
+                    List<Thing> things = new ArrayList<>(Construction.things(json.getAsJsonArray("elements"), pictures));
+                    if (json.has("moving")) for (int i = 0; i < json.getAsJsonArray("moving").size(); i++) things.add(new Thing(i, 60, Kind.GROUP));
+                    models.put((mod.equals("tradescope") ? "" : "mv_") + file.getFileName().toString().replace(".json", ""), things);
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
         }
-        same("models", 95, models.size());
+        same("models", 145, models.size());
         return models;
     }
 
@@ -64,7 +66,7 @@ final class ConstructionTests {
                 ways++;
             }
         }
-        same("ways", 152, ways);
+        same("ways", 232, ways);
         way("market to end", models.get("market_5"), models.get("end_5"), true);
         way("turned", models.get("nether_5"), models.get("nether_5"), false);
     }

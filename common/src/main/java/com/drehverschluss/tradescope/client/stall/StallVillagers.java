@@ -49,7 +49,7 @@ public final class StallVillagers {
         villager.yHeadRotO = ahead + head.yawBefore;
         villager.setXRot(head.pitch);
         villager.xRotO = head.pitchBefore;
-        Minecraft.getInstance().getEntityRenderDispatcher().render(villager, place.x, place.y, place.z, ahead, partialTick, pose, buffers, light);
+        ShaderBlocks.asOne(buffers, () -> Minecraft.getInstance().getEntityRenderDispatcher().render(villager, place.x, place.y, place.z, ahead, partialTick, pose, buffers, light));
     }
 
     /** Only the head turns, as fast as the one of a villager in the world. */

@@ -132,11 +132,11 @@ public final class StallMotions {
         State state = STATES.get(stall);
         if (state == null || state.parts != parts) STATES.put(stall, state = new State(parts, stall.getBlockPos(), stall.controls()));
         VertexConsumer solid = buffers.getBuffer(ClientServices.CLIENT.movingLayer(false)), cutout = buffers.getBuffer(ClientServices.CLIENT.movingLayer(true));
-        draw(state, stall.getLevel(), stall.getBlockPos(), stall.facing(), stall.look().data(), distance, true, partialTick, pose.last().pose(), solid, cutout, null);
+        draw(state, stall.getLevel(), stall.getBlockPos(), stall.facing(), stall.look(), distance, true, partialTick, pose.last().pose(), solid, cutout, null);
     }
 
     /** @param runs otherwise its clock stands, @param place from the corner of the main part to where it is drawn */
-    static void draw(State state, Level level, BlockPos main, Direction facing, StallData data, double distance, boolean runs, float partialTick, Matrix4f place, VertexConsumer solid, VertexConsumer cutout, @Nullable MovingParts.Growth growth) {
+    static void draw(State state, Level level, BlockPos main, Direction facing, StallEntity.Look look, double distance, boolean runs, float partialTick, Matrix4f place, VertexConsumer solid, VertexConsumer cutout, @Nullable MovingParts.Growth growth) {
         MovingParts parts = state.parts;
         int most = ClientServices.CLIENT.stallMotionDistance();
         boolean near = most > 0 && distance <= most;
@@ -149,7 +149,7 @@ public final class StallMotions {
         Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         boolean fromEye = Math.abs(place.m30() + eye.x - main.getX()) < 0.05 && Math.abs(place.m31() + eye.y - main.getY()) < 0.05 && Math.abs(place.m32() + eye.z - main.getZ()) < 0.05
             && place.m00() > 0.99F && place.m11() > 0.99F && place.m22() > 0.99F && !ShaderBlocks.mayBeShadow();
-        parts.draw(solid, cutout, TO_WORLD[facing.get2DDataValue()], place, shades(level, facing), data.keeper() == StallData.Keeper.MERCHANT, data.light() == StallData.Light.OFF, lights(state, level, main, facing), growth, fromEye);
+        parts.draw(solid, cutout, TO_WORLD[facing.get2DDataValue()], place, shades(level, facing), look.data().keeper() == StallData.Keeper.MERCHANT, look.shine(), lights(state, level, main, facing), growth, fromEye);
     }
 
     private static MovingParts.Shades shades(Level level, Direction wanted) {

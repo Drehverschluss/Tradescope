@@ -262,6 +262,14 @@ final class ModelChecks {
             used.addAll(own);
             if (own.size() > 1 && own.stream().map(number -> ModelCheck.picture(model, number)).anyMatch(picture -> picture != null && picture.game() != null && picture.game().getNamespace().equals("minecraft") && ModelConverter.GLOW.containsKey(picture.game().getPath())))
                 findings.problem("glow_mixed", ModelCheck.part(cube));
+            if (ModelConverter.glow(model, cube) != null) for (int number : own) {
+                Picture picture = ModelCheck.picture(model, number);
+                Integer dark = picture == null ? null : ModelConverter.darkOf(model, picture);
+                if (dark == null) continue;
+                used.add(dark);
+                Picture other = model.pictures.get(dark);
+                if (picture.image() != null && other.image() != null && (picture.image().getWidth() != other.image().getWidth() || picture.image().getHeight() != other.image().getHeight())) findings.problem("dark_picture", other.name(), picture.name());
+            }
             for (Face face : cube.faces().values()) if (face.rotation() % 90 != 0) findings.problem("picture_turned", ModelCheck.part(cube));
         }
         boolean unknown = false;

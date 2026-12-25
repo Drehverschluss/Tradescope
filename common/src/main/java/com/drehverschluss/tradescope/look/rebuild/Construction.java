@@ -165,7 +165,7 @@ public final class Construction {
             all.putString(face.getKey() + " " + textures.getOrDefault(texture, texture), StandardCharsets.UTF_8).putInt(GsonHelper.getAsInt(shown, "rotation", 0));
             put(all, shown, "uv");
         }
-        for (String flag : new String[] {"cutout", "glow", "flame"}) all.putBoolean(GsonHelper.getAsBoolean(json, flag, false));
+        for (String flag : new String[] {"cutout", "glow", "night", "flame"}) all.putBoolean(GsonHelper.getAsBoolean(json, flag, false));
         return all.hash().asLong();
     }
 

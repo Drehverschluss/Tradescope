@@ -6,6 +6,7 @@ import com.drehverschluss.tradescope.look.motion.Motion.Animation;
 import com.drehverschluss.tradescope.look.motion.MotionClock;
 import com.drehverschluss.tradescope.look.motion.Places;
 import com.drehverschluss.tradescope.look.motion.Pose;
+import com.drehverschluss.tradescope.stall.Shine;
 import com.drehverschluss.tradescope.stall.StallSpace;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -42,8 +43,12 @@ import org.joml.Vector3f;
  * face looks right now and without steps, so a wing is as bright as the dragon beside it and changes smoothly.
  */
 public final class MovingParts {
-    /** @param at corners, @param uv on the atlas, @param side where it looks, all as long as its group stands at rest, in pixels. @param place where its light comes from, see {@link #places} */
-    private record Face(int part, float[] at, float[] uv, float[] side, TextureAtlasSprite sprite, boolean cutout, boolean figure, boolean glow, boolean flame, int place) {}
+    /** @param at corners, @param uv on the atlas, @param darkUv the same while it does not shine, @param side where it looks, all as long as its group stands at rest, in pixels. @param place where its light comes from, see {@link #places} */
+    private record Face(int part, float[] at, float[] uv, float[] darkUv, float[] side, TextureAtlasSprite sprite, TextureAtlasSprite dark, boolean cutout, boolean figure, boolean glow, boolean night, boolean flame, int place) {
+        boolean shines(Shine shine) {
+            return glow && shine.lights(night);
+        }
+    }
 
     /** How bright faces are that look along an axis of the stall, as the world says. {@code still}: those that shine. */
     public record Shades(float x, float up, float down, float z, float still) {
@@ -85,7 +90,7 @@ public final class MovingParts {
     public record Growth(double[] size, double[] lift) {}
 
     /** Throws if something is wrong with the groups or faces. If only the animations are wrong, everything stands still and the log says why. */
-    MovingParts(ResourceLocation name, JsonObject json, Map<String, TextureAtlasSprite> textures) {
+    MovingParts(ResourceLocation name, JsonObject json, Map<String, TextureAtlasSprite> textures, Map<String, TextureAtlasSprite> dark) {
         Motion parts = Motion.parts(GsonHelper.getAsJsonArray(json, "moving"));
         try {
             parts = parts.with(GsonHelper.getAsJsonArray(json, "animations", new JsonArray()));
@@ -95,7 +100,7 @@ public final class MovingParts {
         motion = parts;
         pose = new Pose(motion).rest().finish();
         List<Integer> found = new ArrayList<>();
-        for (int part = 0; part < motion.parts.size(); part++) for (JsonElement element : motion.parts.get(part).elements()) read(part, GsonHelper.convertToJsonObject(element, "element"), textures, found);
+        for (int part = 0; part < motion.parts.size(); part++) for (JsonElement element : motion.parts.get(part).elements()) read(part, GsonHelper.convertToJsonObject(element, "element"), textures, dark, found);
         places = found.stream().mapToInt(place -> place).toArray();
         moving = MovingPictures.ofSprites(faces.stream().map(Face::sprite));
         groups = new int[motion.parts.size()];
@@ -111,7 +116,7 @@ public final class MovingParts {
         measure();
     }
 
-    private void read(int part, JsonObject json, Map<String, TextureAtlasSprite> textures, List<Integer> found) {
+    private void read(int part, JsonObject json, Map<String, TextureAtlasSprite> textures, Map<String, TextureAtlasSprite> darkTextures, List<Integer> found) {
         Vector3f from = StallGeometry.vector(json, "from"), to = StallGeometry.vector(json, "to");
         double[] turn = Places.NOWHERE_ELSE;
         if (json.has("rotation")) {
@@ -125,11 +130,11 @@ public final class MovingParts {
         for (Map.Entry<String, JsonElement> entry : GsonHelper.getAsJsonObject(json, "faces").entrySet()) {
             Direction side = Direction.byName(entry.getKey());
             JsonObject shown = entry.getValue().getAsJsonObject();
-            TextureAtlasSprite sprite = textures.get(GsonHelper.getAsString(shown, "texture"));
+            TextureAtlasSprite sprite = textures.get(GsonHelper.getAsString(shown, "texture")), dark = darkTextures.get(GsonHelper.getAsString(shown, "texture"));
             if (side == null || sprite == null) throw new JsonSyntaxException("unknown side or texture: " + entry);
             // The game itself lays the picture on the face, as for all other parts
             BakedQuad quad = BAKERY.bakeQuad(StallGeometry.centered(from), StallGeometry.centered(to), new BlockElementFace(null, -1, "", StallGeometry.uv(shown)), sprite, side, BlockModelRotation.X0_Y0, null, true);
-            float[] at = new float[12], uv = new float[8];
+            float[] at = new float[12], uv = new float[8], darkUv = uv;
             for (int vertex = 0; vertex < 4; vertex++) {
                 int i = vertex * 8;
                 double[] point = Places.of(turn, 0, Float.intBitsToFloat(quad.getVertices()[i]) * 16 - 8, Float.intBitsToFloat(quad.getVertices()[i + 1]) * 16, Float.intBitsToFloat(quad.getVertices()[i + 2]) * 16 - 8);
@@ -137,9 +142,13 @@ public final class MovingParts {
                 uv[vertex * 2] = Float.intBitsToFloat(quad.getVertices()[i + 4]);
                 uv[vertex * 2 + 1] = Float.intBitsToFloat(quad.getVertices()[i + 5]);
             }
+            if (dark != sprite) {
+                darkUv = new float[8];
+                for (int i = 0; i < 8; i++) darkUv[i] = i % 2 == 0 ? dark.getU(sprite.getUOffset(uv[i])) : dark.getV(sprite.getVOffset(uv[i]));
+            }
             float[] looks = new float[3];
             for (int row = 0; row < 3; row++) looks[row] = (float) (turn[row * 4] * side.getStepX() + turn[row * 4 + 1] * side.getStepY() + turn[row * 4 + 2] * side.getStepZ());
-            faces.add(new Face(part, at, uv, looks, sprite, GsonHelper.getAsBoolean(json, "cutout", false), GsonHelper.getAsBoolean(json, "figure", false), GsonHelper.getAsBoolean(json, "glow", false), GsonHelper.getAsBoolean(json, "flame", false), found.indexOf(place)));
+            faces.add(new Face(part, at, uv, darkUv, looks, sprite, dark, GsonHelper.getAsBoolean(json, "cutout", false), GsonHelper.getAsBoolean(json, "figure", false), GsonHelper.getAsBoolean(json, "glow", false), GsonHelper.getAsBoolean(json, "night", false), GsonHelper.getAsBoolean(json, "flame", false), found.indexOf(place)));
         }
     }
 
@@ -236,15 +245,15 @@ public final class MovingParts {
      * @param to     from pixels of the stall to where it is drawn, the same in all directions
      * @param after  comes after that, null for nothing
      * @param solid  gets faces without clear pixels, @param cutout all others. May be the same
-     * @param figure is the merchant of the model there? @param dark nothing glows and no fire burns
+     * @param figure is the merchant of the model there? @param shine what glows, without any light no fire burns either
      * @param lights for every one of the {@link #places}
      */
-    public void draw(VertexConsumer solid, VertexConsumer cutout, double[] to, Matrix4f after, Shades shades, boolean figure, boolean dark, int[] lights) {
-        draw(solid, cutout, to, after, shades, figure, dark, lights, null, false);
+    public void draw(VertexConsumer solid, VertexConsumer cutout, double[] to, Matrix4f after, Shades shades, boolean figure, Shine shine, int[] lights) {
+        draw(solid, cutout, to, after, shades, figure, shine, lights, null, false);
     }
 
     /** @param growth null: everything is as large as it is, @param fromEye everything is counted from the eye: then faces nobody can see are left out, more than half of them */
-    void draw(VertexConsumer solid, VertexConsumer cutout, double[] to, Matrix4f after, Shades shades, boolean figure, boolean dark, int[] lights, @Nullable Growth growth, boolean fromEye) {
+    void draw(VertexConsumer solid, VertexConsumer cutout, double[] to, Matrix4f after, Shades shades, boolean figure, Shine shine, int[] lights, @Nullable Growth growth, boolean fromEye) {
         double[] m = whole;
         System.arraycopy(to, 0, outer, 0, Places.SIZE);
         if (after != null) {
@@ -278,7 +287,7 @@ public final class MovingParts {
                 double size = fromEye && Math.abs(volume) >= 1e-9 ? Places.origin(m, 0, eye) : 0;
                 behind = size > 0 ? EYE / size : Double.MAX_VALUE;
             }
-            if (Math.abs(volume) < 1e-9 || face.figure && !figure || face.flame && dark) continue; // as large as nothing: not there
+            if (Math.abs(volume) < 1e-9 || face.figure && !figure || face.flame && shine == Shine.OFF) continue; // as large as nothing: not there
             // Where the face looks now, also if its group is larger in one direction than in another
             double a = face.side[0], b = face.side[1], c = face.side[2];
             if ((face.at[0] - eye[0]) * a + (face.at[1] - eye[1]) * b + (face.at[2] - eye[2]) * c > behind) continue; // it looks away
@@ -289,14 +298,15 @@ public final class MovingParts {
             x /= length;
             y /= length;
             z /= length;
-            boolean glows = face.glow && !dark;
+            boolean glows = face.shines(shine);
+            float[] uv = face.glow && !glows ? face.darkUv : face.uv;
             int gray = (int) ((glows ? shades.still : shades.of((float) x, (float) y, (float) z)) * 255), color = FastColor.ARGB32.color(255, gray, gray, gray), light = glows ? LightTexture.FULL_BRIGHT : lights[face.place];
             float nx = (float) ((outer[0] * x + outer[1] * y + outer[2] * z) / scale), ny = (float) ((outer[4] * x + outer[5] * y + outer[6] * z) / scale), nz = (float) ((outer[8] * x + outer[9] * y + outer[10] * z) / scale);
             VertexConsumer consumer = face.cutout ? cutout : solid;
             for (int i = 0; i < 4; i++) {
                 int vertex = volume < 0 ? 3 - i : i;
                 float u = face.at[vertex * 3], v = face.at[vertex * 3 + 1], w = face.at[vertex * 3 + 2];
-                consumer.addVertex((float) (m[0] * u + m[1] * v + m[2] * w + m[3]), (float) (m[4] * u + m[5] * v + m[6] * w + m[7]), (float) (m[8] * u + m[9] * v + m[10] * w + m[11]), color, face.uv[vertex * 2], face.uv[vertex * 2 + 1], OverlayTexture.NO_OVERLAY, light, nx, ny, nz);
+                consumer.addVertex((float) (m[0] * u + m[1] * v + m[2] * w + m[3]), (float) (m[4] * u + m[5] * v + m[6] * w + m[7]), (float) (m[8] * u + m[9] * v + m[10] * w + m[11]), color, uv[vertex * 2], uv[vertex * 2 + 1], OverlayTexture.NO_OVERLAY, light, nx, ny, nz);
             }
         }
     }
@@ -304,7 +314,7 @@ public final class MovingParts {
     // ---------------------------------------------------------------- standing still, where faces of a block are needed
 
     /** Everything at rest that lies in one part of the stall, seen from the corner of that part: for the item and for the preview of a stall in the hand. */
-    List<BakedQuad> still(Direction facing, int place, boolean figure, boolean dark) {
+    List<BakedQuad> still(Direction facing, int place, boolean figure, Shine shine) {
         int wanted = -1;
         for (int i = 0; i < places.length; i++) if (places[i] == place) wanted = i;
         if (wanted < 0) return List.of();
@@ -313,10 +323,11 @@ public final class MovingParts {
         BlockPos offset = StallSpace.offset(facing, place);
         pose.rest().finish();
         for (Face face : faces) {
-            if (face.place != wanted || face.figure && !figure || face.flame && dark) continue;
+            if (face.place != wanted || face.figure && !figure || face.flame && shine == Shine.OFF) continue;
             double[] m = new double[Places.SIZE];
             Places.inside(to, 0, pose.places, face.part * Places.SIZE, m, 0);
-            boolean glows = face.glow && !dark;
+            boolean glows = face.shines(shine), dark = face.glow && !glows;
+            float[] uv = dark ? face.darkUv : face.uv;
             int[] vertices = new int[32];
             for (int vertex = 0; vertex < 4; vertex++) {
                 double[] at = Places.of(m, 0, face.at[vertex * 3], face.at[vertex * 3 + 1], face.at[vertex * 3 + 2]);
@@ -325,12 +336,12 @@ public final class MovingParts {
                 vertices[i + 1] = Float.floatToRawIntBits((float) (at[1] - offset.getY()));
                 vertices[i + 2] = Float.floatToRawIntBits((float) (at[2] - offset.getZ()));
                 vertices[i + 3] = -1;
-                vertices[i + 4] = Float.floatToRawIntBits(face.uv[vertex * 2]);
-                vertices[i + 5] = Float.floatToRawIntBits(face.uv[vertex * 2 + 1]);
+                vertices[i + 4] = Float.floatToRawIntBits(uv[vertex * 2]);
+                vertices[i + 5] = Float.floatToRawIntBits(uv[vertex * 2 + 1]);
                 if (glows) vertices[i + 6] = LightTexture.FULL_BRIGHT;
             }
             Vector3f looks = new Vector3f((float) (m[0] * face.side[0] + m[1] * face.side[1] + m[2] * face.side[2]), (float) (m[4] * face.side[0] + m[5] * face.side[1] + m[6] * face.side[2]), (float) (m[8] * face.side[0] + m[9] * face.side[1] + m[10] * face.side[2]));
-            quads.add(new BakedQuad(vertices, -1, Direction.getNearest(looks.x, looks.y, looks.z), face.sprite, !glows));
+            quads.add(new BakedQuad(vertices, -1, Direction.getNearest(looks.x, looks.y, looks.z), dark ? face.dark : face.sprite, !glows));
         }
         return quads;
     }

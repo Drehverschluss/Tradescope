@@ -5,7 +5,6 @@ import com.drehverschluss.tradescope.look.rebuild.Construction;
 import com.drehverschluss.tradescope.look.rebuild.Construction.Kind;
 import com.drehverschluss.tradescope.look.rebuild.Construction.Thing;
 import com.drehverschluss.tradescope.platform.Services;
-import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallEntity;
 import com.drehverschluss.tradescope.stall.StallForm;
 import com.drehverschluss.tradescope.stall.StallSpace;
@@ -64,10 +63,9 @@ final class StallShape {
     /** @param lamps those that hang in this model */
     StallShape(StallGeometry geometry, StallEntity.Look look, List<StallForm.Lamp> lamps, Direction facing) {
         this.facing = facing;
-        StallData data = look.data();
         List<Found> found = new ArrayList<>();
         List<Thing> all = new ArrayList<>(geometry.things());
-        for (StallGeometry.Piece piece : geometry.pieces(data, facing)) for (BakedQuad quad : piece.quads()) found.add(new Found(piece.number(), piece.part(), piece.cutout(), quad));
+        for (StallGeometry.Piece piece : geometry.pieces(look, facing)) for (BakedQuad quad : piece.quads()) found.add(new Found(piece.number(), piece.part(), piece.cutout(), quad));
         List<Vector3f> centers = new ArrayList<>();
         List<BlockState> real = new ArrayList<>();
         for (int i = 0; i < all.size(); i++) centers.add(StallSpace.toWorld(facing, geometry.middle(i).x, geometry.middle(i).y, geometry.middle(i).z).toVector3f());

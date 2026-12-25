@@ -1,7 +1,9 @@
 package com.drehverschluss.tradescope.client.stall;
 
 import com.drehverschluss.tradescope.look.rebuild.Construction;
+import com.drehverschluss.tradescope.stall.Shine;
 import com.drehverschluss.tradescope.stall.StallData;
+import com.drehverschluss.tradescope.stall.StallEntity;
 import com.drehverschluss.tradescope.stall.StallSpace;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -49,9 +51,10 @@ public final class StallGeometry {
     /** One look at all of it, by part and by cube. */
     private record Baked(List<Part> parts, List<Piece> pieces) {}
 
-    private record Face(BlockFaceUV uv, TextureAtlasSprite sprite) {}
+    /** @param dark what it shows while it does not shine, the same picture for most of them */
+    private record Face(BlockFaceUV uv, TextureAtlasSprite sprite, TextureAtlasSprite dark) {}
 
-    private record Cube(Vector3f from, Vector3f to, @Nullable BlockElementRotation rotation, Map<Direction, Face> faces, boolean cutout, boolean figure, boolean glow, boolean flame, int part, Vector3f middle) {}
+    private record Cube(Vector3f from, Vector3f to, @Nullable BlockElementRotation rotation, Map<Direction, Face> faces, boolean cutout, boolean figure, boolean glow, boolean night, boolean flame, int part, Vector3f middle) {}
 
     private static final FaceBakery BAKERY = new FaceBakery();
     /** Where the light stands among the numbers of a vertex, see DefaultVertexFormat.BLOCK. */
@@ -65,11 +68,11 @@ public final class StallGeometry {
     private float top, topWithFigure;
     private final Skyline skyline = new Skyline();
     private final double[][] skylines = new double[4][];
-    /** With or without the figure that belongs to the model, and with or without the light: then nothing glows and no fire burns. */
-    private record Side(Direction facing, boolean figure, boolean dark) {}
+    /** With or without the figure that belongs to the model, and what shines: without any light no fire burns either. */
+    private record Side(Direction facing, boolean figure, Shine shine) {}
 
     private final Map<Side, Baked> baked = new ConcurrentHashMap<>();
-    private boolean hasFigure, glows;
+    private boolean hasFigure, glows, glowsAtNight;
     /** What moves is no part of the chunk. Null for most stalls: nothing does. */
     @Nullable
     private final MovingParts moving;
@@ -106,17 +109,30 @@ public final class StallGeometry {
     public StallGeometry(ResourceLocation name, JsonObject json, Function<ResourceLocation, TextureAtlasSprite> sprites) {
         Map<String, TextureAtlasSprite> textures = new HashMap<>();
         for (Map.Entry<String, JsonElement> texture : GsonHelper.getAsJsonObject(json, "textures").entrySet()) textures.put(texture.getKey(), sprites.apply(ResourceLocation.parse(texture.getValue().getAsString())));
-        for (JsonElement element : GsonHelper.getAsJsonArray(json, "elements")) cubes.add(cube(element.getAsJsonObject(), textures));
+        Map<String, TextureAtlasSprite> dark = dark(json, textures);
+        for (JsonElement element : GsonHelper.getAsJsonArray(json, "elements")) cubes.add(cube(element.getAsJsonObject(), textures, dark));
         Map<String, String> pictures = new HashMap<>();
         textures.forEach((key, sprite) -> pictures.put(key, sprite.contents().name().toString()));
         things = List.copyOf(Construction.things(GsonHelper.getAsJsonArray(json, "elements"), pictures));
-        moving = json.has("moving") ? new MovingParts(name, json, textures) : null;
+        moving = json.has("moving") ? new MovingParts(name, json, textures, dark) : null;
         hasFigure = cubes.stream().anyMatch(Cube::figure);
         glows = cubes.stream().anyMatch(cube -> cube.glow || cube.flame);
+        glowsAtNight = cubes.stream().anyMatch(cube -> cube.glow && cube.night);
         top = highest(false);
         topWithFigure = highest(true);
         if (moving != null) skyline.add(moving.skyline);
         for (Direction facing : Direction.Plane.HORIZONTAL) skylines[facing.get2DDataValue()] = skyline.points(facing);
+    }
+
+    /** Every picture by its name in the file, as it is while it does not shine: "dark" names those that look different then. */
+    private static Map<String, TextureAtlasSprite> dark(JsonObject json, Map<String, TextureAtlasSprite> textures) {
+        Map<String, TextureAtlasSprite> dark = new HashMap<>(textures);
+        for (Map.Entry<String, JsonElement> one : GsonHelper.getAsJsonObject(json, "dark", new JsonObject()).entrySet()) {
+            TextureAtlasSprite sprite = textures.get(one.getValue().getAsString());
+            if (sprite == null) throw new IllegalArgumentException("unknown texture: " + one);
+            dark.put(one.getKey(), sprite);
+        }
+        return dark;
     }
 
     /** What could be in front of the sign: x, y and z of the highest points in blocks, seen from the corner of the main part. */
@@ -126,7 +142,7 @@ public final class StallGeometry {
 
     private float highest(boolean figure) {
         float highest = 0;
-        for (int part = 0; part < StallSpace.PARTS; part++) for (BakedQuad quad : part(Direction.NORTH, part, figure, false).quads()) for (int vertex = 0; vertex < 4; vertex++) {
+        for (int part = 0; part < StallSpace.PARTS; part++) for (BakedQuad quad : baked(Direction.NORTH, figure, Shine.DAY).parts.get(part).quads()) for (int vertex = 0; vertex < 4; vertex++) {
             BlockPos offset = StallSpace.offset(Direction.NORTH, part);
             Vector3f corner = corner(quad.getVertices(), vertex);
             float height = (corner.y + offset.getY()) * 16;
@@ -155,10 +171,10 @@ public final class StallGeometry {
 
     /** What moves in this part of the stall, as it stands at rest, for whatever draws a whole stall without moving it. */
     public List<BakedQuad> still(StallData data, Direction facing, int part) {
-        return moving == null ? List.of() : moving.still(facing, part, data.keeper() == StallData.Keeper.MERCHANT, data.light() == StallData.Light.OFF);
+        return moving == null ? List.of() : moving.still(facing, part, data.keeper() == StallData.Keeper.MERCHANT, Shine.of(data.light(), false));
     }
 
-    private static Cube cube(JsonObject json, Map<String, TextureAtlasSprite> textures) {
+    private static Cube cube(JsonObject json, Map<String, TextureAtlasSprite> textures, Map<String, TextureAtlasSprite> dark) {
         Vector3f from = vector(json, "from"), to = vector(json, "to");
         BlockElementRotation rotation = null;
         Vector3f middle = Construction.middle(json);
@@ -172,12 +188,13 @@ public final class StallGeometry {
         for (Map.Entry<String, JsonElement> face : GsonHelper.getAsJsonObject(json, "faces").entrySet()) {
             Direction side = Direction.byName(face.getKey());
             JsonObject shown = face.getValue().getAsJsonObject();
-            TextureAtlasSprite sprite = textures.get(GsonHelper.getAsString(shown, "texture"));
+            String texture = GsonHelper.getAsString(shown, "texture");
+            TextureAtlasSprite sprite = textures.get(texture);
             if (side == null || sprite == null) throw new IllegalArgumentException("unknown side or texture: " + face);
-            faces.put(side, new Face(uv(shown), sprite));
+            faces.put(side, new Face(uv(shown), sprite, dark.get(texture)));
         }
         return new Cube(centered(from), centered(to), rotation, faces, GsonHelper.getAsBoolean(json, "cutout", false), GsonHelper.getAsBoolean(json, "figure", false),
-            GsonHelper.getAsBoolean(json, "glow", false), GsonHelper.getAsBoolean(json, "flame", false), StallSpace.partAt(middle.x, middle.y, middle.z), middle);
+            GsonHelper.getAsBoolean(json, "glow", false), GsonHelper.getAsBoolean(json, "night", false), GsonHelper.getAsBoolean(json, "flame", false), StallSpace.partAt(middle.x, middle.y, middle.z), middle);
     }
 
     static BlockFaceUV uv(JsonObject face) {
@@ -196,17 +213,13 @@ public final class StallGeometry {
     }
 
     /** The figure of the model is only there while the merchant is. */
-    public Part part(StallData data, Direction facing, int part) {
-        return part(facing, part, data.keeper() == StallData.Keeper.MERCHANT, data.light() == StallData.Light.OFF);
-    }
-
-    private Part part(Direction facing, int part, boolean figure, boolean dark) {
-        return baked(facing, figure, dark).parts.get(part);
+    public Part part(StallEntity.Look look, Direction facing, int part) {
+        return baked(look, facing).parts.get(part);
     }
 
     /** What stands still, cube by cube. */
-    List<Piece> pieces(StallData data, Direction facing) {
-        return baked(facing, data.keeper() == StallData.Keeper.MERCHANT, data.light() == StallData.Light.OFF).pieces;
+    List<Piece> pieces(StallEntity.Look look, Direction facing) {
+        return baked(look, facing).pieces;
     }
 
     /** All cubes in the order of the file. */
@@ -224,11 +237,17 @@ public final class StallGeometry {
         return hasFigure ? (float) cubes.stream().filter(Cube::figure).mapToDouble(cube -> Math.min(cube.from.y, cube.to.y)).min().orElse(0) : Float.NaN;
     }
 
-    private Baked baked(Direction facing, boolean figure, boolean dark) {
-        return baked.computeIfAbsent(new Side(facing, figure && hasFigure, dark && glows), side -> bake(side.facing, side.figure, side.dark));
+    private Baked baked(StallEntity.Look look, Direction facing) {
+        return baked(facing, look.data().keeper() == StallData.Keeper.MERCHANT, look.shine());
     }
 
-    private Baked bake(Direction facing, boolean figure, boolean dark) {
+    /** Most stalls look the same whatever shines. */
+    private Baked baked(Direction facing, boolean figure, Shine shine) {
+        Shine different = !glows || shine == Shine.NIGHT && !glowsAtNight ? Shine.DAY : shine;
+        return baked.computeIfAbsent(new Side(facing, figure && hasFigure, different), side -> bake(side.facing, side.figure, side.shine));
+    }
+
+    private Baked bake(Direction facing, boolean figure, Shine shine) {
         List<Part> parts = new ArrayList<>();
         List<Piece> pieces = new ArrayList<>();
         for (int part = 0; part < StallSpace.PARTS; part++) {
@@ -237,21 +256,23 @@ public final class StallGeometry {
             Vector3f move = shift(facing, part);
             for (int number = 0; number < cubes.size(); number++) {
                 Cube cube = cubes.get(number);
-                if (cube.part != part || cube.figure && !figure || cube.flame && dark) continue;
+                if (cube.part != part || cube.figure && !figure || cube.flame && shine == Shine.OFF) continue;
+                boolean shines = cube.glow && shine.lights(cube.night);
                 List<BakedQuad> own = new ArrayList<>(cube.faces.size());
                 for (Map.Entry<Direction, Face> face : cube.faces.entrySet()) {
                     Face shown = face.getValue();
+                    TextureAtlasSprite sprite = cube.glow && !shines ? shown.dark : shown.sprite;
                     // The bakery changes the numbers of the texture for a moment, two threads must not share them.
                     BlockFaceUV uv = new BlockFaceUV(shown.uv.uvs.clone(), shown.uv.rotation);
-                    BakedQuad quad = BAKERY.bakeQuad(cube.from, cube.to, new BlockElementFace(null, -1, "", uv), shown.sprite, face.getKey(), rotation(facing), cube.rotation, true);
+                    BakedQuad quad = BAKERY.bakeQuad(cube.from, cube.to, new BlockElementFace(null, -1, "", uv), sprite, face.getKey(), rotation(facing), cube.rotation, true);
                     if (cube.rotation != null) quad = evenly(quad);
-                    if (cube.glow && !dark) quad = shining(quad);
+                    if (shines) quad = shining(quad);
                     move(quad.getVertices(), move);
                     // A new one: Sodium looks up only once whether a face lies on the edge of its block, and takes the light from the block beside it then
                     quad = new BakedQuad(quad.getVertices(), quad.getTintIndex(), quad.getDirection(), quad.getSprite(), quad.isShade());
                     (cube.cutout ? cutout : solid).add(quad);
                     own.add(quad);
-                    if (particle == null) particle = shown.sprite;
+                    if (particle == null) particle = sprite;
                 }
                 pieces.add(new Piece(number, part, List.copyOf(own), cube.cutout));
             }

@@ -151,7 +151,7 @@ public record StallForm(List<String> requires, List<Tier> tiers) {
             return smoke;
         }
 
-        /** What makes its surroundings bright besides the lamps: fire, lava, crystals. It always burns, unless the owner has turned the light off. */
+        /** What makes its surroundings bright besides the lamps: fire, lava, crystals. It burns unless the owner has turned the light off, some of it only in the evening. */
         public List<Light> lights() {
             return lights;
         }
@@ -279,9 +279,10 @@ public record StallForm(List<String> requires, List<Tier> tiers) {
         }
     }
 
-    /** The brightest thing in one part, as bright as a block that shines like that. */
-    public record Light(Vec3 at, int level) {
-        static final Codec<Light> CODEC = RecordCodecBuilder.create(light -> light.group(Vec3.CODEC.fieldOf("at").forGetter(Light::at), Codec.intRange(1, 15).fieldOf("level").forGetter(Light::level)).apply(light, Light::new));
+    /** The brightest thing in one part, as bright as a block that shines like that. @param night only while candles burn too */
+    public record Light(Vec3 at, int level, boolean night) {
+        static final Codec<Light> CODEC = RecordCodecBuilder.create(light -> light.group(Vec3.CODEC.fieldOf("at").forGetter(Light::at), Codec.intRange(1, 15).fieldOf("level").forGetter(Light::level),
+            Codec.BOOL.optionalFieldOf("night", false).forGetter(Light::night)).apply(light, Light::new));
 
         public int part() {
             return StallSpace.partAt(at.x, at.y, at.z);

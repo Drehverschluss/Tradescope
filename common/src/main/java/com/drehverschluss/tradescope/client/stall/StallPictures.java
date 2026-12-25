@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.client.ClientServices;
 import com.drehverschluss.tradescope.look.motion.Motion;
 import com.drehverschluss.tradescope.look.motion.Places;
+import com.drehverschluss.tradescope.stall.Shine;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallForm;
 import com.drehverschluss.tradescope.stall.StallSpace;
@@ -144,7 +145,7 @@ public final class StallPictures implements AutoCloseable {
     @Nullable
     private static MeshData faces(MovingParts parts, StallData data) {
         BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        parts.draw(builder, builder, Places.NOWHERE_ELSE, null, MovingParts.Shades.of(Minecraft.getInstance().level, Direction.NORTH), data.keeper() == StallData.Keeper.MERCHANT, data.light() == StallData.Light.OFF, NO_LIGHTS);
+        parts.draw(builder, builder, Places.NOWHERE_ELSE, null, MovingParts.Shades.of(Minecraft.getInstance().level, Direction.NORTH), data.keeper() == StallData.Keeper.MERCHANT, Shine.of(data.light(), false), NO_LIGHTS);
         return builder.build();
     }
 

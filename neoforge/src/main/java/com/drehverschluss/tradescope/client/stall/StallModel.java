@@ -106,7 +106,7 @@ public final class StallModel extends BakedModelWrapper<BakedModel> {
         if (stall == null || stall.hidden() || stall.facing() != facing) return data;
         StallGeometry own = StallGeometry.own(stalls, stall.look().data());
         StallGeometry geometry = own != null ? own : StallGeometry.own(stalls, stall.look().data().shownAs(StallData.MARKET));
-        return geometry == null ? data : data.derive().with(SHOWN, new Shown(geometry.part(stall.look().data(), facing, part), lamps(own != null ? stall.lamps() : stall.market(), stall.look(), facing, part))).build();
+        return geometry == null ? data : data.derive().with(SHOWN, new Shown(geometry.part(stall.look(), facing, part), lamps(own != null ? stall.lamps() : stall.market(), stall.look(), facing, part))).build();
     }
 
     private static List<Lamp> lamps(List<StallForm.Lamp> all, StallEntity.Look look, Direction facing, int part) {
@@ -142,10 +142,11 @@ public final class StallModel extends BakedModelWrapper<BakedModel> {
     static List<BakedQuad> allQuads(StallData data, List<StallForm.Lamp> lamps, Direction facing, int part, boolean moving) {
         StallGeometry geometry = StallGeometry.of(data);
         if (geometry == null) return List.of();
-        List<BakedQuad> quads = geometry.part(data, facing, part).quads();
+        StallEntity.Look look = new StallEntity.Look(data, false);
+        List<BakedQuad> quads = geometry.part(look, facing, part).quads();
         if (moving) quads.addAll(geometry.still(data, facing, part));
         RandomSource random = RandomSource.create(42);
-        for (Lamp lamp : lamps(lamps, new StallEntity.Look(data, false), facing, part)) addAll(quads, lamp, facing, random, null);
+        for (Lamp lamp : lamps(lamps, look, facing, part)) addAll(quads, lamp, facing, random, null);
         return quads;
     }
 

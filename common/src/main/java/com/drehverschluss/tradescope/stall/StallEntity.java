@@ -40,8 +40,12 @@ public class StallEntity extends BlockEntity {
             this(data, candles, Optional.empty());
         }
 
+        public Shine shine() {
+            return Shine.of(data.light(), candles);
+        }
+
         public boolean burns(StallForm.Lamp lamp) {
-            return StallEntity.burns(data.light(), candles, lamp);
+            return shine().lights(lamp.switches());
         }
     }
 
@@ -280,10 +284,17 @@ public class StallEntity extends BlockEntity {
     private void refreshLook() {
         boolean known = looks != 0;
         looks = Looks.version();
+        if (!known) findOwnForm();
         if (look.data.look().isEmpty() && !known) return;
         shine();
         level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
         if (look.data.look().isPresent()) StallSpace.free(this);
+    }
+
+    /** After loading: a merchant at a market stall whose profession has a stall of its own by now gets it. Never the other way round, so nothing is lost while a mod is missing. */
+    private void findOwnForm() {
+        if (worker == null || !look.data.form().equals(StallData.MARKET) || !worker.works()) return;
+        if (!StallForm.of(level.registryAccess(), worker.villager().getVillagerData().getProfession()).equals(StallData.MARKET)) showWorker();
     }
 
     /** Can somebody be seen behind the counter? Not if there is nobody, or if what is known about the merchant cannot be read, or if this look has no place for one. */
@@ -381,21 +392,14 @@ public class StallEntity extends BlockEntity {
         return !level.isDay() || level.isRaining();
     }
 
-    private static boolean burns(StallData.Light light, boolean candles, StallForm.Lamp lamp) {
-        return switch (light) {
-            case OFF -> false;
-            case ON -> true;
-            case AUTO -> candles || !lamp.switches();
-        };
-    }
-
     /** The light every part gives. */
     static int[] light(Level level, StallData data) {
         int[] light = new int[StallSpace.PARTS];
         StallForm.Tier tier = StallForm.tier(level.registryAccess(), data);
-        if (data.light() != StallData.Light.OFF) for (StallForm.Light one : tier.lights()) light[one.part()] = Math.max(light[one.part()], one.level());
+        Shine shine = Shine.of(data.light(), candlesWanted(level));
+        for (StallForm.Light one : tier.lights()) if (shine.lights(one.night())) light[one.part()] = Math.max(light[one.part()], one.level());
         for (StallForm.Lamp lamp : tier.lamps())
-            if (burns(data.light(), candlesWanted(level), lamp)) light[lamp.part()] = Math.max(light[lamp.part()], lamp.shown(true).getLightEmission());
+            if (shine.lights(lamp.switches())) light[lamp.part()] = Math.max(light[lamp.part()], lamp.shown(true).getLightEmission());
         return light;
     }
 

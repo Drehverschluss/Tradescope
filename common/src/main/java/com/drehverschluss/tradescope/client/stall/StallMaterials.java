@@ -40,7 +40,10 @@ public final class StallMaterials {
     private static final String LANTERN = "lantern", MASTER = "counter_master", LEVELS = "levels", PAUSE = "pause";
     private static final Set<String> MATERIALS = Set.of("counter", "posts", "cloth", "cloth_2", "trim", "emblem", "side");
     /** These shine at night as they do on the stalls of Tradescope. */
-    private static final Set<String> GLOWING = Set.of("block/lava_still", "block/lava_flow", "block/magma", "block/nether_portal", "block/fire_0", "block/fire_1", "block/soul_fire_0", "block/soul_fire_1", "block/end_rod");
+    private static final Set<String> GLOWING = Set.of("block/lava_still", "block/lava_flow", "block/magma", "block/nether_portal", "block/fire_0", "block/fire_1", "block/soul_fire_0", "block/soul_fire_1", "block/end_rod",
+        "block/shroomlight", "block/sea_lantern", "block/redstone_lamp_on");
+    /** Not what shines but what it looks like as long as the light of the stall is off. */
+    private static final Map<String, String> DARK = Map.of("block/redstone_lamp_on", "minecraft:block/redstone_lamp");
     /** Lanterns that hang in the stall instead of the usual ones, by look and level. */
     private static volatile Map<ResourceLocation, BlockState> lanterns = Map.of();
 
@@ -155,6 +158,10 @@ public final class StallMaterials {
                 }
             }
             textures.addProperty(key, picture.toString());
+            if (!glows || !DARK.containsKey(picture.getPath())) continue;
+            if (!model.has("dark")) model.add("dark", new JsonObject());
+            textures.addProperty(key + "_dark", DARK.get(picture.getPath()));
+            model.getAsJsonObject("dark").addProperty(key, key + "_dark");
         }
     }
 

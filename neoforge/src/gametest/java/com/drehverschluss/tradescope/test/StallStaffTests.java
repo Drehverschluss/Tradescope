@@ -336,7 +336,7 @@ final class StallStaffTests {
             stand.takesIn(villager);
             StallData data = stand.stall().look().data();
             boolean vanilla = id.getNamespace().equals("minecraft");
-            same(data.form().toString(), !vanilla ? "tradescope:market" : id.getPath().equals("fisherman") ? "tradescope:fisher" : "tradescope:" + id.getPath(), "form of " + id);
+            same(data.form().toString(), MoreVillagersTests.LIGHTS.containsKey(id.getPath()) && id.getNamespace().equals("morevillagers") ? id.toString() : !vanilla ? "tradescope:market" : id.getPath().equals("fisherman") ? "tradescope:fisher" : "tradescope:" + id.getPath(), "form of " + id);
             check(StallForm.get(stand.level.registryAccess(), data.form()) != null, "no form for " + id);
             same(data.tier(), merchantLevel, "level of " + id);
             stand.open(stand.owner);

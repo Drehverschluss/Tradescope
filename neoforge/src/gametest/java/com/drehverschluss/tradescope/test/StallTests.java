@@ -186,6 +186,7 @@ final class StallTests {
         try {
             StringBuilder all = new StringBuilder();
             for (URL file : Collections.list(StallTests.class.getClassLoader().getResources("assets/minecraft/atlases/blocks.json"))) all.append(new String(file.openStream().readAllBytes(), StandardCharsets.UTF_8));
+            all.append(resource("assets/tradescope/tradescope/stall_pictures/morevillagers.json").toString().replace("\":\"", "\": \""));
             return all.toString();
         } catch (IOException e) {
             throw new IllegalStateException(e);
@@ -195,13 +196,13 @@ final class StallTests {
     /** Every form of the mod: a name in both languages, five levels with a look, all pictures, nothing outside of its room, and it can be placed and taken away. */
     private static void everyForm(Scene scene) {
         Registry<StallForm> forms = scene.level.registryAccess().registryOrThrow(StallForm.REGISTRY);
-        List<ResourceLocation> own = forms.keySet().stream().filter(form -> form.getNamespace().equals(Constants.MOD_ID)).sorted().toList();
-        same(own.size(), 19, "forms"); // 15 for merchants, 4 looks
+        List<ResourceLocation> own = forms.keySet().stream().filter(form -> form.getNamespace().equals(Constants.MOD_ID) || form.getNamespace().equals("morevillagers")).sorted().toList();
+        same(own.size(), 29, "forms"); // 15 for merchants, 4 looks, 10 for More Villagers
         JsonObject english = resource("assets/tradescope/lang/en_us.json"), german = resource("assets/tradescope/lang/de_de.json");
         String atlas = everyAtlas();
         for (ResourceLocation id : own) {
             String name = id.toLanguageKey("stall_form");
-            boolean look = !StallForm.all(scene.level.registryAccess()).contains(id);
+            boolean look = id.getNamespace().equals(Constants.MOD_ID) && !StallForm.all(scene.level.registryAccess()).contains(id);
             if (look) name = "tradescope.look." + id.getPath();
             check(english.has(name) && german.has(name), "no name for " + id);
             same(forms.get(id).tiers().size(), StallData.TIERS, "levels of " + id);
@@ -216,8 +217,8 @@ final class StallTests {
                 check(whole.minX >= -1 && whole.maxX <= 2 && whole.minY >= 0 && whole.maxY <= 5 && whole.minZ >= 0 && whole.maxZ <= 2, what + " reaches out of its room: " + whole);
                 check(size.keeper().isPresent(), what + " has no place for its owner");
                 check(!size.lamps().isEmpty(), what + " has no light");
-                outline(resource("assets/tradescope/tradescope/stalls/" + id.getPath() + "_" + tier + ".json"), size, data, what);
-                looks(resource("assets/tradescope/tradescope/stalls/" + id.getPath() + "_" + tier + ".json"), atlas, what);
+                outline(resource("assets/" + id.getNamespace() + "/tradescope/stalls/" + id.getPath() + "_" + tier + ".json"), size, data, what);
+                looks(resource("assets/" + id.getNamespace() + "/tradescope/stalls/" + id.getPath() + "_" + tier + ".json"), atlas, what);
                 if (there) with(scene, main -> {
                     Stalls.place(scene.level, main, Direction.NORTH, data);
                     standing(scene.level, main, what);

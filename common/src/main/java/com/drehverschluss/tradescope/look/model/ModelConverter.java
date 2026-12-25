@@ -29,18 +29,25 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.annotation.Nullable;
 import net.minecraft.resources.ResourceLocation;
 
 /** Makes the files of a stall out of a model that has passed all checks: the faces for the client, and what both sides have to know. */
 final class ModelConverter {
     /** Pictures of the game that shine at night, and how bright they make their surroundings in the game. */
-    static final Map<String, Integer> GLOW = Map.of("block/fire_0", 15, "block/fire_1", 15, "block/soul_fire_0", 10, "block/soul_fire_1", 10, "block/lava_still", 15, "block/lava_flow", 15, "block/magma", 3, "block/nether_portal", 11, "block/end_rod", 14);
+    static final Map<String, Integer> GLOW = Map.ofEntries(Map.entry("block/fire_0", 15), Map.entry("block/fire_1", 15), Map.entry("block/soul_fire_0", 10), Map.entry("block/soul_fire_1", 10), Map.entry("block/lava_still", 15),
+        Map.entry("block/lava_flow", 15), Map.entry("block/magma", 3), Map.entry("block/nether_portal", 11), Map.entry("block/end_rod", 14), Map.entry("block/redstone_lamp_on", 15), Map.entry("block/shroomlight", 15),
+        Map.entry("block/sea_lantern", 15), Map.entry("entity/enderman/enderman_eyes", 0), Map.entry("entity/slime/magmacube", 0));
     /** Of these only a part shines, so its name decides. The nether star does not light up its surroundings. */
-    private static final Map<String, String> GLOW_NAMES = Map.of("entity/end_crystal/end_crystal", "kern", "block/beacon", "leuchtkern", "item/nether_star", "netherstern");
-    private static final Map<String, Integer> GLOW_NAMED = Map.of("entity/end_crystal/end_crystal", 12, "block/beacon", 15, "item/nether_star", 0);
-    /** What every maker of a look can write behind the name of a part. */
-    private static final String GLOWS = "_glow";
+    private static final Map<String, String> GLOW_NAMES = Map.of("entity/end_crystal/end_crystal", "kern", "block/beacon", "leuchtkern", "item/nether_star", "netherstern", "block/redstone_block", "fackelkopf");
+    private static final Map<String, Integer> GLOW_NAMED = Map.of("entity/end_crystal/end_crystal", 12, "block/beacon", 15, "item/nether_star", 0, "block/redstone_block", 7);
+    /** What every maker of a look can write behind the name of a part: _glow always shines, _night only while candles burn. A number behind it is the light it gives. */
+    private static final Pattern GLOWS = Pattern.compile(".*_(glow|night)(?:_(\\d{1,2}))?");
+    /** What a picture of the game shows while it does not shine. Of an own picture it is the one with this ending, if the model has it. */
+    private static final Map<String, String> DARK = Map.of("block/redstone_lamp_on", "block/redstone_lamp");
+    static final String DARK_END = "_off";
     private static final Set<String> FLAMES = Set.of("block/fire_0", "block/fire_1", "block/soul_fire_0", "block/soul_fire_1");
     private static final Map<String, String> SPARKS = new LinkedHashMap<>();
 
@@ -65,12 +72,17 @@ final class ModelConverter {
 
     private record Used(String key, double width, double height) {}
 
+    /** @param level how bright it makes its surroundings, 0 for only itself, @param night only while candles burn */
+    record Glow(int level, boolean night) {}
+
     private final BlockbenchModel model;
     private final Shared shared;
     private final List<Shapes3d.Somebody> who;
     private final Map<Integer, Used> known = new HashMap<>();
     private final TreeMap<String, String> textures = new TreeMap<>();
     private final Set<String> clear = new HashSet<>();
+    /** By the names in the file: what shines shows the second picture while it does not. */
+    private final TreeMap<String, String> dark = new TreeMap<>();
     private final TreeSet<String> mods = new TreeSet<>();
 
     private ModelConverter(BlockbenchModel model, Shared shared, List<Shapes3d.Somebody> who) {
@@ -138,13 +150,39 @@ final class ModelConverter {
         return Groups.meaning(cube.group()).equals(Groups.FIRE) || picture != null && FLAMES.contains(picture);
     }
 
-    /** How bright it makes its surroundings, 0 for only itself, null if it does not shine. */
+    /** Null if it does not shine. */
     @Nullable
-    private Integer glow(Cube cube) {
+    static Glow glow(BlockbenchModel model, Cube cube) {
         String picture = model.gamePicture(cube);
-        if (picture != null && GLOW_NAMES.containsKey(picture) && cube.name().equals(GLOW_NAMES.get(picture))) return GLOW_NAMED.get(picture);
-        if (picture != null && GLOW.containsKey(picture)) return GLOW.get(picture);
-        return cube.name().endsWith(GLOWS) || cube.shines() || Groups.meaning(cube.group()).equals(Groups.FIRE) ? 0 : null;
+        if (picture != null && GLOW_NAMES.containsKey(picture) && cube.name().equals(GLOW_NAMES.get(picture))) return new Glow(GLOW_NAMED.get(picture), false);
+        if (picture != null && GLOW.containsKey(picture)) return new Glow(GLOW.get(picture), false);
+        Matcher name = GLOWS.matcher(cube.name());
+        if (name.matches()) return new Glow(name.group(2) == null ? 0 : Math.min(Integer.parseInt(name.group(2)), 15), name.group(1).equals("night"));
+        return cube.shines() || Groups.meaning(cube.group()).equals(Groups.FIRE) ? new Glow(0, false) : null;
+    }
+
+    /** The own picture that is shown instead of this one while it does not shine, null if there is none. */
+    @Nullable
+    static Integer darkOf(BlockbenchModel model, Picture picture) {
+        if (picture.game() != null) return null;
+        for (int i = 0; i < model.pictures.size(); i++) if (model.pictures.get(i).game() == null && model.pictures.get(i).name().equals(picture.name() + DARK_END)) return i;
+        return null;
+    }
+
+    private void shine(List<JsonObject> made, Cube cube, Glow glow) {
+        for (JsonObject element : made) {
+            element.addProperty("glow", true);
+            if (glow.night) element.addProperty("night", true);
+        }
+        for (Face face : cube.faces().values()) {
+            Picture picture = model.pictures.get(face.texture());
+            Integer other = darkOf(model, picture);
+            if (other != null) dark.put(texture(face.texture()).key, texture(other).key);
+            else if (picture.game() != null && picture.game().getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE) && DARK.containsKey(picture.game().getPath())) {
+                String path = DARK.get(picture.game().getPath());
+                dark.put(texture(face.texture()).key, key(path.substring(path.lastIndexOf('/') + 1), ResourceLocation.DEFAULT_NAMESPACE + ":" + path));
+            }
+        }
     }
 
     // ---------------------------------------------------------------- one level
@@ -177,10 +215,10 @@ final class ModelConverter {
             List<JsonObject> made = elements(cube);
             if (made.isEmpty()) continue;
             if (open.contains(cube.number())) made.addAll(insides(made.getFirst()));
-            Integer glow = glow(cube);
+            Glow glow = glow(model, cube);
+            if (glow != null) shine(made, cube, glow);
             for (JsonObject element : made) {
                 if (isOwnFigure(cube.group())) element.addProperty("figure", true);
-                if (glow != null) element.addProperty("glow", true);
                 if (glow != null && isFlame(model, cube)) element.addProperty("flame", true);
                 elements.add(element);
             }
@@ -191,12 +229,17 @@ final class ModelConverter {
         for (Moving group : model.moving) moving.add(moving(group, shining, elements));
         for (int i = 0; i < elements.size(); i++) {
             JsonObject element = elements.get(i).getAsJsonObject();
-            if (element.getAsJsonObject("faces").entrySet().stream().anyMatch(face -> clear.contains(face.getValue().getAsJsonObject().get("texture").getAsString()))) element.addProperty("cutout", true);
+            if (element.getAsJsonObject("faces").entrySet().stream().map(face -> face.getValue().getAsJsonObject().get("texture").getAsString()).anyMatch(name -> clear.contains(name) || element.has("glow") && dark.containsKey(name) && clear.contains(dark.get(name)))) element.addProperty("cutout", true);
         }
         JsonObject look = new JsonObject(), names = new JsonObject();
         if (!mods.isEmpty()) look.add(Requires.WORD, words(mods));
         textures.forEach(names::addProperty);
         look.add("textures", names);
+        if (!dark.isEmpty()) {
+            JsonObject others = new JsonObject();
+            dark.forEach(others::addProperty);
+            look.add("dark", others);
+        }
         JsonArray still = new JsonArray();
         for (int i = 0; i < standing; i++) still.add(elements.get(i));
         look.add("elements", still);
@@ -261,10 +304,10 @@ final class ModelConverter {
             boolean solid = true;
             for (int i = 0; i < 3; i++) solid &= cube.to()[i] - cube.from()[i] >= 0.1;
             if (solid && cube.faces().size() >= 3 && cube.faces().size() < 6) made.addAll(insides(made.getFirst())); // seen from everywhere, so also from inside
-            Integer glow = glow(cube);
+            Glow glow = glow(model, cube);
+            if (glow != null) shine(made, cube, glow);
             for (JsonObject element : made) {
                 if (isOwnFigure(cube.group())) element.addProperty("figure", true);
-                if (glow != null) element.addProperty("glow", true);
                 if (glow != null && isFlame(model, cube)) element.addProperty("flame", true);
                 elements.add(element);
                 all.add(element);
@@ -277,11 +320,12 @@ final class ModelConverter {
         return json;
     }
 
-    /** The brightest part in every block of the stall. */
+    /** The brightest part in every block of the stall, by itself what only shines in the evening. */
     private JsonArray lights(List<Cube> shining) {
         Map<Integer, Map.Entry<Integer, double[]>> best = new TreeMap<>();
         for (Cube cube : shining) {
-            int level = glow(cube);
+            Glow glow = glow(model, cube);
+            int level = glow.level;
             if (level == 0) continue;
             double[] middle = Shapes3d.middle(cube);
             int block = 0;
@@ -289,13 +333,15 @@ final class ModelConverter {
                 int[] room = Shapes3d.ROOM[i];
                 block = block * 8 + Math.clamp((int) Math.floor((middle[i] - room[0]) / 16), 0, (room[1] - room[0]) / 16 - 1);
             }
+            block = block * 2 + (glow.night ? 1 : 0);
             if (!best.containsKey(block) || best.get(block).getKey() < level) best.put(block, Map.entry(level, middle));
         }
         JsonArray lights = new JsonArray();
-        best.values().forEach(one -> {
+        best.forEach((block, one) -> {
             JsonObject light = new JsonObject();
             light.add("at", numbers(twoPlaces(one.getValue()[0]), twoPlaces(one.getValue()[1]), twoPlaces(one.getValue()[2])));
             light.addProperty("level", one.getKey());
+            if (block % 2 == 1) light.addProperty("night", true);
             lights.add(light);
         });
         return lights;

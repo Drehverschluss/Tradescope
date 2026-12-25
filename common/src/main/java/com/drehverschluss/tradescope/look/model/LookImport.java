@@ -236,6 +236,7 @@ public final class LookImport {
         StringBuilder text = new StringBuilder("{\n");
         if (look.has(Requires.WORD)) text.append("  \"requires\": ").append(LINES.toJson(look.get(Requires.WORD))).append(",\n");
         text.append("  \"textures\": ").append(LINES.toJson(look.get("textures")));
+        if (look.has("dark")) text.append(",\n  \"dark\": ").append(LINES.toJson(look.get("dark")));
         rows(text, "elements", "  ", look.getAsJsonArray("elements"), LINES::toJson);
         if (look.has("moving")) rows(text, "moving", "  ", look.getAsJsonArray("moving"), one -> group(one.getAsJsonObject(), "    "));
         if (look.has("animations")) rows(text, "animations", "  ", look.getAsJsonArray("animations"), one -> animation(one.getAsJsonObject()));

@@ -95,6 +95,7 @@ public final class TestList {
         ClickTests.register();
         ControlTests.register();
         ImportTests.register();
+        MoreVillagersTests.register();
         MotionTests.register();
         ConstructionTests.register();
         RandomStalls.register();

@@ -415,7 +415,7 @@ final class Rebuild {
         VertexConsumer solid = buffers.getBuffer(ClientServices.CLIENT.movingLayer(false)), clear = buffers.getBuffer(ClientServices.CLIENT.movingLayer(true));
         Matrix4f at = new Matrix4f(place).translate(side.main.getX() - corner.getX(), side.main.getY() - corner.getY(), side.main.getZ() - corner.getZ());
         double distance = Math.sqrt(side.room().distanceToSqr(Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()));
-        StallMotions.draw(motion, level, side.main, side.facing, side.data, distance, !isNew, partialTick, at, solid, clear, new MovingParts.Growth(size, lift));
+        StallMotions.draw(motion, level, side.main, side.facing, side.shown.look(), distance, !isNew, partialTick, at, solid, clear, new MovingParts.Growth(size, lift));
     }
 
     /** Where the owner or the villager stands right now. @param last where it will stand, null if this stall has no place for one */

@@ -176,6 +176,7 @@ final class StallStaffClientTests {
         s.step("it is gone from the list", () -> {}, () -> nearby().size() == 2);
         onServer("many", player -> { for (int i = 0; i < 4; i++) villager(player, VillagerProfession.CLERIC, 1 + i, -3 + i % 2, 2 + i / 2); });
         s.step("six", () -> {}, () -> nearby().size() == 6);
+        s.pause(3); // the window has drawn all six before somebody scrolls
         s.act("scroll", () -> { move(60, 120); wheel(-1); });
         s.pause(3);
         shot("staff_scrolled");
@@ -184,9 +185,10 @@ final class StallStaffClientTests {
         s.pause(3);
 
         press("taking in", takeIn(0), "StallWorkerPage");
+        // The answer to the click comes at once, what everybody nearby sees only at the end of the tick
+        s.step("the client draws it", () -> {}, () -> MC.level.getBlockEntity(main) instanceof com.drehverschluss.tradescope.stall.StallEntity stall && stall.look().worker().isPresent() && stall.look().data().keeper() == StallData.Keeper.VILLAGER);
         s.act("the farmer", () -> {
             s.same("on the server", server(player -> stall(player).look().data().form().getPath() + " " + stall(player).look().data().tier()), "farmer 3");
-            s.check("the client draws it", MC.level.getBlockEntity(main) instanceof com.drehverschluss.tradescope.stall.StallEntity stall && stall.look().worker().isPresent() && stall.look().data().keeper() == StallData.Keeper.VILLAGER);
             s.check("no taking down", !((AbstractWidget) Mods.get(MC.screen, "takeDown")).active);
         });
         shot("staff_page");

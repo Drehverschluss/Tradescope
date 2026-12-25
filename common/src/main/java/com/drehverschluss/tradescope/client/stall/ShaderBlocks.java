@@ -9,6 +9,7 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import javax.annotation.Nullable;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockAndTintGetter;
@@ -51,7 +52,42 @@ final class ShaderBlocks {
         }
     }
 
+    /** Iris draws the layers of a figure in the order they came only within a group, and it opens one for every entity of the world but for no block. */
+    @Nullable
+    private static Class<?> groups;
+    private static MethodHandle startGroup, endGroup;
+
+    static {
+        if (Services.PLATFORM.isModLoaded("iris")) try {
+            Class<?> found = Class.forName("net.irisshaders.batchedentityrendering.impl.Groupable");
+            startGroup = MethodHandles.publicLookup().findVirtual(found, "maybeStartGroup", MethodType.methodType(boolean.class)).asType(MethodType.methodType(boolean.class, Object.class));
+            endGroup = MethodHandles.publicLookup().findVirtual(found, "endGroup", MethodType.methodType(void.class)).asType(MethodType.methodType(void.class, Object.class));
+            groups = found;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Constants.LOG.warn("This version of Iris cannot be told what belongs together. With shaders merchants at a stall may be without parts of their clothes. ({})", e.toString());
+        }
+    }
+
     private ShaderBlocks() {}
+
+    /** Everything drawn in here is one figure: what comes later lies above what came before. */
+    static void asOne(MultiBufferSource buffers, Runnable figure) {
+        boolean started = false;
+        if (groups != null && groups.isInstance(buffers)) try {
+            started = (boolean) startGroup.invokeExact((Object) buffers);
+        } catch (Throwable e) {
+            groups = null;
+        }
+        try {
+            figure.run();
+        } finally {
+            if (started) try {
+                endGroup.invokeExact((Object) buffers);
+            } catch (Throwable e) {
+                groups = null;
+            }
+        }
+    }
 
     private static void failed(Throwable e) {
         builder = null;

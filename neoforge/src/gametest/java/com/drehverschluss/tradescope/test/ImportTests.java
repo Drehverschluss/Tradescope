@@ -47,7 +47,7 @@ final class ImportTests {
         Path originals = originals();
         // The models themselves are not in the repository: they contain pictures of the game.
         if (originals == null) TestMod.LOG.warn("[SKIPPED] l1_same_as_in_the_mod: the models are not there");
-        else for (String name : List.of("market", "butcher", "end", "nether", "create")) for (boolean five : new boolean[] {false, true}) TestList.add("l1_same_as_in_the_mod_" + name + (five ? "_format_5" : ""), clean(scene -> sameAsInTheMod(originals, name, five)));
+        else for (String name : List.of("market", "butcher", "end", "nether", "create", "mv_woodworker", "mv_engineer")) for (boolean five : new boolean[] {false, true}) TestList.add("l1_same_as_in_the_mod_" + name + (five ? "_format_5" : ""), clean(scene -> sameAsInTheMod(originals, name, five)));
         TestList.add("l2_everything_wrong_at_once", clean(scene -> wrong()));
         TestList.add("l2_no_model_at_all", clean(scene -> broken()));
         TestList.add("l3_never_out_of_the_folder", clean(scene -> outside()));
@@ -56,6 +56,7 @@ final class ImportTests {
         TestList.add("l6_two_looks_in_one_folder", clean(scene -> together()));
         TestList.add("l4_missing_levels", clean(scene -> levels()));
         TestList.add("l5_lamps_glow_and_english_names", clean(scene -> english()));
+        TestList.add("l5_only_at_night_and_another_picture", clean(scene -> evening()));
     }
 
     static void same(String what, Object expected, Object found) {
@@ -113,6 +114,8 @@ final class ImportTests {
             case "end" -> "Ende";
             case "nether" -> "Nether";
             case "create" -> "Create";
+            case "mv_woodworker" -> "MoreVillagers/Foerster";
+            case "mv_engineer" -> "MoreVillagers/Ingenieur";
             default -> ".";
         });
         Map<Integer, Object> models = new LinkedHashMap<>();
@@ -121,36 +124,54 @@ final class ImportTests {
             String model = "stall_" + name + "_" + level + ".bbmodel";
             JsonObject file = json(Files.exists(folder.resolve("Bewegt").resolve(model)) ? folder.resolve("Bewegt").resolve(model) : folder.resolve(model));
             for (JsonElement texture : file.getAsJsonArray("textures")) if (texture.getAsJsonObject().get("name").getAsString().equals("red_wool.png")) cloth = image(texture.getAsJsonObject().get("source").getAsString());
+            if (name.equals("mv_woodworker")) windows(file);
             models.put(level, Mods.create(MODEL + "BlockbenchModel", five && !file.has("groups") ? formatFive(file) : file, "tradescope"));
         }
         List<Object> who = new ArrayList<>();
         Object[] somebody = Mods.type(MODEL + "Shapes3d$Somebody").getEnumConstants();
-        if (!name.equals("butcher")) who.add(somebody[0]);
-        if (name.equals("market") || name.equals("butcher")) who.add(somebody[1]);
+        boolean profession = name.startsWith("mv_"), merchant = profession || name.equals("butcher");
+        if (!merchant) who.add(somebody[0]);
+        if (merchant || name.equals("market")) who.add(somebody[1]);
         Map<String, Object> cloths = name.equals("market") ? Map.of("emblem_market", Map.entry("red_wool", cloth)) : Map.of();
-        ResourceLocation id = ResourceLocation.fromNamespaceAndPath("tradescope", name);
+        String path = name.replace("mv_", ""), there = profession ? "morevillagers" : "tradescope";
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath("tradescope", path);
         LookImport.mods = mod -> mod.equals("create"); // whether it is there or not
         Object contents = Mods.call(LookImport.class, "contents", id, models, List.of(1, 2, 3, 4, 5), who, "block/stall/", cloths);
         @SuppressWarnings("unchecked") Map<String, String> files = (Map<String, String>) Mods.call(contents, "files");
         @SuppressWarnings("unchecked") Map<String, BufferedImage> pictures = (Map<String, BufferedImage>) Mods.call(contents, "pictures");
-        for (int level = 1; level <= 5; level++) sameFile(files, "assets/tradescope/tradescope/stalls/" + name + "_" + level + ".json");
-        sameFile(files, "data/tradescope/tradescope/stall_form/" + name + ".json");
-        List<String> moving = files.keySet().stream().filter(path -> path.endsWith(".mcmeta")).toList();
+        for (int level = 1; level <= 5; level++) sameFile(files, "assets/tradescope/tradescope/stalls/" + path + "_" + level + ".json", "assets/" + there + "/tradescope/stalls/" + path + "_" + level + ".json");
+        sameFile(files, "data/tradescope/tradescope/stall_form/" + path + ".json", "data/" + there + "/tradescope/stall_form/" + path + ".json");
+        List<String> moving = files.keySet().stream().filter(one -> one.endsWith(".mcmeta")).toList();
         same("own pictures that move", name.equals("create") ? 2 : 0, moving.size());
-        for (String path : moving) sameFile(files, path);
+        for (String one : moving) sameFile(files, one, one);
         if (name.equals("create")) same("only own pictures", java.util.Set.of("brass_plain", "create_cloth", "emblem_create", "dial", "steam", "smoke", "water_fall", "water_pool", "water_foam", "parts"),
-            pictures.keySet().stream().map(path -> path.substring(path.lastIndexOf('/') + 1).replace(".png", "")).collect(java.util.stream.Collectors.toSet()));
+            pictures.keySet().stream().map(one -> one.substring(one.lastIndexOf('/') + 1).replace(".png", "")).collect(java.util.stream.Collectors.toSet()));
         check(!pictures.isEmpty(), "own pictures");
-        pictures.forEach((path, image) -> {
-            BufferedImage there = image(resource(path));
-            same(path + " width", there.getWidth(), image.getWidth());
-            for (int x = 0; x < image.getWidth(); x++) for (int y = 0; y < image.getHeight(); y++) if ((there.getRGB(x, y) >>> 24 | image.getRGB(x, y) >>> 24) != 0) same(path + " at " + x + ", " + y, there.getRGB(x, y), image.getRGB(x, y));
+        pictures.forEach((file, image) -> {
+            BufferedImage mine = image(resource(file));
+            same(file + " width", mine.getWidth(), image.getWidth());
+            for (int x = 0; x < image.getWidth(); x++) for (int y = 0; y < image.getHeight(); y++) if ((mine.getRGB(x, y) >>> 24 | image.getRGB(x, y) >>> 24) != 0) same(file + " at " + x + ", " + y, mine.getRGB(x, y), image.getRGB(x, y));
         });
     }
 
-    private static void sameFile(Map<String, String> files, String path) {
+    /** The windows of the tree house say by the names of their parts what the script for the mod knows by their picture. Names are in no file that comes out. */
+    private static void windows(JsonObject model) {
+        for (int i = 0; i < model.getAsJsonArray("textures").size(); i++) {
+            if (!model.getAsJsonArray("textures").get(i).getAsJsonObject().get("name").getAsString().equals("cabin_window.png")) continue;
+            for (JsonElement one : model.getAsJsonArray("elements")) for (Map.Entry<String, JsonElement> face : one.getAsJsonObject().getAsJsonObject("faces").entrySet()) {
+                JsonElement number = face.getValue().getAsJsonObject().get("texture");
+                if (number == null || number.isJsonNull() || number.getAsInt() != i) continue;
+                one.getAsJsonObject().addProperty("name", "window_night_12");
+                break;
+            }
+        }
+    }
+
+    /** @param inMod where it is there. A stall for the profession of another mod says that it needs this mod, whoever reads in a model has it */
+    private static void sameFile(Map<String, String> files, String path, String inMod) {
         check(files.containsKey(path), path + " is missing");
-        JsonElement mine = JsonParser.parseString(files.get(path)), there = JsonParser.parseString(new String(resource(path), StandardCharsets.UTF_8));
+        JsonElement mine = JsonParser.parseString(files.get(path)), there = JsonParser.parseString(new String(resource(inMod), StandardCharsets.UTF_8));
+        if (!path.equals(inMod)) same(inMod + " requires", "[\"morevillagers\"]", there.getAsJsonObject().remove("requires").toString());
         String difference = difference(there, mine, "");
         check(difference == null, path + ": " + difference);
     }
@@ -554,6 +575,37 @@ final class ImportTests {
         new Model().save("alone");
         same("a single file", List.of(1, 1, 1, 1, 1), LookImport.run("alone", ResourceLocation.fromNamespaceAndPath("my_pack", "alone"), false).levels());
         same("sources", List.of("alone", "tower"), LookImport.sources());
+    }
+
+    /** _glow and _night with and without a number, and what is shown while it does not shine. */
+    private static void evening() {
+        LookImport.pictures = picture -> true;
+        Model model = new Model();
+        model.picture("window", "", 16, 16); // 2
+        model.picture("window_off", "", 16, 16); // 3
+        model.picture("redstone_lamp_on", "x/assets/minecraft/textures/block/redstone_lamp_on.png", 16, 16); // 4
+        model.cube("deco", "left_night_12", 2, -20, 20, 0, -16, 24, 4);
+        model.cube("deco", "right_night", 0, 10, 20, 0, 14, 24, 4);
+        model.cube("deco", "star_glow_9", 0, -20, 40, 0, -16, 44, 4);
+        model.cube("deco", "bulb", 4, 10, 60, 0, 14, 64, 4);
+        model.cube("deco", "plain", 2, 0, 60, 0, 4, 64, 4);
+        model.save("evening");
+        LookImport.Result result = run("evening", false);
+        same("problems", List.of(), keys(result.problems()));
+        JsonObject look = json(result.pack().resolve("assets/my_pack/tradescope/stalls/look_1.json"));
+        same("other pictures", "{\"redstone_lamp_on\":\"redstone_lamp\",\"window\":\"window_off\"}", look.get("dark").toString());
+        same("lamp", "minecraft:block/redstone_lamp", look.getAsJsonObject("textures").get("redstone_lamp").getAsString());
+        List<String> shining = new ArrayList<>();
+        for (JsonElement one : look.getAsJsonArray("elements")) shining.add((one.getAsJsonObject().has("glow") ? "glow" : "") + (one.getAsJsonObject().has("night") ? " night" : ""));
+        same("what shines", List.of("", "glow night", "glow night", "glow", "glow", ""), shining);
+        same("light", "[{\"at\":[-18,22,2],\"level\":12,\"night\":true},{\"at\":[-18,42,2],\"level\":9},{\"at\":[12,62,2],\"level\":15}]",
+            json(result.pack().resolve("data/my_pack/tradescope/stall_form/look.json")).getAsJsonArray("tiers").get(0).getAsJsonObject().get("lights").toString());
+        Model wrong = new Model();
+        wrong.picture("window", "", 16, 16);
+        wrong.picture("window_off", "", 32, 32);
+        wrong.cube("deco", "left_night", 2, -20, 20, 0, -16, 24, 4);
+        wrong.save("wrong");
+        same("two sizes", List.of("dark_picture"), keys(run("wrong", true).problems()));
     }
 
     private static void english() {

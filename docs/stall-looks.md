@@ -91,7 +91,7 @@ You can draw your own pictures in Blockbench. You can also use those of the game
 
 Always load them out of this folder. Then Tradescope knows that they belong to the game: your pack only names them, and they follow the resource packs of the players.
 
-Fire, lava, magma, portals and end rods shine at night by themselves. To make one of your own cubes shine, let its name end with `_glow`, for example `crystal_glow`.
+Fire, lava, magma, portals, end rods, shroomlights, sea lanterns and lit redstone lamps shine at night by themselves. To make one of your own cubes shine, let its name end with `_glow`, for example `crystal_glow`. With `_night` it only shines while candles burn too, for example `window_night`. A number behind it also lights up the surroundings, from 1 to 15 like the blocks of the game: `window_night_12`. If your model has a second picture with the same name and `_off`, for example `window` and `window_off`, the second one is shown while the cube does not shine. Both need the same size.
 
 ### 4. Save it
 
