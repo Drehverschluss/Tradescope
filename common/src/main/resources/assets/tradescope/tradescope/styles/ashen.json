@@ -34,6 +34,9 @@
     "icon_clear": "tradescope:icon/clear",
     "icon_lock": "tradescope:icon/lock",
     "icon_edit": "tradescope:icon/edit",
+    "icon_stall": "tradescope:icon/stall",
+    "icon_previous": "tradescope:icon/previous",
+    "icon_next": "tradescope:icon/next",
     "icon_plus": "tradescope:icon/plus",
     "icon_minus": "tradescope:icon/minus",
     "panel": "tradescope:style/ashen/panel"
@@ -47,6 +50,8 @@
     "stock": "#C6C4BB",
     "row_pointed": "#575430",
     "field_text": "#FFFFFF",
+    "field_muted": "#D2D1C9",
+    "field_row": "#40FFFFFF",
     "field_cost": "#FFA79B",
     "field_gain": "#A4F08C",
     "field_payout": "#B8FF70",

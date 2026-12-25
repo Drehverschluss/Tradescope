@@ -76,6 +76,17 @@ public final class StallKeeping {
                 yield trouble(trouble);
             }
             case COLLECT -> collect(player, shop);
+            case TAKE_IN -> StallStaff.takeIn(player, stall, request.row());
+            case DISMISS -> StallStaff.dismiss(player, stall);
+            case HIRE -> StallStaff.hire(player, stall);
+            case ANOTHER -> StallStaff.replace(player, stall);
+            case FORM_BEFORE -> StallStaff.rebuild(player, stall, -1, 0);
+            case FORM_AFTER -> StallStaff.rebuild(player, stall, 1, 0);
+            case TIER -> request.row() == 0 ? text("bad_pattern") : StallStaff.rebuild(player, stall, 0, request.row());
+            case TRADE -> {
+                if (stall.worker() != null) StallStaff.trade(player, stall);
+                yield null;
+            }
             default -> {
                 if (stall.seller() == null) yield text("nobody_sells");
                 yield switch (request.action()) {
@@ -101,9 +112,10 @@ public final class StallKeeping {
     /** Out of the trade window. */
     @Nullable
     private static Component keep(ServerPlayer player, int containerId) {
-        if (!(player.containerMenu instanceof StallMenu menu) || menu.containerId != containerId || !menu.stillValid(player)) return text("closed");
-        if (!Stalls.mayKeep(player, menu.stall())) return text("not_yours");
-        Stalls.openOwn(player, menu.stall());
+        StallEntity stall = player.containerMenu instanceof StallMenu menu ? menu.stall() : player.containerMenu instanceof StallWorkerMenu menu ? menu.stall() : null;
+        if (stall == null || player.containerMenu.containerId != containerId || !player.containerMenu.stillValid(player)) return text("closed");
+        if (!Stalls.mayKeep(player, stall)) return text("not_yours");
+        Stalls.openOwn(player, stall);
         return null;
     }
 
@@ -338,7 +350,16 @@ public final class StallKeeping {
 
     // ---------------------------------------------------------------- what the window shows
 
-    public static StallView view(ServerPlayer player, OwnStallMenu menu, int answered, @Nullable Component problem) {
+    /** What can change without the stall itself: who stands beside it, and whether the villager can go out. */
+    public record Around(List<StallStaff.Nearby> nearby, boolean pausing, Optional<StallView.Worker> worker) {}
+
+    public static Around around(ServerPlayer player, OwnStallMenu menu) {
+        StallWorker worker = menu.stall().worker();
+        return new Around(StallStaff.nearby(player, menu.stall(), menu.land), menu.stall().isPausing(), Optional.ofNullable(worker).map(one -> new StallView.Worker(menu.stall().look().worker().orElseGet(() -> StallWorker.Shown.of(one.villager())),
+            one.works() ? one.villager().getVillagerXp() : 0, StallStaff.isBusy(menu.stall()), StallStaff.canBeReplaced(menu.stall()), Optional.ofNullable(StallStaff.dismissalRefused(player, menu.stall())).map(reason -> new StallTrouble(reason, menu.stall().getBlockPos()).text()))));
+    }
+
+    public static StallView view(ServerPlayer player, OwnStallMenu menu, Around around, int answered, @Nullable Component problem) {
         StallEntity stall = menu.stall();
         StallData data = stall.look().data();
         StallProgress progress = stall.progress();
@@ -349,7 +370,8 @@ public final class StallKeeping {
         List<StallView.Shown> rows = stall.shop().rows().stream().map(row -> new StallView.Shown(row.id(), row.mark(), row.buys(), row.amount(), copy(row.price()), row.count(), row.buys() ? copy(row.held()) : List.of(), StallTrading.isLocked(row))).toList();
         return new StallView(menu.containerId, answered, Optional.ofNullable(problem), data, data.isOwner(player.getUUID()), stall.isEmpty(),
             new StallView.Level(progress.tier(), progress.experience(), StallProgress.needed(progress.tier()), next, places),
-            new StallView.Stalls(selling, data.owner().flatMap(owner -> owner.id()).map(owner -> StallList.most(server, owner)).orElse(0), Optional.ofNullable(sellingRefused(stall))), rows, copy(stall.shop().earnings()));
+            new StallView.Stalls(selling, data.owner().flatMap(owner -> owner.id()).map(owner -> StallList.most(server, owner)).orElse(0), Optional.ofNullable(sellingRefused(stall))), rows, copy(stall.shop().earnings()),
+            around.nearby(), StallStaff.takesVillagers(stall), around.pausing(), Stalls.isOperator(player), StallStaff.canBeHired(stall), around.worker());
     }
 
     private static List<ItemStack> copy(List<ItemStack> stacks) {

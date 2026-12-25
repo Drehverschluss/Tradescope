@@ -23,7 +23,7 @@ import net.minecraft.world.phys.AABB;
  */
 final class StallWireServer {
     /** Here, because a server must not load the class of the clients. In milliseconds, for each direction. */
-    static final int[] DELAYS = {100, 1000};
+    static final int[] DELAYS = {100, 1000}, STAFF_DELAYS = {60, 400};
     static final BlockPos MAIN = new BlockPos(0, -60, 3);
     private static final String CRASHED = "crashed", EXPECTED = "expected";
     private static final Script SCRIPT = new Script();
@@ -152,6 +152,80 @@ final class StallWireServer {
         });
     }
 
+    // ---------------------------------------------------------------- a villager at the stall
+
+    private static UUID villager;
+    private static int moves, treasure;
+    private static boolean wasAtStall;
+
+    /** In every tick there is exactly one of it, in the world or at the stall, and what both players own is worth the same: it gives a diamond for an emerald. */
+    private static void lookAfter() {
+        int inWorld = 0;
+        for (net.minecraft.world.entity.Entity entity : server.overworld().getAllEntities()) if (entity instanceof net.minecraft.world.entity.npc.Villager) inWorld++;
+        boolean atStall = stall().worker() != null;
+        if (atStall != wasAtStall) moves++;
+        wasAtStall = atStall;
+        String now = inWorld + (atStall ? 1 : 0) != 1 ? inWorld + " villagers outside, " + (atStall ? 1 : 0) + " at the stall" : !(atStall ? stall().worker().villager().getUUID() : server.overworld().getEntity(villager) == null ? null : villager).equals(villager) ? "another villager"
+            : treasure() != treasure ? treasure + " emeralds and diamonds became " + treasure() : null;
+        if (now != null && wrong == null) wrong = now;
+        counted++;
+    }
+
+    private static int treasure() {
+        int all = 0;
+        for (ServerPlayer player : List.of(player("Dev1"), player("Dev2"))) {
+            for (int i = 0; i < 41; i++) all += worth(player.getInventory().getItem(i));
+            all += worth(player.containerMenu.getCarried());
+        }
+        for (ItemEntity entity : server.overworld().getEntitiesOfClass(ItemEntity.class, new AABB(MAIN).inflate(30))) all += worth(entity.getItem());
+        return all;
+    }
+
+    private static int worth(ItemStack stack) {
+        return stack.is(Items.EMERALD) || stack.is(Items.DIAMOND) ? stack.getCount() : 0;
+    }
+
+    private static void staff() {
+        SCRIPT.act("a villager", () -> {
+            before = null; // from here on the merchant makes and takes things
+            wrong = null;
+            counted = 0;
+            StallShop shop = stall().shop();
+            for (StallShop.Row row : List.copyOf(shop.rows())) Mods.call(shop, "hold", row, List.of());
+            for (StallShop.Row row : List.copyOf(shop.rows())) Mods.call(shop, "remove", row);
+            Mods.call(shop, "setEarnings", List.of());
+            stall().setData(stall().look().data().withKeeper(StallData.Keeper.NOBODY));
+            for (net.minecraft.world.entity.Entity entity : server.overworld().getAllEntities()) if (entity instanceof net.minecraft.world.entity.npc.Villager) entity.discard();
+            var one = net.minecraft.world.entity.EntityType.VILLAGER.create(server.overworld());
+            one.moveTo(MAIN.getX() + 0.5, MAIN.getY(), MAIN.getZ() - 1.5);
+            one.setVillagerData(one.getVillagerData().setProfession(net.minecraft.world.entity.npc.VillagerProfession.MASON).setLevel(5));
+            var offers = new net.minecraft.world.item.trading.MerchantOffers();
+            offers.add(new net.minecraft.world.item.trading.MerchantOffer(new net.minecraft.world.item.trading.ItemCost(Items.EMERALD), new ItemStack(Items.DIAMOND), 100_000, 0, 0));
+            one.setOffers(offers);
+            one.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).setBaseValue(0);
+            server.overworld().addFreshEntity(one);
+            villager = one.getUUID();
+            for (ServerPlayer player : List.of(player("Dev1"), player("Dev2"))) {
+                player.getInventory().clearContent();
+                for (int i = 9; i < 14; i++) player.getInventory().setItem(i, new ItemStack(Items.EMERALD, 64));
+            }
+            treasure = treasure();
+        });
+        for (int delay : STAFF_DELAYS) {
+            SCRIPT.pause(20);
+            SCRIPT.act("go", () -> { moves = 0; counted = 0; Wire.write("staff" + delay, ""); });
+            SCRIPT.step("staff " + delay, 150_000, () -> {}, () -> {
+                lookAfter();
+                return Wire.has("staffend" + delay + "_Dev1") && Wire.has("staffend" + delay + "_Dev2");
+            });
+            SCRIPT.act("counted", () -> {
+                SCRIPT.check(delay + " ms with a merchant: " + moves + " times in or out in " + counted + " ticks, " + (wrong == null ? "never two, never none" : wrong), wrong == null && moves >= 6);
+                for (String name : List.of("Dev1", "Dev2")) SCRIPT.same(name + " shows what the server has", Wire.read("staffend" + delay + "_" + name), WireServer.inventory(player(name)));
+            });
+        }
+        SCRIPT.act("trades", () -> { for (String name : List.of("Dev1", "Dev2")) SCRIPT.check(name + " has traded with it: " + player(name).getInventory().countItem(Items.DIAMOND), player(name).getInventory().countItem(Items.DIAMOND) > 0); });
+    }
+
     private static void afterTheCrash() {
         SCRIPT.failures += Integer.parseInt(Wire.read(CRASHED).split(" ")[1]);
         SCRIPT.act("somebody who is offline", () -> {
@@ -170,6 +244,7 @@ final class StallWireServer {
         });
         SCRIPT.step("a trade after the restart", 90_000, () -> revision = stall().version(), () -> Wire.has("traded_Dev2"));
         SCRIPT.act("count", () -> SCRIPT.check("a trade after the restart: " + (wrong == null ? "nothing made or lost" : wrong), wrong == null && !stall().shop().earnings().isEmpty()));
+        staff();
         SCRIPT.act("end", () -> { Wire.write("done", ""); TestMod.LOG.info("[RESULT] server with a stall after the crash: {} checks, {} failures", SCRIPT.checks, SCRIPT.failures); });
         SCRIPT.pause(60);
         SCRIPT.act("stop", () -> Runtime.getRuntime().halt(SCRIPT.failures == 0 ? 0 : 1));

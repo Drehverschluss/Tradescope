@@ -16,6 +16,9 @@ public enum StyleColor {
     ROW_POINTED(0xFFE2D696),
     /** The recessed fields: settlement and money. */
     FIELD_TEXT(0xFFFFFFFF),
+    /** Less important text in a field, and behind a row of a list in it that the mouse is on. */
+    FIELD_MUTED(0xFFD0D0D0),
+    FIELD_ROW(0x40FFFFFF),
     FIELD_COST(0xFFFF8080),
     FIELD_GAIN(0xFF80FF80),
     FIELD_PAYOUT(0xFF80FF20),

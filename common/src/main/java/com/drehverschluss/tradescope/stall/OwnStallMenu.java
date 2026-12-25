@@ -6,6 +6,7 @@ import com.drehverschluss.tradescope.trade.TradeReason;
 import java.util.HashMap;
 import java.util.Map;
 import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -28,6 +29,12 @@ public final class OwnStallMenu extends AbstractContainerMenu {
     /** As in {@link StallMenu#known}. */
     public final Map<Long, ItemStack> known = new HashMap<>();
     private int answered, sentVersion = -1;
+    /** Ticks between two looks at what stands beside the stall. */
+    private static final int LOOK_AROUND = 10;
+    /** Where villagers stand, and whether the player may build there. */
+    final Map<BlockPos, Boolean> land = new HashMap<>();
+    /** What the window shows of it. */
+    private StallKeeping.Around around;
     private final BoxWatch boxes = new BoxWatch();
 
     public OwnStallMenu(int containerId, Inventory inventory) {
@@ -67,7 +74,7 @@ public final class OwnStallMenu extends AbstractContainerMenu {
         super.broadcastChanges();
         if (stall == null || !(player instanceof ServerPlayer owner) || owner.containerMenu != this) return;
         boxes.update(owner, containerId);
-        if (sentVersion != stall.version()) StallNetwork.update(owner, this);
+        if (sentVersion != stall.version() || around != null && around.pausing() != stall.isPausing() || owner.serverLevel().getGameTime() % LOOK_AROUND == 0 && !StallKeeping.around(owner, this).equals(around)) StallNetwork.update(owner, this);
     }
 
     /** Number of the last request that was dealt with. */
@@ -79,7 +86,8 @@ public final class OwnStallMenu extends AbstractContainerMenu {
         answered = number;
     }
 
-    public void sent() {
+    public void sent(StallKeeping.Around around) {
         sentVersion = stall.version();
+        this.around = around;
     }
 }

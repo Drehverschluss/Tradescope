@@ -9,6 +9,7 @@ import com.drehverschluss.tradescope.server.BusyMerchants;
 import com.drehverschluss.tradescope.server.ChatNotes;
 import com.drehverschluss.tradescope.server.TradescopeCommand;
 import com.drehverschluss.tradescope.stall.NeoForgeStalls;
+import com.drehverschluss.tradescope.stall.StallStaff;
 import com.drehverschluss.tradescope.swap.Swaps;
 import com.drehverschluss.tradescope.trader.OfferLocks;
 import com.drehverschluss.tradescope.trader.TraderBlocks;
@@ -71,6 +72,7 @@ public class TradescopeNeoForge {
             BusyMerchants.tick();
             ChatNotes.tick();
             Swaps.tick();
+            StallStaff.tick();
         });
         NeoForge.EVENT_BUS.addListener(AdvancementEvent.AdvancementProgressEvent.class, event -> {
             if (event.getEntity() instanceof ServerPlayer player) OfferLocks.advancementChanged(player);

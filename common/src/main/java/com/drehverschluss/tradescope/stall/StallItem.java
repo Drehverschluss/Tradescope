@@ -53,12 +53,17 @@ public class StallItem extends BlockItem {
         return InteractionResult.SUCCESS;
     }
 
+    /** "Mason's Stall", like it says in the list of forms. */
+    @Override
+    public Component getName(ItemStack stack) {
+        return formName(data(stack));
+    }
+
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         super.appendHoverText(stack, context, lines, flag);
         StallData data = data(stack);
         lines.add(Component.translatable("tradescope.stall.item.tier", data.tier(), Component.translatable("merchant.level." + data.tier())).withStyle(ChatFormatting.GRAY));
-        lines.add(Component.translatable("tradescope.stall.item.form", formName(data)).withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable("tradescope.stall.item.light", Component.translatable("tradescope.stall.light." + data.light().getSerializedName())).withStyle(ChatFormatting.GRAY));
         if (data.owner().isPresent()) lines.add(Component.translatable("tradescope.stall.item.owner", data.ownerName()).withStyle(ChatFormatting.GRAY));
     }

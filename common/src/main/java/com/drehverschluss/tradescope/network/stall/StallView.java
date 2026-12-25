@@ -2,8 +2,11 @@ package com.drehverschluss.tradescope.network.stall;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.stall.StallData;
+import com.drehverschluss.tradescope.stall.StallStaff;
+import com.drehverschluss.tradescope.stall.StallWorker;
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
@@ -11,6 +14,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.npc.VillagerData;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -20,9 +24,21 @@ import net.minecraft.world.item.ItemStack;
  * @param problem  why that request was refused
  * @param own      not only an operator
  * @param empty    nothing real is in it
+ * @param nearby   villagers beside an empty stall
+ * @param takesIn  false: a stall for a merchant of its own
+ * @param pausing  somebody has come or gone within the last second
+ * @param operator the player could hire somebody in creative mode
+ * @param hires    there are merchants for this form
+ * @param worker   the villager behind the counter
  */
-public record StallView(int containerId, int answered, Optional<Component> problem, StallData data, boolean own, boolean empty, Level level, Stalls stalls, List<Shown> rows, List<ItemStack> earnings)
+public record StallView(int containerId, int answered, Optional<Component> problem, StallData data, boolean own, boolean empty, Level level, Stalls stalls, List<Shown> rows, List<ItemStack> earnings,
+                        List<StallStaff.Nearby> nearby, boolean takesIn, boolean pausing, boolean operator, boolean hires, Optional<Worker> worker)
     implements CustomPacketPayload {
+    private static final StreamCodec<RegistryFriendlyByteBuf, StallWorker.Shown> SHOWN = StreamCodec.composite(
+        UUIDUtil.STREAM_CODEC, StallWorker.Shown::id, VillagerData.STREAM_CODEC, StallWorker.Shown::data, ComponentSerialization.OPTIONAL_STREAM_CODEC, StallWorker.Shown::name, StallWorker.Shown::new);
+    private static final StreamCodec<RegistryFriendlyByteBuf, List<StallStaff.Nearby>> NEARBY = StreamCodec.composite(
+        ByteBufCodecs.VAR_INT, StallStaff.Nearby::entity, SHOWN, StallStaff.Nearby::shown, ByteBufCodecs.optional(ByteBufCodecs.STRING_UTF8), StallStaff.Nearby::refusal, StallStaff.Nearby::new).apply(ByteBufCodecs.list());
+
     /**
      * @param places rows the stall has on each level
      * @param from   experience the present level began with
@@ -41,6 +57,12 @@ public record StallView(int containerId, int answered, Optional<Component> probl
     public record Stalls(int now, int most, Optional<Component> refusal) {
         static final StreamCodec<RegistryFriendlyByteBuf, Stalls> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.VAR_INT, Stalls::now, ByteBufCodecs.VAR_INT, Stalls::most, ComponentSerialization.OPTIONAL_STREAM_CODEC, Stalls::refusal, Stalls::new);
+    }
+
+    /** @param busy somebody is trading with it, @param replaceable hired, and nobody has traded with it, @param refusal why it cannot go out right now */
+    public record Worker(StallWorker.Shown shown, int experience, boolean busy, boolean replaceable, Optional<Component> refusal) {
+        static final StreamCodec<RegistryFriendlyByteBuf, Worker> STREAM_CODEC = StreamCodec.composite(
+            SHOWN, Worker::shown, ByteBufCodecs.VAR_INT, Worker::experience, ByteBufCodecs.BOOL, Worker::busy, ByteBufCodecs.BOOL, Worker::replaceable, ComponentSerialization.OPTIONAL_STREAM_CODEC, Worker::refusal, Worker::new);
     }
 
     /** The item came with {@link StallItem}. {@code paidIn}: real items for buying, {@code count}: pieces of the goods, {@code locked}: a box in it is not empty. */
@@ -76,11 +98,15 @@ public record StallView(int containerId, int answered, Optional<Component> probl
         Stalls.STREAM_CODEC.encode(buffer, stalls);
         ROWS.encode(buffer, rows);
         ItemStack.LIST_STREAM_CODEC.encode(buffer, earnings);
+        NEARBY.encode(buffer, nearby);
+        buffer.writeBoolean(takesIn).writeBoolean(pausing).writeBoolean(operator).writeBoolean(hires);
+        buffer.writeOptional(worker, (to, one) -> Worker.STREAM_CODEC.encode(buffer, one));
     }
 
     private static StallView read(RegistryFriendlyByteBuf buffer) {
         return new StallView(buffer.readVarInt(), buffer.readVarInt(), ComponentSerialization.OPTIONAL_STREAM_CODEC.decode(buffer), StallData.STREAM_CODEC.decode(buffer), buffer.readBoolean(), buffer.readBoolean(),
-            Level.STREAM_CODEC.decode(buffer), Stalls.STREAM_CODEC.decode(buffer), ROWS.decode(buffer), ItemStack.LIST_STREAM_CODEC.decode(buffer));
+            Level.STREAM_CODEC.decode(buffer), Stalls.STREAM_CODEC.decode(buffer), ROWS.decode(buffer), ItemStack.LIST_STREAM_CODEC.decode(buffer),
+            NEARBY.decode(buffer), buffer.readBoolean(), buffer.readBoolean(), buffer.readBoolean(), buffer.readBoolean(), buffer.readOptional(from -> Worker.STREAM_CODEC.decode(buffer)));
     }
 
     @Override

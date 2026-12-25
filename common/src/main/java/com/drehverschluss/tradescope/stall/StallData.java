@@ -90,9 +90,9 @@ public record StallData(ResourceLocation form, int tier, Optional<ResolvableProf
         }
     }
 
-    /** Who stands behind the counter. MERCHANT: the figure of the model itself, like the gambler. Villagers with their profession come later. */
+    /** Who stands behind the counter. MERCHANT: the figure of the model itself, like the gambler. VILLAGER: see {@link StallWorker}, only {@link StallStaff} brings one here. */
     public enum Keeper implements StringRepresentable {
-        NOBODY, OWNER, MERCHANT;
+        NOBODY, OWNER, MERCHANT, VILLAGER;
 
         public static final Codec<Keeper> CODEC = StringRepresentable.fromEnum(Keeper::values);
         static final StreamCodec<ByteBuf, Keeper> STREAM_CODEC = ByteBufCodecs.idMapper(ByIdMap.continuous(Keeper::ordinal, values(), ByIdMap.OutOfBoundsStrategy.ZERO), Keeper::ordinal);

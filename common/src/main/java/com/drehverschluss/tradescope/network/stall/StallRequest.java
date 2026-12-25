@@ -19,14 +19,22 @@ import net.minecraft.util.ByIdMap;
  */
 public record StallRequest(int containerId, int number, Action action, int row, Optional<OfferedItem> from) implements CustomPacketPayload {
     public enum Action {
-        /** From the trade window: an operator in creative mode wants to look after the stall. */
+        /** From the trade window: the owner, or an operator in creative mode, wants to look after the stall. */
         KEEP,
         SELL_MYSELF, LIGHT_AUTO, LIGHT_ON, LIGHT_OFF, TURN, TAKE_DOWN,
         /** Real items out of a slot: into a new row, or into a row that is empty. */
         PUT,
         /** More of the same: out of one slot, or out of the whole inventory without the hotbar. */
         FILL,
-        TAKE_OUT, REMOVE, COLLECT
+        TAKE_OUT, REMOVE, COLLECT,
+        /** A villager beside the stall comes behind the counter. {@code row} is its number in the world. */
+        TAKE_IN,
+        /** The villager behind the counter goes out again. */
+        DISMISS,
+        /** Back to the trade window. */
+        TRADE,
+        /** For operators in creative mode: a merchant out of nothing, another one, the form before or after this one, the level ({@code row}). */
+        HIRE, ANOTHER, FORM_BEFORE, FORM_AFTER, TIER
     }
 
     public static final Type<StallRequest> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall_request"));

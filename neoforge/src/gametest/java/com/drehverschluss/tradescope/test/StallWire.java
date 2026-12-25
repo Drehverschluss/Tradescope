@@ -25,7 +25,7 @@ import org.lwjgl.glfw.GLFW;
 /** One of the two real clients of {@link StallWireServer}: Dev1 owns the stall, Dev2 is the customer. Real clicks, everything overlaps on its way over a slow connection. */
 final class StallWire {
     static final int PORT = 25597;
-    private static final int WILD = 150, WILD_PAUSE = 120;
+    private static final int WILD = 150, STAFF = 250, WILD_PAUSE = 120;
     private static Script s;
     private static boolean owner;
     private static long nextTry, lastWild;
@@ -77,6 +77,20 @@ final class StallWire {
             tradeOnce();
             s.step("answer", 30_000, () -> {}, ClientTests::ready);
             s.act("traded", () -> { s.check("the trade after the restart is settled", ClientTrading.state(((TradeScreen) MC.screen).getMenu()).orElseThrow().revision() == 1); Wire.write("traded_Dev2", ""); });
+        }
+        for (int delay : StallWireServer.STAFF_DELAYS) {
+            note("staff" + delay);
+            s.act("slow connection", () -> Delay.set(MC.getConnection().getConnection(), delay));
+            Random random = new Random(owner ? delay : delay + 1);
+            for (int i = 0; i < STAFF; i++) {
+                boolean away = !owner && i / 20 % 2 == 1; // nobody lets it go while somebody trades with it, so the customer goes away now and then
+                s.step("a merchant at the stall", 10_000, () -> { if (!away) staff(random); else if (MC.screen != null) MC.player.closeContainer(); lastWild = System.currentTimeMillis(); }, () -> System.currentTimeMillis() - lastWild > WILD_PAUSE);
+            }
+            s.step("closed", 60_000, () -> { if (MC.screen != null) MC.player.closeContainer(); }, () -> MC.screen == null);
+            ClientTests.quiet(delay);
+            s.act("fast again", () -> Delay.set(MC.getConnection().getConnection(), 0));
+            s.pause(60);
+            s.act("what this client shows", () -> Wire.write("staffend" + delay + "_" + MC.getUser().getName(), WireServer.inventory(MC.player)));
         }
         s.step("the server is done", 120_000, () -> {}, () -> Wire.has("done"));
     }
@@ -155,6 +169,26 @@ final class StallWire {
         note("end" + delay + "_Dev1");
         note("end" + delay + "_Dev2");
         s.pause(20);
+    }
+
+    /** The owner takes the villager in and lets it go again and again, while both trade with it. */
+    private static void staff(Random random) {
+        ClientInput.hold();
+        int what = random.nextInt(100);
+        if (MC.screen == null) { if (owner || what < 30) click(); }
+        else if (MC.screen instanceof StallScreen) {
+            boolean there = Mods.get(MC.screen, "page").getClass().getSimpleName().equals("StallWorkerPage");
+            if (what < 5) ClientInput.key(GLFW.GLFW_KEY_ESCAPE);
+            else if (there) hit((what < 85 ? StallStaffClientTests.DISMISS : StallStaffClientTests.TO_TRADE).get(), 0);
+            else hit(StallStaffClientTests.takeIn(0).get(), 0);
+        } else if (MC.screen instanceof TradeScreen) {
+            if (what < (owner ? 40 : 80)) {
+                hit(new int[] {60, 43}, 0);
+                hit(StallClientTests.TRADE.get(), 0);
+            }
+            else if (what < 90 && owner) hit(new int[] {265, 12}, 0); // back to the page of the owner, nothing for a customer
+            else ClientInput.key(GLFW.GLFW_KEY_ESCAPE);
+        } else MC.player.closeContainer();
     }
 
     private static void wild(Random random) {

@@ -41,6 +41,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
     final StallEmptyPage empty = new StallEmptyPage(this);
     final StallSellPage sell = new StallSellPage(this);
     final StallSetupPage setup = new StallSetupPage(this);
+    final StallWorkerPage worker = new StallWorkerPage(this);
     /** Null until the first answer of the server. */
     @Nullable
     StallView view;
@@ -80,7 +81,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
         ItemLists.opened(this);
         for (Slot slot : menu.slots) slot.x = slot.y = HIDDEN;
         light = turn = takeDown = null;
-        page = view == null || view.data().keeper() != StallData.Keeper.OWNER ? empty : settingUp ? setup : sell;
+        page = view != null && view.worker().isPresent() ? worker : view == null || view.data().keeper() != StallData.Keeper.OWNER ? empty : settingUp ? setup : sell;
         if (view != null) page.init();
         if (dialog != null) dialog.layout(font, width, height, this::style);
         update();
@@ -99,7 +100,11 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
     }
 
     StyledButton button(int x, int y, int width, int height, Component name, Runnable action) {
-        StyledButton button = addRenderableWidget(new StyledButton(left + x, top + y, width, height, name, null, 0, () -> { if (!isBusy()) action.run(); }));
+        return button(x, y, width, height, name, null, 0, action);
+    }
+
+    StyledButton button(int x, int y, int width, int height, Component name, @Nullable StyleSprite icon, int iconSize, Runnable action) {
+        StyledButton button = addRenderableWidget(new StyledButton(left + x, top + y, width, height, name, icon, iconSize, () -> { if (!isBusy()) action.run(); }));
         button.style = this::style;
         return button;
     }
@@ -123,6 +128,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
     /** Why the stall cannot be taken down now: a word below the button and the way out as a hint. Null if it can. */
     @Nullable
     private String inTheWay() {
+        if (view.worker().isPresent()) return "dismiss_first";
         if (!view.empty()) return "not_empty";
         return minecraft.player.getInventory().items.stream().noneMatch(ItemStack::isEmpty) ? "no_room" : null;
     }
@@ -133,6 +139,16 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
         if (light == null) return;
         light.setMessage(text("stall.light." + view.data().light().getSerializedName()));
         takeDown.active = inTheWay() == null;
+        turn.active = !isTraderBusy();
+    }
+
+    /** Merchants out of nothing are only for operators in creative mode. The server checks it again. */
+    boolean mayHire() {
+        return view.operator() && minecraft.player.isCreative();
+    }
+
+    private boolean isTraderBusy() {
+        return view.worker().map(StallView.Worker::busy).orElse(false);
     }
 
     // ---------------------------------------------------------------- answers
@@ -152,7 +168,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
             });
         }
         if (minecraft == null || minecraft.screen != this) return;
-        if (before == null || before.data().keeper() != now.data().keeper()) {
+        if (before == null || before.data().keeper() != now.data().keeper() || before.worker().isPresent() != now.worker().isPresent()) {
             if (before != null && now.data().keeper() == StallData.Keeper.OWNER) play(SoundEvents.VILLAGER_YES);
             show(false);
         }
@@ -357,9 +373,9 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
 
     @Nullable
     List<Component> stallHint(int x, int y) {
-        if (inside(x, y, RIGHT - font.width(stallsText()), 6, font.width(stallsText()), 11)) return List.of(text("stall.window.hint.stalls"));
+        if (view.worker().isEmpty() && !mayHire() && inside(x, y, RIGHT - font.width(stallsText()), 6, font.width(stallsText()), 11)) return List.of(text("stall.window.hint.stalls"));
         if (inside(x, y, SIDE_X, LIGHT_Y, SIDE_WIDTH, SIDE_HEIGHT)) return List.of(text("stall.window.hint.light." + view.data().light().getSerializedName()), muted(text("stall.window.hint.light")));
-        if (inside(x, y, SIDE_X, TURN_Y, SIDE_WIDTH, SIDE_HEIGHT)) return List.of(text("stall.window.hint.turn"));
+        if (inside(x, y, SIDE_X, TURN_Y, SIDE_WIDTH, SIDE_HEIGHT)) return List.of(isTraderBusy() ? bad(text("stall.trouble.busy")) : text("stall.window.hint.turn"));
         if (!inside(x, y, SIDE_X, TAKE_DOWN_Y, SIDE_WIDTH, SIDE_HEIGHT + 12)) return null;
         String reason = inTheWay();
         return List.of(reason == null ? text("stall.window.hint.take_down") : bad(text("stall.window.hint.take_down." + reason)));

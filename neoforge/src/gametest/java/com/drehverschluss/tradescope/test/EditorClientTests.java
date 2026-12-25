@@ -118,8 +118,13 @@ final class EditorClientTests {
         s.act("remember", () -> { before = owned() + slots(); watch(); });
     }
 
-    static final Supplier<int[]> PENCIL = () -> new int[] {248, 12}, DELETE = () -> new int[] {239, 65}, SAVE = () -> new int[] {239, 84}, BACK = () -> new int[] {239, 105}, GOODS = () -> new int[] {122, 43}, EXTRA = () -> new int[] {168, 43},
-        CHANCE = () -> new int[] {177, 99}, AWAY = () -> new int[] {150, 3}, TOGETHER = () -> new int[] {157, 40}, RESTORE = () -> new int[] {157, 104}, ROLL = () -> new int[] {265, 12};
+    static final Supplier<int[]> PENCIL = () -> header("edit"), DELETE = () -> new int[] {239, 65}, SAVE = () -> new int[] {239, 84}, BACK = () -> new int[] {239, 105}, GOODS = () -> new int[] {122, 43}, EXTRA = () -> new int[] {168, 43},
+        CHANCE = () -> new int[] {177, 99}, AWAY = () -> new int[] {150, 3}, TOGETHER = () -> new int[] {157, 40}, RESTORE = () -> new int[] {157, 104}, ROLL = () -> header("reroll");
+
+    /** Middle of a button in the header: its place depends on which others are there. */
+    static int[] header(String button) {
+        return new int[] {((AbstractWidget) Mods.get(MC.screen, button)).getX() - (int) Mods.get(MC.screen, "left") + 7, 12};
+    }
 
     static Supplier<int[]> level(int level) {
         return () -> new int[] {30 + 13 * level, 26 + Styles.forEditor().offsets().search()};
@@ -1090,7 +1095,7 @@ final class EditorClientTests {
                     for (int x = 2; x < 278; x++) for (int y = 2; y < height() - 2; y++) {
                         int pixelX = (int) ((left + x + 0.5) * scale), pixelY = (int) ((top + y + 0.5) * scale);
                         if (now.getPixelRGBA(pixelX, pixelY) == then.getPixelRGBA(pixelX, pixelY)) continue;
-                        if (x >= 241 && x < 255 && y >= 5 && y < 19) pencil++;
+                        if (x >= header("edit")[0] - 7 && x < header("edit")[0] + 7 && y >= 5 && y < 19) pencil++;
                         else different++;
                     }
                 }

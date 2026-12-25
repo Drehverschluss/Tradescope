@@ -13,6 +13,8 @@ public final class ClientConfig {
     public static final ModConfigSpec.BooleanValue STALL_PREVIEW;
     public static final ModConfigSpec.IntValue STALL_NAME_DISTANCE;
     public static final ModConfigSpec.IntValue STALL_FIGURE_DISTANCE;
+    public static final ModConfigSpec.BooleanValue STALL_VILLAGERS_LOOK;
+    public static final ModConfigSpec.BooleanValue STALL_VILLAGERS_TALK;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -47,8 +49,14 @@ public final class ClientConfig {
             .comment("How close you have to be to read whose stall it is, in blocks. 0: never.")
             .defineInRange("stallNameDistance", 10, 0, 64);
         STALL_FIGURE_DISTANCE = builder
-            .comment("How close you have to be to see the owner behind the counter, in blocks. 0: never.")
+            .comment("How close you have to be to see the owner or the merchant behind the counter, in blocks. 0: never.")
             .defineInRange("stallFigureDistance", 32, 0, 128);
+        STALL_VILLAGERS_LOOK = builder
+            .comment("Villagers behind the counter turn their heads to whoever comes near.")
+            .define("stallVillagersLook", true);
+        STALL_VILLAGERS_TALK = builder
+            .comment("Villagers behind the counter make their usual sounds now and then.")
+            .define("stallVillagersTalk", true);
         builder.pop();
         SPEC = builder.build();
     }

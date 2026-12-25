@@ -5,6 +5,7 @@ import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.FtbTeams;
 import com.mojang.authlib.GameProfile;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
@@ -29,8 +30,12 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /** The main part of a stall: it keeps all data, the other parts only know where it is. */
 public class StallEntity extends BlockEntity {
-    /** What there is to see. Never changed, only replaced, so other threads can read it. */
-    public record Look(StallData data, boolean candles) {
+    /** What there is to see. Never changed, only replaced, so other threads can read it. @param worker only with a villager behind the counter */
+    public record Look(StallData data, boolean candles, Optional<StallWorker.Shown> worker) {
+        public Look(StallData data, boolean candles) {
+            this(data, candles, Optional.empty());
+        }
+
         public boolean burns(StallForm.Lamp lamp) {
             return StallEntity.burns(data.light(), candles, lamp);
         }
@@ -42,6 +47,13 @@ public class StallEntity extends BlockEntity {
     /** Null: the start of the level it shows. */
     @Nullable
     private StallProgress progress;
+    /** Server only, like the shop: the villager behind the counter. */
+    @Nullable
+    private StallWorker worker;
+    /** Game time of the last time somebody came in or went out: each of them writes to the disk at once, so nobody can do it again and again with quick clicks. */
+    private long movedAt = Long.MIN_VALUE / 2;
+    /** All parts are away, only the villager is still to be set free. */
+    private boolean collapsed;
     /** Counts every change, so open windows know when to look again. */
     private int version;
 
@@ -64,6 +76,11 @@ public class StallEntity extends BlockEntity {
 
     public StallShop shop() {
         return shop;
+    }
+
+    @Nullable
+    public StallWorker worker() {
+        return worker;
     }
 
     public StallProgress progress() {
@@ -99,6 +116,66 @@ public class StallEntity extends BlockEntity {
     void moveFrom(StallEntity old) {
         progress = old.progress;
         shop.adopt(old.shop);
+        movedAt = old.movedAt;
+        if (old.worker == null) return;
+        worker = new StallWorker(this, old.worker);
+        old.worker = null;
+        showWorker();
+    }
+
+    // ---------------------------------------------------------------- a villager behind the counter
+
+    /** A second has to pass between two of them. */
+    boolean isPausing() {
+        long passed = level.getGameTime() - movedAt;
+        return passed >= 0 && passed < 20;
+    }
+
+    /** The villager comes in. What the owner has reached here waits until it has gone again. */
+    void employ(StallWorker worker) {
+        progress = progress();
+        movedAt = level.getGameTime();
+        this.worker = worker;
+        showWorker();
+    }
+
+    /** It is in the world now, or nowhere. The stall is as empty as before, in its old form and with the level of the owner. */
+    void workerLeft() {
+        StallData data = withoutWorker();
+        worker = null;
+        movedAt = level.getGameTime();
+        if (!collapsed) show(data, Optional.empty());
+    }
+
+    void collapsed() {
+        collapsed = true;
+    }
+
+    /** What this stall is without its villager. */
+    StallData withoutWorker() {
+        return worker == null ? look.data : look.data.withForm(worker.form()).withTier(progress().tier());
+    }
+
+    /** The stall is the one of its profession, and as far as the villager is. */
+    private void showWorker() {
+        if (collapsed) return;
+        StallWorker.Shown shown = StallWorker.Shown.of(worker.villager());
+        show(ofWorker(look.data, shown), Optional.of(shown));
+    }
+
+    private StallData ofWorker(StallData data, StallWorker.Shown shown) {
+        return data.withForm(StallForm.of(level.registryAccess(), shown.data().getProfession())).withTier(Math.min(shown.data().getLevel(), StallData.TIERS)).withKeeper(StallData.Keeper.VILLAGER);
+    }
+
+    void workerLearned() {
+        if (collapsed) return;
+        showWorker();
+        celebrate();
+    }
+
+    /** After loading: what everybody sees could not be read. */
+    void workerSettledIn() {
+        if (look.worker.isEmpty() || look.data.keeper() != StallData.Keeper.VILLAGER) showWorker();
     }
 
     void setProgress(@Nullable StallProgress progress) {
@@ -115,6 +192,10 @@ public class StallEntity extends BlockEntity {
         setProgress(now);
         if (now.tier() == before.tier()) return;
         setData(look.data.withTier(now.tier())); // it looks like its new level at once, and all open windows get the new places
+        celebrate();
+    }
+
+    private void celebrate() {
         Vec3 middle = StallSpace.room(worldPosition, facing()).getCenter();
         ServerLevel world = (ServerLevel) level;
         world.playSound(null, worldPosition, SoundEvents.PLAYER_LEVELUP, SoundSource.BLOCKS, 0.6F, 1.2F);
@@ -128,13 +209,18 @@ public class StallEntity extends BlockEntity {
 
     /** Server only: new data, everybody nearby sees it. */
     public void setData(StallData data) {
-        if (data.keeper() != StallData.Keeper.MERCHANT) {
+        if (worker != null) data = ofWorker(data, look.worker.orElseGet(() -> StallWorker.Shown.of(worker.villager()))); // nothing but light, text and owner can change
+        else if (data.keeper() != StallData.Keeper.MERCHANT && data.keeper() != StallData.Keeper.VILLAGER) {
             // The merchant has left: the stall shows again what the owner has reached. Otherwise somebody has set another level.
             if (look.data.keeper() == StallData.Keeper.MERCHANT && data.tier() == look.data.tier()) data = data.withTier(progress().tier());
             else if (data.tier() != progress().tier()) progress = null;
         }
+        show(data, worker == null ? Optional.empty() : look.worker);
+    }
+
+    private void show(StallData data, Optional<StallWorker.Shown> worker) {
         VoxelShape before = tier().whole(look.data, facing());
-        look = new Look(data, candlesWanted(level));
+        look = new Look(data, candlesWanted(level), worker);
         changed();
         StallList.note(this);
         if (tier().whole(data, facing()) != before) StallSpace.free(this); // every shape exists only once
@@ -148,8 +234,9 @@ public class StallEntity extends BlockEntity {
 
     static void tick(Level level, BlockPos pos, BlockState state, StallEntity stall) {
         long time = level.getGameTime() + pos.asLong();
+        if (stall.worker != null) stall.worker.tick((ServerLevel) level);
         if (time % 20 == 0 && candlesWanted(level) != stall.look.candles && stall.isWhole()) {
-            stall.look = new Look(stall.look.data, candlesWanted(level));
+            stall.look = new Look(stall.look.data, candlesWanted(level), stall.look.worker);
             stall.changed();
         }
         if (time % 100 != 0) return;
@@ -221,12 +308,14 @@ public class StallEntity extends BlockEntity {
         saveLook(tag, registries);
         StallProgress.CODEC.encodeStart(NbtOps.INSTANCE, progress()).resultOrPartial(Constants.LOG::error).ifPresent(saved -> tag.put("progress", saved));
         tag.put("shop", shop.save(registries));
+        if (worker != null) tag.put("worker", worker.save());
     }
 
     /** All that somebody without an open window ever gets to know. */
     private void saveLook(CompoundTag tag, HolderLookup.Provider registries) {
         saveLook(tag, look.data, registries);
         tag.putBoolean("candles", look.candles);
+        look.worker.flatMap(shown -> StallWorker.Shown.CODEC.encodeStart(registries.createSerializationContext(NbtOps.INSTANCE), shown).resultOrPartial(Constants.LOG::error)).ifPresent(saved -> tag.put("shown", saved));
     }
 
     private void saveLook(CompoundTag tag, StallData data, HolderLookup.Provider registries) {
@@ -247,7 +336,11 @@ public class StallEntity extends BlockEntity {
     private void load(CompoundTag tag, HolderLookup.Provider registries) {
         StallData data = !tag.contains("stall") ? StallData.NEW : StallData.CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), tag.getCompound("stall"))
             .resultOrPartial(error -> Constants.LOG.error("Stall at {} could not be read: {}", worldPosition, error)).orElse(StallData.NEW);
-        look = new Look(data, tag.getBoolean("candles"));
+        worker = tag.contains("worker") ? StallWorker.load(this, tag.getCompound("worker")) : null;
+        // Without a villager nobody is there, whatever the data say. A client has none, it only knows what is shown.
+        boolean gone = data.keeper() == StallData.Keeper.VILLAGER && worker == null && (level == null || !level.isClientSide);
+        look = new Look(gone ? data.withKeeper(StallData.Keeper.NOBODY) : data, tag.getBoolean("candles"),
+            tag.contains("shown") ? StallWorker.Shown.CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), tag.get("shown")).resultOrPartial(Constants.LOG::error) : Optional.empty());
         progress = tag.contains("progress") ? StallProgress.CODEC.parse(NbtOps.INSTANCE, tag.get("progress")).resultOrPartial(Constants.LOG::error).orElse(null) : null;
         shop.load(tag.getCompound("shop"), registries);
         version++;
@@ -289,7 +382,7 @@ public class StallEntity extends BlockEntity {
     @Override
     protected void applyImplicitComponents(DataComponentInput input) {
         super.applyImplicitComponents(input);
-        look = new Look(input.getOrDefault(StallData.COMPONENT, StallData.NEW), look.candles);
+        look = new Look(input.getOrDefault(StallData.COMPONENT, StallData.NEW).withKeeper(StallData.Keeper.NOBODY), look.candles);
     }
 
     @Override

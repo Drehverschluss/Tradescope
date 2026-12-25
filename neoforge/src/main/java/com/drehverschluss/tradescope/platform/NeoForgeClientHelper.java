@@ -63,6 +63,16 @@ public class NeoForgeClientHelper implements IClientHelper {
     }
 
     @Override
+    public boolean stallVillagersLook() {
+        return ClientConfig.STALL_VILLAGERS_LOOK.get();
+    }
+
+    @Override
+    public boolean stallVillagersTalk() {
+        return ClientConfig.STALL_VILLAGERS_TALK.get();
+    }
+
+    @Override
     public int stallFigureDistance() {
         return ClientConfig.STALL_FIGURE_DISTANCE.get();
     }

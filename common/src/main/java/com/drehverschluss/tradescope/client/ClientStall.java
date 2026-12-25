@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.client;
 
 import com.drehverschluss.tradescope.client.screen.StallScreen;
+import com.drehverschluss.tradescope.network.StallAccess;
 import com.drehverschluss.tradescope.network.TraderState;
 import com.drehverschluss.tradescope.network.stall.StallGoods;
 import com.drehverschluss.tradescope.network.stall.StallItem;
@@ -74,7 +75,7 @@ public final class ClientStall {
             offers.add(row.buys() ? ExactOffer.wants(row.mark(), item, row.price(), row.uses()) : ExactOffer.sells(row.mark(), item, row.price(), row.uses()));
         }
         stall.known.keySet().retainAll(marks);
-        ClientTrading.receive(new TraderState(goods.containerId(), goods.revision(), goods.reason(), offers, 0, 0, TradeReason.REROLL_NOT_VILLAGER, Set.of(), infos, goods.mayKeep(), goods.update()));
+        ClientTrading.receive(new TraderState(goods.containerId(), goods.revision(), goods.reason(), offers, 0, 0, TradeReason.REROLL_NOT_VILLAGER, Set.of(), infos, false, goods.mayKeep() ? StallAccess.IN_CREATIVE : StallAccess.NONE, goods.update()));
     }
 
     static StallTrade trade(MerchantMenu with, int revision, List<TradeLine> lines) {
@@ -85,7 +86,7 @@ public final class ClientStall {
         }).toList());
     }
 
-    /** An operator in creative mode looks after the stall. */
+    /** The owner, or an operator in creative mode, looks after the stall. */
     public static void keep(MerchantMenu with) {
         Services.NETWORK.sendToServer(new StallRequest(with.containerId, 0, Action.KEEP, 0, Optional.empty()));
     }

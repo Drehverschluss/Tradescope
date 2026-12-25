@@ -41,6 +41,9 @@
     "icon_clear": "tradescope:icon/clear",
     "icon_lock": "tradescope:icon/lock",
     "icon_edit": "tradescope:icon/edit",
+    "icon_stall": "tradescope:icon/stall",
+    "icon_previous": "tradescope:icon/previous",
+    "icon_next": "tradescope:icon/next",
     "icon_plus": "tradescope:icon/plus",
     "icon_minus": "tradescope:icon/minus",
     "panel": "tradescope:style/hudscope/panel"
@@ -54,6 +57,8 @@
     "stock": "#AE978C",
     "row_pointed": "#4E3522",
     "field_text": "#F0DCCB",
+    "field_muted": "#9A857D",
+    "field_row": "#5C3E28",
     "field_cost": "#FF8674",
     "field_gain": "#86DE70",
     "field_payout": "#B0F060",

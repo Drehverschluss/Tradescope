@@ -190,9 +190,9 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
         delete = button(RIGHT_X, DELETE_Y, RIGHT_WIDTH, BUTTON_HEIGHT, text("editor.delete"), null, 0, this::delete);
         save = button(RIGHT_X, SAVE_Y, RIGHT_WIDTH, BUTTON_HEIGHT, text("editor.save"), null, 0, () -> { if (draft.isChanged()) save(); });
         back = button(RIGHT_X, BACK_Y, RIGHT_WIDTH, BUTTON_HEIGHT + 1, text("editor.back"), null, 0, this::leave);
-        edit = button(TradeScreen.EDIT_X, TradeScreen.REROLL_Y, TradeScreen.REROLL_SIZE, TradeScreen.REROLL_SIZE, text("editor.close"), StyleSprite.ICON_EDIT, 8, this::leave);
+        edit = button(parent.editX(), TradeScreen.HEADER_Y, TradeScreen.HEADER_SIZE, TradeScreen.HEADER_SIZE, text("editor.close"), StyleSprite.ICON_EDIT, 8, this::leave);
         edit.selected = true;
-        reroll = button(TradeScreen.REROLL_X, TradeScreen.REROLL_Y, TradeScreen.REROLL_SIZE, TradeScreen.REROLL_SIZE, text("screen.reroll"), StyleSprite.ICON_REROLL, 8, () -> ClientEditing.roll(menu));
+        reroll = button(parent.editorRerollX(), TradeScreen.HEADER_Y, TradeScreen.HEADER_SIZE, TradeScreen.HEADER_SIZE, text("screen.reroll"), StyleSprite.ICON_REROLL, 8, () -> ClientEditing.roll(menu));
         number = null;
         if (!dialogs.isEmpty()) dialogs.getFirst().layout(font, width, height, this::style);
         update();
@@ -827,7 +827,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
         graphics.pose().translate(left, top, 0);
         background(graphics, style, showsHotbar() ? style.background().editorHotbar() : style.background().editor(), windowHeight(), style.background().linear());
         int headings = TradeScreen.HEADING_Y + offsets.headings(), x = mouseX - left, y = mouseY - top;
-        label(graphics, style, draft.hasLevels() || pool.name().isEmpty() ? text("editor.title", draft.trader()) : text("editor.title_group", draft.trader(), pool.title()), 8, 8, TradeScreen.EDIT_X - 12);
+        label(graphics, style, draft.hasLevels() || pool.name().isEmpty() ? text("editor.title", draft.trader()) : text("editor.title_group", draft.trader(), pool.title()), 8, 8, Math.min(parent.editX(), parent.editorRerollX()) - 12);
         label(graphics, style, text(draft.hasLevels() ? "editor.levels" : "editor.groups"), 8, headings, LEVELS_X - 10);
         list.draw(this, graphics, style, pool, selected, list.rowAt(x, y).orElse(null));
         if (selected != null) entry(graphics, style, headings, x, y);

@@ -85,7 +85,14 @@ public class StallBlock extends Block implements EntityBlock {
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         StallEntity stall = Stalls.find(level, pos, state);
-        return stall == null || stall.getLevel() == null ? Shapes.block() : stall.tier().shape(stall.look().data(), state.getValue(FACING), state.getValue(PART));
+        return stall == null || stall.getLevel() == null ? Shapes.block() : stall.tier().shape(stall.look().data(), state.getValue(FACING), state.getValue(PART), true);
+    }
+
+    /** Flags, garlands and small things on the counter stop nobody. */
+    @Override
+    protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        StallEntity stall = Stalls.find(level, pos, state);
+        return stall == null || stall.getLevel() == null ? Shapes.block() : stall.tier().shape(stall.look().data(), state.getValue(FACING), state.getValue(PART), false);
     }
 
     /** Nothing the figure behind the counter hides behind. */

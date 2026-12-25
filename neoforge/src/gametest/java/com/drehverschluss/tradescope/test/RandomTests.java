@@ -1,6 +1,10 @@
 package com.drehverschluss.tradescope.test;
 
 import com.drehverschluss.tradescope.network.RerollRequest;
+import com.drehverschluss.tradescope.network.stall.StallRequest.Action;
+import com.drehverschluss.tradescope.stall.StallData;
+import com.drehverschluss.tradescope.stall.StallEntity;
+import com.drehverschluss.tradescope.stall.Stalls;
 import com.drehverschluss.tradescope.network.TradeRequest;
 import com.drehverschluss.tradescope.trade.SlotUse;
 import com.drehverschluss.tradescope.trade.TradeLine;
@@ -12,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import net.minecraft.gametest.framework.GameTestAssertException;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.Villager;
@@ -42,7 +47,11 @@ final class RandomTests {
     private final Map<TradeReason, Integer> answers = new EnumMap<>(TradeReason.class);
     private Random random;
     private BlockEntity block;
+    /** One of the merchants stands at this stall, null: without a stall. */
+    private net.minecraft.core.BlockPos stall;
     private int steps;
+    /** What happened in the sequence before: the first step can still suffer from it. */
+    private List<String> before = List.of();
 
     private RandomTests(Scene scene) {
         this.scene = scene;
@@ -57,12 +66,83 @@ final class RandomTests {
                 TestList.usualPickup();
             }
         });
+        TestList.add("i_random_merchants_at_a_stall", scene -> {
+            RandomTests tests = new RandomTests(scene);
+            tests.stall = scene.origin.offset(0, 0, 6);
+            try {
+                tests.run();
+            } finally {
+                TestList.usualPickup();
+                StallTests.sweep(scene.level, tests.stall);
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- a villager at a stall
+
+    private StallEntity stall() {
+        return (StallEntity) scene.level.getBlockEntity(stall);
+    }
+
+    private boolean isAtStall(Merchant merchant) {
+        return stall != null && stall().worker() != null && stall().worker().villager() == merchant;
+    }
+
+    private void build() {
+        Stalls.place(scene.level, stall, net.minecraft.core.Direction.NORTH, StallData.NEW.withOwner(bots[0].player().getGameProfile()));
+    }
+
+    /** The first villager goes behind the counter. */
+    private void staff() {
+        if (stall() == null) build();
+        else if (stall().worker() != null) Mods.call(stall(), "workerLeft");
+        Villager villager = (Villager) scene.merchants.removeFirst();
+        villager.setNoAi(false);
+        Mods.call(stall(), "employ", Mods.create("com.drehverschluss.tradescope.stall.StallWorker", stall(), villager.saveWithoutId(new CompoundTag()), StallData.MARKET, false));
+        villager.discard();
+        scene.merchants.addFirst(stall().worker().villager());
+    }
+
+    /** Goes out or comes in, or some time passes: nothing about it changes that it has not learned there. */
+    private void atStall(Bot bot) {
+        int what = random.nextInt(4);
+        Villager before = stall().worker() == null ? null : stall().worker().villager();
+        if (before == null && !(scene.merchants.getFirst() instanceof Villager outside && outside.isAlive())) return; // the test has taken it away before
+        if (what == 0 && before != null) {
+            log.add("time passes at the stall");
+            if (!before.isTrading()) Mods.call(stall().worker(), "finish", scene.level); // it may learn something, that is no trade
+            for (Bot one : bots) one.tick();
+            return;
+        }
+        log.add(name(bot) + " works on the stall");
+        scene.step("close for the stall", () -> { if (bot.player().containerMenu != bot.player().inventoryMenu) bot.close(); });
+        Mods.set(stall(), StallEntity.class, "movedAt", Long.MIN_VALUE / 2);
+        scene.step("open the stall", () -> bot.openStall(stall()));
+        scene.step("the page", () -> bot.stall(Action.KEEP, 0, -1, 0));
+        if (before != null && !before.isTrading()) Mods.call(stall().worker(), "finish", scene.level); // what it would learn just before it goes
+        CompoundTag data = before == null ? null : StallStaffTests.data(before);
+        var problem = what == 1 ? bot.stall(Action.TAKE_DOWN, 0, -1, 0) : before != null ? bot.stall(Action.DISMISS, 0, -1, 0)
+            : scene.merchants.getFirst() instanceof Villager outside ? bot.stall(Action.TAKE_IN, outside.getId(), -1, 0) : null;
+        log.add("  " + (problem == null ? "done" : problem.getString()));
+        if (stall() == null) build(); // taken down: the item is no part of the count
+        for (Bot one : bots) for (int i = 0; i < 36; i++) if (one.item(i).is(Stalls.item)) one.set(i, ItemStack.EMPTY);
+        if (stall().worker() != null && stall().worker().villager() != scene.merchants.getFirst()) scene.merchants.set(0, stall().worker().villager());
+        Villager now = (Villager) scene.merchants.getFirst();
+        Scene.check(stall().worker() != null || scene.level.getEntity(now.getId()) == now && now.isAlive(), "the villager is gone");
+        if (data != null) {
+            CompoundTag after = StallStaffTests.data(now);
+            for (CompoundTag tag : new CompoundTag[] {data, after}) tag.remove("tradescope_keeps_profession");
+            StallStaffTests.sameData(after, data, "at the stall");
+        }
+        for (Bot one : bots) one.tick();
+        scene.step("leave the stall", () -> { if (bot.player().containerMenu != bot.player().inventoryMenu) bot.close(); });
     }
 
     private void run() {
         scene.level.getGameRules().getRule(GameRules.RULE_KEEPINVENTORY).set(true, null);
         long start = System.nanoTime();
         for (int i = 0; i < SEQUENCES; i++) {
+            before = List.copyOf(log);
             log.clear();
             random = new Random(SEED + i);
             TestList.pickup(i);
@@ -72,7 +152,7 @@ final class RandomTests {
                 log.add("both close");
                 for (Bot bot : bots) if (bot.player().containerMenu != bot.player().inventoryMenu) scene.step("close at the end", bot::close);
             } catch (GameTestAssertException e) {
-                throw new GameTestAssertException("sequence with seed " + (SEED + i) + ": " + e.getMessage() + "\n  " + String.join("\n  ", log));
+                throw new GameTestAssertException("sequence with seed " + (SEED + i) + ": " + e.getMessage() + "\n  " + String.join("\n  ", log) + (log.size() > 2 ? "" : "\n  before that: " + String.join("; ", before)));
             } catch (RuntimeException e) {
                 throw new IllegalStateException("sequence with seed " + (SEED + i) + "\n  " + String.join("\n  ", log), e);
             }
@@ -105,6 +185,8 @@ final class RandomTests {
 
     private void prepare() {
         for (Bot bot : bots) {
+            // The game gives payment back on a way of its own when a window closes, and only the next tick notes that the client has it. Without that tick, clearing the slot would never reach the client.
+            bot.tick();
             bot.player().containerMenu.setCarried(ItemStack.EMPTY);
             bot.player().getInventory().clearContent();
             int filled = random.nextInt(4) == 0 ? 95 : 40;
@@ -114,25 +196,27 @@ final class RandomTests {
         }
         scene.removeMerchants();
         scene.clearGround();
-        if (random.nextInt(50) == 0) Files.random(scene, random);
+        if (stall == null && random.nextInt(50) == 0) Files.random(scene, random);
         for (Bot bot : bots) Files.unlock(bot, random.nextBoolean());
         scene.villager();
         String[] jobs = {"farmer", "fletcher", "mason", "librarian", "toolsmith", "shepherd"};
         scene.villager("minecraft:" + jobs[random.nextInt(jobs.length)], 1, null);
         if (random.nextInt(4) == 0) scene.mob(random.nextBoolean() ? "goblintraders:goblin_trader" : "minecraft:wandering_trader");
-        if (Mods.loaded("easy_villagers") && random.nextInt(4) == 0) block = Mods.traderBlock(scene, scene.origin.offset(0, 0, 3), scene.villager());
+        if (stall != null) staff();
+        else if (Mods.loaded("easy_villagers") && random.nextInt(4) == 0) block = Mods.traderBlock(scene, scene.origin.offset(0, 0, 3), scene.villager());
         for (Merchant merchant : scene.merchants) if (merchant instanceof Entity entity) entity.getRandom().setSeed(random.nextLong()); // their offers
         for (Merchant merchant : scene.merchants) for (MerchantOffer offer : merchant.getOffers()) if (random.nextInt(4) == 0) while (offer.getUses() < offer.getMaxUses() - 1) offer.increaseUses();
         open(bots[random.nextInt(2)]);
     }
 
     private void open(Bot bot) {
-        int index = random.nextInt(scene.merchants.size());
+        int index = stall != null && random.nextInt(4) > 0 ? 0 : random.nextInt(scene.merchants.size());
         Merchant merchant = scene.merchants.get(index);
         log.add(name(bot) + " opens merchant " + index);
         scene.step("open", () -> {
             if (bot.player().containerMenu != bot.player().inventoryMenu) bot.close(); // a client closes one window before it can open another
-            if (block != null && !block.isRemoved() && merchant == Mods.inside(block)) Mods.open(block, bot);
+            if (isAtStall(merchant)) bot.openStall(stall());
+            else if (block != null && !block.isRemoved() && merchant == Mods.inside(block)) Mods.open(block, bot);
             else if (merchant instanceof Entity entity && entity.isAlive() && merchant.getTradingPlayer() == null) bot.open(entity);
         });
     }
@@ -149,6 +233,10 @@ final class RandomTests {
         boolean trading = bot.player().containerMenu instanceof MerchantMenu;
         if (!trading && random.nextInt(3) > 0) {
             open(bot);
+            return;
+        }
+        if (stall != null && random.nextInt(12) == 0) {
+            atStall(bots[0]);
             return;
         }
         int choice = random.nextInt(1000);
@@ -374,7 +462,10 @@ final class RandomTests {
         Merchant merchant = scene.merchants.get(index);
         boolean mine = merchant.getTradingPlayer() == bot.player();
         log.add("merchant " + index + " disappears" + (mine ? " while " + name(bot) + " trades" : ""));
-        if (block != null && !block.isRemoved() && merchant == Mods.inside(block)) scene.level.setBlock(block.getBlockPos(), Blocks.AIR.defaultBlockState(), 2);
+        if (isAtStall(merchant)) { // the stall is gone, and its villager stands in the world
+            scene.level.removeBlock(stall.above(2), false);
+            build();
+        } else if (block != null && !block.isRemoved() && merchant == Mods.inside(block)) scene.level.setBlock(block.getBlockPos(), Blocks.AIR.defaultBlockState(), 2);
         else if (merchant instanceof Entity entity) entity.remove(random.nextBoolean() ? Entity.RemovalReason.DISCARDED : Entity.RemovalReason.UNLOADED_TO_CHUNK);
         scene.clearGround();
         TradeReason reason = scene.trade("trade with a merchant that may be gone", bot, request);

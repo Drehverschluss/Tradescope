@@ -1,0 +1,156 @@
+package com.drehverschluss.tradescope.test;
+
+import com.drehverschluss.tradescope.network.stall.StallRequest.Action;
+import com.drehverschluss.tradescope.stall.StallData;
+import com.drehverschluss.tradescope.stall.StallEntity;
+import com.drehverschluss.tradescope.stall.StallWorkerMenu;
+import com.drehverschluss.tradescope.stall.Stalls;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.VillagerData;
+import net.minecraft.world.entity.npc.VillagerProfession;
+import net.minecraft.world.entity.npc.VillagerType;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Villagers go in and out of their stalls all the time while the server saves and dies at any moment: -Ptradescope.only=staff for runTestSaves, again and again with the same folder.
+ * Stalls and villagers are in different files. After every start each villager has to be there exactly once.
+ */
+final class StaffSaves {
+    private static final int STALLS = 36;
+    private static final Path BUILT = Path.of("built.txt"), STOPPED = Path.of("stopped.txt");
+    private static int tick, moved, refused, deathTick, pause = 1;
+    private static Bot owner;
+
+    private StaffSaves() {}
+
+    /** On both sides of a chunk border: the villager often stands in another chunk than the main part. */
+    private static BlockPos main(int index) {
+        return new ChunkPos(40 + index % 6 * 3, 40 + index / 6 * 3).getBlockAt(index % 2 == 0 ? 7 : 14, -60, index % 3 == 0 ? 15 : 7);
+    }
+
+    private static UUID number(int index) {
+        return new UUID(0x7ade5c0beL, index);
+    }
+
+    static void tick(MinecraftServer server) {
+        ServerLevel level = server.overworld();
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        tick++;
+        if (tick == 1) {
+            for (int i = 0; i < STALLS; i++) for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) level.setChunkForced((main(i).getX() >> 4) + x, (main(i).getZ() >> 4) + z, true);
+            deathTick = random.nextInt(65, 640);
+            pause = new int[] {1, 6, 30}[random.nextInt(3)]; // sometimes most of them have stayed where they are for a while
+        } else if (tick == 40) {
+            owner = new Bot(level, "Keeper", Vec3.atBottomCenterOf(main(0).north(2)));
+            if (Files.exists(BUILT)) check(level);
+            else {
+                for (int i = 0; i < STALLS; i++) build(level, i);
+                server.saveAllChunks(true, true, true);
+                write(BUILT);
+            }
+        } else if (tick > 40 && tick < deathTick) {
+            if (tick % pause == 0) for (int i = 0; i < 4; i++) move(level, random.nextInt(STALLS));
+            if (random.nextInt(25) == 0) server.saveAllChunks(true, false, true); // like every five minutes
+        } else if (tick == deathTick) {
+            TestMod.LOG.info("[RESULT] staff: {} times in or out, {} refused", moved, refused);
+            if (random.nextInt(5) == 0) {
+                write(STOPPED);
+                server.halt(false);
+                return;
+            }
+            int wait = random.nextInt(150);
+            Thread killer = new Thread(() -> {
+                try {
+                    Thread.sleep(wait);
+                } catch (InterruptedException e) {
+                    // then at once
+                }
+                Runtime.getRuntime().halt(0);
+            });
+            killer.start();
+        } else if (tick > deathTick) {
+            if (tick % pause == 0) for (int i = 0; i < 4; i++) move(level, random.nextInt(STALLS));
+            if (tick % 2 == 0) server.saveAllChunks(true, false, true);
+        }
+    }
+
+    private static void build(ServerLevel level, int index) {
+        Stalls.place(level, main(index), Direction.NORTH, StallData.NEW.withOwner(owner.player().getGameProfile()));
+        Villager villager = EntityType.VILLAGER.create(level);
+        villager.setUUID(number(index));
+        villager.setNoAi(true);
+        villager.setVillagerData(new VillagerData(VillagerType.TAIGA, VillagerProfession.ARMORER, 1 + index % 5));
+        villager.setVillagerXp(VillagerData.getMinXpPerLevel(1 + index % 5) + 3);
+        villager.setCustomName(Component.literal("Nr " + index));
+        villager.getOffers();
+        villager.moveTo(Vec3.atBottomCenterOf(main(index).east(3)));
+        level.addFreshEntity(villager);
+    }
+
+    private static StallEntity stall(ServerLevel level, int index) {
+        return level.getBlockEntity(main(index)) instanceof StallEntity stall ? stall : null;
+    }
+
+    private static void move(ServerLevel level, int index) {
+        StallEntity stall = stall(level, index);
+        if (stall == null) return;
+        owner.openStall(stall);
+        Component problem;
+        if (stall.worker() != null) {
+            if (owner.player().containerMenu instanceof StallWorkerMenu) owner.stall(Action.KEEP, 0, -1, 0);
+            problem = owner.stall(Action.DISMISS, 0, -1, 0);
+        } else {
+            Villager villager = (Villager) level.getEntity(number(index));
+            problem = villager == null ? Component.literal("nobody there") : owner.stall(Action.TAKE_IN, villager.getId(), -1, 0);
+        }
+        if (problem == null) moved++;
+        else if (refused++ < 3) TestMod.LOG.info("[INFO] staff, refused: {}", problem.getString());
+        owner.close();
+    }
+
+    private static void check(ServerLevel level) {
+        boolean crashed = true;
+        try {
+            crashed = !Files.deleteIfExists(STOPPED);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        Map<String, Integer> results = new TreeMap<>();
+        for (int i = 0; i < STALLS; i++) {
+            String name = "Nr " + i;
+            int number = i, outside = level.getEntitiesOfClass(Villager.class, new AABB(main(i)).inflate(12), one -> one.isAlive() && name.equals(one.getName().getString())).size();
+            StallEntity stall = stall(level, i);
+            boolean inside = stall != null && stall.worker() != null;
+            Villager one = inside ? stall.worker().villager() : (Villager) level.getEntity(number(number));
+            String result = stall == null ? "THE STALL IS GONE" : inside && outside > 0 ? "TWICE" : outside > 1 ? "TWICE OUTSIDE" : !inside && outside == 0 ? "GONE" : inside ? "ok, inside" : "ok, outside";
+            if (result.startsWith("ok") && (one == null || !one.getName().getString().equals(name) || one.getVillagerData().getLevel() != 1 + i % 5 || one.getVillagerXp() != VillagerData.getMinXpPerLevel(1 + i % 5) + 3)) result = "ANOTHER ONE " + one;
+            results.merge(result, 1, Integer::sum);
+            if (!result.startsWith("ok")) TestMod.LOG.error("[FAIL] staff, villager {}: {}", i, result);
+        }
+        TestMod.LOG.info("[INFO] staff, after {}: {}", crashed ? "a crash" : "a normal stop", results);
+    }
+
+    private static void write(Path file) {
+        try {
+            Files.writeString(file, "");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+}

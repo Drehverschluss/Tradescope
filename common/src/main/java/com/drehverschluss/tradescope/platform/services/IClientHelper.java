@@ -37,6 +37,12 @@ public interface IClientHelper {
     /** Blocks from which the owner behind the counter is drawn, 0 never. */
     int stallFigureDistance();
 
+    /** Do the villagers behind the counters turn their heads to whoever comes near? */
+    boolean stallVillagersLook();
+
+    /** Do they make their usual sounds now and then? */
+    boolean stallVillagersTalk();
+
     /** The screen of the loader with every client and server setting. */
     Screen allSettings(Screen parent);
 

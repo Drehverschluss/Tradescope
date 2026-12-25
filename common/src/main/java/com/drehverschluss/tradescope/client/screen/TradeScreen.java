@@ -70,7 +70,8 @@ public class TradeScreen extends MerchantWindow {
     static final int GIVE_X = 110, GET_X = 200, TABLE_Y = 32, TABLE_COLUMNS = 4, TABLE_PLACES = 8;
     private static final int SUM_X = 110, SUM_Y = 71, SUM_WIDTH = 94, BOUGHT_Y = SUM_Y + 4, SOLD_Y = SUM_Y + 16, BALANCE_Y = SUM_Y + 32;
     static final int TRADE_X = 206, CLEAR_X = 255, BUTTON_Y = 71, TRADE_WIDTH = 47, CLEAR_WIDTH = 17, BUTTON_HEIGHT = 18;
-    static final int EDIT_X = 241, REROLL_X = 258, REROLL_Y = 5, REROLL_SIZE = 14;
+    /** The small buttons in the header, from right to left. */
+    static final int HEADER_X = 258, HEADER_STEP = 17, HEADER_Y = 5, HEADER_SIZE = 14;
     static final int INVENTORY_X = 110, INVENTORY_Y = 126, HOTBAR_Y = 184;
     private static final int MONEY_X = 206, MONEY_Y = 91, MONEY_WIDTH = 66, MONEY_HEIGHT = 23;
     private static final int EXPERIENCE_X = 104, EXPERIENCE_MAX_X = 152, EXPERIENCE_Y = 9, EXPERIENCE_WIDTH = 102, EXPERIENCE_HEIGHT = 5;
@@ -119,7 +120,11 @@ public class TradeScreen extends MerchantWindow {
     private Slot displaySlot;
     private boolean scrolling;
     private SearchBox search;
-    private StyledButton trade, clear, reroll, edit;
+    private StyledButton trade, clear, stall, reroll, edit;
+    /** Those that were there when the window opened, in their places. One that goes leaves a gap, so nothing jumps to where the mouse is. */
+    private final List<HeaderButton> places = new ArrayList<>();
+
+    private enum HeaderButton { STALL, REROLL, EDIT }
 
     public TradeScreen(MerchantMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -145,9 +150,52 @@ public class TradeScreen extends MerchantWindow {
         showNothingFound();
         trade = addRenderableWidget(new StyledButton(left + TRADE_X, top + BUTTON_Y, TRADE_WIDTH, BUTTON_HEIGHT, text("screen.trade"), null, 0, this::trade));
         clear = addRenderableWidget(new StyledButton(left + CLEAR_X, top + BUTTON_Y, CLEAR_WIDTH, BUTTON_HEIGHT, text("screen.clear"), StyleSprite.ICON_CLEAR, 6, table::clear));
-        reroll = addRenderableWidget(new StyledButton(left + REROLL_X, top + REROLL_Y, REROLL_SIZE, REROLL_SIZE, text("screen.reroll"), StyleSprite.ICON_REROLL, 8, () -> ClientTrading.reroll(menu)));
-        edit = addRenderableWidget(new StyledButton(left + EDIT_X, top + REROLL_Y, REROLL_SIZE, REROLL_SIZE, text(table.isStall() ? "stall.window.keep" : "editor.open"), StyleSprite.ICON_EDIT, 8, () -> { if (menu instanceof StallMenu) ClientStall.keep(menu); else ClientEditing.open(menu); }));
+        stall = headerButton("stall.window.keep", StyleSprite.ICON_STALL, 9, () -> ClientStall.keep(menu));
+        reroll = headerButton("screen.reroll", StyleSprite.ICON_REROLL, 8, () -> ClientTrading.reroll(menu));
+        edit = headerButton("editor.open", StyleSprite.ICON_EDIT, 8, () -> ClientEditing.open(menu));
         sync();
+    }
+
+    private StyledButton headerButton(String name, StyleSprite icon, int size, Runnable action) {
+        return addRenderableWidget(new StyledButton(left + HEADER_X, top + HEADER_Y, HEADER_SIZE, HEADER_SIZE, text(name), icon, size, action));
+    }
+
+    private StyledButton button(HeaderButton which) {
+        return switch (which) {
+            case STALL -> stall;
+            case REROLL -> reroll;
+            case EDIT -> edit;
+        };
+    }
+
+    /** Only what can be used right now is shown. */
+    private void headerButtons() {
+        stall.visible = state != null && state.stall().isOpen(minecraft.player);
+        reroll.visible = state != null && state.reroll().ok();
+        reroll.active = !ClientTrading.isWaiting(menu);
+        edit.visible = ClientEditing.isPossible(menu);
+        edit.active = !ClientEditing.isWaiting(menu);
+        for (HeaderButton which : HeaderButton.values()) if (button(which).visible && !places.contains(which)) places.add(which);
+        for (HeaderButton which : places) button(which).setX(left + x(which));
+    }
+
+    private int x(HeaderButton which) {
+        return HEADER_X - Math.max(0, places.indexOf(which)) * HEADER_STEP;
+    }
+
+    /** The editor has the same button at the same place, so the mouse can stay there. */
+    int editX() {
+        return x(HeaderButton.EDIT);
+    }
+
+    /** In the editor it is always there, beside the other one. */
+    int editorRerollX() {
+        return places.contains(HeaderButton.REROLL) ? x(HeaderButton.REROLL) : editX() == HEADER_X ? HEADER_X - HEADER_STEP : editX() + HEADER_STEP;
+    }
+
+    /** Where the header ends for the name and the experience. */
+    private int headerEnd() {
+        return HEADER_X + HEADER_SIZE - places.size() * HEADER_STEP;
     }
 
     /** The first slot of the inventory the player sees. */
@@ -200,14 +248,7 @@ public class TradeScreen extends MerchantWindow {
         boolean waiting = ClientTrading.isWaiting(menu);
         trade.active = !waiting && table.isComplete() && table.plan().reason().ok();
         clear.active = !table.isEmpty();
-        TradeReason mayReroll = state == null ? TradeReason.REROLL_DISABLED : state.reroll();
-        reroll.visible = switch (mayReroll) {
-            case REROLL_DISABLED, REROLL_EXCLUDED, REROLL_NOT_VILLAGER, MENU_CLOSED -> false; // never possible with this merchant
-            default -> true;
-        };
-        reroll.active = !waiting && mayReroll.ok();
-        edit.visible = ClientEditing.isPossible(menu);
-        edit.active = !ClientEditing.isWaiting(menu);
+        headerButtons();
     }
 
     private void refuse(TradeReason reason) {
@@ -450,12 +491,12 @@ public class TradeScreen extends MerchantWindow {
 
     /** Next to the name, further right if the name is long. */
     private int experienceX() {
-        return Mth.clamp(8 + font.width(name()) + 6, EXPERIENCE_X, edit.visible ? EDIT_X - 4 - EXPERIENCE_WIDTH : EXPERIENCE_MAX_X);
+        return Mth.clamp(8 + font.width(name()) + 6, EXPERIENCE_X, Math.min(EXPERIENCE_MAX_X, headerEnd() - 1 - EXPERIENCE_WIDTH));
     }
 
     private void header(GuiGraphics graphics, Style style) {
         int x = experienceX();
-        label(graphics, style, name(), 8, 8, (showsExperience() ? x : edit.visible ? EDIT_X : REROLL_X) - 4 - 8);
+        label(graphics, style, name(), 8, 8, (showsExperience() ? x - 4 : Math.min(HEADER_X - 4, headerEnd() - 1)) - 8);
         if (!showsExperience()) return;
         int from = VillagerData.getMinXpPerLevel(menu.getTraderLevel()), needed = VillagerData.getMaxXpPerLevel(menu.getTraderLevel()) - from;
         int now = Mth.clamp(EXPERIENCE_WIDTH * (menu.getTraderXp() - from) / needed, 0, EXPERIENCE_WIDTH);
@@ -608,10 +649,15 @@ public class TradeScreen extends MerchantWindow {
         if (inside(x, y, CLEAR_X, BUTTON_Y, CLEAR_WIDTH, BUTTON_HEIGHT)) {
             return table.isEmpty() ? List.of(clear.getMessage(), muted(text("hint.table_empty"))) : List.of(clear.getMessage());
         }
-        if (reroll.visible && inside(x, y, REROLL_X, REROLL_Y, REROLL_SIZE, REROLL_SIZE)) {
-            return List.of(reroll.getMessage(), state.reroll().ok() ? muted(text("hint.reroll")) : bad(state.reroll().message()));
+        for (HeaderButton which : places) {
+            StyledButton button = button(which);
+            if (!button.visible || !inside(x, y, button.getX() - left, HEADER_Y, HEADER_SIZE, HEADER_SIZE)) continue;
+            return List.of(button.getMessage(), muted(text(switch (which) {
+                case STALL -> table.isStall() ? "stall.hint.keep" : "stall.hint.keep_worker";
+                case REROLL -> "hint.reroll";
+                case EDIT -> "editor.open.hint";
+            })));
         }
-        if (edit.visible && inside(x, y, EDIT_X, REROLL_Y, REROLL_SIZE, REROLL_SIZE)) return List.of(edit.getMessage(), muted(text(table.isStall() ? "stall.hint.keep" : "editor.open.hint")));
         if (inside(x, y, SUM_X, BOUGHT_Y - 2, SUM_WIDTH, 12)) return Hints.change(table, true, priceReasons());
         if (inside(x, y, SUM_X, SOLD_Y - 2, SUM_WIDTH, 12)) return Hints.change(table, false, priceReasons());
         if (inside(x, y, MONEY_X, MONEY_Y, MONEY_WIDTH, MONEY_HEIGHT)) return List.of(Hints.emeralds(table.money()), muted(text(table.isStall() ? "stall.hint.money" : "hint.money")));

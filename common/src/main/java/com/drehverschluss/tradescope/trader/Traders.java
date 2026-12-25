@@ -44,6 +44,11 @@ public final class Traders {
         return levels != null && levels.values().stream().anyMatch(listings -> listings.length > 0);
     }
 
+    /** All professions that trade. */
+    public static List<VillagerProfession> professions() {
+        return BuiltInRegistries.VILLAGER_PROFESSION.stream().filter(Traders::hasOffers).toList();
+    }
+
     /** Every trader whose normal offers are known. */
     public static List<ResourceLocation> known() {
         List<ResourceLocation> known = new ArrayList<>();

@@ -36,6 +36,7 @@ import net.minecraft.world.phys.HitResult;
 public final class StallCommand {
     static final String REMOVE = "tradescope stall remove";
     private static final SimpleCommandExceptionType NOT_EMPTY = new SimpleCommandExceptionType(Component.translatable("tradescope.stall.trouble.not_empty"));
+    private static final SimpleCommandExceptionType DISMISS_FIRST = new SimpleCommandExceptionType(Component.translatable("tradescope.stall.trouble.dismiss_first"));
     private static final SimpleCommandExceptionType NONE = new SimpleCommandExceptionType(Component.translatable("tradescope.stall.command.none"));
 
     private StallCommand() {}
@@ -44,7 +45,7 @@ public final class StallCommand {
         LiteralArgumentBuilder<CommandSourceStack> light = Commands.literal("light");
         for (StallData.Light choice : StallData.Light.values()) light.then(at(Commands.literal(choice.getSerializedName()), context -> data -> data.withLight(choice)));
         LiteralArgumentBuilder<CommandSourceStack> keeper = Commands.literal("keeper");
-        for (StallData.Keeper choice : StallData.Keeper.values()) keeper.then(at(Commands.literal(choice.getSerializedName()), context -> data -> data.withKeeper(choice)));
+        for (StallData.Keeper choice : StallData.Keeper.values()) if (choice != StallData.Keeper.VILLAGER) keeper.then(at(Commands.literal(choice.getSerializedName()), context -> data -> data.withKeeper(choice)));
         return admin("stall").then(light).then(keeper)
             .then(Commands.literal("remove").executes(context -> remove(context, seen(context))).then(Commands.argument("pos", BlockPosArgument.blockPos()).executes(context -> remove(context, named(context)))))
             .then(Commands.literal("tier").then(at(Commands.argument("tier", IntegerArgumentType.integer(1, StallData.TIERS)), context -> data -> data.withTier(IntegerArgumentType.getInteger(context, "tier")))))
@@ -117,6 +118,7 @@ public final class StallCommand {
         checkForm(context, data.form());
         // Goods and earnings belong to the owner behind the counter, nobody could get at them any more.
         StallData before = stall.look().data();
+        if (stall.worker() != null && (data.keeper() != before.keeper() || !data.form().equals(before.form()) || data.tier() != before.tier())) throw DISMISS_FIRST.create();
         if ((data.keeper() != before.keeper() || !data.form().equals(before.form())) && !stall.isEmpty()) throw NOT_EMPTY.create();
         stall.setData(data);
         if (data.text().isEmpty() && !before.text().isEmpty()) context.getSource().sendSuccess(() -> Component.translatable("tradescope.stall.command.text_reset"), true);

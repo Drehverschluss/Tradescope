@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.server;
 
 import com.drehverschluss.tradescope.stall.StallMenu;
+import com.drehverschluss.tradescope.stall.StallWorkerMenu;
 import com.drehverschluss.tradescope.trade.PriceReason;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import java.util.Map;
@@ -37,7 +38,7 @@ public final class MerchantSession {
         openedIn = player.level().dimension();
         openedAt = player.position();
         inWorld = menu.trader instanceof Entity entity && isInWorld(entity);
-        home = !inWorld && menu.trader instanceof Entity entity && entity.position().closerThan(openedAt, MAX_DISTANCE) ? homeOf(player.level(), entity.blockPosition()) : null;
+        home = menu instanceof StallWorkerMenu stall ? stall.stall() : !inWorld && menu.trader instanceof Entity entity && entity.position().closerThan(openedAt, MAX_DISTANCE) ? homeOf(player.level(), entity.blockPosition()) : null;
         pricesCalculated(player, menu);
     }
 
@@ -93,6 +94,7 @@ public final class MerchantSession {
     static TradeReason check(ServerPlayer player, int containerId) {
         if (!(player.containerMenu instanceof MerchantMenu menu) || menu.containerId != containerId || menu instanceof StallMenu) return TradeReason.MENU_CLOSED;
         if (!player.isAlive() || player.isSpectator()) return TradeReason.PLAYER_UNABLE;
+        if (menu instanceof StallWorkerMenu stall) return stall.reason(player);
         MerchantSession session = of(player, menu);
         if (!session.isPresent(menu.trader) || !menu.stillValid(player)) return TradeReason.TRADER_GONE;
         if (!session.inReach(player, menu.trader)) return TradeReason.TOO_FAR;

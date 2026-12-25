@@ -35,7 +35,7 @@ import org.lwjgl.glfw.GLFW;
 /** R with a real client: the three pages of the owner and the trade window at a stall, with real clicks, keys and dragging. */
 final class StallClientTests {
     static final int SHIFT = GLFW.GLFW_KEY_LEFT_SHIFT;
-    static final Supplier<int[]> SELL_MYSELF = () -> new int[] {102, 102}, GOODS = () -> new int[] {122, 43}, PRICE = () -> new int[] {174, 43}, PRICE_2 = () -> new int[] {192, 43}, FILL = () -> new int[] {157, 80},
+    static final Supplier<int[]> SELL_MYSELF = () -> new int[] {102, 52}, GOODS = () -> new int[] {122, 43}, PRICE = () -> new int[] {174, 43}, PRICE_2 = () -> new int[] {192, 43}, FILL = () -> new int[] {157, 80},
         TAKE = () -> new int[] {157, 99}, COLLECT = () -> new int[] {239, 62}, SAVE = () -> new int[] {239, 84}, SET_UP = () -> new int[] {239, 105}, LIGHT = () -> new int[] {238, 39}, TURN = () -> new int[] {238, 60},
         TAKE_DOWN = () -> new int[] {238, 108}, SAVE_TEXT = () -> new int[] {238, 146}, BACK = () -> new int[] {238, 167}, TRADE = () -> new int[] {229, 80}, AWAY = () -> new int[] {150, 119};
     private static Script s;
@@ -53,6 +53,7 @@ final class StallClientTests {
         parts.put("setup", StallClientTests::settingUp);
         parts.put("customer", () -> { customer(); halves(); });
         parts.put("level", () -> { levelUp(); limit(); });
+        parts.put("staff", () -> StallStaffClientTests.script(script));
         parts.put("boxes", StallClientTests::boxes);
         parts.put("land", StallClientTests::land);
         parts.put("mods", StallClientTests::mods);

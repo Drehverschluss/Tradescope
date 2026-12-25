@@ -23,6 +23,7 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.SimpleMenuProvider;
@@ -90,7 +91,7 @@ public final class Stalls {
     }
 
     /** Somebody with the rights of an operator, never a machine. */
-    static boolean isOperator(Player player) {
+    public static boolean isOperator(Player player) {
         return !Services.PLATFORM.isMachine(player) && player.hasPermissions(2);
     }
 
@@ -128,7 +129,18 @@ public final class Stalls {
     /** A right click on any part. Whoever looks after the stall gets its window, everybody else buys there. */
     static void click(ServerPlayer player, StallEntity stall) {
         if (reason(player, stall) != TradeReason.OK) return;
+        if (stall.worker() != null) {
+            StallStaff.trade(player, stall); // everybody, the owner too: there is a button for the stall in the window
+            return;
+        }
         StallData data = stall.look().data();
+        if (VillagerItems.isVillager(player.getMainHandItem()) && data.keeper() == StallData.Keeper.NOBODY && mayKeep(player, stall)) {
+            Component problem = StallStaff.takeIn(player, stall, player.getMainHandItem());
+            if (problem == null) return;
+            ChatNotes.tell(player, "stall villager " + problem.getString(), problem.copy().withStyle(ChatFormatting.YELLOW));
+            player.level().playSound(null, stall.getBlockPos(), SoundEvents.VILLAGER_NO, SoundSource.NEUTRAL, 1, 1);
+            return;
+        }
         // An operator goes through the trade window, like for the editor of merchants. Only a stall without anybody has none.
         if (data.isOwner(player.getUUID()) || stall.seller() == null && mayKeep(player, stall)) openOwn(player, stall);
         else if (stall.seller() == null) ChatNotes.tell(player, "stall nobody", Component.translatable("tradescope.stall.nobody_here").withStyle(ChatFormatting.YELLOW));
@@ -245,6 +257,7 @@ public final class Stalls {
         if (stall.isRemoved()) return new StallTrouble(Reason.GONE, stall.getBlockPos());
         Direction old = stall.facing();
         if (facing == old) return null;
+        if (StallStaff.isBusy(stall)) return new StallTrouble(Reason.BUSY, stall.getBlockPos());
         Level level = stall.getLevel();
         BlockPos front = stall.getBlockPos(), back = front.relative(old.getOpposite());
         StallTrouble trouble = null;
@@ -267,6 +280,7 @@ public final class Stalls {
                 then.accept(turned);
             } catch (RuntimeException e) { // another mod that listens: whatever happens to the blocks, nothing real gets lost
                 drop(level, front, stall.shop().takeAll());
+                StallStaff.setFree(stall);
                 throw e;
             } finally {
                 working = false;
@@ -287,7 +301,7 @@ public final class Stalls {
 
     /** With everything the owner has reached. */
     private static ItemStack toItem(StallEntity stall) {
-        ItemStack stack = toItem(stall.look().data().withTier(stall.progress().tier()));
+        ItemStack stack = toItem(stall.withoutWorker().withTier(stall.progress().tier()));
         if (!stall.progress().equals(StallProgress.start(stall.progress().tier()))) stack.set(StallProgress.COMPONENT, stall.progress());
         return stack;
     }
@@ -301,6 +315,7 @@ public final class Stalls {
         BlockPos main = stall.getBlockPos();
         if (stall.isRemoved()) return new StallTrouble(Reason.GONE, main);
         if (!mayChange(player, stall)) return new StallTrouble(Reason.NOT_YOURS, main, stall.look().data().ownerName());
+        if (stall.worker() != null) return new StallTrouble(Reason.DISMISS_FIRST, main);
         if (!stall.isEmpty()) return new StallTrouble(Reason.NOT_EMPTY, main);
         int slot = freeSlot(player.getInventory());
         if (slot < 0) return new StallTrouble(Reason.INVENTORY_FULL, main);
@@ -343,6 +358,7 @@ public final class Stalls {
             ItemStack left = stall == null ? ItemStack.EMPTY : toItem(stall);
             List<ItemStack> content = stall == null ? List.of() : stall.shop().takeAll();
             if (stall != null) StallList.forget(stall);
+            if (stall != null) StallStaff.sendCustomerAway(stall);
             for (int part = 0; part < StallSpace.PARTS; part++) {
                 BlockPos other = main.offset(StallSpace.offset(facing, part));
                 BlockState there = level.getBlockState(other);
@@ -351,6 +367,7 @@ public final class Stalls {
             if (moving != null && moving.contains(main)) return; // the stall stands at its new place with everything in it
             drop(level, pos, List.of(left));
             drop(level, pos, content); // never into the item
+            if (stall != null) StallStaff.setFree(stall);
         } finally {
             working = false;
         }

@@ -145,7 +145,7 @@ final class StallTests {
         level.getEntitiesOfClass(ItemEntity.class, new AABB(main).inflate(ROOM * 2)).forEach(ItemEntity::discard);
     }
 
-    private static void standing(Level level, BlockPos main, String how) {
+    static void standing(Level level, BlockPos main, String how) {
         same(parts(level, main), StallSpace.PARTS, how + ": parts");
         same(dropped(level, main).size(), 0, how + ": items");
     }
@@ -211,6 +211,7 @@ final class StallTests {
                 check(whole.minX >= -1 && whole.maxX <= 2 && whole.minY >= 0 && whole.maxY <= 5 && whole.minZ >= 0 && whole.maxZ <= 2, what + " reaches out of its room: " + whole);
                 check(size.keeper().isPresent(), what + " has no place for its owner");
                 check(!size.lamps().isEmpty(), what + " has no light");
+                outline(resource("assets/tradescope/tradescope/stalls/" + id.getPath() + "_" + tier + ".json"), size, data, what);
                 looks(resource("assets/tradescope/tradescope/stalls/" + id.getPath() + "_" + tier + ".json"), atlas, what);
                 with(scene, main -> {
                     Stalls.place(scene.level, main, Direction.NORTH, data);
@@ -220,6 +221,41 @@ final class StallTests {
                     oneItem(scene.level, main, data, what);
                 });
             }
+        }
+    }
+
+    /** Every stall has its own lines, and none of them is where the model is not. */
+    private static void outline(JsonObject look, StallForm.Tier size, StallData data, String what) {
+        var lines = size.outline(data, Direction.NORTH);
+        AABB around = lines.bounds();
+        check(!lines.isEmpty() && around.getYsize() >= 0.5, what + " has no outline: " + lines);
+        double[] model = {99, 99, 99, -99, -99, -99};
+        for (JsonElement one : look.getAsJsonArray("elements")) {
+            JsonObject cube = one.getAsJsonObject();
+            if (cube.has("rotation")) continue; // the lines are straight, so they follow the straight parts
+            for (int i = 0; i < 3; i++) {
+                model[i] = Math.min(model[i], cube.getAsJsonArray("from").get(i).getAsDouble());
+                model[i + 3] = Math.max(model[i + 3], cube.getAsJsonArray("to").get(i).getAsDouble());
+            }
+        }
+        for (AABB box : lines.toAabbs()) check(box.minX * 16 - 8 >= model[0] - 0.01 && box.maxX * 16 - 8 <= model[3] + 0.01 && box.minY * 16 >= model[1] - 0.01 && box.maxY * 16 <= model[4] + 0.01
+            && box.minZ * 16 - 16 >= model[2] - 0.01 && box.maxZ * 16 - 16 <= model[5] + 0.01, what + ": a line where the model is not, " + box);
+        // Whatever stops somebody can be aimed at as well.
+        for (int part = 0; part < StallSpace.PARTS; part++) check(!net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(size.shape(data, Direction.NORTH, part, false), size.shape(data, Direction.NORTH, part, true), net.minecraft.world.phys.shapes.BooleanOp.ONLY_FIRST),
+            what + ": part " + part + " stops somebody, but nobody can click it");
+        // Whoever clicks somebody behind the counter means the stall, but they stop nobody.
+        if (size.keeper().isEmpty()) return;
+        Vec3 head = size.keeper().get().add(0, 26, 0);
+        for (StallData.Keeper keeper : new StallData.Keeper[] {StallData.Keeper.VILLAGER, StallData.Keeper.OWNER}) for (Direction facing : Direction.Plane.HORIZONTAL) {
+            StallData with = data.withKeeper(keeper);
+            Vec3 at = com.drehverschluss.tradescope.stall.StallSpace.toWorld(facing, head.x, head.y, head.z);
+            boolean aimed = false;
+            for (int part = 0; part < StallSpace.PARTS; part++) {
+                Vec3 inside = at.subtract(Vec3.atLowerCornerOf(com.drehverschluss.tradescope.stall.StallSpace.offset(facing, part)));
+                aimed |= size.shape(with, facing, part, true).toAabbs().stream().anyMatch(box -> box.contains(inside));
+                check(!net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(size.shape(with, facing, part, false), size.shape(data.withKeeper(StallData.Keeper.NOBODY), facing, part, false), net.minecraft.world.phys.shapes.BooleanOp.NOT_SAME), what + ": " + keeper + " stops somebody");
+            }
+            check(aimed, what + ": a click on " + keeper + " goes through, " + facing);
         }
     }
 

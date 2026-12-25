@@ -45,11 +45,12 @@ final class Hints {
         return text.copy().withStyle(ChatFormatting.GRAY);
     }
 
-    /** Breaks long sentences into lines. */
-    static List<Component> wrap(List<Component> sentences) {
+    /** Breaks long sentences into lines that fit beside the mouse. If they were any longer, the game would break every line a second time and leave single words behind. */
+    static List<Component> wrap(List<Component> sentences, int mouseX, int screenWidth) {
+        int width = Math.clamp(Math.max(screenWidth - mouseX - 16, mouseX - 20), 60, WRAP);
         List<Component> lines = new ArrayList<>();
         for (Component sentence : sentences) {
-            Minecraft.getInstance().font.getSplitter().splitLines(sentence, WRAP, Style.EMPTY).forEach(line -> {
+            Minecraft.getInstance().font.getSplitter().splitLines(sentence, width, Style.EMPTY).forEach(line -> {
                 MutableComponent text = Component.empty();
                 line.visit((style, part) -> {
                     text.append(Component.literal(part).withStyle(style));

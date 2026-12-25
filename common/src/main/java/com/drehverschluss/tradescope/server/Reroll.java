@@ -69,6 +69,12 @@ public final class Reroll {
     }
 
     private static void roll(ServerPlayer player, AbstractVillager merchant) {
+        roll(merchant);
+        if (merchant instanceof Villager villager) villager.updateSpecialPrices(player);
+    }
+
+    /** New offers, for a villager those of every level it has reached. Without the discounts of a player. */
+    public static void roll(AbstractVillager merchant) {
         AbstractVillagerAccessor access = (AbstractVillagerAccessor) merchant;
         access.tradescope$offers(new MerchantOffers());
         if (merchant instanceof Villager villager) {
@@ -78,7 +84,6 @@ public final class Reroll {
                 access.tradescope$updateTrades();
             }
             villager.setVillagerData(reached);
-            villager.updateSpecialPrices(player);
         } else {
             access.tradescope$updateTrades();
         }

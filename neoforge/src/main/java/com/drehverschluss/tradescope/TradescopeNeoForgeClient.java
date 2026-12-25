@@ -15,6 +15,8 @@ import com.drehverschluss.tradescope.client.stall.StallModel;
 import com.drehverschluss.tradescope.client.stall.StallPreview;
 import com.drehverschluss.tradescope.client.stall.StallRenderer;
 import com.drehverschluss.tradescope.client.stall.StallSmoke;
+import com.drehverschluss.tradescope.client.stall.StallVillagers;
+import com.drehverschluss.tradescope.client.stall.VillagerFigures;
 import com.drehverschluss.tradescope.client.style.StyleLoader;
 import com.drehverschluss.tradescope.config.ClientConfig;
 import com.drehverschluss.tradescope.network.NeoForgeNetwork;
@@ -104,7 +106,11 @@ public class TradescopeNeoForgeClient {
         Stalls.onShown = StallLooks::changed;
         Stalls.onGone = StallLooks::gone;
         Stalls.burningLamp = StallLooks::burningLamp;
-        NeoForge.EVENT_BUS.addListener(LevelEvent.Unload.class, event -> { if (event.getLevel().isClientSide()) StallLooks.clear(); });
+        NeoForge.EVENT_BUS.addListener(LevelEvent.Unload.class, event -> {
+            if (!event.getLevel().isClientSide()) return;
+            StallLooks.clear();
+            VillagerFigures.clear();
+        });
         modEventBus.addListener(RegisterMenuScreensEvent.class, TradescopeNeoForgeClient::stallWindows);
         modEventBus.addListener(StallModel::bake);
         modEventBus.addListener(RegisterSpriteSourceTypesEvent.class, event -> event.register(GamePicture.ID, GamePicture.TYPE));
@@ -113,6 +119,7 @@ public class TradescopeNeoForgeClient {
         modEventBus.addListener(RegisterGuiLayersEvent.class, event -> event.registerAbove(VanillaGuiLayers.CROSSHAIR, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall_hints"), StallPreview::hints));
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> StallPreview.tick());
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> StallSmoke.tick());
+        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> StallVillagers.tick());
         NeoForge.EVENT_BUS.addListener(StallPreview::draw);
         NeoForge.EVENT_BUS.addListener(StallPreview::highlight);
     }

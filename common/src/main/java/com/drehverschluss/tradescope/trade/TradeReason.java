@@ -41,7 +41,7 @@ public enum TradeReason {
     BOX_LOCKED,
     /** The stall has a box that is not empty any more. */
     STALL_BOX_LOCKED,
-    // rolling new offers
+    // rolling new offers: the button is only there if it works, so all of them share one text
     REROLL_DISABLED,
     REROLL_EXCLUDED,
     REROLL_NOT_VILLAGER,
@@ -57,7 +57,7 @@ public enum TradeReason {
     }
 
     public String translationKey() {
-        return "tradescope.reason." + name().toLowerCase(Locale.ROOT);
+        return "tradescope.reason." + (name().startsWith("REROLL_") ? "reroll" : name().toLowerCase(Locale.ROOT));
     }
 
     public Component message() {

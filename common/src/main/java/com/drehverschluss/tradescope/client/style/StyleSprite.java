@@ -33,6 +33,11 @@ public enum StyleSprite {
     ICON_LOCK("tradescope:icon/lock"),
     /** The editor: the button that opens it, and those that change a number. */
     ICON_EDIT("tradescope:icon/edit"),
+    /** The way from the trade window to the page of the stall. */
+    ICON_STALL("tradescope:icon/stall"),
+    /** Through the forms of a stall. */
+    ICON_PREVIOUS("tradescope:icon/previous"),
+    ICON_NEXT("tradescope:icon/next"),
     ICON_PLUS("tradescope:icon/plus"),
     ICON_MINUS("tradescope:icon/minus"),
     /** Behind a question of the editor. It lies over the window, its text has the color "field_text". */

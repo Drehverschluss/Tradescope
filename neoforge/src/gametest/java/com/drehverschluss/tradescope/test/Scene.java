@@ -229,7 +229,7 @@ final class Scene implements AutoCloseable {
             for (int i = 0; i < bot.player().getInventory().getContainerSize(); i++) stack(seen, bot.item(i), name + " slot " + i, what);
             AbstractContainerMenu menu = bot.player().containerMenu;
             stack(seen, menu.getCarried(), name + " cursor", what);
-            if (menu != bot.player().inventoryMenu) for (int i = 0; i < 3 && i < menu.slots.size(); i++) stack(seen, menu.getSlot(i).getItem(), name + " menu slot " + i, what);
+            if (menu != bot.player().inventoryMenu && !(menu instanceof com.drehverschluss.tradescope.stall.OwnStallMenu)) for (int i = 0; i < 3 && i < menu.slots.size(); i++) stack(seen, menu.getSlot(i).getItem(), name + " menu slot " + i, what);
         }
         for (ItemEntity entity : ground()) stack(seen, entity.getItem(), "the ground", what);
     }

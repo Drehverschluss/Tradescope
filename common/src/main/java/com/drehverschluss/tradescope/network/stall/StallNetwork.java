@@ -63,9 +63,10 @@ public final class StallNetwork {
 
     private static void send(ServerPlayer player, OwnStallMenu menu, int number, @Nullable Component problem) {
         items(player, menu.containerId, menu.known, menu.stall().shop().rows());
-        menu.sent();
+        StallKeeping.Around around = StallKeeping.around(player, menu);
+        menu.sent(around);
         menu.answer(number);
-        Services.NETWORK.sendToPlayer(player, StallKeeping.view(player, menu, number, problem));
+        Services.NETWORK.sendToPlayer(player, StallKeeping.view(player, menu, around, number, problem));
     }
 
     /** Copies: in singleplayer the client gets these very objects. */

@@ -166,6 +166,7 @@ final class LandTests {
         check(Stalls.takeDown(landlord.player(), market.stall()) != null, "the landlord takes it down");
         done(market.owner.stall(Action.TAKE_OUT, bread.id(), -1, 0), "taking out");
         done(market.owner.stall(Action.COLLECT, 0, -1, 0), "collecting");
+        villager(market);
         done(market.owner.stall(Action.TAKE_DOWN, 0, -1, 0), "taking down on foreign land");
     }
 
@@ -174,6 +175,36 @@ final class LandTests {
     }
 
     /** Chunks of FTB Chunks that belong to this player from now on. */
+    /** Nobody takes the villagers of somebody else away, but whoever stands at the own stall can always go. */
+    private static void villager(Market market) {
+        ServerLevel level = market.scene.level;
+        var stall = market.stall();
+        stall.setData(stall.look().data().withKeeper(com.drehverschluss.tradescope.stall.StallData.Keeper.NOBODY));
+        var villager = net.minecraft.world.entity.EntityType.VILLAGER.create(level);
+        villager.setVillagerData(villager.getVillagerData().setProfession(net.minecraft.world.entity.npc.VillagerProfession.MASON).setLevel(3));
+        villager.setNoAi(true);
+        villager.moveTo(market.main.getX() + 3.5, market.main.getY(), market.main.getZ() - 1.5);
+        level.addFreshEntity(villager);
+        java.util.UUID number = villager.getUUID();
+        try {
+            market.owner.close();
+            market.owner.openStall(stall);
+            market.owner.stall(Action.KEEP, 0, -1, 0);
+            check(market.owner.client.stall.nearby().stream().anyMatch(one -> one.entity() == villager.getId() && one.refusal().isPresent()), "it can be taken in on the land of somebody else: " + market.owner.client.stall.nearby());
+            check(market.owner.stall(Action.TAKE_IN, villager.getId(), -1, 0) != null && stall.worker() == null && villager.isAlive(), "taken away from the land of somebody else");
+            Mods.call(stall, "employ", Mods.create("com.drehverschluss.tradescope.stall.StallWorker", stall, villager.saveWithoutId(new net.minecraft.nbt.CompoundTag()), com.drehverschluss.tradescope.stall.StallData.MARKET, false));
+            villager.discard();
+            Mods.set(stall, com.drehverschluss.tradescope.stall.StallEntity.class, "movedAt", Long.MIN_VALUE / 2);
+            market.owner.close();
+            market.owner.openStall(stall);
+            market.owner.stall(Action.KEEP, 0, -1, 0);
+            done(market.owner.stall(Action.DISMISS, 0, -1, 0), "dismissing on the land of somebody else");
+            check(stall.worker() == null && level.getEntity(number) != null, "it is not outside");
+        } finally {
+            if (level.getEntity(number) != null) level.getEntity(number).discard();
+        }
+    }
+
     static void claim(net.minecraft.server.level.ServerPlayer landlord, ChunkPos... places) {
         Mods.call(teams(), "playerLoggedIn", landlord, landlord.getUUID(), landlord.getScoreboardName());
         Object chunks = Mods.call(Mods.type("dev.ftb.mods.ftbchunks.data.ClaimedChunkManagerImpl"), "getInstance");

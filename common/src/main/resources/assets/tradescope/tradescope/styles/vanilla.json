@@ -35,6 +35,9 @@
     "icon_clear": "tradescope:icon/clear",
     "icon_lock": "tradescope:icon/lock",
     "icon_edit": "tradescope:icon/edit",
+    "icon_stall": "tradescope:icon/stall",
+    "icon_previous": "tradescope:icon/previous",
+    "icon_next": "tradescope:icon/next",
     "icon_plus": "tradescope:icon/plus",
     "icon_minus": "tradescope:icon/minus",
     "panel": "minecraft:popup/background"
@@ -48,6 +51,8 @@
     "stock": "#6E6E6E",
     "row_pointed": "#E2D696",
     "field_text": "#FFFFFF",
+    "field_muted": "#D0D0D0",
+    "field_row": "#40FFFFFF",
     "field_cost": "#FF8080",
     "field_gain": "#80FF80",
     "field_payout": "#80FF20",

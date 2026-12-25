@@ -168,7 +168,7 @@ public final class StallPreview {
         if (stall == null) return;
         Vec3 eye = event.getCamera().getPosition();
         BlockPos main = stall.getBlockPos();
-        LevelRenderer.renderShape(event.getPoseStack(), event.getMultiBufferSource().getBuffer(RenderType.lines()), stall.tier().whole(stall.look().data(), state.getValue(StallBlock.FACING)), main.getX() - eye.x, main.getY() - eye.y, main.getZ() - eye.z, 0, 0, 0, 0.4F);
+        LevelRenderer.renderShape(event.getPoseStack(), event.getMultiBufferSource().getBuffer(RenderType.lines()), stall.tier().outline(stall.look().data(), state.getValue(StallBlock.FACING)), main.getX() - eye.x, main.getY() - eye.y, main.getZ() - eye.z, 0, 0, 0, 0.4F);
         event.setCanceled(true);
     }
 

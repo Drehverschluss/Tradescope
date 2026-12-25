@@ -4,6 +4,8 @@ import com.drehverschluss.tradescope.client.ClientServices;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallEntity;
 import com.drehverschluss.tradescope.stall.StallSpace;
+import com.drehverschluss.tradescope.stall.StallWorker;
+import com.drehverschluss.tradescope.stall.Stalls;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import java.util.List;
@@ -25,16 +27,19 @@ import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 
 /**
- * The only things of a stall that are drawn every frame: the owner behind the counter and the sign above, both only in free sight. Everything else is part of the chunk.
+ * The only things of a stall that are drawn every frame: the owner or a villager behind the counter and the sign above, all only in free sight. Everything else is part of the chunk.
  * The sign is no name tag of an entity on purpose: mods that show those through walls leave it alone.
  */
 public class StallRenderer implements BlockEntityRenderer<StallEntity> {
@@ -42,6 +47,8 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
     private record Sight(long until, boolean figure, boolean sign) {}
 
     private static final int SIGHT_TICKS = 5;
+    /** Blocks from which the name of a merchant can be read. */
+    private static final double NAME_DISTANCE = 6;
     /** Blocks per pixel of the letters, and the height of a line of the sign. */
     private static final float LETTERS = 0.025F, LINE = 10 * LETTERS;
     private final PlayerModel<AbstractClientPlayer> wide, slim;
@@ -65,16 +72,19 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
         Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         double distance = Math.sqrt(room(stall).distanceToSqr(eye));
         StallData data = stall.look().data();
-        if (data.owner().isEmpty() || data.keeper() != StallData.Keeper.OWNER) return;
+        StallWorker.Shown worker = data.keeper() == StallData.Keeper.VILLAGER ? stall.look().worker().orElse(null) : null;
+        if (worker == null && (data.owner().isEmpty() || data.keeper() != StallData.Keeper.OWNER)) return;
         // While somebody breaks the main part, the game draws cracks over everything that uses its own buffers here, also over the face.
         if (!(buffers instanceof MultiBufferSource.BufferSource)) buffers = Minecraft.getInstance().renderBuffers().bufferSource();
         Vec3 place = stall.tier().keeper().map(at -> StallSpace.toWorld(stall.facing(), at.x, at.y, at.z)).orElse(null);
         boolean figure = place != null && distance <= ClientServices.CLIENT.stallFigureDistance();
-        boolean sign = distance <= ClientServices.CLIENT.stallNameDistance() && ClientServices.CLIENT.stallNameDistance() > 0 && Minecraft.renderNames();
+        boolean sign = worker == null && distance <= ClientServices.CLIENT.stallNameDistance() && ClientServices.CLIENT.stallNameDistance() > 0 && Minecraft.renderNames();
         if (!figure && !sign) return;
         Sight sight = sight(stall, eye, place);
-        if (figure && sight.figure) figure(stall, data.owner().get(), place, pose, buffers);
+        if (figure && sight.figure && worker != null) StallVillagers.draw(stall, worker, place, partialTick, pose, buffers, lightAt(stall, place));
+        else if (figure && sight.figure) figure(stall, data.owner().get(), place, pose, buffers);
         if (sign && sight.sign) sign(stall, pose, buffers, light);
+        if (worker != null && sight.figure && looksAt(stall, place)) name(stall, worker.title(), place, eye.subtract(Vec3.atLowerCornerOf(stall.getBlockPos())), pose, buffers, light);
     }
 
     /** Like a player, without armor and cape, standing as in the model file. */
@@ -85,9 +95,14 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
         pose.mulPose(Axis.YP.rotationDegrees(180 - stall.facing().toYRot()));
         pose.scale(-1, -1, 1);
         pose.translate(0, -1.501F, 0);
-        int light = LevelRenderer.getLightColor(stall.getLevel(), BlockPos.containing(Vec3.atLowerCornerOf(stall.getBlockPos()).add(place).add(0, 1.5, 0)));
+        int light = lightAt(stall, place);
         (skin.model() == PlayerSkin.Model.SLIM ? slim : wide).renderToBuffer(pose, buffers.getBuffer(RenderType.entityTranslucent(skin.texture())), light, OverlayTexture.NO_OVERLAY);
         pose.popPose();
+    }
+
+    /** At the head. */
+    private static int lightAt(StallEntity stall, Vec3 place) {
+        return LevelRenderer.getLightColor(stall.getLevel(), BlockPos.containing(Vec3.atLowerCornerOf(stall.getBlockPos()).add(place).add(0, 1.5, 0)));
     }
 
     /** Not behind walls. The stall itself never is in the way. */
@@ -111,6 +126,39 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
 
     private static boolean free(Level level, Vec3 eye, Vec3 point) {
         return level.clip(new ClipContext(eye, point, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, CollisionContext.empty())).getType() == HitResult.Type.MISS;
+    }
+
+    // ---------------------------------------------------------------- the name of a merchant
+
+    /** The crosshair is on the villager or on its stall, and near enough. */
+    private static boolean looksAt(StallEntity stall, Vec3 place) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.getCameraEntity() == null || !Minecraft.renderNames() || ClientServices.CLIENT.stallNameDistance() == 0) return false;
+        Vec3 feet = StallVillagers.feet(stall, place), eye = minecraft.getCameraEntity().getEyePosition(1);
+        if (eye.distanceTo(feet.add(0, 1.6, 0)) > NAME_DISTANCE) return false;
+        if (minecraft.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) {
+            BlockState state = stall.getLevel().getBlockState(hit.getBlockPos());
+            if (state.is(Stalls.block)) return Stalls.find(stall.getLevel(), hit.getBlockPos(), state) == stall;
+        }
+        return new AABB(feet.x - 0.35, feet.y + 0.9, feet.z - 0.35, feet.x + 0.35, feet.y + 2.1, feet.z + 0.35).clip(eye, eye.add(minecraft.getCameraEntity().getViewVector(1).scale(NAME_DISTANCE))).isPresent();
+    }
+
+    /**
+     * Above its hat like at every villager, and as large. But it is drawn just in front of the stall and smaller by as much as it is nearer, otherwise lanterns and garlands hide
+     * parts of it. Nothing of it shines through a wall.
+     */
+    private void name(StallEntity stall, Component name, Vec3 place, Vec3 eye, PoseStack pose, MultiBufferSource buffers, int light) {
+        Vec3 above = place.add(0, 2.25, 0);
+        Vec3 at = room(stall).move(Vec3.atLowerCornerOf(stall.getBlockPos()).scale(-1)).inflate(0.1).clip(eye, above).orElseGet(() -> above.lerp(eye, 0.5));
+        float size = (float) (eye.distanceTo(at) / eye.distanceTo(above)) * LETTERS;
+        pose.pushPose();
+        pose.translate(at.x, at.y, at.z);
+        pose.mulPose(Minecraft.getInstance().getEntityRenderDispatcher().cameraOrientation());
+        pose.scale(size, -size, -size); // the background lies behind the letters
+        FormattedCharSequence line = name.getVisualOrderText();
+        int background = (int) (Minecraft.getInstance().options.getBackgroundOpacity(0.25F) * 255) << 24;
+        font.drawInBatch(line, -font.width(line) / 2F, 0, -1, false, pose.last().pose(), buffers, Font.DisplayMode.NORMAL, background, light);
+        pose.popPose();
     }
 
     // ---------------------------------------------------------------- the sign

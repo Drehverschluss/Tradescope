@@ -247,7 +247,7 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
 
     /** Plain text without an item. */
     final void hint(GuiGraphics graphics, @Nullable List<Component> lines, int mouseX, int mouseY) {
-        if (lines != null && !lines.isEmpty()) graphics.renderComponentTooltip(font, Hints.wrap(lines), mouseX, mouseY);
+        if (lines != null && !lines.isEmpty()) graphics.renderComponentTooltip(font, Hints.wrap(lines, mouseX, width), mouseX, mouseY);
     }
 
     /** The whole name if the mouse is on one that did not fit. */
