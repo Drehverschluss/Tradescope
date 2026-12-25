@@ -7,10 +7,12 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.annotation.Nullable;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.StringUtil;
 import net.minecraft.world.item.ItemStack;
 
 /** One level of a villager, or one group of another merchant: the whole pool its offers are drawn from. */
@@ -26,7 +28,10 @@ public final class DraftPool {
         }
     }
 
-    private static final String CHANCE = "group_chance";
+    private static final String CHANCE = "group_chance", GROUPS = "groups", MOST = "max_offers", NAME = "name";
+    /** What a new pool is called in the file, with a number behind it. */
+    static final String NEW = "pool_";
+    public static final int MAX_NAME = 32;
     private static final int MAX_PICK = 999;
 
     private final Draft draft;
@@ -35,6 +40,8 @@ public final class DraftPool {
     private final JsonObject settings;
     private final JsonObject saved;
     private final boolean inFile;
+    /** Made in the editor and not saved yet. */
+    private boolean added;
     private final List<DraftEntry> sells = new ArrayList<>(), buys = new ArrayList<>();
 
     /**
@@ -58,6 +65,30 @@ public final class DraftPool {
         }
     }
 
+    /** A new one without goods: one offer is drawn, and every merchant has it. */
+    static DraftPool empty(Draft draft, String name) {
+        JsonObject json = new JsonObject();
+        json.addProperty(Side.BOTH.key, 1);
+        DraftPool pool = new DraftPool(draft, name, json, false, new DraftReader.Reading(Map.of(), Map.of()));
+        pool.added = true;
+        return pool;
+    }
+
+    boolean isAdded() {
+        return added;
+    }
+
+    /** Takes everything about a pool out of this object. */
+    static void clear(JsonObject from) {
+        for (Side side : Side.values()) from.remove(side.key);
+        for (String key : List.of(CHANCE, NAME, "sells", "buys")) from.remove(key);
+    }
+
+    /** Is something for sale or wanted in here? */
+    public boolean hasGoods() {
+        return !isEmpty();
+    }
+
     public List<DraftEntry> entries(boolean buys) {
         return buys ? this.buys : sells;
     }
@@ -73,7 +104,22 @@ public final class DraftPool {
     }
 
     boolean isEmpty() {
-        return sells.isEmpty() && buys.isEmpty();
+        return sells.isEmpty() && buys.isEmpty() && groups().isEmpty();
+    }
+
+    // ---------------------------------------------------------------- what the editor only shows
+
+    /** More groups of this level by name, with the number of their entries. They stay as they are. */
+    public Map<String, Integer> groups() {
+        Map<String, Integer> groups = new LinkedHashMap<>();
+        if (!draft.hasLevels() || !(settings.get(GROUPS) instanceof JsonObject all)) return groups;
+        all.entrySet().forEach(group -> { if (group.getValue() instanceof JsonObject one) groups.put(group.getKey(), list(one, "sells").size() + list(one, "buys").size()); });
+        return groups;
+    }
+
+    /** More offers than this are left out again, 0 for no limit. */
+    public int most() {
+        return draft.hasLevels() && settings.get(MOST) instanceof JsonPrimitive number && number.isNumber() ? number.getAsInt() : 0;
     }
 
     // ---------------------------------------------------------------- changing
@@ -106,7 +152,7 @@ public final class DraftPool {
 
     /** Is a part of the list drawn, so that a chance means something? */
     public boolean isDrawn(boolean buys) {
-        return drawsTogether() || settings.has(buys ? Side.BUYS.key : Side.SELLS.key);
+        return drawsTogether() || settings.has(buys ? Side.BUYS.key : Side.SELLS.key) || most() > 0;
     }
 
     /** Lowest and highest number that is drawn, null for everything. */
@@ -220,6 +266,7 @@ public final class DraftPool {
 
     /** The order of the entries makes no difference. */
     public boolean isChanged() {
+        if (added) return true;
         for (Map.Entry<String, JsonElement> value : settings.entrySet()) if (!value.getValue().equals(saved.get(value.getKey()))) return true;
         for (String key : saved.keySet()) if (!settings.has(key) && !(saved.get(key) instanceof JsonArray && (key.equals("sells") || key.equals("buys")))) return true;
         for (boolean wanted : new boolean[] {false, true}) {
@@ -238,6 +285,7 @@ public final class DraftPool {
     void write(JsonObject into, Map<DraftEntry, JsonElement> written) {
         for (Side side : Side.values()) if (!settings.has(side.key)) into.remove(side.key);
         if (!settings.has(CHANCE)) into.remove(CHANCE);
+        if (!settings.has(NAME)) into.remove(NAME);
         for (Map.Entry<String, JsonElement> value : settings.entrySet()) into.add(value.getKey(), value.getValue().deepCopy());
         for (boolean wanted : new boolean[] {false, true}) {
             String key = wanted ? "buys" : "sells";
@@ -264,6 +312,26 @@ public final class DraftPool {
 
     /** "Level 3", or the name of the group. */
     public Component title() {
-        return draft.hasLevels() ? Component.translatable("tradescope.editor.level", name) : Component.translatableWithFallback("tradescope.editor.group." + name, name.isEmpty() ? "-" : name);
+        if (draft.hasLevels()) return Component.translatable("tradescope.editor.level", name);
+        String own = ownName(settings);
+        if (!own.isEmpty()) return Component.literal(own);
+        if (name.matches(NEW + "\\d{1,4}")) return Component.translatable("tradescope.editor.pool", name.substring(NEW.length()));
+        return Component.translatableWithFallback("tradescope.editor.group." + name, name.isEmpty() ? "-" : name);
+    }
+
+    private static String ownName(JsonObject pool) {
+        return pool.get(NAME) instanceof JsonPrimitive text && text.isString() ? text.getAsString().strip() : "";
+    }
+
+    /** Only what the editor shows, the key in the file stays. Without a text it is called as before. */
+    public void rename(String text) {
+        String now = StringUtil.filterText(text).strip();
+        if (now.length() > MAX_NAME) now = now.substring(0, MAX_NAME).strip();
+        if (now.equals(title().getString())) return;
+        if (now.equals(ownName(saved))) {
+            if (saved.has(NAME)) settings.add(NAME, saved.get(NAME).deepCopy());
+            else settings.remove(NAME);
+        } else if (now.isEmpty()) settings.remove(NAME);
+        else settings.addProperty(NAME, now);
     }
 }

@@ -382,8 +382,9 @@ public final class StallKeeping {
 
     public static Around around(ServerPlayer player, OwnStallMenu menu) {
         StallWorker worker = menu.stall().worker();
-        return new Around(StallStaff.nearby(player, menu.stall(), menu.land), StallStaff.isForOwners(player, menu.stall()), menu.stall().isPausing(), Optional.ofNullable(worker).map(one -> new StallView.Worker(menu.stall().look().worker().orElseGet(() -> StallWorker.Shown.of(one.villager())),
-            one.works() ? one.villager().getVillagerXp() : 0, StallStaff.isBusy(menu.stall()), StallStaff.canBeReplaced(menu.stall()), Optional.ofNullable(StallStaff.dismissalRefused(player, menu.stall())).map(reason -> new StallTrouble(reason, menu.stall().getBlockPos()).text()))));
+        return new Around(StallStaff.nearby(player, menu.stall(), menu.land), StallStaff.isForOwners(player, menu.stall()), menu.stall().isPausing(), Optional.ofNullable(worker).map(one -> new StallView.Worker(
+            menu.stall().look().worker().orElseGet(() -> one.works() ? StallWorker.Shown.of(one.villager()) : StallWorker.Shown.NOBODY), one.works() ? one.villager().getVillagerXp() : 0, StallStaff.isBusy(menu.stall()), StallStaff.canBeReplaced(menu.stall()),
+            one.missing() != null, Optional.ofNullable(StallStaff.dismissalRefused(player, menu.stall())).map(StallTrouble::text))));
     }
 
     public static StallView view(ServerPlayer player, OwnStallMenu menu, Around around, int answered, @Nullable Component problem) {

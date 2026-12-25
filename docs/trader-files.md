@@ -37,6 +37,8 @@ Without any JSON: in creative mode a merchant shows a small pencil at the top ri
 - **Numbers:** count, price, stock and chance are in the middle. Hold Shift for steps of 10, or click a number to type it in. The price 0 is a swap: the player gives the items at "Extra" and no emeralds.
 - **Levels:** click the number of a level to set how many offers are drawn, or to restore the default for the whole merchant.
 - **Pools:** merchants without levels have pools instead, for goblins from common to legendary. Their page also shows the chance that a merchant has offers from this pool at all, this is `group_chance` in the file.
+- **Your own pools:** the "+" behind the pools of the wandering trader and the goblins makes a new one. Click its name to change it, only the editor shows it. "Delete" on the page of a pool deletes all of it, one always has to stay. An empty pool can be saved, it just does not count.
+- **What another mod changes:** offers of packs for Villager API come along with their weights, villager types, groups and limits. The editor shows what it cannot change (more groups of a level, a limit, offers only for some villagers) and keeps it. If another mod makes its offers in a way that cannot be read, the editor says so before you save.
 - **Saving:** nothing counts until you press Save. Then the file is written and used at once, no `/reload` needed. A red dot marks everything that is not saved yet.
 
 The editor writes the file that is in use. Without one it writes `config/tradescope/traders/<mod>_<trader>.json`, for example `minecraft_farmer.json`. For a profession only the levels you have changed are in it, for a trader without levels everything. A file from a data pack is copied to the config folder first. Before a file is replaced, a copy goes to `config/tradescope/backup/<trader>/`, the last 10 are kept. If someone else has changed the file in the meantime, the editor asks. Everything it does not show, like locks, own texts and settings of other versions, stays in the file.
@@ -59,7 +61,7 @@ The format is the same, and the name of the file does not matter. If both have a
 | `trader` | Required. A profession (`minecraft:farmer`, `morevillagers:hunter`), `minecraft:wandering_trader`, or a goblin of Goblin Traders (`goblintraders:goblin_trader`). |
 | `mode` | `"replace"` (default) replaces the normal offers, `"add"` adds yours to them. |
 | `levels` | For professions: the levels `"1"` to `"5"`. A level that is not in the file keeps its normal offers. Write `"3": {}` for a level without any offers. |
-| `groups` | For traders without levels: groups with any names, all of them are used. If one group is enough, put `sells` and `buys` right into the file. |
+| `groups` | For traders without levels: groups with any names, all of them are used. If one group is enough, put `sells` and `buys` right into the file. An empty group does not count, the trader still has the offers of the others. |
 
 ## A level or a group
 
@@ -69,6 +71,40 @@ The format is the same, and the name of the file does not matter. If both have a
 | `pick_sells`, `pick_buys` | How many entries are drawn from each list. Missing: all of them. A range like `[2, 4]` is possible. |
 | `pick` | Draws from both lists together, like the game does it. Use it instead of the other two. |
 | `group_chance` | How likely the whole level or group is there, from 0 to 1. Missing: always. |
+| `name` | For groups: what the editor calls it. It has nothing to do with the ids of the entries, those come from the key of the group. So change `name` and not the key, or villagers and traders that exist already lose the connection to your prices. |
+| `groups` | Only for a level: more groups besides its own `sells` and `buys`, each of them is drawn on its own. They can have everything in this table except `groups` and `max_offers`. |
+| `max_offers` | Only for a level: if more offers than this come out of all its groups, some are left out again. Entries with a higher `chance` are more likely to stay. |
+
+This level has two of its usual offers, and one of two rare finds:
+
+```json
+{
+  "trader": "minecraft:farmer",
+  "levels": {
+    "1": {
+      "pick": 2,
+      "sells": [
+        { "item": "minecraft:bread", "count": 6, "price": 1 },
+        { "item": "minecraft:cactus", "count": 4, "price": 1, "types": ["minecraft:desert"] }
+      ],
+      "buys": [
+        { "item": "minecraft:wheat", "count": 20, "price": 1 }
+      ],
+      "groups": {
+        "finds": {
+          "name": "Rare finds",
+          "group_chance": 0.25,
+          "pick": 1,
+          "sells": [
+            { "item": "minecraft:golden_apple", "price": 20, "chance": 10 },
+            { "item": "minecraft:enchanted_golden_apple", "price": 64, "chance": 1 }
+          ]
+        }
+      }
+    }
+  }
+}
+```
 
 ## An entry
 
@@ -86,7 +122,9 @@ Every entry has exactly one of `item`, `tag` or `original`.
 | `limit` | Trades until the stock is used up | 12 in `sells`, 16 in `buys` |
 | `xp` | Experience for the villager | like the game: 1, 5, 10, 15, 30 by level in `sells`, 2, 10, 20, 30, 30 in `buys`; 1 for traders without levels |
 | `price_multiplier` | How much demand and reputation change the price | 0.05, for goblins 0 |
-| `chance` | How often it is drawn: `"rare"`, `"normal"` or `"often"`. Normal is 4 times as likely as rare, often is 12 times as likely. | `"normal"` |
+| `chance` | How often it is drawn: `"rare"`, `"normal"` or `"often"`. Normal is 4 times as likely as rare, often is 12 times as likely. A whole number works as well, compared to rare = 1, normal = 4 and often = 12. | `"normal"` |
+| `types` | Only villagers of these types offer it. The type is the biome a villager comes from: `"minecraft:desert"`, `jungle`, `plains`, `savanna`, `snow`, `swamp`, `taiga`, or one of a mod. One name or a list. | everybody |
+| `except_types` | Villagers of these types do not offer it. | nobody |
 | `name`, `tooltip` | Own lines below the item tooltip, only in the trade window of Tradescope. Text or a translation key, `tooltip` can be a list. The item itself stays as it is. | nothing |
 | `requires` | An advancement the player needs, for example `"minecraft:nether/root"`. Until then the entry is visible but locked, in the vanilla window as well. | open |
 | `requires_text` | Your own reason for the lock. Text or a translation key. | name of the advancement |
@@ -111,6 +149,14 @@ Two items are possible with a list: `"extra": [ "minecraft:apple", { "item": "mi
 Villagers remember for each offer which entry it came from. That is how a new price or a lock reaches offers that exist already. The order in the file does not matter. If you do not write an id, the entry gets one from its level, list and item. Write your own if you want to move an entry to another level and keep the connection.
 
 If the same item is in one list several times, the ids also depend on price, count and extra. Give such entries an id of their own.
+
+## Packs for Villager API and other mods that change offers
+
+Without a trader file Tradescope never touches what other mods offer, and changes of a pack arrive by themselves. As soon as there is a file for a trader, the levels in it count and not the pack.
+
+- `/tradescope export` and the editor start with what the packs of Villager API offer now: weights as `chance`, offers of a biome as `types` and `except_types`, several packs as `groups`, and `trade_list_max` as `max_offers`. "Reset" in the editor, or deleting the file, brings the packs back.
+- What packs of Villager API change about the wandering trader cannot be read. The editor and the export say so.
+- Mods that change how many offers a level has are taken over as `pick`. Mods that make offers of their own at the moment they are rolled (like Dynamic Villager Trades) cannot be read, there is a warning before you save. Better do not use a file for such traders.
 
 ## What happens to villagers that exist already
 

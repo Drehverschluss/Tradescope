@@ -149,7 +149,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
     /** Why the stall cannot be taken down now: a word below the button and the way out as a hint. Null if it can. */
     @Nullable
     private String inTheWay() {
-        if (view.worker().isPresent()) return "dismiss_first";
+        if (view.worker().isPresent()) return view.worker().get().away() ? "missing" : "dismiss_first";
         if (!view.empty()) return "not_empty";
         return minecraft.player.getInventory().items.stream().noneMatch(ItemStack::isEmpty) ? "no_room" : null;
     }

@@ -86,9 +86,10 @@ public final class DraftReader {
         }
     }
 
-    /** The number behind a word for the chance, normal if there is none. */
+    /** The word for the chance or its number, normal if there is none. */
     public static String chance(JsonObject entry) {
-        return entry.get("chance") instanceof JsonPrimitive text && TraderFileReader.CHANCES.containsKey(text.getAsString()) ? text.getAsString() : "normal";
+        Integer weight = TraderFileReader.weight(entry.get("chance"));
+        return weight == null || !entry.has("chance") ? "normal" : entry.get("chance").getAsJsonPrimitive().isNumber() ? "" + weight : entry.get("chance").getAsString();
     }
 
     public static int defaultLimit(boolean buys) {

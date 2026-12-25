@@ -30,11 +30,13 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Villagers go in and out of their stalls all the time while the server saves and dies at any moment: -Ptradescope.only=staff for runTestSaves, again and again with the same folder.
  * Stalls and villagers are in different files. After every start each villager has to be there exactly once.
+ * With -Ptradescope.only=release they only come in like that, and /tradescope stalls release all lets them go again and again, a third of them in chunks nobody has loaded.
  */
 final class StaffSaves {
     private static final int STALLS = 36;
     private static final Path BUILT = Path.of("built.txt"), STOPPED = Path.of("stopped.txt");
-    private static int tick, moved, refused, deathTick, pause = 1;
+    private static final boolean RELEASE = System.getProperty("tradescope.only", "").equals("release");
+    private static int tick, moved, refused, deathTick, pause = 1, released;
     private static Bot owner;
 
     private StaffSaves() {}
@@ -64,11 +66,14 @@ final class StaffSaves {
                 server.saveAllChunks(true, true, true);
                 write(BUILT);
             }
+            // Whoever is far away: the command has to bring these chunks itself.
+            if (RELEASE) for (int i = 0; i < STALLS; i += 3) for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) level.setChunkForced((main(i).getX() >> 4) + x, (main(i).getZ() >> 4) + z, false);
         } else if (tick > 40 && tick < deathTick) {
+            release(server, random);
             if (tick % pause == 0) for (int i = 0; i < 4; i++) move(level, random.nextInt(STALLS));
             if (random.nextInt(25) == 0) server.saveAllChunks(true, false, true); // like every five minutes
         } else if (tick == deathTick) {
-            TestMod.LOG.info("[RESULT] staff: {} times in or out, {} refused", moved, refused);
+            TestMod.LOG.info("[RESULT] staff: {} times in or out, {} refused, {} times all released", moved, refused, released);
             if (random.nextInt(5) == 0) {
                 write(STOPPED);
                 server.halt(false);
@@ -85,9 +90,16 @@ final class StaffSaves {
             });
             killer.start();
         } else if (tick > deathTick) {
+            release(server, random);
             if (tick % pause == 0) for (int i = 0; i < 4; i++) move(level, random.nextInt(STALLS));
             if (tick % 2 == 0) server.saveAllChunks(true, false, true);
         }
+    }
+
+    private static void release(MinecraftServer server, ThreadLocalRandom random) {
+        if (!RELEASE || com.drehverschluss.tradescope.stall.StallRelease.isRunning() || random.nextInt(20) != 0) return;
+        server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), "tradescope stalls release all confirm");
+        released++;
     }
 
     private static void build(ServerLevel level, int index) {
@@ -108,8 +120,9 @@ final class StaffSaves {
     }
 
     private static void move(ServerLevel level, int index) {
+        if (!level.isLoaded(main(index))) return;
         StallEntity stall = stall(level, index);
-        if (stall == null) return;
+        if (stall == null || RELEASE && stall.worker() != null) return;
         owner.openStall(stall);
         Component problem;
         if (stall.worker() != null) {

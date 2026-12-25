@@ -19,15 +19,18 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.storage.LevelResource;
 
 /**
- * Where everybody sells, saved with the world, so stalls in places that are not loaded count as well. Every stall enters itself again and again, and whatever is
+ * Where everybody sells and where villagers stand behind the counter, saved with the world, so stalls in places that are not loaded count as well. Every stall enters itself again and again, and whatever is
  * loaded is looked at before it counts: the list is right again by itself, however a stall came or went.
  */
 public final class StallList extends SavedData {
     private static final String FILE = Constants.MOD_ID + "_stalls";
     public static final int MOST_EXTRA = 10_000;
     private final Map<UUID, Set<GlobalPos>> selling = new HashMap<>();
+    /** Stalls with a villager, whoever they belong to. */
+    private final Set<GlobalPos> staffed = new LinkedHashSet<>();
     /** Stalls somebody may have on top of the permission or the setting, for example as a reward. */
     private final Map<UUID, Integer> extra = new HashMap<>();
 
@@ -51,7 +54,13 @@ public final class StallList extends SavedData {
         boolean[] news = new boolean[1];
         list.selling.forEach((owner, places) -> { if (!owner.equals(seller)) news[0] |= places.remove(place); });
         if (seller != null) news[0] |= list.selling.computeIfAbsent(seller, id -> new LinkedHashSet<>()).add(place);
+        news[0] |= stall.worker() != null ? list.staffed.add(place) : list.staffed.remove(place);
         if (news[0]) list.setDirty();
+    }
+
+    /** Right now and not with the world: a stall that is written at once has to be in here as well. */
+    static void save(MinecraftServer server) {
+        of(server).save(server.getWorldPath(LevelResource.ROOT).resolve("data").resolve(FILE + ".dat").toFile(), server.registryAccess());
     }
 
     static void forget(StallEntity stall) {
@@ -59,7 +68,29 @@ public final class StallList extends SavedData {
         if (!(stall.getLevel() instanceof ServerLevel level)) return;
         StallList list = of(level.getServer());
         GlobalPos place = place(stall);
-        for (Set<GlobalPos> places : list.selling.values()) if (places.remove(place)) list.setDirty();
+        list.gone(place);
+    }
+
+    /** No stall stands there. */
+    void gone(GlobalPos place) {
+        for (Set<GlobalPos> places : selling.values()) if (places.remove(place)) setDirty();
+        if (staffed.remove(place)) setDirty();
+    }
+
+    /** Every stall with a villager. */
+    Set<GlobalPos> staffed(MinecraftServer server) {
+        if (staffed.removeIf(place -> {
+            ServerLevel level = server.getLevel(place.dimension());
+            return level != null && level.isLoaded(place.pos()) && !(level.getBlockEntity(place.pos()) instanceof StallEntity stall && stall.worker() != null);
+        })) setDirty();
+        return Set.copyOf(staffed);
+    }
+
+    /** Every stall somebody sells at. */
+    Set<GlobalPos> selling() {
+        Set<GlobalPos> all = new LinkedHashSet<>();
+        selling.values().forEach(all::addAll);
+        return all;
     }
 
     /** At how many stalls this player sells. */
@@ -111,6 +142,7 @@ public final class StallList extends SavedData {
             owners.add(one);
         });
         tag.put("selling", owners);
+        GlobalPos.CODEC.listOf().encodeStart(NbtOps.INSTANCE, staffed.stream().toList()).resultOrPartial(Constants.LOG::error).ifPresent(places -> tag.put("staffed", places));
         ListTag more = new ListTag();
         extra.forEach((owner, number) -> {
             CompoundTag one = new CompoundTag();
@@ -128,6 +160,7 @@ public final class StallList extends SavedData {
             CompoundTag one = (CompoundTag) entry;
             GlobalPos.CODEC.listOf().parse(NbtOps.INSTANCE, one.get("places")).resultOrPartial(Constants.LOG::error).ifPresent(places -> list.selling.put(one.getUUID("owner"), new LinkedHashSet<>(places)));
         }
+        if (tag.contains("staffed")) GlobalPos.CODEC.listOf().parse(NbtOps.INSTANCE, tag.get("staffed")).resultOrPartial(Constants.LOG::error).ifPresent(list.staffed::addAll);
         for (Tag entry : tag.getList("extra", Tag.TAG_COMPOUND)) list.extra.put(((CompoundTag) entry).getUUID("owner"), ((CompoundTag) entry).getInt("extra"));
         return list;
     }

@@ -1,9 +1,11 @@
 package com.drehverschluss.tradescope.trader;
 
 import com.google.gson.JsonObject;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
@@ -35,11 +37,24 @@ public record TraderFile(String source, ResourceLocation trader, boolean add, Ma
      * @param pick      drawn from both lists together, like the game does it; null if they are drawn on their own
      * @param pickSells drawn from what the trader sells, null for everything
      * @param pickBuys  drawn from what the trader wants, null for everything
+     * @param groups    more groups of the same level, each of them is drawn on its own
+     * @param most      if more offers than this come out of all of it, some of them are left out again; null for no limit
      */
-    public record Pool(double chance, @Nullable Pick pick, @Nullable Pick pickSells, @Nullable Pick pickBuys, List<TraderEntry> sells, List<TraderEntry> buys) {}
+    public record Pool(double chance, @Nullable Pick pick, @Nullable Pick pickSells, @Nullable Pick pickBuys, List<TraderEntry> sells, List<TraderEntry> buys, Map<String, Pool> groups, @Nullable Integer most) {
+        /** This one and its groups. */
+        List<Pool> parts() {
+            List<Pool> parts = new ArrayList<>(List.of(this));
+            parts.addAll(groups.values());
+            return parts;
+        }
+
+        List<TraderEntry> all() {
+            return parts().stream().flatMap(part -> Stream.concat(part.sells.stream(), part.buys.stream())).toList();
+        }
+    }
 
     int size() {
-        return pools.values().stream().mapToInt(pool -> pool.sells().size() + pool.buys().size()).sum();
+        return pools.values().stream().mapToInt(pool -> pool.all().size()).sum();
     }
 
     /** The pools to draw from now: the one for the level of a villager, or all of them for other merchants. */
@@ -52,7 +67,7 @@ public record TraderFile(String source, ResourceLocation trader, boolean add, Ma
     /** By id. */
     public Map<String, TraderEntry> entries() {
         Map<String, TraderEntry> entries = new LinkedHashMap<>();
-        for (Pool pool : pools.values()) for (List<TraderEntry> side : List.of(pool.sells(), pool.buys())) for (TraderEntry entry : side) entries.put(entry.id(), entry);
+        for (Pool pool : pools.values()) for (TraderEntry entry : pool.all()) entries.put(entry.id(), entry);
         return entries;
     }
 }

@@ -32,6 +32,8 @@ public final class Draft {
     /** The file as it was, an empty one if there was none. */
     private final JsonObject root;
     private final List<DraftPool> pools = new ArrayList<>();
+    /** Names of the pools that were in the file, or would be, and are deleted. */
+    private final Set<String> deleted = new HashSet<>();
     /** Replaces the state it was made from if somebody else has changed the file and the player wants to go on anyway. */
     private String base;
 
@@ -79,8 +81,39 @@ public final class Draft {
         return pools;
     }
 
+    // ---------------------------------------------------------------- pools of merchants without levels
+
+    /** Professions always have their five levels. */
+    public boolean canAddPool() {
+        return !hasLevels();
+    }
+
+    /** An empty pool behind the others. */
+    public DraftPool addPool() {
+        JsonObject before = root.get("groups") instanceof JsonObject object ? object : new JsonObject();
+        int number = pools.size() + 1;
+        while (before.has(DraftPool.NEW + number) || isTaken(DraftPool.NEW + number)) number++;
+        DraftPool pool = DraftPool.empty(this, DraftPool.NEW + number);
+        pools.add(pool);
+        return pool;
+    }
+
+    private boolean isTaken(String name) {
+        return pools.stream().anyMatch(pool -> pool.name().equals(name));
+    }
+
+    /** One of them always stays. */
+    public boolean canDelete() {
+        return canAddPool() && pools.size() > 1;
+    }
+
+    public void delete(DraftPool pool) {
+        if (!canDelete() || !pools.remove(pool)) return;
+        if (!pool.isAdded()) deleted.add(pool.name());
+    }
+
     public boolean isChanged() {
-        return pools.stream().anyMatch(DraftPool::isChanged);
+        return !deleted.isEmpty() || pools.stream().anyMatch(DraftPool::isChanged);
     }
 
     public String base() {
@@ -122,6 +155,7 @@ public final class Draft {
         List<DraftPool> used = pools.stream().filter(pool -> !hasLevels() || pool.isInFile() || pool.isChanged()).toList();
         if (used.stream().allMatch(DraftPool::isEmpty)) used = pools; // or nothing at all would be left in the file, and it would not count
         JsonObject out = root.deepCopy();
+        if (deleted.contains("")) DraftPool.clear(out); // it stands right in the file
         Map<DraftEntry, JsonElement> written = new IdentityHashMap<>();
         Map<String, JsonObject> named = new LinkedHashMap<>();
         for (DraftPool pool : used) {
@@ -133,11 +167,11 @@ public final class Draft {
             pool.write(json, written);
             named.put(pool.name(), json);
         }
-        if (!named.isEmpty()) {
+        if (!named.isEmpty() || !deleted.isEmpty()) {
             String key = hasLevels() ? "levels" : "groups";
             JsonObject before = out.get(key) instanceof JsonObject object ? object : new JsonObject(), all = new JsonObject();
             named.forEach(all::add);
-            before.entrySet().stream().filter(other -> !named.containsKey(other.getKey())).forEach(other -> all.add(other.getKey(), other.getValue())); // what cannot be read
+            before.entrySet().stream().filter(other -> !named.containsKey(other.getKey()) && !deleted.contains(other.getKey())).forEach(other -> all.add(other.getKey(), other.getValue())); // what cannot be read
             out.add(key, all);
         }
         nameEntries(out, written);

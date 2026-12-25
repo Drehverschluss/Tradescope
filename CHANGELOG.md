@@ -16,60 +16,63 @@ NeoForge 1.21.1 · client & server
 - When something is not possible, the window tells you why.
 - Your items stay in your inventory until you confirm the trade. The server checks and settles every trade, all or nothing.
 - Nothing is taken from your hotbar by itself, only money and what you click there.
-- Roll new offers for villagers nobody has traded with yet. Servers can turn this off or exclude merchants.
-- Click a busy merchant to read who is trading there. The other player sees that you are waiting.
+- Roll new offers for a villager nobody has traded with yet. Only this one villager changes, all others keep their offers. Servers can turn this off or exclude merchants.
+- If somebody else is trading with a merchant, a click tells you who it is, and the other player sees that you are waiting.
 - Three styles: Vanilla, Hudscope and Ashen. Choose one in the settings with a preview, or go back to the window of the game. Resource packs can add their own styles.
 
 **Trading with other players**
 
-- Sneak and right-click another player to ask for a trade. You see what the other one offers, talk in the window and swap everything in one step.
-- After every change nobody can confirm for five seconds, so nobody can swap something out at the last moment.
-- Boxes and backpacks only change hands empty, because nobody sees everything that is inside. Servers can allow full shulker boxes and bundles.
-- Nothing is picked up from the ground while a trade window is open, so nobody can fill your inventory while you trade.
+- Sneak and right-click another player to ask for a trade. You see each other's inventory, talk in the window and swap everything in one step. You can hide your inventory in the settings.
+- After every change neither of you can confirm for five seconds, so nothing can be swapped out at the last moment.
+- Players can only trade boxes and backpacks with each other while they are empty, also at market stalls, because nobody sees everything that is inside. Servers can allow full shulker boxes and bundles.
+- While a trade window is open, items stay on the ground, so nobody can fill up your inventory while you trade. You pick them up as soon as you close it.
 
 **Your own market stall**
 
 - Place a market stall with a preview that shows where it fits and what is in the way, and turn it with R. Your own skin stands behind the counter.
-- Sell your goods for one or two items, or let your stall buy things for you. Others can trade there even while you are offline, and the stall collects your earnings.
+- Sell your own goods and set the price yourself, in one or two different items. Your stall can also buy things for you with what you have paid in. Others can trade there even while you are offline, and your earnings wait in the stall.
 - The stall gains experience with your customers and grows from level 1 to 5, with a new look and more places on every level.
 - Write up to four lines above your stall, with colors, bold and italic.
 - Lanterns and candles give real light and shine with shaders. Candles go on in the evening and when it rains.
 - Stalls build themselves up from the bottom to the top when you place them or when they get another level or look. You can turn this off.
 - Nobody breaks a stall by accident: hitting it does nothing, and explosions, pistons and machines cannot move or break it. Only the owner can take it down, and operators in creative mode.
-- Each player can sell at three stalls. Servers can change that.
+- Each player can sell their own goods at three stalls, stalls with a villager do not count. Servers can change that.
 
 **Looks for your stall**
 
-- Unlock the looks Nether, End and Wither by playing. They glow at night and move: the dragon beats its wings, crystals float and skulls look around.
-- A look for Create, from a hand crank to a steam engine, for everybody who completes every advancement of Create except the hidden ones. It is only there if Create is installed.
-- Click the cranks, brakes, sluices and the steam whistle of the Create stall. Everybody nearby sees and hears the same.
-- Make your own looks: change the colors with one small file, or build a model in Blockbench, with moving parts and parts to click. See [docs/stall-looks.md](docs/stall-looks.md).
+- Unlock three looks by playing: Nether when you enter the Nether, End when you defeat the Ender Dragon and Wither when you defeat the Wither. They burn and glow, and parts of them move: the dragon beats its wings, crystals float and skulls look around.
+- With Create installed there is a fourth one, from a hand crank to a steam engine. You unlock it by completing every advancement of Create, the hidden ones are not needed.
+- Click the cranks, brakes, sluices and the steam whistle of the Create stall. Everybody nearby sees and hears the same. You decide whether everybody can use them at your stall or only you.
+- Looks are only for stalls where players sell their own goods. Make your own ones: change the colors with one small file, or build a model in Blockbench, with moving parts and parts to click. See [docs/stall-looks.md](docs/stall-looks.md).
 
 **Villagers at market stalls**
 
-- Bring a villager next to a stall, take it in and trade with it as usual. It keeps its offers, stock, level, name and discounts, and you can let it go at any time.
-- Every villager profession of the game has its own stall with five levels that grows with the villager.
+- Bring a villager next to a stall, take it in and trade with it as usual. It keeps its offers, stock, level, name and discounts, and you can let it go at any time. If the mod its profession comes from is removed, the stall keeps the villager safe until the mod is back.
+- Every villager profession of the game has its own stall. It grows with the level of the villager, from 1 to 5.
 - Stalls for the ten professions of More Villagers too, from a geode to an igloo that becomes a snowman. They are only there if More Villagers is installed.
 
 **Marketplaces**
 
-- Operators can mark areas where everybody can place a stall, even at a protected spawn. The ways between the stalls stay free.
-- Stalls can be cleared away by an operator, or by themselves when the owner has been away for long. Everything in them lies ready for the owner.
+- Operators can mark areas where every player can place a stall to sell their own goods, even at a protected spawn. The ways between the stalls stay free.
+- Operators can clear a stall away. Servers can also have this done for owners who have not been online for a while, this is off by default. Nothing is lost: the stall and everything in it wait for the owner.
 - See [docs/marketplaces.md](docs/marketplaces.md).
 
 **For modpacks and servers**
 
-- Edit merchants in the game: in creative mode a pencil in the trade window opens the editor. Set goods, prices, stock and chances, press Save, and it counts for every merchant of that kind. The last 10 versions are kept as a backup.
-- Trader files: one small JSON file for each trader, in `config/tradescope/traders` or in a data pack, with random goods, item tags and goods that need an advancement. Without files nothing changes. See [docs/trader-files.md](docs/trader-files.md).
-- `/tradescope export` writes ready-made files with the present offers.
+- Edit merchants in the game: in creative mode a pencil in the trade window opens the editor. It shows the whole list a kind of merchant draws its offers from, not only what this one has right now. Change goods, prices, stock and chances, press Save, and it counts for this kind of merchant in all your worlds, for example for all farmers. Merchants that are there already keep the goods they have. A changed price, count or stock reaches them too, but only in offers they have rolled from your saved list. The last 10 versions are kept as a backup, and servers can allow the editor only for operators.
+- Merchants without levels, like the wandering trader and the goblins of Goblin Traders, draw their offers from pools. Add your own pools with a click, each with its own name, goods and chance.
+- Trader files: one small JSON file for each trader, in `config/tradescope/traders` or in a data pack, with random goods, item tags, goods only for villagers of some biomes and goods that need an advancement. Without files every merchant keeps the normal offers. See [docs/trader-files.md](docs/trader-files.md).
+- `/tradescope export` writes ready-made files with everything a kind of merchant can offer now, as a start for your own.
+- `/tradescope stalls release all` counts the villagers at market stalls. With `confirm` behind it, it lets them out, also in places nobody has loaded, and shows which stalls still have something in them. Use it before you remove Tradescope: villagers, goods and earnings that are still in a stall are gone together with the mod.
 
 **Mod compatibility** (all optional)
 
-- JEI, REI and EMI: the recipe keys work on goods. Drag items from the list into the merchant editor and into your own stall.
+- JEI, REI and EMI: the keys for recipes and uses work in the trade window. Drag items from the list into the merchant editor and into your own stall.
 - More Villagers and Goblin Traders: the trade window, trader files and the editor work with their merchants.
-- Easy Villagers: villagers go straight from the item into an empty stall.
-- FTB Chunks: stalls can only be placed on your own claim or on a marketplace. Buying works on claimed land. Servers can change where stalls can be placed.
-- FTB Teams: members of your own party bring no experience to your stall. Servers can change that.
+- Villager API: offers changed by its packs stay as they are, and the editor and exported files take them over. If something cannot be taken over, the editor tells you before you save.
+- Easy Villagers: right-click an empty stall with a villager you have picked up, and it moves in.
+- FTB Chunks: stalls can only be placed on your own claim or on a marketplace, and everybody can buy at them there. Servers can change where stalls can be placed.
+- FTB Teams: your stall gains no experience when members of your own party trade there. Servers can change that.
 - MineColonies and Create: builders and schematics never copy the goods, earnings or level of a stall.
 
 **Good to know**

@@ -3,7 +3,10 @@ package com.drehverschluss.tradescope.trader;
 import com.drehverschluss.tradescope.trader.TraderFile.Pick;
 import com.drehverschluss.tradescope.trader.TraderFile.Pool;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import net.minecraft.resources.ResourceLocation;
@@ -31,32 +34,55 @@ public final class TraderOffers {
         RandomSource random = ((LivingEntity) merchant).getRandom();
         MerchantOffers offers = merchant.getOffers();
         for (Pool pool : pools) {
-            if (pool.chance() < 1 && random.nextDouble() >= pool.chance()) continue;
-            if (pool.pick() != null) {
-                offers.addAll(draw(trader, merchant, Stream.concat(pool.sells().stream(), pool.buys().stream()).toList(), pool.pick(), random));
-            } else {
-                offers.addAll(draw(trader, merchant, pool.sells(), pool.pickSells(), random));
-                offers.addAll(draw(trader, merchant, pool.buys(), pool.pickBuys(), random));
+            List<Drawn> drawn = new ArrayList<>();
+            for (Pool part : pool.parts()) {
+                if (part.chance() < 1 && random.nextDouble() >= part.chance()) continue;
+                if (part.pick() != null) {
+                    draw(trader, merchant, Stream.concat(part.sells().stream(), part.buys().stream()).toList(), part.pick(), random, drawn);
+                } else {
+                    draw(trader, merchant, part.sells(), part.pickSells(), random, drawn);
+                    draw(trader, merchant, part.buys(), part.pickBuys(), random, drawn);
+                }
             }
+            if (pool.most() != null && drawn.size() > pool.most()) drawn = keep(drawn, pool.most(), random);
+            for (Drawn one : drawn) offers.add(one.offer);
         }
     }
 
+    /** @param weight the one of its entry */
+    private record Drawn(MerchantOffer offer, int weight) {}
+
+    /** Too many offers have come out: what is drawn more often is also more likely to stay. The order stays. */
+    private static List<Drawn> keep(List<Drawn> drawn, int most, RandomSource random) {
+        List<Drawn> left = new ArrayList<>(drawn);
+        Set<Drawn> kept = Collections.newSetFromMap(new IdentityHashMap<>());
+        while (kept.size() < most) kept.add(left.remove(choose(left.stream().mapToInt(Drawn::weight).toArray(), random)));
+        return drawn.stream().filter(kept::contains).toList();
+    }
+
+    /** The number of one of them, a larger weight is more likely. */
+    private static int choose(int[] weights, RandomSource random) {
+        long all = 0;
+        for (int weight : weights) all += weight;
+        long number = all <= Integer.MAX_VALUE ? random.nextInt((int) all) : Math.min(all - 1, (long) (random.nextDouble() * all));
+        int i = 0;
+        while (number >= weights[i]) number -= weights[i++];
+        return i;
+    }
+
     /** Draws entries one after the other, each at most once. One that has nothing to offer at the moment does not count. */
-    private static List<MerchantOffer> draw(ResourceLocation trader, Merchant merchant, List<TraderEntry> entries, @Nullable Pick pick, RandomSource random) {
-        List<MerchantOffer> offers = new ArrayList<>();
+    private static void draw(ResourceLocation trader, Merchant merchant, List<TraderEntry> entries, @Nullable Pick pick, RandomSource random, List<Drawn> into) {
+        List<TraderEntry> left = new ArrayList<>(entries.stream().filter(entry -> entry.kinds().fits(merchant)).toList());
         if (pick == null) {
-            for (TraderEntry entry : entries) offers.addAll(entry.roll(trader, merchant, random));
-            return offers;
+            for (TraderEntry entry : left) for (MerchantOffer offer : entry.roll(trader, merchant, random)) into.add(new Drawn(offer, entry.weight()));
+            return;
         }
-        List<TraderEntry> left = new ArrayList<>(entries);
         for (int open = pick.roll(random); open > 0 && !left.isEmpty(); ) {
-            int number = random.nextInt(left.stream().mapToInt(TraderEntry::weight).sum()), i = 0;
-            while (number >= left.get(i).weight()) number -= left.get(i++).weight();
-            List<MerchantOffer> drawn = left.remove(i).roll(trader, merchant, random);
-            offers.addAll(drawn);
+            TraderEntry entry = left.remove(choose(left.stream().mapToInt(TraderEntry::weight).toArray(), random));
+            List<MerchantOffer> drawn = entry.roll(trader, merchant, random);
+            for (MerchantOffer offer : drawn) into.add(new Drawn(offer, entry.weight()));
             if (!drawn.isEmpty()) open--;
         }
-        return offers;
     }
 
     /** Call when offers are used, with the revision they were last checked with. Returns the present one. */

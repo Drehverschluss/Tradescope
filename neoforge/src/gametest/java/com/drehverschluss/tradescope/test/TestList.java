@@ -79,6 +79,7 @@ public final class TestList {
         ItemTests.register();
         ModTests.register();
         FileTests.register();
+        VillagerPackTests.register();
         EditorTests.register();
         EditorModTests.register();
         SwapTests.register();
@@ -96,6 +97,7 @@ public final class TestList {
         ControlTests.register();
         ImportTests.register();
         MoreVillagersTests.register();
+        AwayTests.register();
         MotionTests.register();
         ConstructionTests.register();
         RandomStalls.register();

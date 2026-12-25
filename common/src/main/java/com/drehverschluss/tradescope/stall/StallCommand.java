@@ -31,7 +31,7 @@ import net.minecraft.world.phys.HitResult;
 /**
  * For operators only. /tradescope stall changes the stall you look at, or the one at a position at the end of the command:
  * tier &lt;1 to 5&gt;, form &lt;id&gt;, keeper &lt;nobody, owner, merchant&gt;, light &lt;auto, on, off&gt;, text reset, turn &lt;left, right&gt;, remove. And give &lt;form&gt; &lt;tier&gt;.
- * /tradescope stalls add, set, get, reset is about how many stalls a player can sell at. It also works for players who are offline.
+ * /tradescope stalls add, set, get, reset is about how many stalls a player can sell at. It also works for players who are offline. And release all, see {@link StallRelease}.
  */
 public final class StallCommand {
     static final String REMOVE = "tradescope stall remove";
@@ -62,6 +62,7 @@ public final class StallCommand {
     /** /tradescope stalls: a permission or the setting says how many, this gives some on top for good, for example as the reward of a quest. */
     public static LiteralArgumentBuilder<CommandSourceStack> buildLimits() {
         return admin("stalls")
+            .then(Commands.literal("release").then(Commands.literal("all").executes(context -> StallRelease.count(context.getSource())).then(Commands.literal("confirm").executes(context -> StallRelease.start(context.getSource())))))
             .then(Commands.literal("add").then(players().then(Commands.argument("number", IntegerArgumentType.integer(-StallList.MOST_EXTRA, StallList.MOST_EXTRA)).executes(context -> limit(context, extra -> extra + number(context))))))
             .then(Commands.literal("set").then(players().then(Commands.argument("number", IntegerArgumentType.integer(0, StallList.MOST_EXTRA)).executes(context -> limit(context, extra -> number(context))))))
             .then(Commands.literal("reset").then(players().executes(context -> limit(context, extra -> 0))))

@@ -54,6 +54,7 @@ public final class TraderFiles {
     public static Report apply(MinecraftServer server) {
         Report report = new Report();
         OriginalOffers.forget();
+        VillagerApi.prepare(server.registryAccess());
         boolean[] broken = new boolean[1];
         Map<ResourceLocation, Active> next = new HashMap<>();
         read(server, config(report, broken), report, next, "");

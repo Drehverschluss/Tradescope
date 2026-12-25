@@ -246,7 +246,7 @@ final class FileTests {
             good(scene, "example", json);
             files++;
         }
-        same(files, 2, "examples");
+        same(files, 3, "examples");
     }
 
     private static List<String> entryIds(Scene scene) {

@@ -133,6 +133,11 @@ final class KeptStalls {
         return kept;
     }
 
+    /** How many players have something to collect. */
+    static int waiting(MinecraftServer server) {
+        return (int) all(server).values().stream().filter(kept -> !kept.isEmpty()).count();
+    }
+
     static boolean isGone(MinecraftServer server, UUID owner, UUID stall) {
         KeptStalls kept = find(server, owner);
         return kept != null && kept.gone.contains(stall);

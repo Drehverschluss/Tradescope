@@ -1,0 +1,6 @@
+{ "trades": [
+  { "level": 1, "buy": { "item": "minecraft:emerald", "count": 2 }, "sell": { "item": "minecraft:apple", "count": 7 }, "max_uses": 5, "xp": 3 },
+  { "level": 1, "buy": { "item": "minecraft:oak_log", "count": 9 }, "buy_b": { "item": "minecraft:stick", "count": 4 }, "sell": { "item": "minecraft:emerald", "count": 2 } },
+  { "level": 1, "buy": { "item": "minecraft:emerald" }, "sell": { "item": "minecraft:melon_slice", "count": 12 } },
+  { "level": 2, "buy": { "item": "minecraft:gold_nugget", "count": 30 }, "sell": { "item": "minecraft:cake" } }
+] }

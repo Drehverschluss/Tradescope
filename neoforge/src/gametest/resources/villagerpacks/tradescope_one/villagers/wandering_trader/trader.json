@@ -1,0 +1,9 @@
+{
+  "remove": [ "minecraft:packed_ice", "minecraft:sea_pickle" ],
+  "pools": {
+    "common": { "amount": 3, "trades": [ { "buy_a": { "item": "minecraft:emerald", "count": 2 }, "sell": { "item": "minecraft:torch", "count": 16 } } ] },
+    "uncommon": { "replace": true, "trades": [ { "buy_a": { "item": "minecraft:emerald", "count": 30 }, "sell": { "item": "minecraft:elytra" }, "max_uses": 1 } ] },
+    "buying": [ { "buy_a": { "item": "minecraft:cobblestone", "count": 64 }, "sell": { "item": "minecraft:emerald" } } ],
+    "a_pool_of_its_own": { "amount": 1, "trades": [ { "buy_a": { "item": "minecraft:emerald", "count": 5 }, "sell": { "item": "minecraft:bell" } }, { "buy_a": { "item": "minecraft:emerald", "count": 6 }, "sell": { "item": "minecraft:clock" } } ] }
+  }
+}

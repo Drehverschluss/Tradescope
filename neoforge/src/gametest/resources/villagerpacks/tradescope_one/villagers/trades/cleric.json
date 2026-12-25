@@ -1,0 +1,14 @@
+{
+  "profession": "minecraft:cleric",
+  "levels": {
+    "1": {
+      "replace": true,
+      "trade_list_amount": 1,
+      "trades": [
+        { "wants": { "id": "minecraft:emerald", "count": 2 }, "gives": { "id": "minecraft:glowstone_dust" }, "merchant_predicate": { "condition": "minecraft:random_chance", "chance": 0.97 }, "trade_list_weight": 3 },
+        { "wants": { "id": "minecraft:emerald", "count": 5 }, "gives": { "id": "minecraft:netherite_scrap" }, "merchant_predicate": { "condition": "minecraft:location_check", "predicate": { "dimension": "minecraft:the_nether" } }, "trade_list_weight": 50 },
+        { "wants": { "id": "minecraft:emerald" }, "gives": { "id": "minecraft:redstone", "count": { "type": "minecraft:binomial", "n": 3, "p": 0.01 } } }
+      ]
+    }
+  }
+}

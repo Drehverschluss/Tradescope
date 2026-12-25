@@ -221,22 +221,23 @@ public final class EditorFiles {
         Found found = find(player, trader);
         String json = found.json == null ? "" : found.json.toString();
         if (json.length() > EditorFile.MAX_SIZE) return Result.refused(say("too_large", "This file is too large for the editor. Change it with a text editor."));
-        JsonObject normal = normal(player, trader, found.json);
+        TraderExport.Seen seen = new TraderExport.Seen();
+        JsonObject normal = normal(player, trader, found.json, seen);
         Set<String> keys = new HashSet<>();
         if (found.json != null) originals(found.json, keys);
         originals(normal, keys);
         Message wrong = found.unreadable != null ? found.unreadable : found.rejected().isEmpty() ? null : found.rejected().getFirst().message();
         if (wrong == null && found.read != null && found.read.file == null && !found.read.report.details().isEmpty()) wrong = found.read.report.details().getFirst().message();
         return new Result(kind, Optional.ofNullable(message), Optional.of(new EditorFile(trader, found.source, found.dataPack, found.base, json, normal.toString(), samples(player, trader, keys),
-            Optional.ofNullable(wrong).map(Message::component))), rollNeeded);
+            Optional.ofNullable(wrong).map(Message::component), found.source.isEmpty() ? Optional.ofNullable(seen.warning).map(Message::component) : Optional.empty())), rollNeeded);
     }
 
     /** What the trader offers without a file, as far as the file says nothing about it. */
-    private static JsonObject normal(ServerPlayer player, ResourceLocation trader, @Nullable JsonObject file) {
+    private static JsonObject normal(ServerPlayer player, ResourceLocation trader, @Nullable JsonObject file, TraderExport.Seen seen) {
         JsonObject none = new JsonObject();
         if (file != null && file.get("mode") instanceof JsonPrimitive mode && mode.getAsString().equals("add")) return none;
         if (file != null && !Traders.isProfession(trader)) return none; // without levels a file is always about everything
-        JsonObject all = TraderExport.create(player, trader, new int[2]);
+        JsonObject all = TraderExport.create(player, trader, seen);
         if (all == null) return none;
         if (file != null && file.get("levels") instanceof JsonObject levels) for (String level : levels.keySet()) if (levels.get(level) instanceof JsonObject) all.getAsJsonObject("levels").remove(level);
         return all;
@@ -253,7 +254,7 @@ public final class EditorFiles {
         Map<String, EditorFile.Sample> samples = new HashMap<>();
         if (keys.isEmpty()) return samples;
         OriginalOffers.pools(trader, player.level().enabledFeatures()).forEach((name, pool) -> {
-            for (Original original : pool.entries()) if (keys.contains(original.key())) samples.put(original.key(), sample(player, trader, name, original));
+            pool.all().filter(original -> keys.contains(original.key())).forEach(original -> samples.put(original.key(), sample(player, trader, name, original)));
         });
         return samples;
     }
@@ -416,9 +417,10 @@ public final class EditorFiles {
         List<String> drawn = new ArrayList<>();
         if (file == null) return drawn;
         file.pools().forEach((name, pool) -> {
-            if (!reached(merchant, name)) return;
-            drawn.add(file.add() + name + pool.chance() + pool.pick() + pool.pickSells() + pool.pickBuys());
-            Stream.concat(pool.sells().stream(), pool.buys().stream()).forEach(entry -> drawn.add(entry.id() + entry.goods() + entry.weight()));
+            if (!reached(merchant, name) || !(merchant instanceof Villager) && pool.all().isEmpty()) return; // a pool with nothing in it does not count
+            drawn.add(file.add() + name + pool.most());
+            for (TraderFile.Pool part : pool.parts()) drawn.add("" + part.chance() + part.pick() + part.pickSells() + part.pickBuys() + part.all().size());
+            pool.all().forEach(entry -> drawn.add(entry.id() + entry.goods() + entry.weight() + entry.kinds()));
         });
         return drawn;
     }

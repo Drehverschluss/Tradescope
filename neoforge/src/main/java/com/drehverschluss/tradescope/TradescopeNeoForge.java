@@ -13,6 +13,7 @@ import com.drehverschluss.tradescope.server.ChatNotes;
 import com.drehverschluss.tradescope.server.TradescopeCommand;
 import com.drehverschluss.tradescope.stall.Clearing;
 import com.drehverschluss.tradescope.stall.NeoForgeStalls;
+import com.drehverschluss.tradescope.stall.StallRelease;
 import com.drehverschluss.tradescope.stall.StallStaff;
 import com.drehverschluss.tradescope.swap.Swaps;
 import com.drehverschluss.tradescope.trader.OfferLocks;
@@ -70,6 +71,7 @@ public class TradescopeNeoForge {
             Swaps.clear();
             MarketWatch.clear();
             Clearing.stopped();
+            StallRelease.stopped();
             LookUnlocks.clear();
         });
         NeoForge.EVENT_BUS.addListener(OnDatapackSyncEvent.class, event -> {
@@ -87,6 +89,7 @@ public class TradescopeNeoForge {
             Swaps.tick();
             StallStaff.tick();
             Clearing.tick();
+            StallRelease.tick();
             MarketWatch.tick(event.getServer());
             LookUnlocks.tick(event.getServer());
         });

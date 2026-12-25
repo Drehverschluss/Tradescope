@@ -6,6 +6,7 @@ import com.drehverschluss.tradescope.client.ClientPackets;
 import com.drehverschluss.tradescope.client.ClientSwap;
 import com.drehverschluss.tradescope.client.TradeScreens;
 import com.drehverschluss.tradescope.client.items.ItemLists;
+import com.drehverschluss.tradescope.client.screen.EditorScreen;
 import com.drehverschluss.tradescope.client.screen.ItemWindow;
 import com.drehverschluss.tradescope.client.screen.SettingsScreen;
 import com.drehverschluss.tradescope.client.screen.StallScreen;
@@ -88,6 +89,9 @@ public class TradescopeNeoForgeClient {
                 window.keyPressed(event.getKeyCode(), event.getScanCode(), event.getModifiers());
                 event.setCanceled(true);
             } else if (event.getScreen() instanceof StallScreen window && window.isWriting()) {
+                window.keyPressed(event.getKeyCode(), event.getScanCode(), event.getModifiers());
+                event.setCanceled(true);
+            } else if (event.getScreen() instanceof EditorScreen window && window.isWriting()) {
                 window.keyPressed(event.getKeyCode(), event.getScanCode(), event.getModifiers());
                 event.setCanceled(true);
             } else if (ItemLists.keyPressed(event.getKeyCode(), event.getScanCode(), event.getModifiers())) event.setCanceled(true);

@@ -60,10 +60,10 @@ public record StallView(int containerId, int answered, Optional<Component> probl
             ByteBufCodecs.VAR_INT, Stalls::now, ByteBufCodecs.VAR_INT, Stalls::most, ComponentSerialization.OPTIONAL_STREAM_CODEC, Stalls::refusal, Stalls::new);
     }
 
-    /** @param busy somebody is trading with it, @param replaceable hired, and nobody has traded with it, @param refusal why it cannot go out right now */
-    public record Worker(StallWorker.Shown shown, int experience, boolean busy, boolean replaceable, Optional<Component> refusal) {
+    /** @param busy somebody is trading with it, @param replaceable hired, and nobody has traded with it, @param away the mod of its profession is not there, @param refusal why it cannot go out right now */
+    public record Worker(StallWorker.Shown shown, int experience, boolean busy, boolean replaceable, boolean away, Optional<Component> refusal) {
         static final StreamCodec<RegistryFriendlyByteBuf, Worker> STREAM_CODEC = StreamCodec.composite(
-            SHOWN, Worker::shown, ByteBufCodecs.VAR_INT, Worker::experience, ByteBufCodecs.BOOL, Worker::busy, ByteBufCodecs.BOOL, Worker::replaceable, ComponentSerialization.OPTIONAL_STREAM_CODEC, Worker::refusal, Worker::new);
+            SHOWN, Worker::shown, ByteBufCodecs.VAR_INT, Worker::experience, ByteBufCodecs.BOOL, Worker::busy, ByteBufCodecs.BOOL, Worker::replaceable, ByteBufCodecs.BOOL, Worker::away, ComponentSerialization.OPTIONAL_STREAM_CODEC, Worker::refusal, Worker::new);
     }
 
     /** The item came with {@link StallItem}. {@code paidIn}: real items for buying, {@code count}: pieces of the goods, {@code locked}: a box in it is not empty. */

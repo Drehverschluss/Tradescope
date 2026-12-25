@@ -34,6 +34,7 @@ import net.minecraft.world.item.trading.MerchantOffer;
  * @param extra        what the player gives besides the emeralds
  * @param limit        trades until the stock is used up, null keeps the one of an original entry; the same for the next two
  * @param weight       how often it is drawn compared to others
+ * @param kinds        which villagers offer it
  * @param name         own line below the item tooltip in the trade window, text or translation key
  * @param tooltip      more such lines
  * @param requires     advancement a player needs
@@ -41,7 +42,7 @@ import net.minecraft.world.item.trading.MerchantOffer;
  * @param raw          the entry as it was written
  */
 public record TraderEntry(String id, boolean buys, Goods goods, int count, @Nullable Integer price, List<ItemCost> extra, @Nullable Integer limit, @Nullable Integer xp,
-                          @Nullable Float priceMultiplier, int weight, @Nullable String name, List<String> tooltip, @Nullable ResourceLocation requires, @Nullable String requiresText, JsonObject raw) {
+                          @Nullable Float priceMultiplier, int weight, VillagerKinds kinds, @Nullable String name, List<String> tooltip, @Nullable ResourceLocation requires, @Nullable String requiresText, JsonObject raw) {
     /** More items of a tag are not bought, the list of the trader would become endless. */
     public static final int MAX_TAG_ITEMS = 16;
 

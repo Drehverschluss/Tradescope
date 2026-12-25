@@ -1,0 +1,19 @@
+{
+  "profession": "minecraft:farmer",
+  "biome_overrides": {
+    "minecraft:desert, minecraft:savanna": {
+      "levels": {
+        "1": { "replace": true, "trades": [
+          { "buy_a": { "item": "minecraft:cactus", "count": 10 }, "sell": { "item": "minecraft:emerald" }, "trade_list_weight": 4 },
+          { "buy_a": { "item": "minecraft:emerald", "count": 2 }, "sell": { "item": "minecraft:sand", "count": 16 } },
+          { "buy_a": { "item": "minecraft:emerald", "count": 5 }, "sell": { "item": "minecraft:rabbit_stew" }, "trade_list_weight": 2 } ] }
+      }
+    },
+    "minecraft:taiga": {
+      "levels": {
+        "1": { "trades": [ { "buy_a": { "item": "minecraft:emerald", "count": 1 }, "sell": { "item": "minecraft:spruce_sapling", "count": 3 }, "trade_list_weight": 20 } ] },
+        "3": [ { "buy_a": { "item": "minecraft:emerald", "count": 7 }, "sell": { "item": "minecraft:pumpkin_pie", "count": 9 } } ]
+      }
+    }
+  }
+}

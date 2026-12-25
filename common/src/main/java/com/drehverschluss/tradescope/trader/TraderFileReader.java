@@ -16,10 +16,12 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -47,10 +49,13 @@ final class TraderFileReader {
     static final int MAX_PRICE = 64;
     private static final int MAX_NUMBER = 1_000_000;
     private static final Set<String> FILE_KEYS = Set.of("trader", "mode", "levels", "groups"),
-        POOL_KEYS = Set.of("group_chance", "pick", "pick_sells", "pick_buys", "sells", "buys"),
-        ENTRY_KEYS = Set.of("id", "item", "tag", "original", "count", "components", "price", "extra", "limit", "xp", "price_multiplier", "chance", "name", "tooltip", "requires", "requires_text"),
+        POOL_KEYS = Set.of("name", "group_chance", "pick", "pick_sells", "pick_buys", "sells", "buys"),
+        LEVEL_KEYS = Set.of("name", "group_chance", "pick", "pick_sells", "pick_buys", "sells", "buys", "groups", "max_offers"),
+        ENTRY_KEYS = Set.of("id", "item", "tag", "original", "count", "components", "price", "extra", "limit", "xp", "price_multiplier", "chance", "types", "except_types", "name", "tooltip", "requires", "requires_text"),
         COST_KEYS = Set.of("item", "count", "components");
     static final Map<String, Integer> CHANCES = Map.of("rare", 1, "normal", 4, "often", 12);
+    /** Instead of a word. */
+    static final int MAX_CHANCE = 1_000_000_000;
 
     /** The values of an entry that are not in the file: those of the game. */
     record Defaults(int sellsXp, int buysXp, float priceMultiplier) {
@@ -155,7 +160,7 @@ final class TraderFileReader {
                 JsonObject levels = object(root, "levels");
                 if (levels == null) throw new Wrong("no_levels", "expected \"levels\": { \"1\": { ... } }");
                 for (String level : levels.keySet()) {
-                    if (level.matches("[1-5]")) pool(levels, level, "levels." + level, trader, pools, ids);
+                    if (level.matches("[1-5]")) pool(levels, level, "levels." + level, level + "/", Defaults.of(trader, level), true, false, pools, ids);
                     else reject(levels.get(level), "levels." + level, "level", "expected a level from \"1\" to \"5\"");
                 }
             } else {
@@ -163,8 +168,8 @@ final class TraderFileReader {
                 keys.addAll(POOL_KEYS);
                 unknown(root, keys, "", Set.of("levels"), new Message("use_groups", "only professions have levels, use \"groups\" or put \"sells\" and \"buys\" right into the file"));
                 JsonObject groups = object(root, "groups");
-                if (groups != null) for (String group : groups.keySet()) pool(groups, group, "groups." + group, trader, pools, ids);
-                if (root.has("sells") || root.has("buys")) pool(root, null, "", trader, pools, ids);
+                if (groups != null) for (String group : groups.keySet()) pool(groups, group, "groups." + group, group + "/", Defaults.of(trader, group), false, false, pools, ids);
+                if (root.has("sells") || root.has("buys")) pool(root, null, "", "", Defaults.of(trader, ""), false, false, pools, ids);
             }
             return new TraderFile(source, trader, "add".equals(mode), pools, damaged, root);
         } catch (Wrong e) {
@@ -176,7 +181,13 @@ final class TraderFileReader {
         }
     }
 
-    private void pool(JsonObject parent, @Nullable String name, String place, ResourceLocation trader, Map<String, Pool> pools, Set<String> ids) {
+    /**
+     * @param name  its key in {@code parent}, null if everything stands right in there
+     * @param id    what the ids of its entries begin with
+     * @param level of a profession: it can have groups of its own
+     * @param limited the level around it leaves some offers out, so a chance always means something
+     */
+    private void pool(JsonObject parent, @Nullable String name, String place, String id, Defaults defaults, boolean level, boolean limited, Map<String, Pool> pools, Set<String> ids) {
         String prefix = place.isEmpty() ? "" : place + ".";
         JsonObject json = parent;
         if (name != null) {
@@ -186,8 +197,10 @@ final class TraderFileReader {
                 return;
             }
             json = own;
-            unknown(json, POOL_KEYS, prefix, Set.of(), null);
+            unknown(json, level ? LEVEL_KEYS : POOL_KEYS, prefix, Set.of(), null);
         }
+        // Only the editor shows it. The ids come from the key, so another name never cuts offers off from their entries.
+        if (json.has("name") && !(json.get("name") instanceof JsonPrimitive text && text.isString())) reject(json.get("name"), prefix + "name", "group_name", "expected text in quotes, found %s", json.get("name"));
         double chance = 1;
         if (json.has("group_chance")) {
             Double value = json.get("group_chance") instanceof JsonPrimitive number && number.isNumber() ? number.getAsDouble() : null;
@@ -199,13 +212,35 @@ final class TraderFileReader {
             problem(prefix + "pick", "pick_twice", "use either \"pick\" for both lists together or \"pick_sells\" and \"pick_buys\"; \"pick\" is not used");
             both = null;
         }
-        String id = name == null ? "" : name + "/";
-        Defaults defaults = Defaults.of(trader, name == null ? "" : name);
-        List<TraderEntry> sells = entries(json, false, prefix, id, defaults, both != null || sellsPick != null, ids);
-        List<TraderEntry> buys = entries(json, true, prefix, id, defaults, both != null || buysPick != null, ids);
+        Integer most = level ? most(json, prefix) : null;
+        limited |= most != null;
+        List<TraderEntry> sells = entries(json, false, prefix, id, defaults, both != null || sellsPick != null || limited, ids);
+        List<TraderEntry> buys = entries(json, true, prefix, id, defaults, both != null || buysPick != null || limited, ids);
         boolean written = json.get("sells") instanceof JsonArray a && !a.isEmpty() || json.get("buys") instanceof JsonArray b && !b.isEmpty();
+        Map<String, Pool> groups = new LinkedHashMap<>();
+        if (level && json.has("groups")) {
+            if (json.get("groups") instanceof JsonObject more) {
+                for (String group : more.keySet()) pool(more, group, prefix + "groups." + group, id + group + "/", defaults, false, limited, groups, ids);
+                written |= !more.isEmpty();
+            } else {
+                reject(json.get("groups"), prefix + "groups", "groups", "expected { \"any name\": { \"sells\": [ ... ] } }");
+                damaged = true;
+            }
+        }
         // Nothing usable is left: the level keeps its normal offers. Written as empty on purpose it stays empty.
-        if (!written || !sells.isEmpty() || !buys.isEmpty()) pools.put(name == null ? "" : name, new Pool(chance, both, sellsPick, buysPick, sells, buys));
+        Pool pool = new Pool(chance, both, sellsPick, buysPick, sells, buys, groups, most);
+        if (!written || !pool.all().isEmpty()) pools.put(name == null ? "" : name, pool);
+    }
+
+    @Nullable
+    private Integer most(JsonObject json, String prefix) {
+        if (!json.has("max_offers")) return null;
+        try {
+            return whole(json.get("max_offers"), 1, MAX_NUMBER);
+        } catch (Wrong e) {
+            reject(json.get("max_offers"), prefix + "max_offers", e.message());
+            return null;
+        }
     }
 
     @Nullable
@@ -281,7 +316,7 @@ final class TraderFileReader {
                 String base = id;
                 for (int n = 2; !ids.add(id); n++) id = base + "#" + n;
             }
-            entries.add(new TraderEntry(id, entry.buys(), entry.goods(), entry.count(), entry.price(), entry.extra(), entry.limit(), entry.xp(), entry.priceMultiplier(), entry.weight(),
+            entries.add(new TraderEntry(id, entry.buys(), entry.goods(), entry.count(), entry.price(), entry.extra(), entry.limit(), entry.xp(), entry.priceMultiplier(), entry.weight(), entry.kinds(),
                 entry.name(), entry.tooltip(), entry.requires(), entry.requiresText(), entry.raw()));
         }
         return entries;
@@ -330,10 +365,10 @@ final class TraderFileReader {
             }
         }
 
-        String chance = text(json, "chance");
-        Integer weight = chance == null ? CHANCES.get("normal") : CHANCES.get(chance);
+        JsonElement chance = json.get("chance");
+        Integer weight = weight(chance);
         if (weight == null) {
-            problem(place + ".chance", "chance", "expected \"rare\", \"normal\" or \"often\", found \"%s\"; using \"normal\"", chance);
+            problem(place + ".chance", "chance", "expected \"rare\", \"normal\", \"often\" or a whole number from 1 (normal is 4), found %s; using \"normal\"", chance);
             weight = CHANCES.get("normal");
         } else if (chance != null && !drawn) {
             problem(place + ".chance", "chance_no_effect", "has no effect, because nothing is drawn here: \"%s\" is missing", buys ? "pick_buys" : "pick_sells");
@@ -355,8 +390,31 @@ final class TraderFileReader {
             json.has("limit") ? (Integer) whole(json, "limit", 1, MAX_NUMBER) : original ? null : (Integer) Defaults.limit(buys),
             json.has("xp") ? (Integer) whole(json, "xp", 0, MAX_NUMBER) : original ? null : (Integer) defaults.xp(buys),
             json.has("price_multiplier") ? (Float) decimal(json, "price_multiplier") : original ? null : (Float) defaults.priceMultiplier(),
-            weight, name, List.copyOf(lines), requires, requiresText, json);
+            weight, new VillagerKinds(types(json, "types", place), types(json, "except_types", place)), name, List.copyOf(lines), requires, requiresText, json);
         return new Draft(entry, place, id != null, "" + sorted(json.get("count")) + sorted(json.get("price")) + sorted(json.get("extra")));
+    }
+
+    /** Null if it is neither a word nor a number. */
+    @Nullable
+    static Integer weight(@Nullable JsonElement chance) {
+        if (chance == null) return CHANCES.get("normal");
+        if (!(chance instanceof JsonPrimitive value) || !value.isNumber()) return chance instanceof JsonPrimitive word && word.isString() ? CHANCES.get(word.getAsString()) : null;
+        double exact = value.getAsDouble();
+        return exact == Math.rint(exact) && exact >= 1 && exact <= MAX_CHANCE ? (Integer) (int) exact : null;
+    }
+
+    /** One name or a list of them. A type that is not there does no harm: no villager has it. */
+    private Set<ResourceLocation> types(JsonObject json, String key, String place) throws Wrong {
+        JsonElement written = json.get(key);
+        if (written == null) return Set.of();
+        Set<ResourceLocation> types = new LinkedHashSet<>();
+        for (JsonElement one : written instanceof JsonArray several ? several.asList() : List.of(written)) {
+            ResourceLocation type = ResourceLocation.tryParse(text(one, key));
+            if (type == null) throw new Wrong("type_name", "\"%s\": expected a type of villager like \"minecraft:desert\", found %s", key, one);
+            if (!BuiltInRegistries.VILLAGER_TYPE.containsKey(type) && !isMissingMod(type)) problem(place + "." + key, "no_type", "there is no type of villager %s", type);
+            types.add(type);
+        }
+        return Collections.unmodifiableSet(types);
     }
 
     // ---------------------------------------------------------------- items

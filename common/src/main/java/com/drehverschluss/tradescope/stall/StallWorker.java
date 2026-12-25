@@ -22,6 +22,8 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.village.ReputationEventType;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerData;
+import net.minecraft.world.entity.npc.VillagerProfession;
+import net.minecraft.world.entity.npc.VillagerType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.entity.schedule.Schedule;
@@ -38,6 +40,9 @@ public final class StallWorker {
         public static final Codec<Shown> CODEC = RecordCodecBuilder.create(shown -> shown.group(
             UUIDUtil.CODEC.fieldOf("id").forGetter(Shown::id),
             VillagerData.CODEC.fieldOf("data").forGetter(Shown::data), ComponentSerialization.CODEC.lenientOptionalFieldOf("name").forGetter(Shown::name)).apply(shown, Shown::new));
+
+        /** Stands for one whose data cannot be read. */
+        static final Shown NOBODY = new Shown(new UUID(0, 0), new VillagerData(VillagerType.PLAINS, VillagerProfession.NONE, 1), Optional.empty());
 
         public static Shown of(Villager villager) {
             return new Shown(villager.getUUID(), villager.getVillagerData(), Optional.ofNullable(villager.getCustomName()));
@@ -66,6 +71,9 @@ public final class StallWorker {
     @Nullable
     private Villager villager;
     private boolean settledIn, broken;
+    /** Its profession if the mod it belongs to is not there. The game would make a villager without a profession of it, and nothing could bring that back. */
+    @Nullable
+    private final ResourceLocation missing;
     /** Where it stood before, only until the server stops: this file may still have it. */
     @Nullable
     private ChunkPos cameFrom;
@@ -75,6 +83,7 @@ public final class StallWorker {
         this.saved = saved;
         this.form = form;
         this.hired = hired;
+        missing = missingProfession(saved);
         if (saved.hasUUID(Entity.UUID_TAG)) HERE.put(stall, saved.getUUID(Entity.UUID_TAG));
     }
 
@@ -90,6 +99,19 @@ public final class StallWorker {
     static StallWorker load(StallEntity stall, CompoundTag tag) {
         ResourceLocation form = ResourceLocation.tryParse(tag.getString("form"));
         return new StallWorker(stall, tag.getCompound("villager"), form == null ? StallData.MARKET : form, tag.getBoolean("hired"));
+    }
+
+    /** The profession in the data of a villager if there is none with this name right now, otherwise null. */
+    @Nullable
+    static ResourceLocation missingProfession(CompoundTag villager) {
+        ResourceLocation profession = ResourceLocation.tryParse(villager.getCompound("VillagerData").getString("profession"));
+        return profession == null || profession.getPath().isEmpty() || BuiltInRegistries.VILLAGER_PROFESSION.containsKey(profession) ? null : profession;
+    }
+
+    /** As long as the mod of its profession is not there, its data stay untouched and nobody stands at the stall. */
+    @Nullable
+    public ResourceLocation missing() {
+        return missing;
     }
 
     CompoundTag save() {
@@ -124,8 +146,9 @@ public final class StallWorker {
         return hired;
     }
 
-    /** The villager itself. It is made when somebody needs it for the first time, the stall has to be in a world then. */
+    /** The villager itself. It is made when somebody needs it for the first time, the stall has to be in a world then. Only while it {@link #works}. */
     public Villager villager() {
+        if (missing != null) throw new IllegalStateException("There is no profession " + missing);
         if (villager == null) {
             Villager made = EntityType.VILLAGER.create(stall.getLevel());
             made.load(saved);
@@ -136,9 +159,9 @@ public final class StallWorker {
         return villager;
     }
 
-    /** False if its data cannot be read right now, for example after an update of another mod. Then they stay as they are, and nothing can be done with it. */
+    /** False if its data cannot be read right now, for example after an update of another mod or without it. Then they stay as they are, and nothing can be done with it. */
     public boolean works() {
-        if (broken) return false;
+        if (broken || missing != null) return false;
         try {
             villager();
             return true;
@@ -153,6 +176,11 @@ public final class StallWorker {
     void goToCounter() {
         Vec3 place = stall.tier().keeper().map(at -> StallSpace.toWorld(stall.facing(), at.x, at.y, at.z)).orElse(new Vec3(0.5, 0, 0.5)).add(Vec3.atLowerCornerOf(stall.getBlockPos()));
         villager.moveTo(place.x, place.y, place.z, stall.facing().toYRot(), 0);
+    }
+
+    /** Nothing has happened to it since its stall was loaded. */
+    boolean isNew() {
+        return !settledIn;
     }
 
     /** Is somebody trading with it? */

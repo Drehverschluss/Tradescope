@@ -181,7 +181,7 @@ public class StallEntity extends BlockEntity {
         if (old.worker == null) return;
         worker = new StallWorker(this, old.worker);
         old.worker = null;
-        showWorker();
+        if (worker.works()) showWorker();
     }
 
     // ---------------------------------------------------------------- a villager behind the counter
@@ -328,7 +328,9 @@ public class StallEntity extends BlockEntity {
 
     /** Server only: new data, everybody nearby sees it. */
     public void setData(StallData data) {
-        if (worker != null) data = ofWorker(data, look.worker.orElseGet(() -> StallWorker.Shown.of(worker.villager()))); // nothing but light, text and owner can change
+        // Nothing but light, text and owner can change.
+        if (worker != null && !worker.works()) data = data.withForm(look.data.form()).withTier(look.data.tier()).withKeeper(look.data.keeper());
+        else if (worker != null) data = ofWorker(data, look.worker.orElseGet(() -> StallWorker.Shown.of(worker.villager())));
         else if (data.keeper() != StallData.Keeper.MERCHANT && data.keeper() != StallData.Keeper.VILLAGER) {
             // The merchant has left: the stall shows again what the owner has reached. Otherwise somebody has set another level.
             if (look.data.keeper() == StallData.Keeper.MERCHANT && data.tier() == look.data.tier()) data = data.withTier(progress().tier());
@@ -469,9 +471,10 @@ public class StallEntity extends BlockEntity {
         worker = tag.contains("worker") ? StallWorker.load(this, tag.getCompound("worker")) : null;
         // Without a villager nobody is there, whatever the data say. A client has none, it only knows what is shown.
         controls.load(tag, looksLike(data));
+        boolean away = worker != null && worker.missing() != null; // what was shown of it could not be read right, it is shown again when it is back
         boolean gone = data.keeper() == StallData.Keeper.VILLAGER && worker == null && (level == null || !level.isClientSide);
         look = new Look(gone ? data.withKeeper(StallData.Keeper.NOBODY) : data, tag.getBoolean("candles"),
-            tag.contains("shown") ? StallWorker.Shown.CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), tag.get("shown")).resultOrPartial(Constants.LOG::error) : Optional.empty());
+            tag.contains("shown") && !away ? StallWorker.Shown.CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), tag.get("shown")).resultOrPartial(Constants.LOG::error) : Optional.empty());
         progress = tag.contains("progress") ? StallProgress.CODEC.parse(NbtOps.INSTANCE, tag.get("progress")).resultOrPartial(Constants.LOG::error).orElse(null) : null;
         shop.load(tag.getCompound("shop"), registries);
         id = tag.hasUUID("number") ? tag.getUUID("number") : null;

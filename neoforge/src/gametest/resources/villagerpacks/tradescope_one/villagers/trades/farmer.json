@@ -1,0 +1,33 @@
+{
+  "profession": "minecraft:farmer",
+  "levels": {
+    "1": {
+      "trade_list_amount": 2,
+      "trade_list_max": { "size": 4 },
+      "trades": [
+        { "buy_a": { "item": "minecraft:emerald", "count": 3 }, "sell": { "item": "minecraft:honey_bottle", "count": 2 }, "max_uses": 7, "xp": 4, "price_multiplier": 0.1, "trade_list_weight": 10 },
+        { "buy_a": { "item": "minecraft:sweet_berries", "count": 24 }, "sell": { "item": "minecraft:emerald" }, "max_uses": 16, "xp": 2, "trade_list_weight": 3 },
+        { "buy_a": { "item": "minecraft:emerald", "count": 9 }, "sell": { "item": "minecraft:golden_carrot", "count": 5 }, "trade_list_weight": 1 }
+      ]
+    },
+    "2": {
+      "trade_list_amount": 1,
+      "trades": [
+        { "buy_a": { "item": "minecraft:emerald", "count": 6 }, "buy_b": { "item": "minecraft:glass_bottle", "count": 2 }, "sell": { "item": "minecraft:potion", "count": 1, "components": { "minecraft:potion_contents": { "potion": "minecraft:healing" }, "minecraft:custom_name": "\"Grandma's juice\"" } }, "max_uses": 5, "xp": 8 },
+        { "buy_a": { "item": "minecraft:iron_ingot", "count": 3 }, "sell": { "item": "minecraft:gold_ingot", "count": 2 }, "trade_list_weight": 2 },
+        { "buy_a": { "item": "minecraft:potion", "count": 1, "components": { "minecraft:potion_contents": { "potion": "minecraft:water" } } }, "sell": { "item": "minecraft:emerald", "count": 2 }, "trade_list_weight": 5 }
+      ]
+    },
+    "3": [
+      { "wants": { "id": "minecraft:emerald", "count": { "type": "minecraft:uniform", "min": 4, "max": 9 } }, "gives": { "id": "minecraft:cake" }, "max_uses": 3, "xp": 11, "reputation_discount": 0.2 },
+      { "wants": { "id": "minecraft:egg", "count": 12 }, "additional_wants": { "id": "minecraft:sugar", "count": 4 }, "gives": { "id": "minecraft:emerald", "count": 3 }, "max_uses": 9, "xp": 6 }
+    ],
+    "4": { "trade_list_max": { "size": 1 } },
+    "5": {
+      "trade_list_amount": 1,
+      "trades": [
+        { "buy_a": { "item": "minecraft:emerald", "count": 20 }, "sell": { "item_type": "treasure_map", "item": "minecraft:filled_map", "structure_tag": "minecraft:on_ocean_explorer_maps", "display_name": "filled_map.monument", "map_decoration": "minecraft:monument" }, "max_uses": 2, "xp": 15 }
+      ]
+    }
+  }
+}

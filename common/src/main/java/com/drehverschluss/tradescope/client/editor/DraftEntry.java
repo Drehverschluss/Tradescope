@@ -4,12 +4,14 @@ import com.drehverschluss.tradescope.trader.DraftReader;
 import com.drehverschluss.tradescope.trader.EditorFile.Sample;
 import com.drehverschluss.tradescope.trader.TraderEntry;
 import com.drehverschluss.tradescope.trader.TraderEntry.Goods;
+import com.drehverschluss.tradescope.trader.VillagerKinds;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import javax.annotation.Nullable;
 import net.minecraft.Util;
 import net.minecraft.core.Holder;
@@ -36,6 +38,7 @@ public final class DraftEntry {
 
     public static final int MAX_PRICE = 64, MAX_LIMIT = 1_000_000;
     private static final int TAG_MILLIS = 1000;
+    private static final List<String> CHANCES = List.of("rare", "normal", "often");
 
     private final Draft draft;
     private final boolean buys;
@@ -236,13 +239,36 @@ public final class DraftEntry {
         refresh();
     }
 
-    /** "rare", "normal" or "often". */
+    /** "rare", "normal", "often" or a number. */
     public String chance() {
         return json instanceof JsonObject object ? DraftReader.chance(object) : "normal";
     }
 
+    /** The next one of the three words. A number that stands in the file comes behind them, so it is not lost by a click. */
+    public void nextChance() {
+        List<String> all = new ArrayList<>(CHANCES);
+        String before = saved instanceof JsonObject object ? DraftReader.chance(object) : "normal";
+        if (!all.contains(before)) all.add(before);
+        setChance(all.get((all.indexOf(chance()) + 1) % all.size()));
+    }
+
+    /** Is it a number and none of the words? */
+    public boolean hasOwnChance() {
+        return !CHANCES.contains(chance());
+    }
+
+    /** Only villagers of these types offer it, or all but these. Everybody offers it if both are empty. */
+    public VillagerKinds kinds() {
+        return read == null ? new VillagerKinds(Set.of(), Set.of()) : read.kinds();
+    }
+
     public void setChance(String chance) {
         if (kind == Kind.BROKEN) return;
+        if (saved instanceof JsonObject before && before.has("chance") && chance.equals(DraftReader.chance(before))) {
+            object().add("chance", before.get("chance").deepCopy());
+            refresh();
+            return;
+        }
         if (chance.equals("normal") && !(saved instanceof JsonObject before && before.has("chance"))) object().remove("chance");
         else object().addProperty("chance", chance);
         refresh();

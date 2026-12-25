@@ -88,7 +88,7 @@ neoForge {
             server()
             gameDirectory = rootProject.file('run/tests/' + (project.findProperty('tradescope.folder') ?: 'saves'))
             systemProperty 'tradescope.test', 'saves'
-            if (project.hasProperty('tradescope.only')) systemProperty 'tradescope.only', project.property('tradescope.only') // staff: villagers going in and out
+            if (project.hasProperty('tradescope.only')) systemProperty 'tradescope.only', project.property('tradescope.only') // staff: villagers going in and out, release: /tradescope stalls release all
             programArgument '--nogui'
         }
 

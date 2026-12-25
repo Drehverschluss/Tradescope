@@ -28,7 +28,9 @@ final class StallWorkerPage extends StallPage {
     private static final int BUTTON_Y = 136, BUTTON_WIDTH = 110, BUTTON_HEIGHT = 20, BELOW_Y = 166, BACK_Y = 159, BACK_HEIGHT = 16;
     /** For operators: a merchant that was made here, and nobody has traded with. Its button stands where the text is otherwise. */
     private static final int ANOTHER_Y = 104;
-    private StyledButton dismiss, another;
+    /** The reason why nobody is there, in the middle of the page. */
+    private static final int AWAY_Y = 50;
+    private StyledButton dismiss, another, back;
 
     StallWorkerPage(StallScreen window) {
         super(window);
@@ -48,7 +50,7 @@ final class StallWorkerPage extends StallPage {
         window.stallButtons();
         dismiss = window.button(MIDDLE - BUTTON_WIDTH / 2, BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT, text("stall.window.dismiss"), () -> ClientStall.ask(window.getMenu(), Action.DISMISS, 0));
         another = window.button(MIDDLE - BUTTON_WIDTH / 2, ANOTHER_Y, BUTTON_WIDTH, BUTTON_HEIGHT, text("stall.window.another"), () -> ClientStall.ask(window.getMenu(), Action.ANOTHER, 0));
-        window.button(StallScreen.SIDE_X, BACK_Y, StallScreen.SIDE_WIDTH, BACK_HEIGHT, text("editor.back"), () -> ClientStall.ask(window.getMenu(), Action.TRADE, 0));
+        back = window.button(StallScreen.SIDE_X, BACK_Y, StallScreen.SIDE_WIDTH, BACK_HEIGHT, text("editor.back"), () -> ClientStall.ask(window.getMenu(), Action.TRADE, 0));
     }
 
     @Override
@@ -56,6 +58,7 @@ final class StallWorkerPage extends StallPage {
         dismiss.active = worker().refusal().isEmpty() && !window.view.pausing();
         another.visible = isReplaceable();
         another.active = !window.view.pausing();
+        back.visible = !worker().away();
     }
 
     private boolean isReplaceable() {
@@ -74,6 +77,11 @@ final class StallWorkerPage extends StallPage {
         window.label(graphics, style, window.name("stall.window.title"), 8, 8, 170);
         window.label(graphics, style, text("stall.window.worker"), 9, headings, FIELD_WIDTH);
         window.stallLabels(graphics, style, headings);
+        if (worker().away()) {
+            middle(graphics, font, text("stall.window.away"), AWAY_Y, 1, WIDE, style.color(StyleColor.FIELD_TEXT));
+            worker().refusal().ifPresent(why -> middle(graphics, font, why, AWAY_Y + 16, 5, WIDE, style.color(StyleColor.FIELD_PROBLEM)));
+            return;
+        }
         VillagerHead.draw(graphics, VillagerFigures.of(worker().shown()), window.left, window.top, FACE_X, FACE_Y, FACE_SIZE, 0);
         graphics.drawString(font, window.fit(worker().shown().title(), TEXT_X, NAME_Y, FIELD_X + FIELD_WIDTH - 6 - TEXT_X), TEXT_X, NAME_Y, style.color(StyleColor.FIELD_TEXT));
         graphics.drawString(font, level(villager), TEXT_X, LEVEL_Y, style.color(StyleColor.FIELD_MUTED));
@@ -111,6 +119,7 @@ final class StallWorkerPage extends StallPage {
         if (ItemWindow.inside(x, y, MIDDLE - BUTTON_WIDTH / 2, BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT))
             return worker().refusal().filter(problem -> hasProblem()).map(problem -> List.of((Component) bad(problem))).orElseGet(() -> List.of(text("stall.window.hint.dismiss")));
         if (another.visible && ItemWindow.inside(x, y, MIDDLE - BUTTON_WIDTH / 2, ANOTHER_Y, BUTTON_WIDTH, BUTTON_HEIGHT)) return List.of(text("stall.window.hint.another"), muted(text("stall.window.creative_only")));
+        if (worker().away()) return window.stallHint(x, y);
         VillagerData villager = worker().shown().data();
         if (VillagerData.canLevelUp(villager.getLevel()) && ItemWindow.inside(x, y, TEXT_X, BAR_Y - 1, BAR_WIDTH, BAR_HEIGHT + 2)) {
             int from = VillagerData.getMinXpPerLevel(villager.getLevel());

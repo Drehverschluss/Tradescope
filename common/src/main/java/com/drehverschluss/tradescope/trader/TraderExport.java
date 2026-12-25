@@ -1,8 +1,10 @@
 package com.drehverschluss.tradescope.trader;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.mixin.AbstractVillagerAccessor;
 import com.drehverschluss.tradescope.trader.OriginalOffers.Original;
 import com.drehverschluss.tradescope.trader.OriginalOffers.OriginalPool;
+import com.drehverschluss.tradescope.trader.OriginalOffers.Terms;
 import com.drehverschluss.tradescope.trader.TraderFile.Pick;
 import com.drehverschluss.tradescope.trader.TraderFileReader.Defaults;
 import com.google.gson.JsonArray;
@@ -13,17 +15,22 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 import javax.annotation.Nullable;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerData;
 import net.minecraft.world.entity.npc.VillagerType;
@@ -31,6 +38,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.Merchant;
 import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.item.trading.MerchantOffers;
 
 /**
  * Writes start files: what a trader offers without a file, ready to be changed. Every normal entry is asked for offers many
@@ -40,68 +48,181 @@ import net.minecraft.world.item.trading.MerchantOffer;
 public final class TraderExport {
     /** Often enough to notice anything random, a multiple of the seven villager types. */
     private static final int SAMPLES = 42;
+    /** New merchants that are made to see what really comes out, and the share of their offers that may be something else than expected: rare luck is no other mod. */
+    private static final int MERCHANTS = 14;
+    private static final double UNKNOWN = 0.2;
 
     private TraderExport() {}
 
     public enum Outcome { WRITTEN, HAS_FILE, UNKNOWN, FAILED }
 
-    /** @param file the new file, or the one that is there already */
-    public record Result(ResourceLocation trader, Outcome outcome, String file, int entries, int originals) {}
+    /** @param file the new file, or the one that is there already, @param warning what the file does not have, null if nothing is missing */
+    public record Result(ResourceLocation trader, Outcome outcome, String file, int entries, int originals, @Nullable Component warning) {
+        Result(ResourceLocation trader, Outcome outcome, String file) {
+            this(trader, outcome, file, 0, 0, null);
+        }
+    }
 
     /** Apotheosis and others look for the nearest player, so there has to be one. */
     public static Result write(ServerPlayer player, ResourceLocation trader) {
         TraderFile used = TraderFiles.file(trader);
-        if (used != null) return new Result(trader, Outcome.HAS_FILE, used.source(), 0, 0);
+        if (used != null) return new Result(trader, Outcome.HAS_FILE, used.source());
         Path path = TraderFiles.folder().resolve(EditorFiles.fileName(trader) + ".json");
         String shown = "config/tradescope/traders/" + path.getFileName();
-        if (Files.exists(path)) return new Result(trader, Outcome.HAS_FILE, shown, 0, 0);
-        int[] counts = new int[2];
-        JsonObject file = create(player, trader, counts);
-        if (file == null) return new Result(trader, Outcome.UNKNOWN, "", 0, 0);
+        if (Files.exists(path)) return new Result(trader, Outcome.HAS_FILE, shown);
+        Seen seen = new Seen();
+        JsonObject file = create(player, trader, seen);
+        if (file == null) return new Result(trader, Outcome.UNKNOWN, "");
         try {
             Files.createDirectories(path.getParent());
             Files.writeString(path, TraderFileWriter.write(file), java.nio.file.StandardOpenOption.CREATE_NEW);
         } catch (IOException e) {
             Constants.LOG.error("Cannot write {}", path, e);
-            return new Result(trader, Outcome.FAILED, shown, 0, 0);
+            return new Result(trader, Outcome.FAILED, shown);
         }
-        return new Result(trader, Outcome.WRITTEN, shown, counts[0], counts[1]);
+        return new Result(trader, Outcome.WRITTEN, shown, seen.entries, seen.originals, seen.warning == null ? null : seen.warning.component());
+    }
+
+    /** What was noticed while a file was made. */
+    static final class Seen {
+        private int entries, originals;
+        /** Something the trader offers now is not in the file. */
+        @Nullable
+        Message warning;
+        /** By level or group: what each entry has offered when it was tried out. */
+        private final Map<String, List<Known>> known = new HashMap<>();
+    }
+
+    /** @param fixed always the same offer, @param open nobody can say what it offers */
+    private record Known(List<MerchantOffer> samples, boolean fixed, boolean open) {
+        boolean makes(MerchantOffer offer) {
+            return open || samples.stream().anyMatch(sample -> fixed ? TraderEntry.sameTerms(sample, offer)
+                : sample.getResult().is(offer.getResult().getItem()) && sample.getBaseCostA().is(offer.getBaseCostA().getItem()) && sample.getCostB().is(offer.getCostB().getItem()));
+        }
     }
 
     /** Null if nothing is known about the normal offers of this trader. */
     @Nullable
-    static JsonObject create(ServerPlayer player, ResourceLocation trader, int[] counts) {
+    static JsonObject create(ServerPlayer player, ResourceLocation trader, Seen seen) {
         Map<String, OriginalPool> pools = OriginalOffers.pools(trader, player.level().enabledFeatures());
         if (pools.isEmpty()) return null;
         JsonObject file = new JsonObject(), all = new JsonObject();
         file.addProperty("trader", trader.toString());
         file.addProperty("mode", "replace");
-        boolean profession = Traders.isProfession(trader);
-        file.add(profession ? "levels" : "groups", all);
+        file.add(Traders.isProfession(trader) ? "levels" : "groups", all);
         pools.forEach((name, pool) -> {
-            JsonObject json = new JsonObject();
-            if (pool.chance() < 1) json.addProperty("group_chance", pool.chance());
-            json.add("pick", pick(pool.pick()));
-            JsonArray sells = new JsonArray(), buys = new JsonArray();
-            for (Original original : pool.entries()) {
-                List<MerchantOffer> samples = original.map() ? List.of() : samples(player, trader, profession ? Integer.parseInt(name) : 1, original);
-                boolean wanted = !samples.isEmpty() && samples.stream().allMatch(offer -> isEmeralds(offer.getResult()) && !isEmeralds(offer.getBaseCostA()));
-                JsonObject line = samples.size() < SAMPLES || !samples.stream().allMatch(offer -> TraderEntry.sameTerms(offer, samples.getFirst())) ? null
-                    : line(player, samples.getFirst(), wanted, trader, name);
-                if (line == null) {
-                    line = new JsonObject();
-                    line.addProperty("original", original.key());
-                    counts[1]++;
-                }
-                (wanted ? buys : sells).add(line);
-                counts[0]++;
+            JsonObject json = write(player, trader, name, name, pool, seen);
+            if (pool.most() != null) json.addProperty("max_offers", pool.most());
+            if (!pool.groups().isEmpty()) {
+                JsonObject groups = new JsonObject();
+                pool.groups().forEach((group, more) -> groups.add(group, write(player, trader, name, name + "/" + group, more, seen)));
+                json.add("groups", groups);
             }
-            if (!sells.isEmpty()) json.add("sells", sells);
-            if (!buys.isEmpty()) json.add("buys", buys);
-            nameTwins(player, trader, name, json);
             all.add(name, json);
         });
+        compare(player, trader, pools, all, seen);
+        if (seen.warning == null || !Traders.isProfession(trader)) seen.warning = VillagerApi.warning(trader) != null ? VillagerApi.warning(trader) : seen.warning;
         return file;
+    }
+
+    /**
+     * The table of the game only says what can be drawn. Other mods change how many offers there are, or what comes out in the end. So some new merchants are made the usual way:
+     * another number is written into the file, and offers nobody can explain are a warning.
+     */
+    private static void compare(ServerPlayer player, ResourceLocation trader, Map<String, OriginalPool> pools, JsonObject file, Seen seen) {
+        boolean profession = Traders.isProfession(trader);
+        if (!profession && !trader.equals(Traders.WANDERING_TRADER)) return; // goblins are asked with all their settings
+        int offers = 0, unknown = 0;
+        Map<String, Integer> measured = new HashMap<>();
+        for (List<String> together : profession ? pools.keySet().stream().map(List::of).toList() : List.of(List.copyOf(pools.keySet()))) {
+            if (together.stream().map(pools::get).anyMatch(pool -> pool.all().anyMatch(Original::map))) continue; // a treasure map would search the whole world again and again
+            Map<String, Set<Integer>> numbers = new HashMap<>();
+            for (int i = 0; i < MERCHANTS; i++) {
+                List<MerchantOffer> made = normal(player, trader, profession ? Integer.parseInt(together.getFirst()) : 1, i);
+                if (made == null) return;
+                Map<String, Integer> found = new HashMap<>();
+                for (MerchantOffer offer : made) {
+                    offers++;
+                    together.stream().filter(name -> seen.known.get(name).stream().anyMatch(known -> known.makes(offer))).findFirst().ifPresent(name -> found.merge(name, 1, Integer::sum));
+                }
+                unknown += made.size() - found.values().stream().mapToInt(Integer::intValue).sum();
+                for (String name : together) numbers.computeIfAbsent(name, n -> new HashSet<>()).add(found.getOrDefault(name, 0));
+            }
+            // The groups of Villager API say themselves how many are drawn.
+            numbers.forEach((name, all) -> { if (all.size() == 1 && pools.get(name).terms().isEmpty()) measured.put(name, all.iterator().next()); });
+        }
+        if (offers == 0) return;
+        if (unknown > UNKNOWN * offers) {
+            seen.warning = new Message("other_mod", "Another mod changes the offers of this merchant when they are made. That cannot be read, so it is not shown. A file for this merchant replaces it.");
+            return;
+        }
+        boolean same = measured.values().stream().distinct().count() == 1;
+        for (String name : pools.keySet()) {
+            // Levels with maps were left out. If all others have the same number, they have it as well.
+            Integer number = measured.containsKey(name) ? measured.get(name) : profession && same && pools.get(name).terms().isEmpty() ? measured.values().iterator().next() : null;
+            int size = pools.get(name).entries().size(), usual = Math.min(size, pools.get(name).pick().max());
+            if (number != null && Math.min(number, size) != usual) file.getAsJsonObject(name).addProperty("pick", number);
+        }
+    }
+
+    /** What a new merchant has without a file on this level. Null if that cannot be found out. */
+    @Nullable
+    private static List<MerchantOffer> normal(ServerPlayer player, ResourceLocation trader, int level, int number) {
+        List<VillagerType> types = BuiltInRegistries.VILLAGER_TYPE.stream().toList();
+        if (!(merchant(player, trader, level, types.get(number % types.size())) instanceof AbstractVillager merchant)) return null;
+        AbstractVillagerAccessor access = (AbstractVillagerAccessor) merchant;
+        access.tradescope$offers(new MerchantOffers());
+        try {
+            access.tradescope$updateTrades();
+        } catch (RuntimeException | LinkageError e) {
+            Constants.LOG.warn("New offers of {} cannot be tried out: {}", trader, e.toString());
+            return null;
+        }
+        return List.copyOf(merchant.getOffers());
+    }
+
+    /** One group. @param name the level or group it belongs to, @param id what its written ids begin with */
+    private static JsonObject write(ServerPlayer player, ResourceLocation trader, String name, String id, OriginalPool pool, Seen seen) {
+        JsonObject json = new JsonObject();
+        if (pool.chance() < 1) json.addProperty("group_chance", pool.chance());
+        json.add("pick", pick(pool.pick()));
+        JsonArray sells = new JsonArray(), buys = new JsonArray();
+        for (int i = 0; i < pool.entries().size(); i++) {
+            Original original = pool.entries().get(i);
+            List<MerchantOffer> samples = original.map() ? List.of() : samples(player, trader, Traders.isProfession(trader) ? Integer.parseInt(name) : 1, original);
+            boolean wanted = !samples.isEmpty() && samples.stream().allMatch(offer -> isEmeralds(offer.getResult()) && !isEmeralds(offer.getBaseCostA()));
+            JsonObject line = original.depends() || samples.size() < SAMPLES || !samples.stream().allMatch(offer -> TraderEntry.sameTerms(offer, samples.getFirst())) ? null
+                : line(player, samples.getFirst(), wanted, trader, name);
+            if (line == null) {
+                line = new JsonObject();
+                line.addProperty("original", original.key());
+                seen.originals++;
+            }
+            seen.known.computeIfAbsent(name, n -> new ArrayList<>()).add(new Known(samples, !line.has("original"), samples.isEmpty() || original.depends()));
+            write(line, pool.terms(i));
+            (wanted ? buys : sells).add(line);
+            seen.entries++;
+        }
+        if (!sells.isEmpty()) json.add("sells", sells);
+        if (!buys.isEmpty()) json.add("buys", buys);
+        nameTwins(player, trader, name, id, json);
+        return json;
+    }
+
+    private static void write(JsonObject line, Terms terms) {
+        if (terms.weight() != Terms.USUAL.weight()) {
+            TraderFileReader.CHANCES.entrySet().stream().filter(word -> word.getValue() == terms.weight()).findFirst()
+                .ifPresentOrElse(word -> line.addProperty("chance", word.getKey()), () -> line.addProperty("chance", terms.weight()));
+        }
+        types(line, "types", terms.kinds().only());
+        types(line, "except_types", terms.kinds().except());
+    }
+
+    private static void types(JsonObject line, String key, Set<ResourceLocation> types) {
+        if (types.isEmpty()) return;
+        JsonArray list = new JsonArray();
+        types.stream().map(ResourceLocation::toString).sorted().forEach(list::add);
+        line.add(key, list);
     }
 
     private static JsonElement pick(Pick pick) {
@@ -209,14 +330,14 @@ public final class TraderExport {
      * Entries that only differ in price or count get a written id. Otherwise their names would come from exactly these values,
      * and changing the price would turn them into something new.
      */
-    private static void nameTwins(ServerPlayer player, ResourceLocation trader, String pool, JsonObject json) {
+    private static void nameTwins(ServerPlayer player, ResourceLocation trader, String pool, String id, JsonObject json) {
         List<TraderEntry> entries = read(player, trader, pool, json);
         for (TraderEntry entry : entries) {
             if (entry.goods() instanceof TraderEntry.Goods.Original) continue;
             List<TraderEntry> twins = entries.stream().filter(other -> other.buys() == entry.buys() && other.goods().equals(entry.goods())).toList();
             if (twins.size() < 2) continue;
             int number = IntStream.range(0, twins.size()).filter(i -> twins.get(i) == entry).findFirst().orElseThrow() + 1;
-            entry.raw().addProperty("id", pool + "/" + ((TraderEntry.Goods.Single) entry.goods()).item().unwrapKey().orElseThrow().location().getPath() + "_" + number);
+            entry.raw().addProperty("id", id + "/" + ((TraderEntry.Goods.Single) entry.goods()).item().unwrapKey().orElseThrow().location().getPath() + "_" + number);
         }
     }
 }

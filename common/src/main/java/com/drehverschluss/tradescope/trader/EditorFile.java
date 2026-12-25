@@ -22,8 +22,9 @@ import net.minecraft.world.item.ItemStack;
  * @param normal    what the trader offers without a file, written like a start file; only the levels that are not in the file
  * @param originals examples for everything random that is mentioned in one of the two, by key
  * @param broken    the file cannot be read or parts of it are wrong, with the first reason
+ * @param warning   something the trader offers now is not in here, and is gone after saving
  */
-public record EditorFile(ResourceLocation trader, String source, boolean dataPack, String base, String json, String normal, Map<String, Sample> originals, Optional<Component> broken) {
+public record EditorFile(ResourceLocation trader, String source, boolean dataPack, String base, String json, String normal, Map<String, Sample> originals, Optional<Component> broken, Optional<Component> warning) {
     /** Largest trader file the editor opens and saves, in bytes. */
     public static final int MAX_SIZE = 1 << 19;
     static final String FOLDER = Constants.MOD_ID + "/backup";
@@ -48,5 +49,6 @@ public record EditorFile(ResourceLocation trader, String source, boolean dataPac
         buffer.writeUtf(file.base).writeUtf(file.json, MAX_SIZE).writeUtf(file.normal, MAX_SIZE);
         ORIGINALS.encode(buffer, file.originals);
         TEXT.encode(buffer, file.broken);
-    }, buffer -> new EditorFile(buffer.readResourceLocation(), buffer.readUtf(), buffer.readBoolean(), buffer.readUtf(), buffer.readUtf(MAX_SIZE), buffer.readUtf(MAX_SIZE), ORIGINALS.decode(buffer), TEXT.decode(buffer)));
+        TEXT.encode(buffer, file.warning);
+    }, buffer -> new EditorFile(buffer.readResourceLocation(), buffer.readUtf(), buffer.readBoolean(), buffer.readUtf(), buffer.readUtf(MAX_SIZE), buffer.readUtf(MAX_SIZE), ORIGINALS.decode(buffer), TEXT.decode(buffer), TEXT.decode(buffer)));
 }

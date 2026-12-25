@@ -199,9 +199,10 @@ final class MoreVillagersTests {
                 StallEntity again = (StallEntity) scene.level.getBlockEntity(main);
                 for (int i = 0; i < 3; i++) Mods.call(StallEntity.class, "tick", scene.level, main, scene.level.getBlockState(main), again);
                 check(again.tier() == StallForm.get(registries, StallData.MARKET).tiers().get(again.look().data().tier() - 1), name + " is no market stall after loading");
-                TestMod.LOG.info("[INFO] v15: without the mod a {} is {}, the stall {}", name, again.worker().villager().getVillagerData().getProfession(), again.look().data());
+                same(again.worker().missing(), id(name), "the mod of its profession");
+                check(!again.worker().works() && !again.isSomebodyThere(), name + " stands there without its mod");
                 again.getUpdateTag(registries);
-                CopyTests.saved(again);
+                same(CopyTests.saved(again).getCompound("worker").getCompound("villager"), villager, "data of the " + name + " without its mod");
                 StallTests.sweep(scene.level, main);
                 StallTests.floor(scene.level, scene.origin);
             }

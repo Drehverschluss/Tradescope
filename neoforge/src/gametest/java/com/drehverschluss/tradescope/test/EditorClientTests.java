@@ -65,7 +65,7 @@ final class EditorClientTests {
         parts.put("using", () -> { pencil(); putIn(); rightClicks(); dragging(); hotbar(); numbers(); levelPage(); });
         parts.put("saving", () -> { savingShowsItsState(); leaving(); keptDraft(); gameMode(); changedFile(); brokenFile(); restoring(); leaveTheWorld(); });
         parts.put("looks", () -> { for (String style : List.of("hudscope", "ashen", "vanilla")) hiddenSlots(style); otherStyle(); wanderingTrader(); sameTradeWindow(); });
-        parts.put("groups", () -> { manyGroups(); groupChance(); if (Mods.loaded("goblintraders")) goblin(); if (Mods.loaded("morevillagers")) hunter(); if (Mods.loaded("easy_villagers")) traderBlock(); });
+        parts.put("groups", () -> { manyGroups(); groupChance(); newPool(); if (Mods.loaded("goblintraders")) goblin(); if (Mods.loaded("morevillagers")) hunter(); if (Mods.loaded("easy_villagers")) traderBlock(); });
         for (String hand : List.of("empty", "full")) parts.put("clicks_" + hand, () -> everythingAnywhere(hand.equals("full")));
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
         parts.forEach((name, part) -> { if (only.stream().anyMatch(name::startsWith)) part.run(); });
@@ -127,7 +127,7 @@ final class EditorClientTests {
     }
 
     static Supplier<int[]> level(int level) {
-        return () -> new int[] {30 + 13 * level, 26 + Styles.forEditor().offsets().search()};
+        return () -> new int[] {((AbstractWidget[]) Mods.get(MC.screen, "levels"))[level - 1].getX() - (int) Mods.get(MC.screen, "left") + 6, 26 + Styles.forEditor().offsets().search()};
     }
 
     static Supplier<int[]> minus(int row) {
@@ -932,9 +932,9 @@ final class EditorClientTests {
         clickAt(level(2), 0);
         see("group 6", () -> shownGroups() + " " + pool().name() + " " + entries(false), "5 [6] 7 8 > g6 [6 minecraft:stick 1 12]");
         clickAt(level(5), 0);
-        see("last page", EditorClientTests::shownGroups, "9 10 11 >");
+        see("last page", EditorClientTests::shownGroups, "9 10 11 + >");
         clickAt(level(3), 0);
-        see("group 11", () -> shownGroups() + " " + pool().name(), "9 10 [11] > g11");
+        see("group 11", () -> shownGroups() + " " + pool().name(), "9 10 [11] + > g11");
         clickAt(() -> slot(9), 0);
         clickAt(row(1), 0);
         see("new goods in the last group", () -> entries(false), "[11 minecraft:stick 1 12, 5 minecraft:diamond ? 12]");
@@ -942,11 +942,20 @@ final class EditorClientTests {
         see("round again", EditorClientTests::shownGroups, "1 2 3 4 >");
         clickAt(level(1), 0);
         clickAt(SAVE, 0);
-        see("the grey button jumps to the right page", () -> shownGroups() + " " + pool().name() + " " + ((DraftEntry) Mods.get(MC.screen, "selected")).stack(), "9 10 [11] > g11 5 minecraft:diamond");
+        see("the grey button jumps to the right page", () -> shownGroups() + " " + pool().name() + " " + ((DraftEntry) Mods.get(MC.screen, "selected")).stack(), "9 10 [11] + > g11 5 minecraft:diamond");
         clickAt(plus(1), 0);
         clickAt(SAVE, 0);
         answer("answer.saved", 1);
-        see("still there after saving", () -> shownGroups() + " " + saveButton(), "9 10 [11] > " + GREEN);
+        see("still there after saving", () -> shownGroups() + " " + saveButton(), "9 10 [11] + > " + GREEN);
+        clickAt(level(4), 0);
+        see("one more", () -> shownGroups() + " " + pool().name(), "9 10 11 [12] > pool_12");
+        clickAt(level(5), 0);
+        see("the plus on a page of its own", EditorClientTests::shownGroups, "+ >");
+        clickAt(level(1), 0);
+        clickAt(DELETE, 0);
+        see("and away again", () -> shownGroups() + " " + pool().name(), "9 10 11 [12] > pool_12");
+        clickAt(DELETE, 0);
+        see("as it was saved", () -> shownGroups() + " " + saveButton(), "9 10 [11] + > " + GREEN);
         s.act("file", () -> s.check("all groups are in the file", java.util.stream.IntStream.rangeClosed(1, 11).allMatch(i -> file("many").contains("'g" + i + "'"))));
         untouched("many groups");
     }
@@ -991,9 +1000,53 @@ final class EditorClientTests {
         untouched("chance of a group");
     }
 
+    static final Supplier<int[]> NAME = () -> new int[] {150, 25};
+
+    /** The plus behind the pools: a new one with a name of its own, goods, and away again. */
+    private static void newPool() {
+        editorFor("minecraft:wandering_trader");
+        see("a plus behind the pools", EditorClientTests::shownGroups, "[1] 2 +");
+        clickAt(level(3), 0);
+        see("its page is open", () -> shownGroups() + " " + pool().title().getString() + " " + Mods.get(MC.screen, "selected") + " " + ((List<?>) Mods.call(MC.screen, "values")).stream().map(value -> (String) Mods.get(value, "shown")).toList(), "1 2 [3] + Pool 3 null [1, 100%]");
+        clickAt(NAME, 0);
+        s.act("letters", () -> { s.check("a field for the name", ((EditorScreen) MC.screen).isWriting()); ClientInput.type("Even 1e"); });
+        s.act("the key of the inventory", () -> key(GLFW.GLFW_KEY_E));
+        see("still writing", () -> ((EditorScreen) MC.screen).isWriting(), true);
+        s.act("done", () -> key(GLFW.GLFW_KEY_ENTER));
+        see("the name", () -> pool().title().getString(), "Even 1e");
+        clickAt(NAME, 0);
+        s.act("letters", () -> { ClientInput.type("no"); key(GLFW.GLFW_KEY_ESCAPE); });
+        see("escape changes nothing", () -> pool().title().getString(), "Even 1e");
+        type(1, "20", GLFW.GLFW_KEY_ENTER);
+        clickAt(SAVE, 0);
+        answer("answer.saved", 1); // the first file of this merchant
+        see("still there", () -> shownGroups() + " " + pool().title().getString(), "1 2 [3] + Even 1e");
+        clickAt(() -> slot(9), 0);
+        clickAt(row(0), 0);
+        clickAt(plus(1), 0);
+        clickAt(level(3), 0);
+        clickAt(DELETE, 0);
+        answer("ask.delete_pool", 1);
+        see("cancelled", EditorClientTests::shownGroups, "1 2 [3] +");
+        clickAt(DELETE, 0);
+        answer("ask.delete_pool", 0);
+        see("deleted", () -> shownGroups() + " " + saveButton().equals(GREEN), "1 [2] + false");
+        clickAt(SAVE, 0);
+        answer("answer.saved", 1);
+        s.act("file", () -> s.check("not in the file any more: " + file("minecraft_wandering_trader").contains("pool_3"), !file("minecraft_wandering_trader").contains("pool_3")));
+        untouched("a new pool");
+        trade(1);
+        edit();
+        see("no plus for professions", EditorClientTests::shownGroups, "[1] 2 3 4 5");
+        clickAt(level(1), 0);
+        clickAt(NAME, 0);
+        see("and no other name", () -> ((EditorScreen) MC.screen).isWriting(), false);
+    }
+
     private static void goblin() {
         editorFor("goblintraders:goblin_trader");
         see("its groups", () -> draft().pools().stream().map(DraftPool::name).toList(), List.of("common", "uncommon", "rare", "epic", "legendary"));
+        see("five pools and the plus", EditorClientTests::shownGroups, "[1] 2 3 4 5 +");
         clickAt(level(5), 0);
         clickAt(level(5), 0);
         at(level(5));

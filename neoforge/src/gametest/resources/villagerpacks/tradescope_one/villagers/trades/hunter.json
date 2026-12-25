@@ -1,0 +1,16 @@
+{
+  "profession": "morevillagers:hunter",
+  "levels": {
+    "1": {
+      "trade_list_amount": 1,
+      "trades": [
+        { "buy_a": { "item": "minecraft:emerald", "count": 4 }, "sell": { "item": "minecraft:arrow", "count": 20 }, "trade_list_weight": 9 },
+        { "buy_a": { "item": "minecraft:rabbit_hide", "count": 6 }, "sell": { "item": "minecraft:emerald" }, "trade_list_weight": 2 }
+      ]
+    },
+    "2": {
+      "replace": true,
+      "trades": [ { "buy_a": { "item": "minecraft:emerald", "count": 11 }, "sell": { "item": "minecraft:crossbow" }, "max_uses": 3 } ]
+    }
+  }
+}

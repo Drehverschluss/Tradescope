@@ -196,8 +196,12 @@ public final class Stalls {
         }
         // An operator goes through the trade window, like for the editor of merchants. Only a stall without anybody has none.
         if (data.isOwner(player.getUUID()) || stall.seller() == null && mayKeep(player, stall)) openOwn(player, stall);
-        else if (stall.seller() == null) ChatNotes.tell(player, "stall nobody", Component.translatable("tradescope.stall.nobody_here").withStyle(ChatFormatting.YELLOW));
+        else if (stall.seller() == null) nobodyHere(player);
         else open(player, new SimpleMenuProvider((id, inventory, who) -> new StallMenu(id, inventory, stall), Component.translatable("tradescope.stall.name", data.ownerName())));
+    }
+
+    static void nobodyHere(ServerPlayer player) {
+        ChatNotes.tell(player, "stall nobody", Component.translatable("tradescope.stall.nobody_here").withStyle(ChatFormatting.YELLOW));
     }
 
     static void openOwn(ServerPlayer player, StallEntity stall) {
@@ -372,7 +376,7 @@ public final class Stalls {
         BlockPos main = stall.getBlockPos();
         if (stall.isRemoved() || stall.isStale()) return new StallTrouble(Reason.GONE, main);
         if (!mayChange(player, stall)) return new StallTrouble(Reason.NOT_YOURS, main, stall.look().data().ownerName());
-        if (stall.worker() != null) return new StallTrouble(Reason.DISMISS_FIRST, main);
+        if (stall.worker() != null) return stall.worker().missing() != null ? StallStaff.isMissing(stall) : new StallTrouble(Reason.DISMISS_FIRST, main);
         if (!stall.isEmpty()) return new StallTrouble(Reason.NOT_EMPTY, main);
         int slot = freeSlot(player.getInventory());
         if (slot < 0) return new StallTrouble(Reason.INVENTORY_FULL, main);

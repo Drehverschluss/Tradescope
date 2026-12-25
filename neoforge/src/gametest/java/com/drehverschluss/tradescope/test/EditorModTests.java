@@ -50,6 +50,9 @@ final class EditorModTests {
     static void register() {
         TestList.add("o1_every_merchant", scene -> FileTests.usualFeatures(scene, () -> everyMerchant(scene)));
         TestList.add("o1_what_is_unknown_stays", EditorModTests::unknown);
+        for (String trader : new String[] {"minecraft:wandering_trader", "goblintraders:goblin_trader", "goblintraders:vein_goblin_trader"}) if (Mods.loaded(ResourceLocation.parse(trader).getNamespace())) TestList.add("o5_new_pool_" + trader.replaceAll("[^a-z]", "_"), scene -> FileTests.usualFeatures(scene, () -> newPool(scene, trader)));
+        TestList.add("o5_own_pools_of_a_file", EditorModTests::ownPools);
+        TestList.add("o5_pool_with_a_chance", scene -> FileTests.usualFeatures(scene, () -> thirdPool(scene)));
         TestList.add("o2_group_chance", scene -> FileTests.usualFeatures(scene, () -> groupChance(scene)));
         TestList.addWith("goblintraders", "o3_goblins_roll_like_before", scene -> FileTests.usualFeatures(scene, () -> goblins(scene)));
         TestList.addWith("goblintraders", "o3_goblin_groups", scene -> FileTests.usualFeatures(scene, () -> goblinGroups(scene)));
@@ -172,6 +175,144 @@ final class EditorModTests {
         }
         TestMod.LOG.info("[INFO] editor with {} merchants of {}", Traders.known().size(), mods);
         for (String mod : new String[] {"morevillagers", "goblintraders"}) check(!Mods.loaded(mod) || mods.contains(mod), "merchants of " + mod);
+    }
+
+    private static List<String> names(Draft draft) {
+        return draft.pools().stream().map(pool -> pool.name() + "=" + pool.title().getString()).toList();
+    }
+
+    private static List<String> marks(Merchant merchant) {
+        return merchant.getOffers().stream().map(offer -> com.drehverschluss.tradescope.trader.OfferMark.of(offer)).map(mark -> mark == null ? "-" : mark.entry()).toList();
+    }
+
+    /** Added, saved empty, filled, renamed and deleted. */
+    private static void newPool(Scene scene, String trader) {
+        Files.use(scene);
+        Bot bot = creative(scene);
+        ResourceLocation id = ResourceLocation.parse(trader);
+        Merchant merchant = merchant(scene, id);
+        scene.open(bot);
+        Draft draft = draft(scene, bot);
+        int usual = draft.pools().size();
+        check(draft.canAddPool() && draft.canDelete() && !draft.isChanged(), "a merchant without levels");
+        check(draft.pools().stream().allMatch(DraftPool::hasChance), "a chance for every pool");
+        // There and away again is no change.
+        draft.delete(draft.addPool());
+        check(!draft.isChanged() && draft.pools().size() == usual, "added and deleted");
+
+        DraftPool pool = draft.addPool();
+        same(pool.name() + " " + java.util.Arrays.toString(pool.pick(Side.BOTH)) + " " + pool.chance() + " " + pool.title().getString(), "pool_" + (usual + 1) + " [1, 1] 100.0 Pool " + (usual + 1), "a new pool");
+        check(draft.isChanged() && pool.isChanged() && !draft.isEmpty(), "a new pool is a change");
+        Draft again = new Draft(save(bot, draft).file().orElseThrow(), scene.level.registryAccess());
+        check(!again.isChanged() && again.pools().size() == usual + 1 && !again.pools().getLast().hasGoods(), "saved empty: " + names(again));
+        for (int i = 0; i < 20; i++) {
+            bot.editor(Action.ROLL, "");
+            check(!merchant.getOffers().isEmpty() && marks(merchant).stream().noneMatch("-"::equals), "the other pools do not count: " + marks(merchant));
+        }
+
+        again.pools().getLast().add(false, new ItemStack(Items.STICK, 3)).setPrice(1);
+        again = new Draft(save(bot, again).file().orElseThrow(), scene.level.registryAccess());
+        bot.editor(Action.ROLL, "");
+        String mark = "pool_" + (usual + 1) + "/sells/minecraft:stick";
+        check(marks(merchant).contains(mark), "offers out of the new pool: " + marks(merchant));
+        // Another name: the offers that are there already still belong to it, a new price reaches them.
+        pool = again.pools().getLast();
+        pool.rename("  Günstiges \u00a7cZeug  ");
+        same(pool.title().getString(), "Günstiges cZeug", "the new name");
+        check(again.isChanged(), "another name is a change");
+        pool.entries(false).getFirst().setPrice(9);
+        again = new Draft(save(bot, again).file().orElseThrow(), scene.level.registryAccess());
+        same(again.pools().getLast().title().getString(), "Günstiges cZeug", "saved name");
+        check(marks(merchant).contains(mark), "the offers are cut off: " + marks(merchant));
+        same(merchant.getOffers().stream().filter(offer -> offer.getResult().is(Items.STICK)).findFirst().orElseThrow().getBaseCostA().getCount(), 9, "the new price reaches the old offer");
+        pool = again.pools().getLast();
+        pool.rename("");
+        same(pool.title().getString(), "Pool " + (usual + 1), "without a name of its own");
+        pool.rename("Günstiges cZeug");
+        check(!again.isChanged(), "back at the saved name");
+        pool.rename("x".repeat(200));
+        same(pool.title().getString().length(), DraftPool.MAX_NAME, "a long name");
+
+        // One pool after the other goes, also one of the normal ones, but never the last.
+        String first = again.pools().getFirst().name();
+        again.delete(again.pools().getFirst());
+        Draft less = new Draft(save(bot, again).file().orElseThrow(), scene.level.registryAccess());
+        check(less.pools().size() == usual && names(less).stream().noneMatch(name -> name.startsWith(first + "=")), "deleted: " + names(less));
+        while (less.canDelete()) less.delete(less.pools().getFirst());
+        same(less.pools().size(), 1, "the last pool");
+        less.delete(less.pools().getFirst());
+        same(less.pools().size(), 1, "the last pool is still there");
+        less = new Draft(save(bot, less).file().orElseThrow(), scene.level.registryAccess());
+        bot.editor(Action.ROLL, "");
+        same(marks(merchant), List.of(mark), "only the new pool is left");
+        DraftPool next = less.addPool();
+        check(!next.name().equals(mark.substring(0, mark.indexOf('/'))), "the same key twice: " + names(less));
+
+        same(bot.editor(Action.RESTORE, less.base()).kind(), Kind.RESTORED, "restored");
+        same(draft(scene, bot).pools().size(), usual, "pools after restoring the default");
+        bot.editor(Action.ROLL, "");
+        check(marks(merchant).stream().allMatch("-"::equals), "the normal offers are back: " + marks(merchant));
+        scene.step("close", bot::close);
+    }
+
+    /** Written by hand, with names nobody else would choose, some goods right in the file, and saved as it is. */
+    private static void ownPools(Scene scene) {
+        String file = "{ 'trader': 'minecraft:wandering_trader', 'name': 'Right in the file', 'pick': 1, 'sells': [ { 'item': 'minecraft:stick', 'price': 1 } ], 'groups': { 'My own/one': { 'name': 'Shown', 'group_chance': 0.4, 'sells': [ { 'item': 'minecraft:apple', 'price': 1 } ], 'mine': 7 },"
+            + " 'pool_4': { 'pick_sells': [1, 2], 'sells': [ { 'item': 'minecraft:cake', 'price': 1 } ] }, 'nothing': { 'pick': 1 } } }";
+        Bot bot = creative(scene);
+        FileTests.good(scene, "w", file.replace("'mine': 7", "'group_chance': 0.4"));
+        Files.use(scene, "w", file);
+        merchant(scene, ResourceLocation.parse("minecraft:wandering_trader"));
+        scene.open(bot);
+        Draft draft = draft(scene, bot);
+        same(names(draft), List.of("=Right in the file", "My own/one=Shown", "pool_4=Pool 4", "nothing=nothing"), "pools");
+        check(!draft.isChanged(), "unchanged");
+        same(draft.write(), json(file), "written again");
+        Map<String, String> before = Files.all();
+        save(bot, draft);
+        same(Files.all(), before, "saving without a change writes nothing");
+        same(draft.addPool().name(), "pool_5", "the next free key");
+        // What stands right in the file goes completely, everything else stays.
+        draft.delete(draft.pools().getFirst());
+        JsonObject written = draft.write(), groups = written.getAsJsonObject("groups");
+        same(written.keySet().toString(), "[trader, groups]", "what is left in the file");
+        same(groups.keySet().toString(), "[My own/one, pool_4, nothing, pool_5]", "groups");
+        same(groups.getAsJsonObject("My own/one").get("mine").getAsInt(), 7, "unknown settings");
+        same(bot.save(draft.base(), false, file.replace("'Shown'", "[ 1 ]").replace('\'', '"')).kind(), Kind.REFUSED, "a name that is no text");
+        scene.step("close", bot::close);
+        // Professions keep their five levels.
+        Files.use(scene);
+        merchant(scene, ResourceLocation.parse("minecraft:farmer"));
+        scene.open(bot);
+        Draft farmer = draft(scene, bot);
+        check(!farmer.canAddPool() && !farmer.canDelete(), "a level can be added or deleted");
+        farmer.delete(farmer.pools().getFirst());
+        same(farmer.pools().size(), 5, "levels");
+        scene.step("close", bot::close);
+    }
+
+    /** A third pool of the wandering trader that every fifth one has. */
+    private static void thirdPool(Scene scene) {
+        Files.use(scene);
+        Bot bot = creative(scene);
+        merchant(scene, ResourceLocation.parse("minecraft:wandering_trader"));
+        scene.open(bot);
+        Draft draft = draft(scene, bot);
+        DraftPool pool = draft.addPool();
+        pool.setChance(20);
+        pool.add(false, new ItemStack(Items.NETHERITE_INGOT)).setPrice(60);
+        save(bot, draft);
+        int some = 0;
+        for (int i = 0; i < 1000; i++) {
+            var trader = net.minecraft.world.entity.EntityType.WANDERING_TRADER.create(scene.level);
+            trader.setPos(scene.origin.getX(), scene.origin.getY(), scene.origin.getZ());
+            List<String> marks = marks(trader);
+            if (marks.contains("pool_3/sells/minecraft:netherite_ingot")) some++;
+            same(marks.stream().filter(mark -> !mark.startsWith("pool_3")).count(), 6L, "offers of the other pools");
+        }
+        TestMod.LOG.info("[INFO] o5: {} of 1000 have the third pool", some);
+        check(some > 140 && some < 260, some + " of 1000 have the third pool, expected about 200");
+        scene.step("close", bot::close);
     }
 
     /** Random offers of a mod that is gone, or that make nothing right now. */

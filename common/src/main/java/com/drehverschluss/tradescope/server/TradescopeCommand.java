@@ -14,6 +14,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.List;
+import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -57,6 +58,7 @@ public final class TradescopeCommand {
         switch (result.outcome()) {
             case WRITTEN -> {
                 context.getSource().sendSuccess(() -> text("written", "Written: %s (%s entries, %s of them stay random). Change it, then /reload.", result.file(), result.entries(), result.originals()), true);
+                warn(context, result);
                 return 1;
             }
             case HAS_FILE -> context.getSource().sendFailure(text("has_file", "%s has a file already: %s. Nothing was changed.", trader.toString(), result.file()));
@@ -73,6 +75,12 @@ public final class TradescopeCommand {
         context.getSource().sendSuccess(() -> text("all", "%s files written to %s, %s traders had one already.", written, "config/tradescope/traders", kept), true);
         results.stream().filter(result -> result.outcome() == Outcome.FAILED || result.outcome() == Outcome.UNKNOWN)
             .forEach(result -> context.getSource().sendFailure(text("failed", "%s could not be written, see the log.", result.trader().toString())));
+        results.forEach(result -> warn(context, result));
         return (int) written;
+    }
+
+    private static void warn(CommandContext<CommandSourceStack> context, Result result) {
+        Component warning = result.warning();
+        if (warning != null) context.getSource().sendSystemMessage(Component.literal(result.trader() + ": ").append(warning).withStyle(ChatFormatting.YELLOW));
     }
 }

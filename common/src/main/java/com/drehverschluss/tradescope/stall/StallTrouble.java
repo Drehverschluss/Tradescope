@@ -12,7 +12,7 @@ import net.minecraft.network.chat.Component;
  */
 public record StallTrouble(Reason reason, BlockPos pos, Component what, @Nullable Spot way) {
     public enum Reason {
-        HEIGHT, BORDER, UNLOADED, BLOCK, FLUID, ENTITY, YOU, GROUND, GONE, NOT_YOURS, FORBIDDEN, NOT_EMPTY, INVENTORY_FULL, DISMISS_FIRST, BUSY, NO_PLACE, BROKEN, WAIT,
+        HEIGHT, BORDER, UNLOADED, BLOCK, FLUID, ENTITY, YOU, GROUND, GONE, NOT_YOURS, FORBIDDEN, NOT_EMPTY, INVENTORY_FULL, DISMISS_FIRST, BUSY, NO_PLACE, BROKEN, MISSING, WAIT,
         // marketplaces
         NOT_WHOLE, WAY_OF_OTHER, WAY_OF_THIS, WAY_BESIDE, WAY_BLOCKED, MARKET_CLOSED, MARKET_ONE, MARKET_MOST,
         // claims

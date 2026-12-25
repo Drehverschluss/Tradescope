@@ -1,0 +1,15 @@
+{
+  "profession": "minecraft:farmer",
+  "levels": {
+    "1": {
+      "trade_list_amount": 1,
+      "trades": [
+        { "buy_a": { "item": "minecraft:emerald", "count": 8 }, "sell": { "item": "minecraft:beehive" }, "trade_list_weight": 6 },
+        { "buy_a": { "item": "minecraft:kelp", "count": 40 }, "sell": { "item": "minecraft:emerald" }, "trade_list_weight": 4 }
+      ]
+    },
+    "2": { "replace": true, "trade_list_amount": 1, "trades": [
+      { "buy_a": { "item": "minecraft:emerald", "count": 1 }, "sell": { "item": "minecraft:bread", "count": 4 } },
+      { "buy_a": { "item": "minecraft:emerald", "count": 2 }, "sell": { "item": "minecraft:bread", "count": 9 } } ] }
+  }
+}

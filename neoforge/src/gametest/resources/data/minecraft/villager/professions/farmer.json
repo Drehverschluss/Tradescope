@@ -1,0 +1,13 @@
+{ "levels": {
+  "1": { "take": 3, "trades": [
+    { "wants": [ { "item": "minecraft:emerald", "count": 2 } ], "sells": { "item": "minecraft:apple", "count": 7 }, "maxUses": 5, "xp": 3 },
+    { "wants": [ { "item": "minecraft:oak_log", "count": 9 }, { "item": "minecraft:stick", "count": 4 } ], "sells": { "item": "minecraft:emerald", "count": 2 } },
+    { "wants": [ { "item": "minecraft:emerald" } ], "sells": { "item": "minecraft:melon_slice", "count": 12 } },
+    { "wants": [ { "item": "minecraft:emerald", "count": 3 } ], "sells": { "tag": "minecraft:small_flowers" } },
+    { "wants": [ { "item": "minecraft:emerald", "count": 9 } ], "sells": { "item": "minecraft:diamond" }, "condition": { "condition": "minecraft:random_chance", "chance": 0.5 } }
+  ] },
+  "2": { "take": 1, "trades": [
+    { "wants": [ { "item": "minecraft:gold_nugget", "count": 30 } ], "sells": { "item": "minecraft:cake" } },
+    { "wants": [ { "item": "minecraft:emerald", "count": 2 } ], "sells": { "item": "minecraft:pumpkin_pie" } }
+  ] }
+} }

@@ -168,6 +168,11 @@ public final class StallStaff {
     /** Saved now, before the game writes the place it has come from: if the server dies in between, it must not be missing in both files. */
     private static void arrived(ServerLevel level, StallEntity stall) {
         level.playSound(null, stall.getBlockPos(), SoundEvents.VILLAGER_YES, SoundSource.NEUTRAL, 1, 1);
+        saveChunk(level, stall);
+        StallList.save(level.getServer());
+    }
+
+    private static void saveChunk(ServerLevel level, StallEntity stall) {
         try {
             ((ChunkMapAccessor) level.getChunkSource().chunkMap).tradescope$save(level.getChunkAt(stall.getBlockPos()));
         } catch (RuntimeException | LinkageError e) {
@@ -296,6 +301,11 @@ public final class StallStaff {
     /** A right click on the stall: the same as on a villager in the world. */
     static void trade(ServerPlayer player, StallEntity stall) {
         StallWorker worker = stall.worker();
+        if (worker.missing() != null) {
+            if (Stalls.mayKeep(player, stall)) Stalls.openOwn(player, stall); // the window says why
+            else Stalls.nobodyHere(player);
+            return;
+        }
         if (!worker.works()) {
             player.sendSystemMessage(text("villager_broken"));
             return;
@@ -332,22 +342,40 @@ public final class StallStaff {
 
     /** Why the villager cannot go out right now, null if it can. */
     @Nullable
-    static Reason dismissalRefused(ServerPlayer player, StallEntity stall) {
-        if (!stall.worker().works()) return Reason.BROKEN;
-        if (isBusy(stall)) return Reason.BUSY;
-        if (stall.isPausing()) return Reason.WAIT;
-        return places(stall, player).isEmpty() ? Reason.NO_PLACE : null;
+    static StallTrouble dismissalRefused(ServerPlayer player, StallEntity stall) {
+        if (stall.worker().missing() != null) return isMissing(stall);
+        Reason reason = !stall.worker().works() ? Reason.BROKEN : isBusy(stall) ? Reason.BUSY : stall.isPausing() ? Reason.WAIT : places(stall, player).isEmpty() ? Reason.NO_PLACE : null;
+        return reason == null ? null : new StallTrouble(reason, stall.getBlockPos());
+    }
+
+    static StallTrouble isMissing(StallEntity stall) {
+        return new StallTrouble(Reason.MISSING, stall.getBlockPos(), Component.literal(stall.worker().missing().getNamespace()));
     }
 
     @Nullable
     static Component dismiss(ServerPlayer player, StallEntity stall) {
         if (stall.worker() == null) return text("no_villager");
-        Reason refusal = dismissalRefused(player, stall);
-        if (refusal != null) return new StallTrouble(refusal, stall.getBlockPos()).text();
+        StallTrouble refusal = dismissalRefused(player, stall);
+        if (refusal != null) return refusal.text();
         // Where the owner can take it in again. If there is no such place, any one will do.
         List<Vec3> places = places(stall, player);
         Vec3 place = places.stream().limit(8).filter(at -> Services.PLATFORM.mayBuild(player, BlockPos.containing(at))).findFirst().orElse(places.getFirst());
         return goOut(stall, place) ? null : text("failed");
+    }
+
+    /** Without a player, for {@link StallRelease}: only if the villager works and nobody trades with it. False if there is no room anywhere near, or the world does not take it. */
+    static boolean release(StallEntity stall) {
+        ServerLevel level = (ServerLevel) stall.getLevel();
+        if (stall.worker().isNew()) stall.worker().tick(level); // its stall was only just loaded: does it stand in the world as well?
+        List<Vec3> places = places(stall, null);
+        Vec3 place = places.isEmpty() ? freeNear(level, stall.worker().villager(), stall.getBlockPos()) : places.getFirst();
+        if (place == null) return false;
+        Villager villager = stall.worker().villager();
+        if (!goOut(stall, place)) return false;
+        // Both files at once, the villager first: nobody may come here for a long time, and then nobody would notice that it is there twice.
+        saveEntities(level, villager.chunkPosition(), true);
+        saveChunk(level, stall);
+        return true;
     }
 
     /** False if the world does not take it, for example because another mod is against it. Then it stays behind the counter. */
@@ -413,6 +441,7 @@ public final class StallStaff {
         if (stall.worker() == null) return;
         stall.collapsed();
         if (!stall.worker().works()) {
+            if (Clearing.keep(stall)) return;
             Constants.LOG.error("The stall at {} is gone, and its villager cannot be read. Its data: {}", stall.getBlockPos().toShortString(), stall.worker().save());
             return;
         }
@@ -432,14 +461,21 @@ public final class StallStaff {
             if (villager.isRemoved() || villager.level().noCollision(villager) && villager.level().getFluidState(villager.blockPosition()).isEmpty()) continue;
             Level level = villager.level();
             BlockPos here = villager.blockPosition();
-            Vec3 free = null;
-            for (int away = 1; away <= 8 && free == null; away++)
-                for (BlockPos pos : BlockPos.betweenClosed(here.offset(-away, -2, -away), here.offset(away, 2, away)))
-                    if (free == null && isGood(level, villager, pos)) free = DismountHelper.findSafeDismountLocation(EntityType.VILLAGER, level, pos, true);
+            Vec3 free = freeNear(level, villager, here);
             if (free == null) free = Vec3.atBottomCenterOf(level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, here));
             villager.teleportTo(free.x, free.y, free.z);
         }
         FREED.clear();
+    }
+
+    /** The nearest place somebody can stand at, null if there is none. */
+    @Nullable
+    private static Vec3 freeNear(Level level, Villager villager, BlockPos here) {
+        for (int away = 1; away <= 8; away++) for (BlockPos pos : BlockPos.betweenClosed(here.offset(-away, -2, -away), here.offset(away, 2, away))) {
+            Vec3 free = isGood(level, villager, pos) ? DismountHelper.findSafeDismountLocation(EntityType.VILLAGER, level, pos, true) : null;
+            if (free != null) return free;
+        }
+        return null;
     }
 
     // ---------------------------------------------------------------- places beside the stall

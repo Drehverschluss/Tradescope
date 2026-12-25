@@ -91,6 +91,16 @@ public final class Clearing {
         return null;
     }
 
+    /** Its stall is gone, by a command or another mod, and the villager cannot be read right now: it waits for its owner. False if there is none. */
+    static boolean keep(StallEntity stall) {
+        UUID owner = stall.owner();
+        if (owner == null || !(stall.getLevel() instanceof ServerLevel level)) return false;
+        KeptStalls kept = KeptStalls.findOrCreate(level.getServer(), owner);
+        if (kept == null || !kept.add(stall.id(), new Bundle("", List.of(), List.of(stall.worker().save().getCompound("villager"))))) return false;
+        Constants.LOG.warn("The stall at {} is gone, and its villager cannot be read. It waits for {} until it can", stall.getBlockPos().toShortString(), stall.look().data().ownerName().getString());
+        return true;
+    }
+
     @Nullable
     private static CompoundTag save(ItemStack stack, HolderLookup.Provider registries) {
         try {
@@ -193,7 +203,7 @@ public final class Clearing {
         List<Bundle> withoutItems = new ArrayList<>();
         record Leaving(int bundle, CompoundTag saved, Villager villager, Vec3 place) {}
         List<Leaving> leaving = new ArrayList<>();
-        boolean items = false, noPlace = false;
+        boolean items = false, noPlace = false, noRoom = false;
         for (Bundle bundle : kept.bundles()) {
             List<CompoundTag> left = new ArrayList<>();
             for (CompoundTag tag : bundle.items()) {
@@ -201,6 +211,7 @@ public final class Clearing {
                 int rest = stack.isEmpty() ? 0 : (int) draft.insertSome(stack, stack.getCount());
                 CompoundTag saved = stack.isEmpty() || rest == stack.getCount() ? tag : rest == 0 ? null : save(stack.copyWithCount(rest), level.registryAccess());
                 if (saved != tag) items = true;
+                noRoom |= rest > 0;
                 if (saved != null) left.add(saved);
             }
             for (CompoundTag tag : bundle.villagers()) {
@@ -213,7 +224,7 @@ public final class Clearing {
             }
             withoutItems.add(new Bundle(bundle.market(), left, bundle.villagers()));
         }
-        if (!items && leaving.isEmpty()) return refuse(player, noPlace ? "no_place" : "inventory_full");
+        if (!items && leaving.isEmpty()) return refuse(player, noPlace ? "no_place" : noRoom ? "inventory_full" : "missing");
 
         UUID number = UUID.randomUUID();
         Set<UUID> numbers = new HashSet<>();
@@ -245,7 +256,7 @@ public final class Clearing {
         kept.finish(left, numbers);
         for (Villager villager : out) ((Handed) villager).tradescope$handed(null);
         if (kept.isEmpty()) player.sendSystemMessage(text("done").copy().withStyle(ChatFormatting.YELLOW));
-        else player.sendSystemMessage(text(noPlace ? "rest.no_place" : "rest").copy().withStyle(ChatFormatting.YELLOW).append(" ").append(button()));
+        else player.sendSystemMessage(text(noPlace ? "rest.no_place" : noRoom ? "rest" : "missing").copy().withStyle(ChatFormatting.YELLOW).append(" ").append(button()));
         return true;
     }
 
@@ -255,8 +266,10 @@ public final class Clearing {
         return false;
     }
 
+    /** Null if it cannot be read right now. */
     @Nullable
     private static Villager read(ServerLevel level, CompoundTag tag) {
+        if (StallWorker.missingProfession(tag) != null) return null;
         try {
             Villager villager = EntityType.VILLAGER.create(level);
             villager.load(tag.copy());
