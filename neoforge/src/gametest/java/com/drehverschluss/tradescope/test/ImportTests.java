@@ -47,7 +47,7 @@ final class ImportTests {
         Path originals = originals();
         // The models themselves are not in the repository: they contain pictures of the game.
         if (originals == null) TestMod.LOG.warn("[SKIPPED] l1_same_as_in_the_mod: the models are not there");
-        else for (String name : List.of("market", "butcher", "end", "nether")) for (boolean five : new boolean[] {false, true}) TestList.add("l1_same_as_in_the_mod_" + name + (five ? "_format_5" : ""), scene -> sameAsInTheMod(originals, name, five));
+        else for (String name : List.of("market", "butcher", "end", "nether", "create")) for (boolean five : new boolean[] {false, true}) TestList.add("l1_same_as_in_the_mod_" + name + (five ? "_format_5" : ""), clean(scene -> sameAsInTheMod(originals, name, five)));
         TestList.add("l2_everything_wrong_at_once", clean(scene -> wrong()));
         TestList.add("l2_no_model_at_all", clean(scene -> broken()));
         TestList.add("l3_never_out_of_the_folder", clean(scene -> outside()));
@@ -72,6 +72,7 @@ final class ImportTests {
         return scene -> {
             var before = LookImport.pictures;
             var original = LookImport.original;
+            var mods = LookImport.mods;
             try {
                 delete(LookImport.folder());
                 delete(LookImport.packs());
@@ -84,6 +85,7 @@ final class ImportTests {
             } finally {
                 LookImport.pictures = before;
                 LookImport.original = original;
+                LookImport.mods = mods;
             }
         };
     }
@@ -110,6 +112,7 @@ final class ImportTests {
             case "butcher" -> "Fleischer";
             case "end" -> "Ende";
             case "nether" -> "Nether";
+            case "create" -> "Create";
             default -> ".";
         });
         Map<Integer, Object> models = new LinkedHashMap<>();
@@ -126,11 +129,17 @@ final class ImportTests {
         if (name.equals("market") || name.equals("butcher")) who.add(somebody[1]);
         Map<String, Object> cloths = name.equals("market") ? Map.of("emblem_market", Map.entry("red_wool", cloth)) : Map.of();
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath("tradescope", name);
+        LookImport.mods = mod -> mod.equals("create"); // whether it is there or not
         Object contents = Mods.call(LookImport.class, "contents", id, models, List.of(1, 2, 3, 4, 5), who, "block/stall/", cloths);
         @SuppressWarnings("unchecked") Map<String, String> files = (Map<String, String>) Mods.call(contents, "files");
         @SuppressWarnings("unchecked") Map<String, BufferedImage> pictures = (Map<String, BufferedImage>) Mods.call(contents, "pictures");
         for (int level = 1; level <= 5; level++) sameFile(files, "assets/tradescope/tradescope/stalls/" + name + "_" + level + ".json");
         sameFile(files, "data/tradescope/tradescope/stall_form/" + name + ".json");
+        List<String> moving = files.keySet().stream().filter(path -> path.endsWith(".mcmeta")).toList();
+        same("own pictures that move", name.equals("create") ? 2 : 0, moving.size());
+        for (String path : moving) sameFile(files, path);
+        if (name.equals("create")) same("only own pictures", java.util.Set.of("brass_plain", "create_cloth", "emblem_create", "dial", "steam", "smoke", "water_fall", "water_pool", "water_foam", "parts"),
+            pictures.keySet().stream().map(path -> path.substring(path.lastIndexOf('/') + 1).replace(".png", "")).collect(java.util.stream.Collectors.toSet()));
         check(!pictures.isEmpty(), "own pictures");
         pictures.forEach((path, image) -> {
             BufferedImage there = image(resource(path));
@@ -288,7 +297,8 @@ final class ImportTests {
             return cube;
         }
 
-        void save(String name) {
+        /** So a test can change the groups as well. No part can be added after that. */
+        void tree() {
             JsonArray tree = new JsonArray();
             groups.forEach((group, children) -> {
                 JsonObject node = new JsonObject();
@@ -299,6 +309,10 @@ final class ImportTests {
                 tree.add(node);
             });
             file.add("outliner", tree);
+        }
+
+        void save(String name) {
+            if (!file.has("outliner")) tree();
             write(name, file.toString());
         }
     }
@@ -353,7 +367,7 @@ final class ImportTests {
         model.cube("lanterns", "stone", 0, -4, 50, -4, 4, 52, 4);
         model.picture("nothing", "C:/x/assets/minecraft/textures/block/nothing.png", 16, 16);
         model.cube("roof", "strange", 2, -4, 50, -4, 4, 52, 4);
-        model.picture("film", "", 16, 64);
+        model.picture("film", "", 16, 60);
         model.cube("roof", "film", 3, -4, 50, -4, 4, 52, 4);
         model.picture("lost", "", 16, 16).remove("source");
         model.cube("roof", "lost", 4, -4, 50, -4, 4, 52, 4);
@@ -365,7 +379,7 @@ final class ImportTests {
         model.file.add("animations", animations);
         model.save("wrong");
         LookImport.Result result = run("wrong", false);
-        same("problems", List.of("angle", "animation_name", "beyond.above", "beyond.back", "beyond.below", "beyond.front", "beyond.left", "beyond.right", "group_turned", "mesh", "moving_picture", "no_lamp", "no_picture", "not_embedded", "not_yet", "old_format", "scaled", "two_axes",
+        same("problems", List.of("angle", "animation_name", "beyond.above", "beyond.back", "beyond.below", "beyond.front", "beyond.left", "beyond.right", "click_alone", "group_turned", "mesh", "moving_picture", "no_lamp", "no_picture", "not_embedded", "old_format", "scaled", "two_axes",
             "unknown_picture"), keys(result.problems()));
         String all = String.join("\n", result.problems().stream().map(Component::getString).toList());
         for (String part : List.of("Part \"beam\" (at 19.5, 61, 0 in the group \"roof\") is 5 pixels too far to the left (seen from the front, +X)", "is turned by 30 degrees", "minecraft:block/nothing", "\"click_bell\"")) check(all.contains(part), "\"" + part + "\" is not in\n" + all);

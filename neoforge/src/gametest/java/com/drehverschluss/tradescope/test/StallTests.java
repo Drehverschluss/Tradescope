@@ -196,7 +196,7 @@ final class StallTests {
     private static void everyForm(Scene scene) {
         Registry<StallForm> forms = scene.level.registryAccess().registryOrThrow(StallForm.REGISTRY);
         List<ResourceLocation> own = forms.keySet().stream().filter(form -> form.getNamespace().equals(Constants.MOD_ID)).sorted().toList();
-        same(own.size(), 18, "forms"); // 15 for merchants, 3 looks
+        same(own.size(), 19, "forms"); // 15 for merchants, 4 looks
         JsonObject english = resource("assets/tradescope/lang/en_us.json"), german = resource("assets/tradescope/lang/de_de.json");
         String atlas = everyAtlas();
         for (ResourceLocation id : own) {
@@ -208,14 +208,17 @@ final class StallTests {
             for (int tier = 1; tier <= StallData.TIERS; tier++) {
                 String what = id + " " + tier;
                 StallData data = (look ? StallData.NEW.withLook(java.util.Optional.of(id)) : StallData.NEW.withForm(id)).withTier(tier).withLight(StallData.Light.ON);
-                StallForm.Tier size = StallForm.tier(scene.level.registryAccess(), data);
+                boolean there = StallForm.known(scene.level.registryAccess(), id).equals(id); // otherwise its mod is missing, and it cannot be placed
+                StallForm.Tier size = forms.get(id).tiers().get(tier - 1);
+                if (there) check(size == StallForm.tier(scene.level.registryAccess(), data), what + " shows something else");
+                for (StallForm.Control control : size.controls().values()) for (List<Double> box : control.boxes()) for (int i = 0; i < 3; i++) check(box.get(i) < box.get(i + 3) && box.get(i) >= new int[] {-24, 0, -16}[i] && box.get(i + 3) <= new int[] {24, 80, 16}[i], what + ": nobody can click there: " + box);
                 AABB whole = size.whole(data, Direction.NORTH).bounds();
                 check(whole.minX >= -1 && whole.maxX <= 2 && whole.minY >= 0 && whole.maxY <= 5 && whole.minZ >= 0 && whole.maxZ <= 2, what + " reaches out of its room: " + whole);
                 check(size.keeper().isPresent(), what + " has no place for its owner");
                 check(!size.lamps().isEmpty(), what + " has no light");
                 outline(resource("assets/tradescope/tradescope/stalls/" + id.getPath() + "_" + tier + ".json"), size, data, what);
                 looks(resource("assets/tradescope/tradescope/stalls/" + id.getPath() + "_" + tier + ".json"), atlas, what);
-                with(scene, main -> {
+                if (there) with(scene, main -> {
                     Stalls.place(scene.level, main, Direction.NORTH, data);
                     standing(scene.level, main, what);
                     check(shining(scene.level, main) > 0, what + " does not shine");
@@ -248,7 +251,7 @@ final class StallTests {
         // Whoever clicks somebody behind the counter means the stall, but they stop nobody.
         if (size.keeper().isEmpty()) return;
         Vec3 head = size.keeper().get().add(0, 26, 0);
-        for (StallData.Keeper keeper : data.showsLook() ? new StallData.Keeper[] {StallData.Keeper.OWNER} : new StallData.Keeper[] {StallData.Keeper.VILLAGER, StallData.Keeper.OWNER}) for (Direction facing : Direction.Plane.HORIZONTAL) {
+        for (StallData.Keeper keeper : data.look().isPresent() ? new StallData.Keeper[] {StallData.Keeper.OWNER} : new StallData.Keeper[] {StallData.Keeper.VILLAGER, StallData.Keeper.OWNER}) for (Direction facing : Direction.Plane.HORIZONTAL) {
             StallData with = data.withKeeper(keeper);
             Vec3 at = com.drehverschluss.tradescope.stall.StallSpace.toWorld(facing, head.x, head.y, head.z);
             boolean aimed = false;

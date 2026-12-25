@@ -1,6 +1,8 @@
 package com.drehverschluss.tradescope.client.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.look.Requires;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
@@ -30,7 +32,9 @@ public record LookPictures() implements SpriteSource {
     public void run(ResourceManager packs, Output output) {
         for (Map.Entry<ResourceLocation, Resource> file : FILES.listMatchingResources(packs).entrySet()) {
             try (Reader reader = file.getValue().openAsReader()) {
-                for (SpriteSource source : SpriteSources.FILE_CODEC.parse(JsonOps.INSTANCE, JsonParser.parseReader(reader)).getOrThrow(JsonParseException::new)) if (!(source instanceof LookPictures)) source.run(packs, output);
+                JsonElement json = JsonParser.parseReader(reader);
+                if (json.isJsonObject() && !Requires.areThere(json.getAsJsonObject())) continue;
+                for (SpriteSource source : SpriteSources.FILE_CODEC.parse(JsonOps.INSTANCE, json).getOrThrow(JsonParseException::new)) if (!(source instanceof LookPictures)) source.run(packs, output);
             } catch (IOException | RuntimeException e) { // a mistake in one file must not take the pictures of all blocks away
                 Constants.LOG.error("The pictures {} from {} are left out: {}", file.getKey(), file.getValue().sourcePackId(), e.getMessage());
             }

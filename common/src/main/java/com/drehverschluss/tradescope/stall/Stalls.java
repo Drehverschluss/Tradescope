@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.look.LookUnlocks;
 import com.drehverschluss.tradescope.market.Area;
 import com.drehverschluss.tradescope.market.MarketRules;
 import com.drehverschluss.tradescope.platform.Services;
@@ -166,7 +167,14 @@ public final class Stalls {
      */
     public static InteractionResult clicked(Player player, InteractionHand hand, BlockHitResult hit) {
         StallEntity stall = find(player.level(), hit.getBlockPos(), player.level().getBlockState(hit.getBlockPos()));
-        if (stall == null || !stall.isMeantAt(hit.getLocation())) return InteractionResult.CONSUME;
+        if (stall == null) return InteractionResult.CONSUME;
+        String control = stall.controlAt(hit.getLocation()); // a lever comes before whoever stands behind it
+        if (control != null) {
+            if (!StallControls.mayUse(player, stall)) return InteractionResult.CONSUME;
+            if (player instanceof ServerPlayer visitor && hand == InteractionHand.MAIN_HAND) StallControls.click(visitor, stall, control);
+            return InteractionResult.sidedSuccess(player.level().isClientSide);
+        }
+        if (!stall.isMeantAt(hit.getLocation())) return InteractionResult.CONSUME;
         if (player instanceof ServerPlayer visitor && hand == InteractionHand.MAIN_HAND) click(visitor, stall);
         return InteractionResult.sidedSuccess(player.level().isClientSide);
     }
@@ -193,6 +201,7 @@ public final class Stalls {
     }
 
     static void openOwn(ServerPlayer player, StallEntity stall) {
+        LookUnlocks.showProgress(player);
         open(player, new SimpleMenuProvider((id, inventory, who) -> new OwnStallMenu(id, inventory, stall), Component.translatable("block.tradescope.market_stall")));
     }
 

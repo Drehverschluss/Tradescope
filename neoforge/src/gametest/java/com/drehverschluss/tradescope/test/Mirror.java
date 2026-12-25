@@ -82,6 +82,9 @@ final class Mirror {
     final List<PlaceAnswer> placeAnswers = new ArrayList<>();
     MarketView markets = MarketView.NOTHING;
     com.drehverschluss.tradescope.network.stall.LookList looks;
+    com.drehverschluss.tradescope.network.stall.LookProgress progress;
+    /** Parts of stalls somebody has clicked. */
+    final List<com.drehverschluss.tradescope.network.stall.ControlMoved> moved = new ArrayList<>();
     String disconnected;
 
     Mirror() {
@@ -155,6 +158,8 @@ final class Mirror {
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof StallView now -> stall = now;
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof PlaceAnswer answer -> placeAnswers.add(answer);
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof MarketView now -> markets = now;
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.stall.LookProgress now -> progress = now;
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.stall.ControlMoved now -> moved.add(now);
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.stall.LookList now -> looks = now;
             case ClientboundMerchantOffersPacket offers -> vanilla = offers.getOffers();
             case ClientboundSystemChatPacket message when message.overlay() -> aboveHotbar.add(message.content().getString());

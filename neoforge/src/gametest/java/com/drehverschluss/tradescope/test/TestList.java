@@ -93,6 +93,7 @@ public final class TestList {
         ClearingTests.register();
         LookTests.register();
         ClickTests.register();
+        ControlTests.register();
         ImportTests.register();
         MotionTests.register();
         ConstructionTests.register();

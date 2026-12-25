@@ -7,7 +7,10 @@ import com.drehverschluss.tradescope.client.ClientStall;
 import com.drehverschluss.tradescope.client.stall.StallSign;
 import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
+import com.drehverschluss.tradescope.network.stall.StallRequest.Action;
 import com.drehverschluss.tradescope.network.stall.StallView;
+import com.drehverschluss.tradescope.stall.StallData;
+import com.drehverschluss.tradescope.stall.StallForm;
 import com.drehverschluss.tradescope.stall.StallText;
 import com.drehverschluss.tradescope.stall.StallText.Line;
 import java.util.ArrayList;
@@ -27,7 +30,7 @@ final class StallSetupPage extends StallPage {
     private static final int FIELD_X = 8, FIELD_Y = 31, FIELD_WIDTH = 100, FIELD_HEIGHT = 16, STEP = 18, COLOR_X = 111, COLOR_SIZE = 16;
     private static final int PALETTE_X = 134, PALETTE_Y = 32, PALETTE_STEP = 14, PALETTE_SIZE = 11, COLUMNS = 4;
     private static final int BOLD_Y = 88, BOLD_SIZE = 20, ITALIC_X = PALETTE_X + 28, LOOK_Y = 67, RESET_Y = 85, SAVE_Y = 138, BACK_Y = 159;
-    private static final int PREVIEW_X = 8, PREVIEW_Y = 128, PREVIEW_WIDTH = 188, PREVIEW_HEIGHT = 51, PREVIEW_HEADING = 118;
+    private static final int PREVIEW_X = 8, PREVIEW_Y = 128, PREVIEW_WIDTH = 188, PREVIEW_HEIGHT = 51, PREVIEW_HEADING = 118, USE_X = 108, USE_Y = 111, USE_WIDTH = 88, USE_HEIGHT = 14;
     private static final DyeColor[] PALETTE = {DyeColor.WHITE, DyeColor.LIGHT_GRAY, DyeColor.GRAY, DyeColor.BLACK, DyeColor.RED, DyeColor.ORANGE, DyeColor.YELLOW, DyeColor.LIME,
         DyeColor.GREEN, DyeColor.CYAN, DyeColor.LIGHT_BLUE, DyeColor.BLUE, DyeColor.PURPLE, DyeColor.MAGENTA, DyeColor.PINK, DyeColor.BROWN};
 
@@ -39,7 +42,7 @@ final class StallSetupPage extends StallPage {
     private boolean goesOn;
     private final StallTextField[] fields = new StallTextField[StallText.LINES];
     private final StyledButton[] colors = new StyledButton[StallText.LINES];
-    private StyledButton bold, italic, reset, save;
+    private StyledButton bold, italic, reset, save, use;
 
     StallSetupPage(StallScreen window) {
         super(window);
@@ -96,6 +99,7 @@ final class StallSetupPage extends StallPage {
             for (StallTextField field : fields) field.setValue("");
             if (!isChanged()) draft = null;
         });
+        use = window.button(USE_X, USE_Y, USE_WIDTH, USE_HEIGHT, Component.empty(), () -> ClientStall.ask(window.getMenu(), window.view.data().use() == StallData.Use.EVERYBODY ? Action.USE_OWNER : Action.USE_EVERYBODY, 0));
         save = window.button(StallScreen.SIDE_X, SAVE_Y, StallScreen.SIDE_WIDTH, FIELD_HEIGHT, text("editor.save"), this::save);
         window.button(StallScreen.SIDE_X, BACK_Y, StallScreen.SIDE_WIDTH, FIELD_HEIGHT, text("editor.back"), () -> window.show(false));
     }
@@ -119,10 +123,17 @@ final class StallSetupPage extends StallPage {
         bold.selected = line(selected).bold();
         italic.selected = line(selected).italic();
         reset.active = !written().isEmpty();
+        use.visible = hasControls();
+        use.setMessage(text("stall.use." + window.view.data().use().getSerializedName()));
         boolean changed = isChanged();
         save.active = !window.isBusy();
         save.color = changed ? StyleColor.FIELD_PROBLEM : StyleColor.FIELD_GAIN;
         save.setMessage(text(changed ? "editor.save" : "editor.saved"));
+    }
+
+    /** Only then there is something to set: right now, with this look on this level. */
+    private boolean hasControls() {
+        return !StallForm.tier(Minecraft.getInstance().level.registryAccess(), window.view.data()).controls().isEmpty();
     }
 
     @Override
@@ -205,7 +216,7 @@ final class StallSetupPage extends StallPage {
             graphics.fill(left, top, left + PALETTE_SIZE, top + PALETTE_SIZE, 0xFF000000);
             graphics.fill(left + 1, top + 1, left + PALETTE_SIZE - 1, top + PALETTE_SIZE - 1, shown(PALETTE[i]));
         }
-        window.label(graphics, style, text("stall.window.preview"), 9, PREVIEW_HEADING + window.offsets.headings(), 100);
+        window.label(graphics, style, text("stall.window.preview"), 9, PREVIEW_HEADING + window.offsets.headings(), USE_X - 12);
         preview(graphics, font);
     }
 
@@ -234,6 +245,7 @@ final class StallSetupPage extends StallPage {
         if (ItemWindow.inside(x, y, StallScreen.SIDE_X, LOOK_Y, StallScreen.SIDE_WIDTH, FIELD_HEIGHT)) return List.of(text("look.window.hint.open"));
         if (ItemWindow.inside(x, y, StallScreen.SIDE_X, RESET_Y, StallScreen.SIDE_WIDTH, FIELD_HEIGHT)) return List.of(text("stall.window.hint.text_reset", window.view.data().ownerName()));
         if (ItemWindow.inside(x, y, FIELD_X, FIELD_Y - 12, FIELD_WIDTH, 11)) return List.of(text("stall.window.hint.text"), muted(text("stall.window.hint.text_name")));
+        if (use.visible && ItemWindow.inside(x, y, USE_X, USE_Y, USE_WIDTH, USE_HEIGHT)) return List.of(text("stall.window.hint.use." + window.view.data().use().getSerializedName()), muted(text("stall.window.hint.light")));
         return window.stallHint(x, y);
     }
 }

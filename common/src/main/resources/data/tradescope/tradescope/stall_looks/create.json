@@ -1,0 +1,9 @@
+{
+  "name": "tradescope.look.create",
+  "hint": "tradescope.look.create.hint",
+  "done": "tradescope.look.create.done",
+  "order": 40,
+  "requires": "create",
+  "unlock": { "advancement": "create:*" },
+  "sale": "pfeife"
+}

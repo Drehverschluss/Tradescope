@@ -3,6 +3,7 @@ package com.drehverschluss.tradescope.look;
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.look.Unlock.Way;
 import com.drehverschluss.tradescope.network.stall.LookList;
+import com.drehverschluss.tradescope.network.stall.LookProgress;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.stall.StallList;
 import java.util.ArrayList;
@@ -99,7 +100,9 @@ public final class LookUnlocks extends SavedData {
     }
 
     private static void check(ServerPlayer player) {
+        Map<ResourceLocation, Entry> own = of(player.server).players.getOrDefault(player.getUUID(), Map.of());
         for (Look look : Looks.all()) {
+            if (own.containsKey(look.id())) continue; // has it already, or an operator has taken it away
             Unlock unlock = Looks.unlock(look.id());
             if (unlock != null && unlock.needs().stream().anyMatch(need -> need.isMet(id -> isDone(player, id)))) unlock(player.server, player.getUUID(), look.id(), Way.ADVANCEMENT);
         }
@@ -146,6 +149,23 @@ public final class LookUnlocks extends SavedData {
     private static void send(ServerPlayer player) {
         Set<ResourceLocation> open = Looks.known().stream().map(Look::id).filter(look -> has(player.server, player.getUUID(), look)).collect(Collectors.toSet());
         Services.NETWORK.sendToPlayer(player, new LookList(Looks.known(), open));
+    }
+
+    /** Whoever opens the window of the own stall sees how much is still missing. Counted only then: everywhere else it is enough to know that something is. */
+    public static void showProgress(ServerPlayer player) {
+        List<LookProgress.One> all = new ArrayList<>();
+        for (Look look : Looks.all()) {
+            Unlock unlock = Looks.unlock(look.id());
+            if (unlock == null || has(player.server, player.getUUID(), look.id())) continue;
+            LookProgress.One best = null;
+            for (Unlock.Need need : unlock.needs()) {
+                if (need.any() || need.advancements().size() < 2) continue;
+                LookProgress.One one = new LookProgress.One(look.id(), (int) need.advancements().stream().filter(id -> isDone(player, id)).count(), need.advancements().size());
+                if (best == null || (long) one.done() * best.all() > (long) best.done() * one.all()) best = one;
+            }
+            if (best != null) all.add(best);
+        }
+        Services.NETWORK.sendToPlayer(player, new LookProgress(all));
     }
 
     /** One line in the chat, never above the hotbar. */

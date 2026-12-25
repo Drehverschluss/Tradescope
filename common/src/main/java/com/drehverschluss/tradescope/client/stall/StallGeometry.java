@@ -63,6 +63,8 @@ public final class StallGeometry {
     private final List<Cube> cubes = new ArrayList<>();
     private final List<Construction.Thing> things;
     private float top, topWithFigure;
+    private final Skyline skyline = new Skyline();
+    private final double[][] skylines = new double[4][];
     /** With or without the figure that belongs to the model, and with or without the light: then nothing glows and no fire burns. */
     private record Side(Direction facing, boolean figure, boolean dark) {}
 
@@ -113,12 +115,24 @@ public final class StallGeometry {
         glows = cubes.stream().anyMatch(cube -> cube.glow || cube.flame);
         top = highest(false);
         topWithFigure = highest(true);
+        if (moving != null) skyline.add(moving.skyline);
+        for (Direction facing : Direction.Plane.HORIZONTAL) skylines[facing.get2DDataValue()] = skyline.points(facing);
+    }
+
+    /** What could be in front of the sign: x, y and z of the highest points in blocks, seen from the corner of the main part. */
+    double[] skyline(Direction facing) {
+        return skylines[facing.get2DDataValue()];
     }
 
     private float highest(boolean figure) {
         float highest = 0;
-        for (int part = 0; part < StallSpace.PARTS; part++) for (BakedQuad quad : part(Direction.NORTH, part, figure, false).quads()) for (int vertex = 0; vertex < 4; vertex++)
-            highest = Math.max(highest, (Float.intBitsToFloat(quad.getVertices()[vertex * 8 + 1]) + StallSpace.offset(Direction.NORTH, part).getY()) * 16);
+        for (int part = 0; part < StallSpace.PARTS; part++) for (BakedQuad quad : part(Direction.NORTH, part, figure, false).quads()) for (int vertex = 0; vertex < 4; vertex++) {
+            BlockPos offset = StallSpace.offset(Direction.NORTH, part);
+            Vector3f corner = corner(quad.getVertices(), vertex);
+            float height = (corner.y + offset.getY()) * 16;
+            highest = Math.max(highest, height);
+            skyline.add((corner.x + offset.getX() - 0.5) * 16, height, (corner.z + offset.getZ() - 1) * 16);
+        }
         return highest;
     }
 

@@ -1,0 +1,1 @@
+{ "name": "Create hidden", "order": 211, "requires": "create", "unlock": { "advancement": "create:*", "hidden": true } }

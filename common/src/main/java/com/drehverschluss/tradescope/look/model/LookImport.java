@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.look.model;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.look.Requires;
 import com.drehverschluss.tradescope.look.model.ModelCheck.Findings;
 import com.drehverschluss.tradescope.look.model.Shapes3d.Somebody;
 import com.drehverschluss.tradescope.platform.Services;
@@ -22,10 +23,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -48,6 +51,9 @@ public final class LookImport {
     private static final Gson LINES = new GsonBuilder().disableHtmlEscaping().create(), PRETTY = new GsonBuilder().disableHtmlEscaping().setPrettyPrinting().create();
     /** Set by the client: does the game or a mod have this picture? A dedicated server has no pictures of the game, there nobody can tell (null). */
     public static Function<ResourceLocation, Boolean> pictures = picture -> null;
+
+    /** Is there a mod with this name? Pictures nearly always lie under the name of their mod. A look with some of them needs it. */
+    public static Predicate<String> mods = name -> !name.equals(ResourceLocation.DEFAULT_NAMESPACE) && !name.equals(Constants.MOD_ID) && Services.PLATFORM.isModLoaded(name);
 
     /** Set by the client: is this exactly the picture of the game with this name? */
     public static BiPredicate<ResourceLocation, BufferedImage> original = (picture, image) -> false;
@@ -186,7 +192,7 @@ public final class LookImport {
     private static BlockbenchModel.Picture fromGame(BlockbenchModel.Picture picture) {
         if (picture.game() == null && picture.image() != null) for (String folder : new String[] {"block/", "item/"}) {
             ResourceLocation game = ResourceLocation.tryBuild(ResourceLocation.DEFAULT_NAMESPACE, folder + picture.name());
-            if (game != null && original.test(game, picture.image())) return new BlockbenchModel.Picture(picture.name(), game, picture.image(), picture.uvWidth(), picture.uvHeight());
+            if (game != null && original.test(game, picture.image())) return picture.with(game);
         }
         return picture;
     }
@@ -194,13 +200,13 @@ public final class LookImport {
     // ---------------------------------------------------------------- the pack
 
     /** Everything that is in the pack of a look, by its place in it. Pictures and files. */
-    record Contents(Map<String, String> files, Map<String, BufferedImage> pictures) {}
+    record Contents(Map<String, String> files, Map<String, BufferedImage> pictures, Set<String> mods) {}
 
     /**
      * @param folder of the own pictures. Every look has its own one: several of them can lie in one pack, and those out of the same template have pictures with the same names
      */
     static Contents contents(ResourceLocation id, Map<Integer, BlockbenchModel> models, List<Integer> levels, List<Somebody> who, String folder, Map<String, Map.Entry<String, BufferedImage>> cloths) {
-        ModelConverter.Shared shared = new ModelConverter.Shared(id, folder, new TreeMap<>(), new TreeMap<>(), cloths);
+        ModelConverter.Shared shared = new ModelConverter.Shared(id, folder, new TreeMap<>(), new TreeMap<>(), new TreeMap<>(), new TreeSet<>(), cloths);
         Map<Integer, ModelConverter.Level> made = new LinkedHashMap<>();
         models.forEach((level, model) -> made.put(level, ModelConverter.convert(model, shared, who)));
         Map<String, String> files = new LinkedHashMap<>();
@@ -210,9 +216,10 @@ public final class LookImport {
             files.put("assets/" + id.getNamespace() + "/tradescope/stalls/" + id.getPath() + "_" + level + ".json", lines(one.look()));
             tiers.add(one.form());
         }
-        files.put("data/" + id.getNamespace() + "/tradescope/stall_form/" + id.getPath() + ".json", form(tiers));
+        files.put("data/" + id.getNamespace() + "/tradescope/stall_form/" + id.getPath() + ".json", form(tiers, shared.mods()));
         if (!shared.atlas().isEmpty()) {
             JsonObject atlas = new JsonObject();
+            if (!shared.mods().isEmpty()) atlas.add(Requires.WORD, ModelConverter.words(shared.mods()));
             JsonArray sources = new JsonArray();
             shared.atlas().values().forEach(sources::add);
             atlas.add("sources", sources);
@@ -220,12 +227,15 @@ public final class LookImport {
         }
         Map<String, BufferedImage> pictures = new LinkedHashMap<>();
         shared.pictures().forEach((name, image) -> pictures.put("assets/" + id.getNamespace() + "/textures/" + folder + name + ".png", image));
-        return new Contents(files, pictures);
+        shared.frames().forEach((name, time) -> files.put("assets/" + id.getNamespace() + "/textures/" + folder + name + ".png.mcmeta", "{\"animation\": {\"frametime\": " + time + "}}\n"));
+        return new Contents(files, pictures, shared.mods());
     }
 
     /** One part of the model in every line, so somebody can read it and change a word. */
     private static String lines(JsonObject look) {
-        StringBuilder text = new StringBuilder("{\n  \"textures\": ").append(LINES.toJson(look.get("textures")));
+        StringBuilder text = new StringBuilder("{\n");
+        if (look.has(Requires.WORD)) text.append("  \"requires\": ").append(LINES.toJson(look.get(Requires.WORD))).append(",\n");
+        text.append("  \"textures\": ").append(LINES.toJson(look.get("textures")));
         rows(text, "elements", "  ", look.getAsJsonArray("elements"), LINES::toJson);
         if (look.has("moving")) rows(text, "moving", "  ", look.getAsJsonArray("moving"), one -> group(one.getAsJsonObject(), "    "));
         if (look.has("animations")) rows(text, "animations", "  ", look.getAsJsonArray("animations"), one -> animation(one.getAsJsonObject()));
@@ -250,15 +260,16 @@ public final class LookImport {
     private static String animation(JsonObject animation) {
         List<String> groups = animation.getAsJsonObject("parts").entrySet().stream().map(group -> "      " + LINES.toJson(group.getKey()) + ": {\n"
             + String.join(",\n", group.getValue().getAsJsonObject().entrySet().stream().map(curve -> "        " + LINES.toJson(curve.getKey()) + ": " + LINES.toJson(curve.getValue())).toList()) + "\n      }").toList();
-        return "{" + fields(animation, "name", "loop", "length") + ", \"parts\": {\n" + String.join(",\n", groups) + "\n    }}";
+        List<String> fields = Stream.of("name", "loop", "length", "tempo", "sounds").filter(animation::has).toList();
+        return "{" + fields(animation, fields.toArray(String[]::new)) + ", \"parts\": {" + (groups.isEmpty() ? "" : "\n" + String.join(",\n", groups) + "\n    ") + "}}";
     }
 
     private static String fields(JsonObject json, String... names) {
         return String.join(", ", Stream.of(names).map(name -> "\"" + name + "\": " + LINES.toJson(json.get(name))).toList());
     }
 
-    private static String form(JsonArray tiers) {
-        StringBuilder text = new StringBuilder("{\n  \"tiers\": [\n");
+    private static String form(JsonArray tiers, Set<String> mods) {
+        StringBuilder text = new StringBuilder("{\n").append(mods.isEmpty() ? "" : "  \"requires\": " + LINES.toJson(ModelConverter.words(mods)) + ",\n").append("  \"tiers\": [\n");
         for (int i = 0; i < tiers.size(); i++) {
             List<String> lines = tiers.get(i).getAsJsonObject().entrySet().stream().map(one -> "      \"" + one.getKey() + "\": " + LINES.toJson(one.getValue())).toList();
             text.append("    {\n").append(String.join(",\n", lines)).append(i + 1 < tiers.size() ? "\n    },\n" : "\n    }\n");
@@ -283,6 +294,7 @@ public final class LookImport {
         json.addProperty("hint", "There from the beginning");
         json.addProperty("order", 100);
         json.addProperty("unlock", "always");
+        if (!contents.mods.isEmpty()) json.add(Requires.WORD, ModelConverter.words(contents.mods));
         write(look, PRETTY.toJson(json) + "\n");
     }
 

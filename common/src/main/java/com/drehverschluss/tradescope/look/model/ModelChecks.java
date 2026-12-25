@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.look.model;
 
 import com.drehverschluss.tradescope.look.model.BlockbenchModel.Animated;
+import com.drehverschluss.tradescope.look.model.BlockbenchModel.Click;
 import com.drehverschluss.tradescope.look.model.BlockbenchModel.Cube;
 import com.drehverschluss.tradescope.look.model.BlockbenchModel.Face;
 import com.drehverschluss.tradescope.look.model.BlockbenchModel.Group;
@@ -20,9 +21,7 @@ import net.minecraft.network.chat.Component;
 
 /** Whether a model can become a stall. */
 final class ModelChecks {
-    static final List<ModelCheck> ALL = List.of(ModelChecks::content, ModelChecks::groups, ModelChecks::moving, ModelChecks::animations, ModelChecks::motion, ModelChecks::parts, ModelChecks::room, ModelChecks::pictures, ModelChecks::lamps, ModelChecks::figure);
-    /** Belong to parts that can be clicked, which come with a later version. In both languages. */
-    private static final Set<String> LATER_BEGIN = Set.of("klick_", "click_"), LATER_END = Set.of("_lauf", "_an", "_aus", "_zwischendurch", "_run", "_on", "_off", "_sometimes");
+    static final List<ModelCheck> ALL = List.of(ModelChecks::content, ModelChecks::groups, ModelChecks::moving, ModelChecks::clicks, ModelChecks::animations, ModelChecks::motion, ModelChecks::parts, ModelChecks::room, ModelChecks::pictures, ModelChecks::lamps, ModelChecks::figure);
     /** While it moves, a part may stick out so far to every side: the tips of the wings of the dragon do. At rest the same goes as for all other parts. */
     private static final double MOVED_BEYOND = 3;
     /** Every so many seconds is looked at, but not more often than this in one animation. */
@@ -39,7 +38,6 @@ final class ModelChecks {
 
     private static void groups(ModelCheck.Subject subject, ModelCheck.Findings findings) {
         for (Group group : subject.model().everyGroup) {
-            if (Groups.isNotYet(group.name())) findings.problem("not_yet", group.name());
             if (group.rotation()[0] != 0 || group.rotation()[1] != 0 || group.rotation()[2] != 0) findings.problem("group_turned", group.name());
         }
     }
@@ -51,6 +49,38 @@ final class ModelChecks {
         for (Moving group : subject.model().moving) if (!Groups.isDrawn(group.top())) findings.problem("moving_inside", group.name(), group.top());
     }
 
+    /** A place to click needs something that happens, and the other way round. */
+    private static void clicks(ModelCheck.Subject subject, ModelCheck.Findings findings) {
+        BlockbenchModel model = subject.model();
+        Set<String> places = new TreeSet<>(), known = new TreeSet<>();
+        for (Animated animation : model.animations) if (MotionFile.name(animation.name()) != null) known.add(MotionFile.name(animation.name()).real());
+        for (Click click : model.clicks) {
+            if (click.part().isEmpty()) {
+                findings.problem("click_name", click.name());
+                continue;
+            }
+            places.add(click.part());
+            if (click.inMoving()) findings.problem("click_moves", click.name());
+            if (click.rotation()[0] != 0 || click.rotation()[1] != 0 || click.rotation()[2] != 0) findings.problem("group_turned", click.name());
+            if (!known.contains(click.part() + Motion.ON) && !known.contains(click.part() + Motion.OFF)) findings.problem("click_alone", click.name(), click.part());
+            if (click.cubes().stream().noneMatch(cube -> cube.type().equals("cube"))) findings.problem("click_empty", click.name());
+            for (Cube cube : click.cubes()) {
+                if (!cube.type().equals("cube")) continue;
+                if (axes(cube) > 0) findings.problem("click_turned", ModelCheck.part(cube));
+                else for (int axis = 0; axis < 3; axis++) for (int end = 0; end < 2; end++) { // nobody can hit it outside of the blocks of the stall, so not even a little
+                    double beyond = end == 0 ? Shapes3d.ROOM[axis][0] - cube.from()[axis] : cube.to()[axis] - Shapes3d.ROOM[axis][1];
+                    if (beyond > 1e-9) findings.problem("click_beyond", click.name(), ModelCheck.exact(beyond), Component.translatable("tradescope.look.import.side." + BEYOND[axis][end]));
+                }
+            }
+        }
+        for (Animated animation : model.animations) {
+            MotionFile.Name name = MotionFile.name(animation.name());
+            if (name == null || name.part() == null) continue;
+            if (!places.contains(name.part())) findings.problem("click_missing", animation.name(), name.part());
+            if (name.what().equals(Motion.OFF) && !known.contains(name.part() + Motion.ON)) findings.problem("off_without_on", animation.name(), name.part());
+        }
+    }
+
     /** Whatever the game would play in another way than Blockbench is said here, so nobody gets something that silently looks wrong. */
     private static void animations(ModelCheck.Subject subject, ModelCheck.Findings findings) {
         BlockbenchModel model = subject.model();
@@ -59,26 +89,37 @@ final class ModelChecks {
         Set<String> seen = new TreeSet<>();
         for (Animated animation : model.animations) {
             String name = animation.name();
-            if (LATER_BEGIN.stream().anyMatch(name::startsWith) || LATER_END.stream().anyMatch(name::endsWith)) {
-                findings.problem("animation_later", name);
-                continue;
-            }
-            if (!MotionFile.NAMES.containsKey(name)) {
+            MotionFile.Name real = MotionFile.name(name);
+            if (real == null) {
                 findings.problem("animation_name", name);
                 continue;
             }
-            if (!seen.add(MotionFile.NAMES.get(name))) findings.problem("animation_twice", name);
+            if (!seen.add(real.real())) findings.problem("animation_twice", name);
             if (animation.override()) findings.problem("animation_override", name);
             if (animation.formula() != null) findings.problem("animation_formula", name, animation.formula());
             if (!animation.tracks().isEmpty() && !(animation.length() > 0 && animation.length() <= 3600)) findings.problem("animation_length", name);
-            for (Track track : animation.tracks()) track(model, name, track, findings);
+            for (Track track : animation.tracks()) {
+                if (!track.type().equals("effect")) track(model, name, track, findings);
+                else if (real.isClick()) effects(name, track, findings);
+                else findings.problem("animation_effects", name);
+            }
+        }
+    }
+
+    private static void effects(String animation, Track track, ModelCheck.Findings findings) {
+        for (Key key : track.keys()) {
+            String second = ModelCheck.exact(key.time());
+            if (!key.channel().equals(Effects.TEMPO) && !key.channel().equals(Effects.SOUND)) findings.problem("effect_other", animation, second);
+            else for (String said : key.said()) {
+                if (key.channel().equals(Effects.TEMPO) && Effects.command(said) == null) findings.problem("effect_command", animation, second, said, Effects.COMMAND);
+                if (key.channel().equals(Effects.SOUND) && Effects.sound(said) == null) findings.problem("effect_sound", animation, second, said);
+            }
         }
     }
 
     private static void track(BlockbenchModel model, String animation, Track track, ModelCheck.Findings findings) {
         var part = model.partsById.get(track.target());
-        if (track.type().equals("effect")) findings.problem("animation_effects", animation);
-        else if (track.type().equals("null_object") || part != null && (part.getValue().equals("null_object") || part.getValue().equals("locator"))) findings.problem("animation_ik", animation, track.name());
+        if (track.type().equals("null_object") || part != null && (part.getValue().equals("null_object") || part.getValue().equals("locator"))) findings.problem("animation_ik", animation, track.name());
         else if (part != null) findings.problem("animation_part", animation, part.getKey());
         else if (model.otherGroups.containsKey(track.target())) findings.problem("animation_group", animation, model.otherGroups.get(track.target()));
         else if (model.movingById.containsKey(track.target())) {
@@ -109,13 +150,18 @@ final class ModelChecks {
         }
         Pose rest = new Pose(motion).rest().finish(), pose = new Pose(motion);
         for (Motion.Animation animation : motion.animations().values()) {
-            String name = subject.model().animations.stream().map(Animated::name).filter(one -> animation.name().equals(MotionFile.NAMES.get(one))).findFirst().orElse(animation.name());
+            String name = subject.model().animations.stream().map(Animated::name).filter(one -> MotionFile.name(one) != null && animation.name().equals(MotionFile.name(one).real())).findFirst().orElse(animation.name());
+            if (groups.stream().noneMatch(group -> animation.moves(groups.indexOf(group)))) continue;
+            // A switch ends as it stands switched off, and begins there again
+            Motion.Animation off = animation.name().endsWith(Motion.ON) ? motion.animation(animation.name().substring(0, animation.name().length() - Motion.ON.length()) + Motion.OFF) : null;
+            Pose begin = off == null ? rest : new Pose(motion).rest().add(off, off.length()).finish();
+            boolean stays = animation.name().endsWith(Motion.OFF);
             int steps = Math.clamp((long) Math.ceil(animation.length() / STEP), 1, MOST_STEPS);
             for (int number = 0; number < groups.size(); number++) reach(groups.get(number), number, name, animation, steps, rest, pose, findings);
             Pose first = new Pose(motion).rest().add(animation, 0).finish(), last = new Pose(motion).rest().add(animation, animation.length() - 1e-9).finish();
             for (int number = 0; number < groups.size(); number++) {
-                if (!moves(groups, number, animation)) continue;
-                boolean jumps = animation.loop() ? differ(first, last, number) : differ(rest, first, number) || differ(rest, last, number);
+                if (!moves(groups, number, animation) && (off == null || !moves(groups, number, off))) continue;
+                boolean jumps = animation.loop() ? differ(first, last, number) : differ(begin, first, number) || !stays && differ(rest, last, number);
                 if (jumps) findings.note(animation.loop() ? "jumps_loop" : "jumps_once", name, groups.get(number).name());
             }
         }
@@ -128,6 +174,7 @@ final class ModelChecks {
 
     /** How far away from its other place a point beside the pivot is. */
     private static boolean differ(Pose a, Pose b, int part) {
+        if (Math.abs(Places.volume(a.places, part * Places.SIZE)) < 1e-6 && Math.abs(Places.volume(b.places, part * Places.SIZE)) < 1e-6) return false; // nobody sees something as large as nothing
         double[] pivot = a.pivot(part);
         for (int axis = 0; axis < 3; axis++) {
             double[] one = a.of(part, pivot[0] + (axis == 0 ? 8 : 0), pivot[1] + (axis == 1 ? 8 : 0), pivot[2] + (axis == 2 ? 8 : 0)), other = b.of(part, pivot[0] + (axis == 0 ? 8 : 0), pivot[1] + (axis == 1 ? 8 : 0), pivot[2] + (axis == 2 ? 8 : 0));
@@ -229,7 +276,11 @@ final class ModelChecks {
                 Boolean there = subject.pictures().apply(picture.game());
                 unknown |= there == null;
                 if (there != null && !there) findings.problem("unknown_picture", picture.game().toString());
-            } else if (picture.image() != null && picture.image().getHeight() > picture.image().getWidth() && picture.uvHeight() <= picture.uvWidth()) findings.problem("moving_picture", picture.name());
+            } else if (picture.hasFrames()) {
+                double high = picture.frameHeight();
+                if (high < 1 || high != Math.rint(high) || picture.image().getHeight() % high != 0) findings.problem("moving_picture", picture.name(), picture.image().getWidth(), picture.image().getHeight());
+                if (!picture.order().isEmpty()) findings.problem("moving_picture_order", picture.name());
+            }
         }
         if (unknown) findings.note("not_checked");
     }

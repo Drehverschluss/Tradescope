@@ -1,18 +1,23 @@
 package com.drehverschluss.tradescope.look.model;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.look.Requires;
+import com.drehverschluss.tradescope.look.model.BlockbenchModel.Click;
 import com.drehverschluss.tradescope.look.model.BlockbenchModel.Cube;
 import com.drehverschluss.tradescope.look.model.BlockbenchModel.Face;
 import com.drehverschluss.tradescope.look.model.BlockbenchModel.Group;
 import com.drehverschluss.tradescope.look.model.BlockbenchModel.Moving;
 import com.drehverschluss.tradescope.look.model.BlockbenchModel.Picture;
+import com.drehverschluss.tradescope.look.motion.Motion;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import java.awt.image.BufferedImage;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,6 +28,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import javax.annotation.Nullable;
 import net.minecraft.resources.ResourceLocation;
 
@@ -49,9 +55,10 @@ final class ModelConverter {
      * What several levels have in common.
      *
      * @param folder of the own pictures, @param pictures by their name in it, @param atlas pictures that are not in the atlas for blocks by themselves
+     * @param frames how many ticks a frame is shown, for own pictures with several of them, @param mods those the pictures of others come from
      * @param cloths   drawings on a cloth of the game: by the name of the picture the cloth and how it looks. Only the drawing is taken along then
      */
-    record Shared(ResourceLocation id, String folder, Map<String, BufferedImage> pictures, Map<ResourceLocation, JsonObject> atlas, Map<String, Map.Entry<String, BufferedImage>> cloths) {}
+    record Shared(ResourceLocation id, String folder, Map<String, BufferedImage> pictures, Map<ResourceLocation, JsonObject> atlas, Map<String, Integer> frames, Set<String> mods, Map<String, Map.Entry<String, BufferedImage>> cloths) {}
 
     /** @param look a file in tradescope/stalls, @param form one level of a file in tradescope/stall_form */
     record Level(JsonObject look, JsonObject form) {}
@@ -64,6 +71,7 @@ final class ModelConverter {
     private final Map<Integer, Used> known = new HashMap<>();
     private final TreeMap<String, String> textures = new TreeMap<>();
     private final Set<String> clear = new HashSet<>();
+    private final TreeSet<String> mods = new TreeSet<>();
 
     private ModelConverter(BlockbenchModel model, Shared shared, List<Shapes3d.Somebody> who) {
         this.model = model;
@@ -186,6 +194,7 @@ final class ModelConverter {
             if (element.getAsJsonObject("faces").entrySet().stream().anyMatch(face -> clear.contains(face.getValue().getAsJsonObject().get("texture").getAsString()))) element.addProperty("cutout", true);
         }
         JsonObject look = new JsonObject(), names = new JsonObject();
+        if (!mods.isEmpty()) look.add(Requires.WORD, words(mods));
         textures.forEach(names::addProperty);
         look.add("textures", names);
         JsonArray still = new JsonArray();
@@ -209,7 +218,36 @@ final class ModelConverter {
         form.add("loose_boxes", boxes(Shapes3d.collision(light)));
         form.add("outline", boxes(Shapes3d.outline(counter, posts)));
         if (!figure.isEmpty()) form.add("figure_boxes", boxes(Shapes3d.collision(figure)));
+        JsonObject controls = controls(animations);
+        if (controls.size() > 0) form.add("controls", controls);
         return new Level(look, form);
+    }
+
+    static JsonArray words(Collection<String> words) {
+        JsonArray array = new JsonArray();
+        words.forEach(array::add);
+        return array;
+    }
+
+    /** What both sides know about the parts somebody can click. */
+    private JsonObject controls(JsonArray animations) {
+        JsonObject controls = new JsonObject();
+        for (Click click : model.clicks) {
+            JsonObject control = controls.has(click.part()) ? controls.getAsJsonObject(click.part()) : new JsonObject();
+            JsonArray boxes = control.has("boxes") ? control.getAsJsonArray("boxes") : new JsonArray();
+            for (Cube cube : click.cubes()) if (cube.type().equals("cube")) boxes.add(numbers(cube.from()[0], cube.from()[1], cube.from()[2], cube.to()[0], cube.to()[1], cube.to()[2]));
+            control.add("boxes", boxes);
+            for (JsonElement one : animations) {
+                JsonObject animation = one.getAsJsonObject();
+                String name = animation.get("name").getAsString();
+                if (name.equals(click.part() + Motion.ON)) {
+                    control.add("on", animation.get("length"));
+                    control.addProperty("moves", animation.getAsJsonObject("parts").size() > 0);
+                } else if (name.equals(click.part() + Motion.OFF)) control.add("off", animation.get("length"));
+            }
+            controls.add(click.part(), control);
+        }
+        return controls;
     }
 
     /** A group that moves, with everything in it. @param all gets its faces too, to look at their pictures later */
@@ -410,6 +448,10 @@ final class ModelConverter {
         if (picture.game() != null) {
             ResourceLocation game = picture.game();
             String id = game.toString();
+            if (LookImport.mods.test(game.getNamespace())) {
+                mods.add(game.getNamespace());
+                shared.mods.add(game.getNamespace());
+            }
             // Everything else lies outside of the atlas for blocks. It comes in under a name of its own, from the game itself and never from a resource pack.
             if (!game.getPath().startsWith("block/") && !game.getPath().startsWith("item/")) {
                 boolean vanilla = game.getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE);
@@ -430,24 +472,25 @@ final class ModelConverter {
             return new Used(key, picture.uvWidth(), picture.uvHeight());
         }
         if (shared.cloths.containsKey(picture.name())) image = withoutCloth(image, shared.cloths.get(picture.name()).getValue());
-        // Into the next square, otherwise the game warns about it at every start
-        int size = 16;
-        while (size < Math.max(image.getWidth(), image.getHeight())) size *= 2;
-        BufferedImage boxed = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-        for (int x = 0; x < image.getWidth(); x++) for (int y = 0; y < image.getHeight(); y++) boxed.setRGB(x, y, image.getRGB(x, y));
-        String name = own(picture.name(), boxed);
+        // Into the next square, otherwise the game warns about it at every start. Of a picture that moves every frame by itself
+        int size = 16, high = (int) picture.frameHeight(), count = image.getHeight() / high;
+        while (size < Math.max(image.getWidth(), high)) size *= 2;
+        BufferedImage boxed = new BufferedImage(size, size * count, BufferedImage.TYPE_INT_ARGB);
+        for (int x = 0; x < image.getWidth(); x++) for (int y = 0; y < image.getHeight(); y++) boxed.setRGB(x, y / high * size + y % high, image.getRGB(x, y));
+        String name = own(picture.name(), boxed, count > 1 ? picture.frameTime() : 0);
         String key = key(name, shared.id.getNamespace() + ":" + shared.folder + name);
         if (hasClearPixels(boxed)) clear.add(key);
-        return new Used(key, picture.uvWidth() * size / image.getWidth(), picture.uvHeight() * size / image.getHeight());
+        return new Used(key, picture.uvWidth() * size / image.getWidth(), picture.uvHeight() * size / high);
     }
 
     /** The same picture under the same name for all levels, another one with this name gets another. Names of files only have small letters. */
-    private String own(String wanted, BufferedImage image) {
+    private String own(String wanted, BufferedImage image, int frameTime) {
         String plain = wanted.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]+", "_");
         for (int i = 1; ; i++) {
             String name = i == 1 ? plain : plain + "_" + i;
             BufferedImage there = shared.pictures.putIfAbsent(name, image);
-            if (there == null || same(there, image)) return name;
+            if (there == null && frameTime > 0) shared.frames.put(name, frameTime);
+            if (there == null || same(there, image) && shared.frames.getOrDefault(name, 0) == frameTime) return name;
         }
     }
 

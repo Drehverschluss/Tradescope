@@ -1,9 +1,13 @@
 package com.drehverschluss.tradescope.client.stall;
 
 import com.drehverschluss.tradescope.client.ClientServices;
+import com.drehverschluss.tradescope.look.motion.Motion;
 import com.drehverschluss.tradescope.look.motion.MotionClock;
+import com.drehverschluss.tradescope.network.stall.ControlMoved;
+import com.drehverschluss.tradescope.stall.ControlLog;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallEntity;
+import com.drehverschluss.tradescope.stall.StallForm;
 import com.drehverschluss.tradescope.stall.StallSpace;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -17,6 +21,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
 /**
@@ -30,12 +35,28 @@ public final class StallMotions {
         private final MotionClock clock;
         private final int[] lights;
         private long litAt = Long.MIN_VALUE;
+        private final ControlLog controls;
+        /** How much of what is in there has been shown. */
+        private int seen;
 
-        State(MovingParts parts, BlockPos pos) {
+        /** @param controls of the stall, never the stall itself: it would stay in memory */
+        State(MovingParts parts, BlockPos pos, ControlLog controls) {
             this.parts = parts;
+            this.controls = controls;
             // A random number of its own for every place, also for places beside each other
-            clock = new MotionClock(parts.motion, parts.pause(), new SplittableRandom(pos.asLong()).nextDouble(), new SplittableRandom());
+            clock = new MotionClock(parts.motion, parts.pause(), new SplittableRandom(pos.asLong()).nextDouble(), new SplittableRandom(), controls::isOn);
             lights = new int[parts.places.length];
+        }
+
+        /** After its clock: what was clicked since the last picture. A stall nobody has drawn yet joins in where it is by now. @param near otherwise it only stands as it is in the end */
+        private void clicked(double now, boolean near) {
+            if (seen == controls.count()) return;
+            controls.moved().forEach((name, moved) -> {
+                if (moved.number() <= seen) return;
+                if (moved.atOnce() || !near) clock.jump(name, moved.on());
+                else clock.click(name, moved.on(), Math.max(0, now - moved.at()));
+            });
+            seen = controls.count();
         }
     }
 
@@ -61,6 +82,7 @@ public final class StallMotions {
         looks++;
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level != null && !minecraft.isPaused() && minecraft.level.tickRateManager().runsNormally()) ticks++;
+        StallSounds.tick(now(0));
     }
 
     /** In seconds. */
@@ -76,12 +98,24 @@ public final class StallMotions {
     /** @param anew it begins somewhere else than the one that is known */
     static State state(StallEntity stall, MovingParts parts, boolean anew) {
         State state = STATES.get(stall);
-        return anew || state == null || state.parts != parts ? new State(parts, stall.getBlockPos()) : state;
+        return anew || state == null || state.parts != parts ? new State(parts, stall.getBlockPos(), stall.controls()) : state;
     }
 
     /** From now on this stall goes on with it. */
     static void keep(StallEntity stall, State state) {
         STATES.put(stall, state);
+    }
+
+    /** Somebody has clicked a part of a stall. It is heard and remembered whether the stall is in the picture or not. */
+    public static void receive(ControlMoved moved) {
+        Level level = Minecraft.getInstance().level;
+        if (level == null || !(level.getBlockEntity(moved.main()) instanceof StallEntity stall)) return;
+        StallForm.Control control = stall.tier().controls().get(moved.control());
+        if (control == null) return;
+        stall.controls().happened(moved.control(), moved.on(), control.isSwitch(), now(0));
+        MovingParts parts = of(stall);
+        Motion.Control motion = parts == null ? null : parts.motion.controls().get(moved.control());
+        if (motion != null && (moved.on() || motion.isSwitch())) StallSounds.play(stall, moved.control(), (moved.on() ? motion.on() : motion.off()).sounds(), now(0));
     }
 
     /** What moves at this stall, null if nothing does. */
@@ -96,7 +130,7 @@ public final class StallMotions {
         MovingParts parts = of(stall);
         if (parts == null || stall.getLevel() == null) return;
         State state = STATES.get(stall);
-        if (state == null || state.parts != parts) STATES.put(stall, state = new State(parts, stall.getBlockPos()));
+        if (state == null || state.parts != parts) STATES.put(stall, state = new State(parts, stall.getBlockPos(), stall.controls()));
         VertexConsumer solid = buffers.getBuffer(ClientServices.CLIENT.movingLayer(false)), cutout = buffers.getBuffer(ClientServices.CLIENT.movingLayer(true));
         draw(state, stall.getLevel(), stall.getBlockPos(), stall.facing(), stall.look().data(), distance, true, partialTick, pose.last().pose(), solid, cutout, null);
     }
@@ -105,11 +139,17 @@ public final class StallMotions {
     static void draw(State state, Level level, BlockPos main, Direction facing, StallData data, double distance, boolean runs, float partialTick, Matrix4f place, VertexConsumer solid, VertexConsumer cutout, @Nullable MovingParts.Growth growth) {
         MovingParts parts = state.parts;
         int most = ClientServices.CLIENT.stallMotionDistance();
-        if (runs) state.clock.tick(now(partialTick), distance <= most);
-        if (most == 0) parts.pose().rest().finish();
+        boolean near = most > 0 && distance <= most;
+        state.clock.tick(now(partialTick), runs && near); // a click counts at once, also while the stall is still growing
+        state.clicked(now(partialTick), near);
+        if (most == 0) state.clock.still(parts.pose());
         else state.clock.pose(parts.pose());
         parts.keepMoving();
-        parts.draw(solid, cutout, TO_WORLD[facing.get2DDataValue()], place, shades(level, facing), data.keeper() == StallData.Keeper.MERCHANT, data.light() == StallData.Light.OFF, lights(state, level, main, facing), growth);
+        // Usually everything is counted from the camera. Not in the windows of other mods, and a shadow shows what the player does not see
+        Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        boolean fromEye = Math.abs(place.m30() + eye.x - main.getX()) < 0.05 && Math.abs(place.m31() + eye.y - main.getY()) < 0.05 && Math.abs(place.m32() + eye.z - main.getZ()) < 0.05
+            && place.m00() > 0.99F && place.m11() > 0.99F && place.m22() > 0.99F && !ShaderBlocks.mayBeShadow();
+        parts.draw(solid, cutout, TO_WORLD[facing.get2DDataValue()], place, shades(level, facing), data.keeper() == StallData.Keeper.MERCHANT, data.light() == StallData.Light.OFF, lights(state, level, main, facing), growth, fromEye);
     }
 
     private static MovingParts.Shades shades(Level level, Direction wanted) {

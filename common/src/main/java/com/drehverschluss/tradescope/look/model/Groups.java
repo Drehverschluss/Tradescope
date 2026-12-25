@@ -14,8 +14,8 @@ final class Groups {
     private static final Set<String> LOOSE = Set.of("deko", "teller", "wimpel", "fahne", "banner", "maiskette", "trocknen", "wuerste", "schinken_klein", "netz", "seile", "schnur", "leder", "garn", "rollen", "pfeile", "helm", "hackbeil", "waage",
         "lesezeichen", "umhang", "grubenlampen", "glocke", "braustand", "wappen", "schild", "behang", "himmelstuch", "endstab", "kristall", "chorus", "rosen",
         "deco", "flags", "garlands", "signs", "hanging", "emblem", "plants");
-    /** Come with a later version, so nobody gets something that silently stands still. */
-    private static final Set<String> NOT_YET = Set.of("klick_", "click_");
+    /** Where somebody can click the part whose name comes behind it. */
+    private static final Set<String> CLICK = Set.of("klick_", "click_");
     private static final Set<String> MOVING = Set.of("bewegt_", "animated_");
 
     private Groups() {}
@@ -44,7 +44,8 @@ final class Groups {
         return MOVING.stream().anyMatch(group::startsWith);
     }
 
-    static boolean isNotYet(String group) {
-        return NOT_YET.stream().anyMatch(group::startsWith);
+    /** Nothing in it is ever drawn, and it stops nobody. */
+    static boolean isClick(String group) {
+        return CLICK.stream().anyMatch(group::startsWith);
     }
 }

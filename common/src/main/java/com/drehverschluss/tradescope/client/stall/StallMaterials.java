@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.client.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.look.Requires;
 import com.drehverschluss.tradescope.look.motion.MotionClock;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallForm;
@@ -55,7 +56,9 @@ public final class StallMaterials {
         for (Map.Entry<ResourceLocation, Resource> found : FILES.listMatchingResources(packs).entrySet()) {
             ResourceLocation look = FILES.fileToId(found.getKey());
             try {
-                JsonObject file = read(found.getValue()), parts = read(packs.getResourceOrThrow(PARTS));
+                JsonObject file = read(found.getValue());
+                if (!Requires.areThere(file)) continue;
+                JsonObject parts = read(packs.getResourceOrThrow(PARTS));
                 pause(look, file, stalls);
                 for (int tier = 1; tier <= StallData.TIERS; tier++) {
                     ResourceLocation id = look.withSuffix("_" + tier);
@@ -110,7 +113,7 @@ public final class StallMaterials {
     private static void add(ResourceLocation look, JsonObject json, Map<String, String> materials, int tier) {
         for (Map.Entry<String, JsonElement> one : json.entrySet()) {
             String name = one.getKey();
-            if (name.equals(LEVELS) || name.equals(MASTER) || name.equals(PAUSE) || name.startsWith("_")) continue;
+            if (name.equals(LEVELS) || name.equals(MASTER) || name.equals(PAUSE) || name.equals(Requires.WORD) || name.startsWith("_")) continue;
             if (MATERIALS.contains(name) || name.equals(LANTERN)) materials.put(name, GsonHelper.convertToString(one.getValue(), name));
             else if (tier == 1) Constants.LOG.warn("The materials of the look {}: \"{}\" is unknown and does nothing", look, name);
         }

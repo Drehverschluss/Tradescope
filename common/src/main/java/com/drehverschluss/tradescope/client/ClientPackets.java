@@ -1,10 +1,13 @@
 package com.drehverschluss.tradescope.client;
 
+import com.drehverschluss.tradescope.client.stall.StallMotions;
 import com.drehverschluss.tradescope.network.EditorAnswer;
 import com.drehverschluss.tradescope.network.LockedSlots;
 import com.drehverschluss.tradescope.network.SomebodyWaits;
 import com.drehverschluss.tradescope.network.TraderState;
+import com.drehverschluss.tradescope.network.stall.ControlMoved;
 import com.drehverschluss.tradescope.network.stall.LookList;
+import com.drehverschluss.tradescope.network.stall.LookProgress;
 import com.drehverschluss.tradescope.network.stall.StallGoods;
 import com.drehverschluss.tradescope.network.market.MarketView;
 import com.drehverschluss.tradescope.network.market.PlaceAnswer;
@@ -26,9 +29,11 @@ public final class ClientPackets {
             case TraderState state -> ClientTrading.receive(state);
             case EditorAnswer answer -> ClientEditing.receive(answer);
             case LookList looks -> ClientLooks.receive(looks);
+            case LookProgress progress -> ClientLooks.receive(progress);
             case StallItem item -> ClientStall.receive(item);
             case StallGoods goods -> ClientStall.receive(goods);
             case StallView view -> ClientStall.receive(view);
+            case ControlMoved moved -> StallMotions.receive(moved);
             case LockedSlots locked -> ClientBoxes.receive(locked);
             case MarketView view -> ClientMarkets.receive(view);
             case PlaceAnswer answer -> ClientMarkets.receive(answer);

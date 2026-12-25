@@ -440,10 +440,33 @@ final class StallClientTests {
         clickAt(() -> new int[] {238, 93}, 0); // text back
         press(SAVE_TEXT);
         s.act("empty again", () -> s.check("the usual text again", server(player -> stall(player).look().data().text().isEmpty())));
+        // Who may click levers and cranks: only at a stall that has some
+        Supplier<Object> button = () -> ((AbstractWidget) Mods.get(Mods.get(MC.screen, "setup"), "use")).visible;
+        see("nothing to set at a market stall", button, false);
+        if (Mods.loaded("create")) partsToClick(button);
         press(TAKE_DOWN);
         s.step("yes", () -> ((AbstractWidget) ((List<?>) Mods.call(Mods.get(MC.screen, "dialog"), "buttons")).getFirst()).onClick(0, 0), () -> MC.screen == null);
         s.act("taken down", () -> s.check("one stall in the inventory", server(player -> stall(player) == null && player.getInventory().countItem(Stalls.item) == 1)));
         noGhosts("taking down");
+    }
+
+    /** Only with the look of Create: the looks for tests are not there in tests with a window. */
+    private static void partsToClick(Supplier<Object> button) {
+        for (String name : new String[] {"create", null}) {
+            onServer("another look", player -> {
+                if (name != null) com.drehverschluss.tradescope.look.LookUnlocks.unlock(player.server, player.getUUID(), LookTests.own(name), com.drehverschluss.tradescope.look.Unlock.Way.COMMAND);
+                stall(player).setData(stall(player).look().data().withLook(java.util.Optional.ofNullable(name).map(LookTests::own)));
+            });
+            s.step("the window again", () -> MC.player.closeContainer(), () -> MC.screen == null); // it does not hear of what is changed past it
+            s.pause(20);
+            open();
+            press(SET_UP);
+            see("something to set: " + name, button, name != null);
+            for (StallData.Use use : name == null ? new StallData.Use[0] : new StallData.Use[] {StallData.Use.OWNER, StallData.Use.EVERYBODY}) {
+                press(() -> new int[] {150, 118});
+                see("who may click", () -> server(player -> stall(player).look().data().use()), use);
+            }
+        }
     }
 
     // ---------------------------------------------------------------- how it looks

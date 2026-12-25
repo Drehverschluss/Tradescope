@@ -65,7 +65,7 @@ public final class LookCommand {
         ResourceLocation id = ResourceLocationArgument.getId(context, "look");
         Look look = Looks.get(id);
         if (look == null && id.getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE)) look = Looks.get(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, id.getPath()));
-        if (look == null) throw UNKNOWN.create(id);
+        if (look == null || Looks.missesMod(look.id())) throw UNKNOWN.create(id);
         return look;
     }
 
@@ -152,14 +152,14 @@ public final class LookCommand {
     }
 
     private static int list(CommandContext<CommandSourceStack> context) {
-        for (Look look : Looks.known()) {
+        for (Look look : Looks.listed()) {
             MutableComponent ways = Component.empty();
             Unlock unlock = Looks.unlock(look.id());
             if (unlock != null) for (Unlock.Way way : unlock.ways()) ways.append(ways.getSiblings().isEmpty() ? "" : ", ").append(way.key());
             Component line = Component.translatable("tradescope.look.command.entry", look.name(), look.id().toString(), ways);
             context.getSource().sendSuccess(() -> look.there() ? line : line.copy().append(" ").append(Component.translatable("tradescope.look.command.off")).withStyle(ChatFormatting.GRAY), false);
         }
-        return Looks.known().size();
+        return Looks.listed().size();
     }
 
     private static int listOf(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

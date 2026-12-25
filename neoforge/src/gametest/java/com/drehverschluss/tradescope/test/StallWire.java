@@ -41,6 +41,12 @@ final class StallWire {
         join();
         note("go");
         s.pause(40);
+        lever(true);
+        if (owner) s.act("on", () -> Wire.write("lever_Dev1", "")); // not before both have seen it
+        else note("lever_Dev1");
+        if (!owner) s.act("the lever", () -> MC.gameMode.useItemOn(MC.player, InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(Vec3.atLowerCornerOf(StallWireServer.LEVER).add(1.88, 1.2, 0), Direction.NORTH, StallWireServer.LEVER.offset(1, 1, 0), false)));
+        lever(false);
+        s.act("seen", () -> s.check("this client has seen how it was switched off", controls().moved().containsKey("lever") && !controls().moved().get("lever").atOnce()));
         if (owner) {
             open();
             StallClientTests.press(StallClientTests.SELL_MYSELF);
@@ -74,6 +80,8 @@ final class StallWire {
         s.step("the server dies", 120_000, () -> {}, () -> MC.level == null);
         join();
         note("again");
+        lever(false);
+        s.act("not seen", () -> s.check("after the crash it is off, and nobody sees or hears it happen", controls().moved().isEmpty()));
         seesLook("the look after the crash");
         if (!owner) s.act("unlocked while offline", () -> s.check("Dev2 has the Nether, unlocked while the player was offline", com.drehverschluss.tradescope.client.ClientLooks.has(LookTests.own("nether")) && !com.drehverschluss.tradescope.client.ClientLooks.has(LookTests.own("end"))));
         if (!owner) {
@@ -98,6 +106,14 @@ final class StallWire {
             s.act("what this client shows", () -> Wire.write("staffend" + delay + "_" + MC.getUser().getName(), WireServer.inventory(MC.player)));
         }
         s.step("the server is done", 120_000, () -> {}, () -> Wire.has("done"));
+    }
+
+    private static com.drehverschluss.tradescope.stall.ControlLog controls() {
+        return MC.level != null && MC.level.getBlockEntity(StallWireServer.LEVER) instanceof com.drehverschluss.tradescope.stall.StallEntity stall && !stall.tier().controls().isEmpty() ? stall.controls() : null;
+    }
+
+    private static void lever(boolean on) {
+        s.step("both see that the lever is " + (on ? "on" : "off"), 30_000, () -> {}, () -> controls() != null && controls().isOn("lever") == on);
     }
 
     /** The main part may be anywhere around: the stall was turned. */

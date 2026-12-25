@@ -21,7 +21,9 @@ public record StallRequest(int containerId, int number, Action action, int row, 
     public enum Action {
         /** From the trade window: the owner, or an operator in creative mode, wants to look after the stall. */
         KEEP,
-        SELL_MYSELF, LIGHT_AUTO, LIGHT_ON, LIGHT_OFF, TURN, TAKE_DOWN,
+        SELL_MYSELF, LIGHT_AUTO, LIGHT_ON, LIGHT_OFF,
+        /** Who may click the levers and cranks. */
+        USE_EVERYBODY, USE_OWNER, TURN, TAKE_DOWN,
         /** Real items out of a slot: into a new row, or into a row that is empty. */
         PUT,
         /** More of the same: out of one slot, or out of the whole inventory without the hotbar. */

@@ -24,7 +24,9 @@ import net.minecraft.world.phys.AABB;
 final class StallWireServer {
     /** Here, because a server must not load the class of the clients. In milliseconds, for each direction. */
     static final int[] DELAYS = {100, 1000}, STAFF_DELAYS = {60, 400};
-    static final BlockPos MAIN = new BlockPos(0, -60, 3);
+    /** The second one has a lever and nobody owns it. */
+    static final BlockPos MAIN = new BlockPos(0, -60, 3), LEVER = MAIN.offset(4, 0, 0);
+    static final net.minecraft.resources.ResourceLocation LEVERS = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(TestMod.ID, "levers");
     private static final String CRASHED = "crashed", EXPECTED = "expected";
     private static final Script SCRIPT = new Script();
     private static MinecraftServer server;
@@ -93,6 +95,7 @@ final class StallWireServer {
             owner.teleportTo(server.overworld(), -0.7, -60, 0.8, 0, 10);
             customer.teleportTo(server.overworld(), 1.7, -60, 0.8, 0, 10);
             Stalls.place(server.overworld(), MAIN, Direction.NORTH, StallData.NEW.withTier(3).withOwner(owner.getGameProfile()));
+            Stalls.place(server.overworld(), LEVER, Direction.NORTH, StallData.NEW.withTier(4).withLook(java.util.Optional.of(LEVERS)));
             server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "tradescope look unlock Dev1 tradescope:end");
             var a = owner.getInventory();
             var b = customer.getInventory();
@@ -240,6 +243,7 @@ final class StallWireServer {
             before = everything();
             StallList list = StallList.of(server);
             SCRIPT.same("the owner still sells at one stall", list.count(server, player("Dev1").getUUID()), 1);
+            SCRIPT.check("the lever is still off after the crash", server.overworld().getBlockEntity(LEVER) instanceof StallEntity lever && !lever.controls().isOn("lever"));
             SCRIPT.same("the look after the crash", stall().look().data().visible().form(), LookTests.own("end"));
             SCRIPT.check("owner and level are still there: " + stall().look().data(), stall().look().data().isOwner(player("Dev1").getUUID()) && stall().progress().experience() > 70);
             Wire.write("again", "");

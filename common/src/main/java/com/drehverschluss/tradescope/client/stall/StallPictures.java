@@ -122,20 +122,22 @@ public final class StallPictures implements AutoCloseable {
     /** What moves at this second. */
     @Nullable
     private VertexBuffer moving(MovingParts parts, StallData data, double seconds) {
-        Motion.Animation always = parts.motion.animation(Motion.IDLE), rare = parts.motion.animation(Motion.SOMETIMES);
         parts.pose().rest();
-        if (always != null) parts.pose().add(always, seconds);
-        if (rare != null && seconds >= FIRST) {
+        for (Motion.Animation always : parts.motion.always()) parts.pose().add(always, seconds);
+        List<Motion.Animation> now = new ArrayList<>();
+        now.add(parts.motion.animation(Motion.SOMETIMES));
+        for (Motion.Control control : parts.motion.controls().values()) now.add(control.rare());
+        for (Motion.Animation rare : now) if (rare != null && seconds >= FIRST) {
             double since = (seconds - FIRST) % Math.max(AGAIN, rare.length() + 1);
             if (since < rare.length()) parts.pose().add(rare, since);
         }
         parts.pose().finish();
         MeshData built = faces(parts, data);
         if (built == null) return null;
-        if (now == null) now = new VertexBuffer(VertexBuffer.Usage.DYNAMIC);
-        now.bind();
-        now.upload(built);
-        return now;
+        if (this.now == null) this.now = new VertexBuffer(VertexBuffer.Usage.DYNAMIC);
+        this.now.bind();
+        this.now.upload(built);
+        return this.now;
     }
 
     /** As the parts stand right now, in pixels. Null if there is nothing to see. */

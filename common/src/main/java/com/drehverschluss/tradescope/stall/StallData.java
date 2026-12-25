@@ -21,12 +21,13 @@ import net.minecraft.world.item.component.ResolvableProfile;
  * What everybody sees of a stall, in the world and as an item. What lies in it is not in here, see {@link StallShop}: these data go to everybody nearby.
  *
  * @param tier the level it shows
+ * @param use  who may click levers and cranks
  * @param look what the owner has chosen instead of the market stall. It stays in here while something else is shown, see {@link #visible}
  */
-public record StallData(ResourceLocation form, int tier, Optional<ResolvableProfile> owner, Light light, Keeper keeper, StallText text, Optional<ResourceLocation> look) {
+public record StallData(ResourceLocation form, int tier, Optional<ResolvableProfile> owner, Light light, Keeper keeper, StallText text, Optional<ResourceLocation> look, Use use) {
     public static final int TIERS = 5;
     public static final ResourceLocation MARKET = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "market");
-    public static final StallData NEW = new StallData(MARKET, 1, Optional.empty(), Light.AUTO, Keeper.NOBODY, StallText.EMPTY, Optional.empty());
+    public static final StallData NEW = new StallData(MARKET, 1, Optional.empty(), Light.AUTO, Keeper.NOBODY, StallText.EMPTY, Optional.empty(), Use.EVERYBODY);
 
     public static final Codec<StallData> CODEC = RecordCodecBuilder.create(data -> data.group(
         ResourceLocation.CODEC.optionalFieldOf("form", MARKET).forGetter(StallData::form),
@@ -35,7 +36,8 @@ public record StallData(ResourceLocation form, int tier, Optional<ResolvableProf
         Light.CODEC.optionalFieldOf("light", Light.AUTO).forGetter(StallData::light),
         Keeper.CODEC.optionalFieldOf("keeper", Keeper.OWNER).forGetter(StallData::keeper), // not written before there were empty ones
         StallText.CODEC.lenientOptionalFieldOf("text", StallText.EMPTY).forGetter(StallData::text),
-        ResourceLocation.CODEC.lenientOptionalFieldOf("look").forGetter(StallData::look)).apply(data, StallData::new));
+        ResourceLocation.CODEC.lenientOptionalFieldOf("look").forGetter(StallData::look),
+        Use.CODEC.lenientOptionalFieldOf("use", Use.EVERYBODY).forGetter(StallData::use)).apply(data, StallData::new));
     private static final StreamCodec<ByteBuf, Optional<ResolvableProfile>> OWNER = ByteBufCodecs.optional(ResolvableProfile.STREAM_CODEC);
     private static final StreamCodec<ByteBuf, Optional<ResourceLocation>> LOOK = ByteBufCodecs.optional(ResourceLocation.STREAM_CODEC);
     public static final StreamCodec<ByteBuf, StallData> STREAM_CODEC = StreamCodec.of((buffer, data) -> {
@@ -46,8 +48,9 @@ public record StallData(ResourceLocation form, int tier, Optional<ResolvableProf
         Keeper.STREAM_CODEC.encode(buffer, data.keeper);
         StallText.STREAM_CODEC.encode(buffer, data.text);
         LOOK.encode(buffer, data.look);
+        Use.STREAM_CODEC.encode(buffer, data.use);
     }, buffer -> new StallData(ResourceLocation.STREAM_CODEC.decode(buffer), ByteBufCodecs.VAR_INT.decode(buffer), OWNER.decode(buffer), Light.STREAM_CODEC.decode(buffer),
-        Keeper.STREAM_CODEC.decode(buffer), StallText.STREAM_CODEC.decode(buffer), LOOK.decode(buffer)));
+        Keeper.STREAM_CODEC.decode(buffer), StallText.STREAM_CODEC.decode(buffer), LOOK.decode(buffer), Use.STREAM_CODEC.decode(buffer)));
     /** Registered by the loader as tradescope:stall. */
     public static final DataComponentType<StallData> COMPONENT = DataComponentType.<StallData>builder().persistent(CODEC).networkSynchronized(STREAM_CODEC).build();
 
@@ -60,16 +63,16 @@ public record StallData(ResourceLocation form, int tier, Optional<ResolvableProf
     }
 
     public StallData withOwner(GameProfile owner) {
-        return new StallData(form, tier, Optional.of(new ResolvableProfile(owner)), light, keeper, text, look);
+        return new StallData(form, tier, Optional.of(new ResolvableProfile(owner)), light, keeper, text, look, use);
     }
 
     public StallData withTier(int tier) {
-        return new StallData(form, tier, owner, light, keeper, text, look);
+        return new StallData(form, tier, owner, light, keeper, text, look, use);
     }
 
     /** The same stall with the look of another form, for forms that are missing. */
     public StallData shownAs(ResourceLocation form) {
-        return new StallData(form, tier, owner, light, keeper, text, Optional.empty());
+        return new StallData(form, tier, owner, light, keeper, text, Optional.empty(), use);
     }
 
     /**
@@ -87,24 +90,41 @@ public record StallData(ResourceLocation form, int tier, Optional<ResolvableProf
 
     /** {@link #MARKET} is no look but what is there without one. */
     public StallData withLook(Optional<ResourceLocation> look) {
-        return new StallData(form, tier, owner, light, keeper, text, look.filter(one -> !one.equals(MARKET)));
+        return new StallData(form, tier, owner, light, keeper, text, look.filter(one -> !one.equals(MARKET)), use);
     }
 
     public StallData withKeeper(Keeper keeper) {
-        return new StallData(form, tier, owner, light, keeper, text, look);
+        return new StallData(form, tier, owner, light, keeper, text, look, use);
     }
 
     /** Another kind of stall, it is empty until somebody moves in. */
     public StallData withForm(ResourceLocation form) {
-        return new StallData(form, tier, owner, light, Keeper.NOBODY, text, look);
+        return new StallData(form, tier, owner, light, Keeper.NOBODY, text, look, use);
     }
 
     public StallData withLight(Light light) {
-        return new StallData(form, tier, owner, light, keeper, text, look);
+        return new StallData(form, tier, owner, light, keeper, text, look, use);
     }
 
     public StallData withText(StallText text) {
-        return new StallData(form, tier, owner, light, keeper, text, look);
+        return new StallData(form, tier, owner, light, keeper, text, look, use);
+    }
+
+    public StallData withUse(Use use) {
+        return new StallData(form, tier, owner, light, keeper, text, look, use);
+    }
+
+    /** Who may click the parts of a stall that move by hand. It counts only for them, never for the trade. */
+    public enum Use implements StringRepresentable {
+        EVERYBODY, OWNER;
+
+        public static final Codec<Use> CODEC = StringRepresentable.fromEnum(Use::values);
+        static final StreamCodec<ByteBuf, Use> STREAM_CODEC = ByteBufCodecs.idMapper(ByIdMap.continuous(Use::ordinal, values(), ByIdMap.OutOfBoundsStrategy.ZERO), Use::ordinal);
+
+        @Override
+        public String getSerializedName() {
+            return name().toLowerCase(java.util.Locale.ROOT);
+        }
     }
 
     /** What the owner chose. AUTO: lanterns always, candles when it is dark or raining. OFF: completely dark. */

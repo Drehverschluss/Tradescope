@@ -1,0 +1,50 @@
+{
+  "requires": ["tradescope", "a_mod_nobody_has"],
+  "tiers": [
+    {
+      "keeper": [0, 0, 7],
+      "lamps": [],
+      "boxes": [[-20, 0, -14, 20, 14, -4]],
+      "outline": [[-20, 0, -14, 20, 14, -4]],
+      "controls": {
+        "lever": {"boxes": [[20.3, 13, -16, 24, 24.5, -8]], "on": 2, "off": 1.5, "moves": true}
+      }
+    },
+    {
+      "keeper": [0, 0, 7],
+      "lamps": [],
+      "boxes": [[-20, 0, -14, 20, 14, -4]],
+      "outline": [[-20, 0, -14, 20, 14, -4]],
+      "controls": {
+        "lever": {"boxes": [[20.3, 13, -16, 24, 24.5, -8]], "on": 2, "off": 1.5, "moves": true}
+      }
+    },
+    {
+      "keeper": [0, 0, 7],
+      "lamps": [],
+      "boxes": [[-20, 0, -14, 20, 14, -4]],
+      "outline": [[-20, 0, -14, 20, 14, -4]],
+      "controls": {
+        "lever": {"boxes": [[20.3, 13, -16, 24, 24.5, -8]], "on": 2, "off": 1.5, "moves": true}
+      }
+    },
+    {
+      "keeper": [0, 0, 7],
+      "lamps": [],
+      "boxes": [[-20, 0, -14, 20, 14, -4]],
+      "outline": [[-20, 0, -14, 20, 14, -4]],
+      "controls": {
+        "lever": {"boxes": [[20.3, 13, -16, 24, 24.5, -8]], "on": 2, "off": 1.5, "moves": true}
+      }
+    },
+    {
+      "keeper": [0, 0, 7],
+      "lamps": [],
+      "boxes": [[-20, 0, -14, 20, 14, -4]],
+      "outline": [[-20, 0, -14, 20, 14, -4]],
+      "controls": {
+        "lever": {"boxes": [[20.3, 13, -16, 24, 24.5, -8]], "on": 2, "off": 1.5, "moves": true}
+      }
+    }
+  ]
+}

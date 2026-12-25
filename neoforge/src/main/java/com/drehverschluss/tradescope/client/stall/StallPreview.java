@@ -8,6 +8,7 @@ import com.drehverschluss.tradescope.market.MarketRules;
 import com.drehverschluss.tradescope.network.StallTurn;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.stall.StallBlock;
+import com.drehverschluss.tradescope.stall.StallControls;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallEntity;
 import com.drehverschluss.tradescope.stall.StallItem;
@@ -49,6 +50,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.client.event.RenderHighlightEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.settings.IKeyConflictContext;
@@ -185,7 +187,7 @@ public final class StallPreview {
         LevelRenderer.renderLineBox(pose, lines, box, (color >> 16 & 255) / 255F, (color >> 8 & 255) / 255F, (color & 255) / 255F, 1);
     }
 
-    /** The outline of a standing stall shows all of it, not the one part below the crosshair. It is only there where a click does something: on whoever stands behind the counter. */
+    /** The outline of a standing stall shows all of it, not the one part below the crosshair. It is only there where a click does something: on whoever stands behind the counter. A lever has its own. */
     public static void highlight(RenderHighlightEvent.Block event) {
         Minecraft minecraft = Minecraft.getInstance();
         BlockPos pos = event.getTarget().getBlockPos();
@@ -194,10 +196,12 @@ public final class StallPreview {
         StallEntity stall = Stalls.find(minecraft.level, pos, state);
         if (stall == null) return;
         event.setCanceled(true);
-        if (!stall.isMeantAt(event.getTarget().getLocation())) return;
+        String control = stall.controlAt(event.getTarget().getLocation());
+        if (control != null ? !StallControls.mayUse(minecraft.player, stall) : !stall.isMeantAt(event.getTarget().getLocation())) return;
         Vec3 eye = event.getCamera().getPosition();
         BlockPos main = stall.getBlockPos();
-        LevelRenderer.renderShape(event.getPoseStack(), event.getMultiBufferSource().getBuffer(RenderType.lines()), stall.tier().outline(stall.look().data(), state.getValue(StallBlock.FACING)), main.getX() - eye.x, main.getY() - eye.y, main.getZ() - eye.z, 0, 0, 0, 0.4F);
+        VoxelShape lines = control != null ? stall.tier().controlShape(control, stall.facing()) : stall.tier().outline(stall.look().data(), stall.facing());
+        LevelRenderer.renderShape(event.getPoseStack(), event.getMultiBufferSource().getBuffer(RenderType.lines()), lines, main.getX() - eye.x, main.getY() - eye.y, main.getZ() - eye.z, 0, 0, 0, 0.4F);
     }
 
     // ---------------------------------------------------------------- on the screen

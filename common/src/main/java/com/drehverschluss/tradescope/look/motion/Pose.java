@@ -35,6 +35,11 @@ public final class Pose {
      * @param seconds a loop begins again by itself, everything else stays in its last picture. Whoever plays it leaves it out if it shall be over
      */
     public Pose add(Animation animation, double seconds) {
+        return add(animation, seconds, 1);
+    }
+
+    /** @param weight 1: all of it, 0: nothing. What has turned around several times comes back on the short way */
+    Pose add(Animation animation, double seconds, double weight) {
         double time = animation.loop() ? seconds - Math.floor(seconds / animation.length()) * animation.length() : Math.clamp(seconds, 0, animation.length());
         for (int part = 0; part < motion.parts.size(); part++) {
             Curve[] curves = animation.curves()[part];
@@ -44,7 +49,9 @@ public final class Pose {
                 curves[what].at(time, one);
                 for (int axis = 0; axis < 3; axis++) {
                     int at = part * 9 + what * 3 + axis;
-                    state[at] = what == 2 ? state[at] * one[axis] : state[at] + one[axis];
+                    double value = one[axis];
+                    if (weight != 1) value = what == 2 ? 1 + (value - 1) * weight : what == 1 ? value * weight : (value - 360 * Math.rint(value / 360)) * weight;
+                    state[at] = what == 2 ? state[at] * value : state[at] + value;
                 }
             }
         }

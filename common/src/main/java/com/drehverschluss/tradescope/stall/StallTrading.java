@@ -118,6 +118,7 @@ public final class StallTrading {
         menu.slotsChanged(inventory);
         menu.broadcastChanges();
         if (Services.CONFIG.logsStalls()) Constants.LOG.info("{} has traded at the stall of {} at {}: {}", player.getScoreboardName(), menu.stall().look().data().ownerName().getString(), menu.stall().getBlockPos().toShortString(), text(sales));
+        StallControls.sold(menu.stall());
         return TradeReason.OK;
     }
 

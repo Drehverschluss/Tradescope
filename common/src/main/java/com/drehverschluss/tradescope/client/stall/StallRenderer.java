@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.client.stall;
 
 import com.drehverschluss.tradescope.client.ClientServices;
+import com.drehverschluss.tradescope.look.SignPlace;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallEntity;
 import com.drehverschluss.tradescope.stall.StallSpace;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import javax.annotation.Nullable;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -47,6 +49,8 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
     private static final double NAME_DISTANCE = 6;
     /** Blocks per pixel of the letters, and the height of a line of the sign. */
     private static final float LETTERS = 0.025F, LINE = 10 * LETTERS;
+    /** Blocks the lower edge of the sign stays above everything of the stall in the picture, and so far it may come to the front. */
+    private static final double EDGE = 0.06, TO_FRONT = 2;
     private final OwnerFigure owner;
     private final Font font;
     private final Map<StallEntity, Sight> sights = new WeakHashMap<>();
@@ -78,7 +82,7 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
         Sight sight = sight(stall, eye, place);
         if (figure && sight.figure && worker != null) StallVillagers.draw(stall, worker, place, stand.facing(), partialTick, pose, buffers, lightAt(stall, place));
         else if (figure && sight.figure) figure(stall, data.owner().get(), stand, pose, buffers);
-        if (sign && sight.sign) sign(stall, pose, buffers, light);
+        if (sign && sight.sign) sign(stall, eye, pose, buffers, light);
         if (worker != null && sight.figure && looksAt(stall, place)) name(stall, worker.title(), place, eye.subtract(Vec3.atLowerCornerOf(stall.getBlockPos())), pose, buffers, light);
     }
 
@@ -107,10 +111,12 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
         // head, shoulders and belly
         if (place != null) for (double[] point : new double[][] {{0, 1.8, 0}, {0.3, 1.4, 0.3}, {-0.3, 1.4, -0.3}, {0, 0.9, 0}}) figure = figure || free(stall.getLevel(), eye, corner.add(place).add(point[0], point[1], point[2]));
         // The sign has its own answer: above a high stall it can be seen while the counter is hidden. Its middle and both ends, every line of it.
-        Vec3 above = signPlace(stall), bottom = corner.add(above == null ? Vec3.ZERO : above);
-        Vec3 across = new Vec3(eye.z - bottom.z, 0, bottom.x - eye.x).normalize().scale(signWidth(stall) * 0.45);
+        Sign above = seenSign(stall, eye);
+        Vec3 bottom = corner.add(above == null ? Vec3.ZERO : above.place);
+        double size = above == null ? 1 : above.size;
+        Vec3 across = new Vec3(eye.z - bottom.z, 0, bottom.x - eye.x).normalize().scale(signWidth(stall) * 0.45 * size);
         boolean sign = false;
-        if (above != null) for (int line = 0; line < signLines(stall).size(); line++) for (int end = -1; end <= 1; end++) sign = sign || free(stall.getLevel(), eye, bottom.add(across.scale(end)).add(0, (line + 0.5) * LINE, 0));
+        if (above != null) for (int line = 0; line < signLines(stall).size(); line++) for (int end = -1; end <= 1; end++) sign = sign || free(stall.getLevel(), eye, bottom.add(across.scale(end)).add(0, (line + 0.5) * LINE * size, 0));
         Sight sight = new Sight(now + SIGHT_TICKS, figure, sign);
         sights.put(stall, sight);
         return sight;
@@ -174,16 +180,44 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
         return StallSpace.toWorld(stall.facing(), 0, Math.max(geometry == null ? 0 : geometry.top(stall.look().data()), 34) + 2, 0);
     }
 
-    /** Looks like the name of a player, but nothing of it shines through a wall. */
-    private void sign(StallEntity stall, PoseStack pose, MultiBufferSource buffers, int light) {
-        List<FormattedCharSequence> lines = signLines(stall);
+    /** @param place the middle of its lower edge, seen from the corner of the main part, @param size 1: as large as the name of a player */
+    private record Sign(Vec3 place, double size) {}
+
+    /** As somebody sees it from here: in front of everything of its own stall, but as high and as large in the picture as ever. */
+    @Nullable
+    private static Sign seenSign(StallEntity stall, Vec3 eye) {
         Vec3 place = signPlace(stall);
-        if (place == null) return;
+        StallGeometry geometry = StallGeometry.of(stall.look().data());
+        if (place == null || geometry == null) return place == null ? null : new Sign(place, 1);
+        Vec3 from = eye.subtract(Vec3.atLowerCornerOf(stall.getBlockPos())), way = place.subtract(from);
+        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        Vec3 to = Vec3.directionFromRotation(0, camera.getYRot()), looks = new Vec3(camera.getLookVector());
+        double[] points = geometry.skyline(stall.facing()).clone();
+        for (int i = 0; i < points.length; i += 3) {
+            points[i] -= from.x;
+            points[i + 1] -= from.y;
+            points[i + 2] -= from.z;
+        }
+        double left = SignPlace.way(points, way.x, way.y - EDGE, way.z, to.x, to.z);
+        if (left >= 1) return new Sign(place, 1);
+        // Seen from below it is not as much nearer as the way over the ground is shorter
+        Vec3 now = new Vec3(way.x * left, way.y, way.z * left);
+        double deep = way.dot(looks);
+        return new Sign(from.add(now), deep <= 0 ? left : Math.clamp(now.dot(looks) / deep, left, 1));
+    }
+
+    /** Looks like the name of a player, but nothing of it shines through a wall. */
+    private void sign(StallEntity stall, Vec3 eye, PoseStack pose, MultiBufferSource buffers, int light) {
+        List<FormattedCharSequence> lines = signLines(stall);
+        Sign seen = seenSign(stall, eye);
+        if (seen == null) return;
+        Vec3 place = seen.place;
+        float size = (float) seen.size;
         int background = (int) (Minecraft.getInstance().options.getBackgroundOpacity(0.25F) * 255) << 24;
         pose.pushPose();
-        pose.translate(place.x, place.y + lines.size() * LINE, place.z);
+        pose.translate(place.x, place.y + lines.size() * LINE * size, place.z);
         pose.mulPose(Minecraft.getInstance().getEntityRenderDispatcher().cameraOrientation());
-        pose.scale(LETTERS, -LETTERS, -LETTERS); // the background lies behind the letters
+        pose.scale(LETTERS * size, -LETTERS * size, -LETTERS * size); // the background lies behind the letters
         for (int line = 0; line < lines.size(); line++) if (font.width(lines.get(line)) > 0) font.drawInBatch(lines.get(line), -font.width(lines.get(line)) / 2F, line * 10 + 1, -1, false, pose.last().pose(), buffers, Font.DisplayMode.NORMAL, background, light);
         pose.popPose();
     }
@@ -223,7 +257,7 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
         if (above == null) return room;
         Vec3 bottom = Vec3.atLowerCornerOf(stall.getBlockPos()).add(above);
         double half = signWidth(stall) / 2;
-        return room.minmax(new AABB(bottom.x - half, bottom.y, bottom.z - half, bottom.x + half, bottom.y + signLines(stall).size() * LINE, bottom.z + half));
+        return room.minmax(new AABB(bottom.x - half, bottom.y, bottom.z - half, bottom.x + half, bottom.y + signLines(stall).size() * LINE, bottom.z + half).inflate(TO_FRONT, 0, TO_FRONT));
     }
 
     private static AABB room(StallEntity stall) {

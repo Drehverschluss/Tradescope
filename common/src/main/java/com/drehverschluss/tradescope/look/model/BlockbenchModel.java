@@ -65,8 +65,11 @@ public final class BlockbenchModel {
         }
     }
 
-    /** One point of a curve. @param points how many values it has, more than one is a jump, @param text what stands there instead of numbers, null if all is right, @param handles time and value to both sides */
-    record Key(String channel, double time, String curve, int points, double[] value, @Nullable String text, double[][] handles) {}
+    /** The place where a part can be clicked. @param part its name, @param inMoving it lies in a group that moves */
+    record Click(String name, String part, double[] rotation, boolean inMoving, List<Cube> cubes) {}
+
+    /** One point of a curve. @param points how many values it has, more than one is a jump, @param text what stands there instead of numbers, null if all is right, @param handles time and value to both sides, @param said the commands or names in the row "Effects" */
+    record Key(String channel, double time, String curve, int points, double[] value, @Nullable String text, double[][] handles, List<String> said) {}
 
     /** What an animation does to one thing. @param target the group, or whatever else it is by its number in the file, @param free it turns in the world and not in its group, or not axis by axis */
     record Track(String target, String name, String type, boolean free, List<Key> keys) {}
@@ -77,8 +80,22 @@ public final class BlockbenchModel {
     /**
      * @param game  the picture of the game or of a mod this is, null for an own one
      * @param image null if the file does not have it, or if it cannot be read
+     * @param frameTime ticks every frame is shown, @param order in which the frames come, empty for one after the other
      */
-    record Picture(String name, @Nullable ResourceLocation game, @Nullable BufferedImage image, double uvWidth, double uvHeight) {}
+    record Picture(String name, @Nullable ResourceLocation game, @Nullable BufferedImage image, double uvWidth, double uvHeight, int frameTime, String order) {
+        Picture with(ResourceLocation game) {
+            return new Picture(name, game, image, uvWidth, uvHeight, frameTime, order);
+        }
+
+        /** Pixels one frame is high: less than the whole picture if there are several below each other. */
+        double frameHeight() {
+            return image.getHeight() > image.getWidth() && uvHeight <= uvWidth ? image.getWidth() * uvHeight / uvWidth : image.getHeight();
+        }
+
+        boolean hasFrames() {
+            return image != null && frameHeight() != image.getHeight();
+        }
+    }
 
     final String version;
     /** The uppermost ones in their order. The last one has no name and takes what is in no group. */
@@ -87,6 +104,8 @@ public final class BlockbenchModel {
     final List<Group> everyGroup = new ArrayList<>();
     /** Groups that move, wherever they lie. What is in them is in no other group here. */
     final List<Moving> moving = new ArrayList<>();
+    /** In no other group either. */
+    final List<Click> clicks = new ArrayList<>();
     final List<Picture> pictures = new ArrayList<>();
     final List<Animated> animations = new ArrayList<>();
     /** The groups that move by their number in the file, and the names of all others. */
@@ -108,6 +127,7 @@ public final class BlockbenchModel {
         List<Cube> free = new ArrayList<>();
         for (JsonElement node : GsonHelper.getAsJsonArray(file, "outliner")) {
             if (node.isJsonObject() && Groups.isMoving(name(node.getAsJsonObject()))) moving.add(moving(node.getAsJsonObject(), name(node.getAsJsonObject()), Places.NOWHERE_ELSE, 0));
+            else if (node.isJsonObject() && Groups.isClick(name(node.getAsJsonObject()))) click(node.getAsJsonObject(), false);
             else if (node.isJsonObject()) groups.add(group(node.getAsJsonObject(), null));
             else add(free, node.getAsString(), "", null);
         }
@@ -136,10 +156,27 @@ public final class BlockbenchModel {
         Moving group = new Moving(name, top, pivot, rotation, cubes, inner);
         movingById.put(GsonHelper.getAsString(node, "uuid", ""), group);
         for (JsonElement child : GsonHelper.getAsJsonArray(node, "children")) {
-            if (child.isJsonObject()) inner.add(moving(child.getAsJsonObject(), top, place, deep + 1));
+            if (child.isJsonObject() && Groups.isClick(name(child.getAsJsonObject()))) click(child.getAsJsonObject(), true);
+            else if (child.isJsonObject()) inner.add(moving(child.getAsJsonObject(), top, place, deep + 1));
             else add(cubes, child.getAsString(), top, place);
         }
         return group;
+    }
+
+    private void click(JsonObject node, boolean inMoving) {
+        String name = name(node);
+        List<Cube> cubes = new ArrayList<>();
+        cubes(node, name, cubes, 0);
+        clicks.add(new Click(name, name.substring(name.indexOf('_') + 1), numbers(node.has("rotation") ? node : known(node), "rotation"), inMoving, cubes));
+    }
+
+    private void cubes(JsonObject node, String top, List<Cube> cubes, int deep) {
+        if (deep > 32) throw new JsonSyntaxException("more than 32 groups in each other");
+        otherGroups.put(GsonHelper.getAsString(node, "uuid", ""), name(node));
+        for (JsonElement child : GsonHelper.getAsJsonArray(node, "children")) {
+            if (child.isJsonObject()) cubes(child.getAsJsonObject(), top, cubes, deep + 1);
+            else add(cubes, child.getAsString(), top, null);
+        }
     }
 
     private Group group(JsonObject node, @Nullable String top) {
@@ -151,6 +188,7 @@ public final class BlockbenchModel {
         everyGroup.add(group);
         for (JsonElement child : GsonHelper.getAsJsonArray(node, "children")) {
             if (child.isJsonObject() && Groups.isMoving(name(child.getAsJsonObject()))) moving.add(moving(child.getAsJsonObject(), uppermost, Places.NOWHERE_ELSE, 0));
+            else if (child.isJsonObject() && Groups.isClick(name(child.getAsJsonObject()))) click(child.getAsJsonObject(), false);
             else if (child.isJsonObject()) cubes.addAll(group(child.getAsJsonObject(), uppermost).cubes);
             else add(cubes, child.getAsString(), uppermost, null);
         }
@@ -244,7 +282,9 @@ public final class BlockbenchModel {
         double[][] handles = new double[4][];
         String[] names = {"bezier_left_time", "bezier_left_value", "bezier_right_time", "bezier_right_value"};
         for (int i = 0; i < 4; i++) handles[i] = json.has(names[i]) ? numbers(json, names[i]) : i == 0 ? new double[] {-0.1, -0.1, -0.1} : i == 2 ? new double[] {0.1, 0.1, 0.1} : new double[3];
-        return new Key(channel, finite(GsonHelper.getAsDouble(json, "time", 0)), GsonHelper.getAsString(json, "interpolation", "linear"), points.size(), value, wrong, handles);
+        List<String> said = new ArrayList<>();
+        for (JsonElement one : points) if (one.isJsonObject()) said.add(text(one.getAsJsonObject(), channel.equals("timeline") ? "script" : "effect").trim());
+        return new Key(channel, finite(GsonHelper.getAsDouble(json, "time", 0)), GsonHelper.getAsString(json, "interpolation", "linear"), points.size(), value, wrong, handles, said);
     }
 
     /** Before that the signs of some numbers have another meaning. */
@@ -271,7 +311,8 @@ public final class BlockbenchModel {
         } catch (IOException | IllegalArgumentException e) { // not a picture: it is missing
             image = null;
         }
-        return new Picture(name, game, image, GsonHelper.getAsDouble(json, "uv_width", 16), GsonHelper.getAsDouble(json, "uv_height", 16));
+        return new Picture(name, game, image, GsonHelper.getAsDouble(json, "uv_width", 16), GsonHelper.getAsDouble(json, "uv_height", 16),
+            json.has("frame_time") && json.get("frame_time").isJsonPrimitive() ? Math.max(1, GsonHelper.getAsInt(json, "frame_time")) : 1, text(json, "frame_order_type").equals("loop") ? "" : text(json, "frame_order_type"));
     }
 
     /** Models for blocks say where a picture belongs. In all others only the path of the file tells it. */

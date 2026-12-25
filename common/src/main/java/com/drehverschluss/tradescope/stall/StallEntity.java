@@ -66,6 +66,8 @@ public class StallEntity extends BlockEntity {
     private boolean lookGranted;
     /** {@link Looks#version} this stall was shown with the last time, 0 before that. */
     private int looks;
+    /** The parts somebody can click. */
+    private final ControlLog controls = new ControlLog();
     /** All parts are away, only the villager is still to be set free. */
     private boolean collapsed;
     /** Counts every change, so open windows know when to look again. */
@@ -104,6 +106,10 @@ public class StallEntity extends BlockEntity {
     @Nullable
     public StallWorker worker() {
         return worker;
+    }
+
+    public ControlLog controls() {
+        return controls;
     }
 
     public StallProgress progress() {
@@ -165,6 +171,7 @@ public class StallEntity extends BlockEntity {
         id = old.id();
         progress = old.progress;
         lookGranted = old.lookGranted;
+        controls.moveFrom(old.controls);
         shop.adopt(old.shop);
         movedAt = old.movedAt;
         if (old.worker == null) return;
@@ -297,6 +304,12 @@ public class StallEntity extends BlockEntity {
         return !isSomebodyThere() || tier().isAtKeeper(look.data, facing(), point.subtract(Vec3.atLowerCornerOf(worldPosition)));
     }
 
+    /** The part at this point of the world that somebody can click, null if there is none. The same answer on both sides. */
+    @Nullable
+    public String controlAt(Vec3 point) {
+        return tier().controlAt(facing(), point.subtract(Vec3.atLowerCornerOf(worldPosition)));
+    }
+
     /** Only while it is in a world. */
     public StallForm.Tier tier() {
         return StallForm.tier(level.registryAccess(), look.data);
@@ -315,10 +328,16 @@ public class StallEntity extends BlockEntity {
 
     private void show(StallData data, Optional<StallWorker.Shown> worker) {
         VoxelShape before = tier().whole(look.data, facing());
+        if (!looksLike(data)) controls.keepOnly(StallForm.tier(level.registryAccess(), data).controls());
         look = new Look(data, candlesWanted(level), worker);
         changed();
         StallList.note(this);
         if (tier().whole(data, facing()) != before) StallSpace.free(this); // every shape exists only once
+    }
+
+    /** The same form on the same level. */
+    private boolean looksLike(StallData data) {
+        return data.tier() == look.data.tier() && data.visible().form().equals(look.data.visible().form());
     }
 
     private void changed() {
@@ -421,6 +440,7 @@ public class StallEntity extends BlockEntity {
     private void saveLook(CompoundTag tag, HolderLookup.Provider registries) {
         saveLook(tag, look.data, registries);
         tag.putBoolean("candles", look.candles);
+        controls.save(tag);
         look.worker.flatMap(shown -> StallWorker.Shown.CODEC.encodeStart(registries.createSerializationContext(NbtOps.INSTANCE), shown).resultOrPartial(Constants.LOG::error)).ifPresent(saved -> tag.put("shown", saved));
     }
 
@@ -444,6 +464,7 @@ public class StallEntity extends BlockEntity {
             .resultOrPartial(error -> Constants.LOG.error("Stall at {} could not be read: {}", worldPosition, error)).orElse(StallData.NEW);
         worker = tag.contains("worker") ? StallWorker.load(this, tag.getCompound("worker")) : null;
         // Without a villager nobody is there, whatever the data say. A client has none, it only knows what is shown.
+        controls.load(tag, looksLike(data));
         boolean gone = data.keeper() == StallData.Keeper.VILLAGER && worker == null && (level == null || !level.isClientSide);
         look = new Look(gone ? data.withKeeper(StallData.Keeper.NOBODY) : data, tag.getBoolean("candles"),
             tag.contains("shown") ? StallWorker.Shown.CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), tag.get("shown")).resultOrPartial(Constants.LOG::error) : Optional.empty());

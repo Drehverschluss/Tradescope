@@ -1,5 +1,5 @@
 {
-  "_comment": "Where a point beside the pivot of every group has to be, in pixels, compared with Blockbench 5.2.4. The point is 5, 3, 7 away from the pivot. moments: second of idle, second of sometimes or null.",
+  "_comment": "Where a point beside the pivot of every group has to be, in pixels, compared with Blockbench 5.2.4. The point is 5, 3, 7 away from the pivot. moments: second of idle, second of sometimes or null. clicked: the same for parts somebody can click, 99 is long over. tempo: clicks at these seconds, and how far the clock of what always runs is after 0, 1, 2 ... seconds.",
   "point": [5, 3, 7],
   "moments": [[1.37, null], [3.1, 0.3], [3.1, 0.77], [5.9, 1.2], [4.45, 1.6]],
   "stalls": {
@@ -26,5 +26,60 @@
       "bewegt_kopf_2": [[-5.35, 69.169, 1.825], [-7.029, 70.655, 2.025], [-6.792, 70.64, 1.921], [-3.756, 71.712, -2.209], [-6.125, 70.32, 1.747]],
       "bewegt_netherstern": [[4.152, 65.536, 1.073], [3.239, 68.162, 3.348], [3.281, 68.255, 3.471], [-0.942, 68.65, 2.697], [1.084, 67.598, 2.189]]
     }
+  },
+  "clicked": {
+    "create_1": [
+      {"moment": {"kurbel_run": 1.37},
+       "places": {"bewegt_handrad_1": [15.661, 21.997, -3.3], "bewegt_handrad_2": [14.321, 13.553, -3.3]}},
+      {"moment": {"kurbel_run": 6.2, "sometimes": 0.77},
+       "places": {"bewegt_handrad_1": [26.208, 18.088, -3.3], "bewegt_handrad_2": [11.454, 24.431, -3.3]}}
+    ],
+    "create_2": [
+      {"moment": {"bremse_run": 3.1, "bremse_off": 0.2},
+       "places": {"bewegt_windrad": [-1.854, 35.472, 19.4], "bewegt_bremshebel": [25.4, 4.159, 7.614]}},
+      {"moment": {"bremse_run": 3.1, "bremse_off": 99},
+       "places": {"bewegt_windrad": [-1.854, 35.472, 19.4], "bewegt_bremshebel": [25.4, 1.295, 7.119]}},
+      {"moment": {"bremse_run": 5.9, "bremse_on": 0.33},
+       "places": {"bewegt_windrad": [-3.383, 45.749, 19.4], "bewegt_bremshebel": [25.4, 6.558, 7.173]}},
+      {"moment": {"bremse_run": 1, "bremse_sometimes": 1.7},
+       "places": {"bewegt_windrad": [1.661, 35.411, 19.4], "bewegt_bremshebel": [25.4, 7.0, 7.0]}}
+    ],
+    "create_3": [
+      {"moment": {"schieber_run": 1.37},
+       "places": {"bewegt_zahnrad_gross": [2.781, 45.975, 1.0], "bewegt_zahnrad_klein_2": [-17.195, 42.514, 1.0], "bewegt_wasserrad": [-15.405, 17.464, -4.699], "bewegt_schieber": [-15.4, 30.8, -4.5], "bewegt_strahl": [-15.4, 4.6, -4.9], "bewegt_schwall_1": [-17.0, 4.3, -5.1], "bewegt_schwall_2": [-15.9, 4.3, -5.1], "bewegt_schwall_3": [-14.7, 4.3, -5.1], "bewegt_schwall_4": [-13.7, 4.3, -5.1], "bewegt_spritzer_1": [-14.611, 4.014, -5.386], "bewegt_spritzer_2": [-15.2, 4.4, -5.2], "bewegt_spritzer_3": [-9.604, 2.423, -9.313]}},
+      {"moment": {"schieber_run": 3.1, "schieber_off": 0.7},
+       "places": {"bewegt_zahnrad_gross": [-5.828, 50.926, 1.0], "bewegt_zahnrad_klein_2": [-12.418, 51.764, 1.0], "bewegt_wasserrad": [-15.405, 4.562, -6.042], "bewegt_schieber": [-15.4, 28.45, -4.5], "bewegt_strahl": [-15.4, 4.075, -4.9], "bewegt_schwall_1": [-17.0, 4.3, -5.1], "bewegt_schwall_2": [-15.9, 4.3, -5.1], "bewegt_schwall_3": [-14.7, 4.3, -5.1], "bewegt_schwall_4": [-13.7, 4.3, -5.1], "bewegt_spritzer_1": [-16.9, 4.4, -5.2], "bewegt_spritzer_2": [-11.537, 2.82, -9.219], "bewegt_spritzer_3": [-9.226, 3.496, -6.144]}},
+      {"moment": {"schieber_run": 3.1, "schieber_off": 99},
+       "places": {"bewegt_zahnrad_gross": [-5.828, 50.926, 1.0], "bewegt_zahnrad_klein_2": [-12.418, 51.764, 1.0], "bewegt_wasserrad": [-15.405, 4.562, -6.042], "bewegt_schieber": [-15.4, 28.45, -4.5], "bewegt_strahl": [-15.4, 1.603, -4.9], "bewegt_schwall_1": [-17.0, 4.3, -5.1], "bewegt_schwall_2": [-15.9, 4.3, -5.1], "bewegt_schwall_3": [-14.7, 4.3, -5.1], "bewegt_schwall_4": [-13.7, 4.3, -5.1], "bewegt_spritzer_1": [-21.85, 1.43, -12.13], "bewegt_spritzer_2": [-19.858, 3.02, -12.882], "bewegt_spritzer_3": [-18.01, 2.021, -12.899]}},
+      {"moment": {"schieber_run": 5.9, "schieber_on": 0.63},
+       "places": {"bewegt_zahnrad_gross": [5.784, 50.36, 1.0], "bewegt_zahnrad_klein_2": [-14.222, 51.496, 1.0], "bewegt_wasserrad": [-15.405, 17.29, 2.24], "bewegt_schieber": [-15.4, 30.8, -4.5], "bewegt_strahl": [-15.4, 20.175, -4.9], "bewegt_schwall_1": [-17.0, 4.3, -5.1], "bewegt_schwall_2": [-15.9, 4.3, -5.1], "bewegt_schwall_3": [-14.7, 4.3, -5.1], "bewegt_schwall_4": [-13.7, 4.3, -5.1], "bewegt_spritzer_1": [-23.113, 2.897, -13.157], "bewegt_spritzer_2": [-19.875, 2.529, -12.732], "bewegt_spritzer_3": [-18.309, 1.698, -12.648]}},
+      {"moment": {"schieber_run": 4.45, "schieber_on": 1.3},
+       "places": {"bewegt_zahnrad_gross": [-0.06, 56.931, 1.0], "bewegt_zahnrad_klein_2": [-12.298, 40.105, 1.0], "bewegt_wasserrad": [-15.405, 6.078, 4.728], "bewegt_schieber": [-15.4, 30.8, -4.5], "bewegt_strahl": [-15.4, 4.6, -4.9], "bewegt_schwall_1": [-8.026, 6.932, -3.926], "bewegt_schwall_2": [-17.568, 6.411, 7.142], "bewegt_schwall_3": [-5.252, 7.183, -2.102], "bewegt_schwall_4": [-13.608, 5.244, 0.715], "bewegt_spritzer_1": [-13.721, 3.831, -5.475], "bewegt_spritzer_2": [-14.514, 4.477, -4.931], "bewegt_spritzer_3": [-12.956, 2.38, -11.365]}}
+    ],
+    "create_4": [
+      {"moment": {"schieber_run": 1.37},
+       "places": {"bewegt_zahnrad_gross": [5.014, 48.124, 1.0], "bewegt_zahnrad_klein_1": [7.22, 48.466, 1.0], "bewegt_zahnrad_klein_2": [-17.725, 48.466, 1.0], "bewegt_rueckrad_gross": [-2.266, 22.825, 22.6], "bewegt_rueckrad_klein": [2.929, 23.646, 22.6], "bewegt_wasserrad": [-15.405, 22.785, 1.684], "bewegt_schieber": [-15.4, 39.4, -6.8], "bewegt_strahl": [-15.4, 4.6, -7.2], "bewegt_schwall_1": [-17.0, 4.3, -7.4], "bewegt_schwall_2": [-15.9, 4.3, -7.4], "bewegt_schwall_3": [-14.7, 4.3, -7.4], "bewegt_schwall_4": [-13.7, 4.3, -7.4], "bewegt_spritzer_1": [-14.611, 4.014, -7.686], "bewegt_spritzer_2": [-15.2, 4.4, -7.5], "bewegt_spritzer_3": [-9.604, 2.423, -11.613]}},
+      {"moment": {"schieber_run": 3.1, "schieber_off": 0.7},
+       "places": {"bewegt_zahnrad_gross": [-1.854, 45.572, 1.0], "bewegt_zahnrad_klein_1": [16.218, 41.465, 1.0], "bewegt_zahnrad_klein_2": [-8.727, 41.465, 1.0], "bewegt_rueckrad_gross": [-7.75, 17.966, 22.6], "bewegt_rueckrad_klein": [0.985, 34.88, 22.6], "bewegt_wasserrad": [-15.405, 17.465, -6.271], "bewegt_schieber": [-15.4, 37.05, -6.8], "bewegt_strahl": [-15.4, 4.075, -7.2], "bewegt_schwall_1": [-17.0, 4.3, -7.4], "bewegt_schwall_2": [-15.9, 4.3, -7.4], "bewegt_schwall_3": [-14.7, 4.3, -7.4], "bewegt_schwall_4": [-13.7, 4.3, -7.4], "bewegt_spritzer_1": [-16.9, 4.4, -7.5], "bewegt_spritzer_2": [-11.537, 2.82, -11.519], "bewegt_spritzer_3": [-9.226, 3.496, -8.444]}},
+      {"moment": {"schieber_run": 3.1, "schieber_off": 99},
+       "places": {"bewegt_zahnrad_gross": [-1.854, 45.572, 1.0], "bewegt_zahnrad_klein_1": [16.218, 41.465, 1.0], "bewegt_zahnrad_klein_2": [-8.727, 41.465, 1.0], "bewegt_rueckrad_gross": [-7.75, 17.966, 22.6], "bewegt_rueckrad_klein": [0.985, 34.88, 22.6], "bewegt_wasserrad": [-15.405, 17.465, -6.271], "bewegt_schieber": [-15.4, 37.05, -6.8], "bewegt_strahl": [-15.4, 1.603, -7.2], "bewegt_schwall_1": [-17.0, 4.3, -7.4], "bewegt_schwall_2": [-15.9, 4.3, -7.4], "bewegt_schwall_3": [-14.7, 4.3, -7.4], "bewegt_schwall_4": [-13.7, 4.3, -7.4], "bewegt_spritzer_1": [-21.85, 1.43, -14.43], "bewegt_spritzer_2": [-19.858, 3.02, -15.182], "bewegt_spritzer_3": [-18.01, 2.021, -15.199]}},
+      {"moment": {"schieber_run": 5.9, "schieber_on": 0.63},
+       "places": {"bewegt_zahnrad_gross": [-3.383, 55.849, 1.0], "bewegt_zahnrad_klein_1": [7.065, 43.753, 1.0], "bewegt_zahnrad_klein_2": [-17.88, 43.753, 1.0], "bewegt_rueckrad_gross": [0.598, 11.78, 22.6], "bewegt_rueckrad_klein": [-1.303, 25.727, 22.6], "bewegt_wasserrad": [-15.405, 7.986, 3.442], "bewegt_schieber": [-15.4, 39.4, -6.8], "bewegt_strahl": [-15.4, 26.553, -7.2], "bewegt_schwall_1": [-17.0, 4.3, -7.4], "bewegt_schwall_2": [-15.9, 4.3, -7.4], "bewegt_schwall_3": [-14.7, 4.3, -7.4], "bewegt_schwall_4": [-13.7, 4.3, -7.4], "bewegt_spritzer_1": [-23.113, 2.897, -15.457], "bewegt_spritzer_2": [-19.875, 2.529, -15.032], "bewegt_spritzer_3": [-18.309, 1.698, -14.948]}},
+      {"moment": {"schieber_run": 4.45, "schieber_on": 1.3},
+       "places": {"bewegt_zahnrad_gross": [-5.729, 50.016, 1.0], "bewegt_zahnrad_klein_1": [14.326, 51.462, 1.0], "bewegt_zahnrad_klein_2": [-10.619, 51.462, 1.0], "bewegt_rueckrad_gross": [-5.653, 12.455, 22.6], "bewegt_rueckrad_klein": [8.917, 28.506, 22.6], "bewegt_wasserrad": [-15.405, 9.963, -4.529], "bewegt_schieber": [-15.4, 39.4, -6.8], "bewegt_strahl": [-15.4, 4.6, -7.2], "bewegt_schwall_1": [-8.026, 6.932, -6.226], "bewegt_schwall_2": [-17.568, 6.411, 4.842], "bewegt_schwall_3": [-5.252, 7.183, -4.402], "bewegt_schwall_4": [-13.608, 5.244, -1.585], "bewegt_spritzer_1": [-13.721, 3.831, -7.775], "bewegt_spritzer_2": [-14.514, 4.477, -7.231], "bewegt_spritzer_3": [-12.956, 2.38, -13.665]}}
+    ],
+    "create_5": [
+      {"moment": {"idle": 1.37},
+       "places": {"bewegt_presse": [5.0, 53.0, -2.0], "bewegt_barren": [5.212, 46.2, -2.0], "bewegt_blech": [0.0, 43.2, -9.0], "bewegt_zahnrad_gross": [5.014, 66.224, 1.0], "bewegt_zahnrad_klein_1": [7.22, 66.566, 1.0], "bewegt_zahnrad_klein_2": [-17.725, 66.566, 1.0], "bewegt_schwungrad": [-15.4, 8.015, -10.233], "bewegt_pleuel": [-17.5, 9.234, 3.739], "bewegt_kolben": [-17.5, 22.41, 4.0], "bewegt_dampf_1": [3.166, 47.448, -4.061], "bewegt_dampf_2": [-18.424, 60.423, 14.89], "bewegt_dampf_3": [9.371, 47.293, -4.872], "bewegt_dampf_4": [-19.966, 56.324, 13.479], "bewegt_dampf_5": [-8.181, 50.576, 3.527], "bewegt_ventil": [25.2, 37.4, 1.9], "bewegt_pfeifdampf_1": [25.2, 35.6, 1.9], "bewegt_pfeifdampf_2": [25.2, 35.0, 1.9], "bewegt_pfeifdampf_3": [25.2, 34.4, 1.9], "bewegt_zeiger": [22.819, 25.81, -1.5], "bewegt_rauch_1": [39.356, 55.737, 21.543], "bewegt_rauch_2": [25.617, 48.704, 15.413], "bewegt_rauch_3": [25.4, 48.4, 15.0], "bewegt_rauch_4": [25.4, 48.4, 15.0], "bewegt_rauch_5": [46.039, 64.132, 10.613], "bewegt_rauch_6": [21.118, 70.673, 35.629], "bewegt_rueckrad_gross": [-2.266, 22.825, 22.6], "bewegt_rueckrad_klein": [2.929, 23.646, 22.6]}},
+      {"moment": {"idle": 3.1, "sometimes": 0.77},
+       "places": {"bewegt_presse": [5.0, 53.0, -2.0], "bewegt_barren": [9.9, 43.2, -9.0], "bewegt_blech": [-2.071, 46.2, -2.0], "bewegt_zahnrad_gross": [-1.854, 63.672, 1.0], "bewegt_zahnrad_klein_1": [16.218, 59.565, 1.0], "bewegt_zahnrad_klein_2": [-8.727, 59.565, 1.0], "bewegt_schwungrad": [-15.4, 5.999, 3.215], "bewegt_pleuel": [-17.5, 17.219, 6.379], "bewegt_kolben": [-17.5, 28.029, 4.0], "bewegt_dampf_1": [-8.928, 45.526, 2.82], "bewegt_dampf_2": [-13.57, 47.232, 5.775], "bewegt_dampf_3": [-12.414, 44.401, 2.349], "bewegt_dampf_4": [-16.278, 42.597, 0.517], "bewegt_dampf_5": [-16.4, 42.4, 0.3], "bewegt_ventil": [25.2, 37.4, 1.9], "bewegt_pfeifdampf_1": [25.2, 35.6, 1.9], "bewegt_pfeifdampf_2": [25.2, 35.0, 1.9], "bewegt_pfeifdampf_3": [25.2, 34.4, 1.9], "bewegt_zeiger": [25.095, 17.432, -1.5], "bewegt_rauch_1": [50.717, 62.08, 14.879], "bewegt_rauch_2": [27.0, 65.236, 34.442], "bewegt_rauch_3": [28.832, 50.672, 18.122], "bewegt_rauch_4": [25.4, 48.4, 15.0], "bewegt_rauch_5": [25.4, 48.4, 15.0], "bewegt_rauch_6": [16.327, 69.707, 21.382], "bewegt_rueckrad_gross": [-7.75, 17.966, 22.6], "bewegt_rueckrad_klein": [0.985, 34.88, 22.6]}},
+      {"moment": {"idle": 5.9, "pfeife_on": 1.6},
+       "places": {"bewegt_presse": [5.0, 50.28, -2.0], "bewegt_barren": [9.9, 43.2, -9.0], "bewegt_blech": [5.0, 46.2, -2.0], "bewegt_zahnrad_gross": [-3.383, 73.949, 1.0], "bewegt_zahnrad_klein_1": [7.065, 61.853, 1.0], "bewegt_zahnrad_klein_2": [-17.88, 61.853, 1.0], "bewegt_schwungrad": [-15.4, 4.294, 1.551], "bewegt_pleuel": [-17.5, 16.284, 6.668], "bewegt_kolben": [-17.5, 26.741, 4.0], "bewegt_dampf_1": [-6.13, 46.262, 2.972], "bewegt_dampf_2": [-12.957, 49.627, 8.288], "bewegt_dampf_3": [-8.572, 45.753, 3.422], "bewegt_dampf_4": [-15.303, 44.631, 2.793], "bewegt_dampf_5": [-16.4, 42.4, 0.3], "bewegt_ventil": [27.566, 38.276, -9.008], "bewegt_pfeifdampf_1": [42.45, 44.087, 3.183], "bewegt_pfeifdampf_2": [27.289, 45.517, 15.856], "bewegt_pfeifdampf_3": [27.875, 35.847, 3.745], "bewegt_zeiger": [22.534, 15.257, -1.5], "bewegt_rauch_1": [25.4, 48.4, 15.0], "bewegt_rauch_2": [17.479, 70.422, 20.162], "bewegt_rauch_3": [49.186, 61.55, 16.615], "bewegt_rauch_4": [26.19, 66.917, 34.394], "bewegt_rauch_5": [30.577, 51.766, 19.405], "bewegt_rauch_6": [25.4, 48.4, 15.0], "bewegt_rueckrad_gross": [0.598, 11.78, 22.6], "bewegt_rueckrad_klein": [-1.303, 25.727, 22.6]}}
+    ]
+  },
+  "tempo": {
+    "create_1": {"clicks": [1, 3.5], "run": [0.0, 0.0, 0.77, 1.77, 2.76, 3.76, 4.76, 5.56, 5.85, 5.85, 5.85, 5.85, 5.85]},
+    "create_2": {"clicks": [1, 5], "run": [0.01, 1.01, 1.88, 2.27, 2.29, 2.29, 2.41, 2.96, 3.91, 4.91, 5.91, 6.91, 7.91]},
+    "create_3": {"clicks": [1, 5], "run": [0.01, 1.01, 2.01, 2.69, 2.8, 2.8, 2.8, 3.15, 4.06, 5.06, 6.06, 7.06, 8.06]}
   }
 }

@@ -72,6 +72,8 @@ public final class StallKeeping {
             case LIGHT_AUTO -> light(stall, StallData.Light.AUTO);
             case LIGHT_ON -> light(stall, StallData.Light.ON);
             case LIGHT_OFF -> light(stall, StallData.Light.OFF);
+            case USE_EVERYBODY -> use(stall, StallData.Use.EVERYBODY);
+            case USE_OWNER -> use(stall, StallData.Use.OWNER);
             case TURN -> trouble(Stalls.turn(stall, stall.facing().getClockWise(), player, menu::follow));
             case TAKE_DOWN -> {
                 StallTrouble trouble = Stalls.takeDown(player, stall);
@@ -125,6 +127,12 @@ public final class StallKeeping {
     @Nullable
     private static Component light(StallEntity stall, StallData.Light light) {
         if (stall.look().data().light() != light) stall.setData(stall.look().data().withLight(light));
+        return null;
+    }
+
+    @Nullable
+    private static Component use(StallEntity stall, StallData.Use use) {
+        if (stall.look().data().use() != use) stall.setData(stall.look().data().withUse(use));
         return null;
     }
 

@@ -29,7 +29,7 @@ public final class TestMod {
         BoxTests.registerCapability(modBus);
         modBus.addListener(RegisterGameTestsEvent.class, event -> event.register(TestList.class));
         // Looks of every kind, also wrong ones. Only without a window, in the pictures they would be in the way.
-        if (System.getProperty("neoforge.enabledGameTestNamespaces") != null) modBus.addListener(AddPackFindersEvent.class, event -> {
+        if (System.getProperty("neoforge.enabledGameTestNamespaces") != null || System.getProperty("tradescope.test", "").equals("stallserver")) modBus.addListener(AddPackFindersEvent.class, event -> {
             if (event.getPackType() == PackType.SERVER_DATA) event.addPackFinders(ResourceLocation.fromNamespaceAndPath(ID, "look_pack"), PackType.SERVER_DATA, Component.literal("Looks for tests"), PackSource.BUILT_IN, true, Pack.Position.TOP);
         });
         NeoForge.EVENT_BUS.addListener(TradeWithVillagerEvent.class, event -> onTrade.accept(event));

@@ -1,6 +1,6 @@
 # Your own looks for market stalls
 
-Players can choose how their own market stall looks. Tradescope brings Market, Nether, End and Wither. This page shows how to add your own, for a modpack or a server. You need no programming.
+Players can choose how their own market stall looks. Tradescope brings Market, Nether, End and Wither, and Create for packs with this mod. This page shows how to add your own, for a modpack or a server. You need no programming.
 
 There are two ways:
 
@@ -75,6 +75,7 @@ On the right you see groups. Some names have a meaning, so put your cubes in the
 | `deco`, `flags`, `garlands`, `signs`, `hanging`, `emblem`, `plants` | Things nobody should bump into, as long as they do not stand on the ground |
 | `frame` | Only for you, like the pink box |
 | `animated_...` | Parts that move, see [Movement](#movement) |
+| `click_...` | Places players can click, see [Parts to click](#parts-to-click) |
 
 All other names are free. For lanterns and candles, copy the ones in the template and move them. To get another kind, give them a picture with the name of the block, for example `soul_lantern` or `purple_candle`.
 
@@ -138,9 +139,13 @@ These are in `data/my_pack/tradescope/stall_looks/<name>.json`. After a change t
 - **An advancement:** `"unlock": { "advancement": "minecraft:end/kill_dragon" }`
 - **Several advancements, all of them:** `"unlock": { "advancement": ["minecraft:end/kill_dragon", "minecraft:nether/all_effects"] }`
 - **Several advancements, one is enough:** the same with `"any": true` behind the list
+- **Every advancement of a mod:** `"unlock": { "advancement": "create:*" }`. These are all advancements of `create` a player can see in the game. Recipes do not count, and neither do the secret ones. The list is made again with every `/reload`, so you never have to change it
+- **Every secret advancement of a mod:** `"unlock": { "advancement": "create:*", "hidden": true }`
 - **A command:** `"unlock": "command"`. Then only this command gives it to a player: `/tradescope look unlock <player> my_pack:dragon`
 - **A quest:** take `"unlock": "command"` and let the quest run this command as its reward. This works with FTB Quests, KubeJS, ranks and events.
 - **Several ways at once:** a list, for example `"unlock": ["command", { "advancement": "minecraft:end/kill_dragon" }]`
+
+As long as a player does not have a look that needs several advancements, the window shows how far it is, for example "62 / 85". Which secret ones are missing is never shown. If a mod has no advancements at all, nobody gets its look this way.
 
 `/tradescope look lock <player> <look>` takes a look away again, `/tradescope look list <player>` shows what somebody has.
 
@@ -215,14 +220,104 @@ Save the model and go on with [step 5 above](#5-read-it-into-the-game). There is
 
 ### Good to know
 
-- Nobody bumps into a part that moves, and clicks go through it.
+- Nobody bumps into a part that moves, and clicks go through it, unless you make it a [part to click](#parts-to-click).
 - While it moves, a part may stick out of the pink box by 3 pixels.
 - One or two moving things per level are enough. More looks restless.
 - Players see the movement up to 32 blocks away. They can change this or turn it off, then every part stands as you built it. So hide things like steam inside of another part, and let the animation bring them out.
 - A size of 0 makes a part invisible.
-- Only groups with `animated_` can move, only with numbers, not with formulas. Sounds, particles and inverse kinematics are not possible.
+- Only groups with `animated_` can move, only with numbers, not with formulas. Particles and inverse kinematics are not possible, and sounds only for parts to click.
 - Blockbench does not show glowing, real candle flames, particles and the pause. You see those in the game.
-- Parts to click on (`click_`) are planned for a later version.
+
+## Parts to click
+
+Players can use parts of your stall with a right click: a lever, a crank, a bell. This only changes how the stall looks. It gives no redstone and has nothing to do with the trade. Read [Movement](#movement) first.
+
+![A pinwheel and a bell on the counter](stall-looks/clicking.gif)
+
+There are two kinds:
+
+- **A switch** goes on and off and stays that way, also after a restart. Here it is the pinwheel.
+- **A press** does something once. Here it is the bell.
+
+These steps build both on the template.
+
+### 1. Build the two parts
+
+1. Make a group `animated_wheel` with four sails, and set its **Pivot Point** to the middle of the wheel.
+2. Make a group `animated_bell` with the bell, and set its **Pivot Point** to the top of the bell.
+
+### 2. Say where to click
+
+1. Make a group `click_wheel`. The name after `click_` is free, but remember it.
+2. Put one cube into it that is as large as the whole wheel. It needs no picture, nobody ever sees it in the game.
+3. Do the same with `click_bell` around the bell. Make the cube large enough for all of its way.
+
+![The place to click in Blockbench](stall-looks/click_1.png)
+
+This cube stands still and must not be turned. Do not put its group into one that moves, and keep it inside of the pink box.
+
+### 3. Make the bell ring
+
+Make an animation `bell_on` with **Loop Mode** set to **Play Once** and a length of 1.2 seconds. Let `animated_bell` swing with some keyframes for **Rotation**, and end where it began.
+
+A part with only `_on` is a press. As long as it moves, another click does nothing.
+
+### 4. Make the wheel turn
+
+1. Make an animation `wheel_run` with **Loop Mode** set to **Loop** and a length of 3 seconds. Turn `animated_wheel` once around: **Z** is 0 at the beginning and 360 at the end.
+2. Make an animation `wheel_on` with **Play Once** and a length of 1.5 seconds.
+3. Make an animation `wheel_off` with **Hold On Last Frame** and a length of 1.5 seconds.
+
+A part with `_on` and `_off` is a switch. It is on when somebody puts down the stall. `_run` plays as long as it is on. `_on` and `_off` can move something too, for example a lever. `_off` has to begin where `_on` ends, and the other way around.
+
+### 5. Let it slow down
+
+Without this step the wheel never stops. Choose `wheel_off` and click the button **Animate Effects** above the timeline. A row **Effects** appears. Click the plus beside **Instructions** at second 0 and write into the field **Script**:
+
+```
+v.tempo = 0; v.dauer = 1.5;
+```
+
+`tempo` is how fast `_run` plays then: 0 stands still, 1 is normal, 2 is twice as fast. `dauer` is how many seconds it takes to get there. Write `v.tempo = 1; v.dauer = 1.5;` into `wheel_on` the same way. This is the only instruction there is.
+
+![The instruction in Blockbench](stall-looks/click_2.png)
+
+The wheel stops wherever it is, and goes on from there.
+
+### 6. Add sounds
+
+Click the plus beside **Sound** in the same row and write the name of a sound of the game into the field **Effect**, for example `minecraft:block.bell.use`. The game knows all names: type `/playsound` and a space. Sounds of mods work too. If the mod is missing, it stays quiet. Two sounds at the same second are possible.
+
+Sounds only work in `_on` and `_off`.
+
+### 7. Let it ring when somebody buys
+
+Read the model in as in [step 5 of your own model](#5-read-it-into-the-game). Then open `data/my_pack/tradescope/stall_looks/<name>.json` in the new folder and add one line:
+
+```json
+{
+  "name": "Pinwheel",
+  "sale": "bell"
+}
+```
+
+Now the bell also rings after every trade at the stall. While it still rings, the next trade does not start it again. This only works with a press, not with a switch. A level without this part stays quiet.
+
+### Pictures that move
+
+The star on the counter shines. For this, make a picture whose frames stand below each other, here 16 pixels wide and 64 high for four frames. In Blockbench open the **Properties** of the picture. Set **UV Size** to 16 x 16, then every face shows one frame, and **Frame Time** to the number of ticks for each frame. 20 ticks are one second.
+
+### Good to know
+
+- The owner chooses under **Set up** who may click: everybody or only the owner.
+- A player has to be as near as for every other block. In front of a part to click only this part gets an outline.
+- A switch can also have `wheel_sometimes`. It plays now and then, but only while the switch is on.
+- Another level can have other parts. If two levels have a switch with the same name, it stays on or off when the stall grows.
+- German names work too: `klick_`, `_an`, `_aus`, `_lauf` and `_zwischendurch`.
+
+### Looks that need a mod
+
+If your model uses pictures of another mod, Tradescope writes this mod into the files by itself, for example `"requires": "create"`. For a look with other colors you can write the line yourself. Without this mod the look is not there, and nobody sees pink squares. A player who had chosen it gets the market stall, and the look back when the mod is back. Never copy pictures of a mod into your pack, only use them by their name.
 
 ## Common mistakes
 
@@ -235,9 +330,13 @@ Save the model and go on with [step 5 above](#5-read-it-into-the-game). There is
 | "is neither in the game nor in a mod" | You loaded your own picture out of a folder called `textures`. Move it to another folder and load it again |
 | "is turned by 30 degrees" | The game only knows 22.5 and 45 degrees |
 | "The group is turned" | Turn the cubes in it instead, and set the rotation of the group to 0 |
-| A part does not move | The name of its group has to start with `animated_`, and the animation has to be called `idle` or `sometimes`. Look also at **Parts move from** in the settings of Tradescope |
+| A part does not move | The name of its group has to start with `animated_`, and the animation has to be called `idle` or `sometimes`, or belong to a [part to click](#parts-to-click). Look also at **Parts move from** in the settings of Tradescope |
 | "Animations only work with files of Blockbench 5" | The file is from an older version. Open it in Blockbench 5 and save it |
-| "has a name that does nothing" | Call the animation `idle` or `sometimes` |
+| "has a name that does nothing" | Call the animation `idle` or `sometimes`, or for a part to click its name with `_on`, `_off`, `_run` or `_sometimes` |
+| "does nothing" at a `click_` group | The animation with `_on` is missing, or its name is written differently |
+| "there is no group" | An animation belongs to a part to click, but the group `click_` with this name is missing |
+| "Nobody can hit it there" | The place to click sticks out of the blocks of the stall. Make it smaller |
+| A click does nothing | Wait until the part stands still. Or the owner has set it to **Parts: Only me** |
 | "moves the group" or "moves the single part" | Put the cubes into a group whose name starts with `animated_`, and move this group |
 | "is a formula" | Write a number into this keyframe |
 | "has two values at the same time" | Delete the keyframe and make it again |
@@ -263,6 +362,7 @@ Save the model and go on with [step 5 above](#5-read-it-into-the-game). There is
 | `hidden` | `true`: nobody sees it in the list before having it | `"hidden": true` |
 | `enabled` | `false`: the look is turned off | `"enabled": false` |
 | `requires` | One mod or several. If one is missing, the look is not there | `"requires": ["create", "farmersdelight"]` |
+| `sale` | The [part to click](#parts-to-click) that moves after every trade | `"sale": "bell"` |
 
 `name`, `hint` and `done` can also be keys out of a language file.
 

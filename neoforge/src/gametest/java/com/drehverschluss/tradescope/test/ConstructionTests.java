@@ -49,7 +49,7 @@ final class ConstructionTests {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        same("models", 90, models.size());
+        same("models", 95, models.size());
         return models;
     }
 
@@ -64,7 +64,7 @@ final class ConstructionTests {
                 ways++;
             }
         }
-        same("ways", 144, ways);
+        same("ways", 152, ways);
         way("market to end", models.get("market_5"), models.get("end_5"), true);
         way("turned", models.get("nether_5"), models.get("nether_5"), false);
     }

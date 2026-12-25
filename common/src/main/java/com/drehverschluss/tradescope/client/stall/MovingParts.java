@@ -70,12 +70,16 @@ public final class MovingParts {
     private MotionClock.Pause pause = MotionClock.Pause.USUAL;
     /** Lowest and highest corner during all animations. */
     private final double[] low = {1e9, 1e9, 1e9}, high = {-1e9, -1e9, -1e9};
+    /** The same for every place of the stall, seen from above. */
+    final Skyline skyline = new Skyline();
     private double top, topWithFigure, restTop, restTopWithFigure;
     /** For every part the number of the outermost group it lies in, and the middle of these groups at rest in pixels. */
     private final int[] groups;
     private final double[][] middles;
     // Used again for every face. Only on the thread that draws.
-    private final double[] whole = new double[Places.SIZE], outer = new double[Places.SIZE], grown = new double[Places.SIZE];
+    private final double[] whole = new double[Places.SIZE], outer = new double[Places.SIZE], grown = new double[Places.SIZE], normals = new double[9], eyes = new double[3];
+    /** Blocks the eye may be away from where it is said to be: it swings while somebody walks. */
+    private static final double EYE = 0.25;
 
     /** While a stall is built its outermost groups grow and shrink as a whole. @param size 1 as in the model, 0 not there, @param lift in pixels */
     public record Growth(double[] size, double[] lift) {}
@@ -141,14 +145,18 @@ public final class MovingParts {
 
     // ---------------------------------------------------------------- how far everything reaches
 
-    /** "sometimes" may come at every moment of "idle", so both are looked at together. */
+    /** Everything else may come at every moment of what runs all the time, so both are looked at together. */
     private void measure() {
         reach(true);
-        Animation always = motion.animation(Motion.IDLE), rare = motion.animation(Motion.SOMETIMES);
-        int second = rare == null ? 0 : Math.clamp((long) (rare.length() * 20), 1, 80), first = always == null ? 1 : Math.clamp((long) (always.length() * 10), 1, MOMENTS / (second + 1));
+        measure(motion.animation(Motion.SOMETIMES), motion.always());
+        for (Motion.Control control : motion.controls().values()) for (Animation one : new Animation[] {control.on(), control.off(), control.rare()}) if (one != null) measure(one, control.run() == null ? List.of() : List.of(control.run()));
+    }
+
+    private void measure(@Nullable Animation rare, List<Animation> always) {
+        int second = rare == null ? 0 : Math.clamp((long) (rare.length() * 20), 1, 80), first = always.isEmpty() ? 1 : Math.clamp((long) (always.getFirst().length() * 10), 1, MOMENTS / (second + 1));
         for (int i = 0; i < first; i++) for (int k = -1; k < second; k++) {
             pose.rest();
-            if (always != null) pose.add(always, always.length() * i / first);
+            for (Animation one : always) pose.add(one, one.length() * i / first);
             if (k >= 0) pose.add(rare, rare.length() * k / second);
             pose.finish();
             reach(false);
@@ -156,12 +164,14 @@ public final class MovingParts {
     }
 
     private void reach(boolean rest) {
+        double[] point = new double[3];
         for (Face face : faces) for (int vertex = 0; vertex < 4; vertex++) {
             int m = face.part * Places.SIZE;
             for (int axis = 0; axis < 3; axis++) {
                 double at = pose.places[m + axis * 4] * face.at[vertex * 3] + pose.places[m + axis * 4 + 1] * face.at[vertex * 3 + 1] + pose.places[m + axis * 4 + 2] * face.at[vertex * 3 + 2] + pose.places[m + axis * 4 + 3];
                 low[axis] = Math.min(low[axis], at);
                 high[axis] = Math.max(high[axis], at);
+                point[axis] = at;
                 if (axis != 1) continue;
                 topWithFigure = Math.max(topWithFigure, at);
                 if (rest) restTopWithFigure = Math.max(restTopWithFigure, at);
@@ -169,6 +179,7 @@ public final class MovingParts {
                 top = Math.max(top, at);
                 if (rest) restTop = Math.max(restTop, at);
             }
+            skyline.add(point[0], point[1], point[2]);
         }
     }
 
@@ -229,11 +240,11 @@ public final class MovingParts {
      * @param lights for every one of the {@link #places}
      */
     public void draw(VertexConsumer solid, VertexConsumer cutout, double[] to, Matrix4f after, Shades shades, boolean figure, boolean dark, int[] lights) {
-        draw(solid, cutout, to, after, shades, figure, dark, lights, null);
+        draw(solid, cutout, to, after, shades, figure, dark, lights, null, false);
     }
 
-    /** @param growth null: everything is as large as it is */
-    void draw(VertexConsumer solid, VertexConsumer cutout, double[] to, Matrix4f after, Shades shades, boolean figure, boolean dark, int[] lights, @Nullable Growth growth) {
+    /** @param growth null: everything is as large as it is, @param fromEye everything is counted from the eye: then faces nobody can see are left out, more than half of them */
+    void draw(VertexConsumer solid, VertexConsumer cutout, double[] to, Matrix4f after, Shades shades, boolean figure, boolean dark, int[] lights, @Nullable Growth growth, boolean fromEye) {
         double[] m = whole;
         System.arraycopy(to, 0, outer, 0, Places.SIZE);
         if (after != null) {
@@ -245,8 +256,8 @@ public final class MovingParts {
         }
         double scale = Math.cbrt(Math.abs(Places.volume(outer, 0)));
         int part = -1;
-        double volume = 0;
-        double[] p = pose.places;
+        double volume = 0, behind = 0;
+        double[] p = pose.places, n = normals, eye = eyes;
         for (int number = 0, count = faces.size(); number < count; number++) {
             Face face = faces.get(number);
             int own = face.part * Places.SIZE;
@@ -263,13 +274,15 @@ public final class MovingParts {
                     }
                     Places.inside(outer, 0, grown, 0, m, 0);
                 }
+                Places.normals(p, own, n);
+                double size = fromEye && Math.abs(volume) >= 1e-9 ? Places.origin(m, 0, eye) : 0;
+                behind = size > 0 ? EYE / size : Double.MAX_VALUE;
             }
             if (Math.abs(volume) < 1e-9 || face.figure && !figure || face.flame && dark) continue; // as large as nothing: not there
             // Where the face looks now, also if its group is larger in one direction than in another
             double a = face.side[0], b = face.side[1], c = face.side[2];
-            double x = (p[own + 5] * p[own + 10] - p[own + 6] * p[own + 9]) * a + (p[own + 6] * p[own + 8] - p[own + 4] * p[own + 10]) * b + (p[own + 4] * p[own + 9] - p[own + 5] * p[own + 8]) * c;
-            double y = (p[own + 2] * p[own + 9] - p[own + 1] * p[own + 10]) * a + (p[own] * p[own + 10] - p[own + 2] * p[own + 8]) * b + (p[own + 1] * p[own + 8] - p[own] * p[own + 9]) * c;
-            double z = (p[own + 1] * p[own + 6] - p[own + 2] * p[own + 5]) * a + (p[own + 2] * p[own + 4] - p[own] * p[own + 6]) * b + (p[own] * p[own + 5] - p[own + 1] * p[own + 4]) * c;
+            if ((face.at[0] - eye[0]) * a + (face.at[1] - eye[1]) * b + (face.at[2] - eye[2]) * c > behind) continue; // it looks away
+            double x = n[0] * a + n[1] * b + n[2] * c, y = n[3] * a + n[4] * b + n[5] * c, z = n[6] * a + n[7] * b + n[8] * c;
             double length = Math.sqrt(x * x + y * y + z * z);
             if (!(length > 0)) continue;
             if (volume < 0) length = -length; // mirrored

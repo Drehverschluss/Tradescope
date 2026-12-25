@@ -11,6 +11,7 @@ import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
 import com.drehverschluss.tradescope.look.Look;
+import com.drehverschluss.tradescope.network.stall.LookProgress;
 import com.drehverschluss.tradescope.stall.StallData;
 import java.util.ArrayList;
 import java.util.List;
@@ -224,6 +225,15 @@ final class StallLookPage extends StallPage {
             graphics.pose().popPose();
         }
         int middle = LARGE_X + LARGE_WIDTH / 2;
+        Component done = progress(look);
+        if (done != null) { // on a dark ground in the lower edge of the picture: there it is seen in every style, whatever stands behind it
+            graphics.pose().pushPose();
+            graphics.pose().translate(0, 0, 250);
+            int width = font.width(done), top = LARGE_Y + LARGE_HEIGHT - 14;
+            graphics.fill(middle - width / 2 - 3, top, middle - width / 2 + width + 2, top + 11, 0xC0101010);
+            graphics.drawString(font, done, middle - width / 2, top + 2, 0xFFFFFFFF, false);
+            graphics.pose().popPose();
+        }
         String name = window.fit(look.name(), LARGE_X, NAME_Y, LARGE_WIDTH);
         graphics.drawString(font, name, middle - font.width(name) / 2, NAME_Y, style.color(StyleColor.TEXT), style.textShadow());
         boolean has = ClientLooks.has(look.id());
@@ -233,6 +243,13 @@ final class StallLookPage extends StallPage {
             FormattedCharSequence line = i == most - 1 && lines.size() > most ? FormattedCharSequence.composite(lines.get(i), FormattedCharSequence.forward("...", net.minecraft.network.chat.Style.EMPTY)) : lines.get(i);
             graphics.drawString(font, line, middle - font.width(line) / 2, HINT_Y + i * LINE, style.color(has ? StyleColor.STOCK : StyleColor.PRICE_WORSE), style.textShadow());
         }
+    }
+
+    /** "62 / 85": without it nobody knows how far it still is. */
+    @Nullable
+    private static Component progress(Look look) {
+        LookProgress.One one = ClientLooks.progress(look.id());
+        return one == null ? null : text("look.window.progress", one.done(), one.all());
     }
 
     private static List<FormattedCharSequence> lines(Font font, Look look) {
@@ -251,7 +268,9 @@ final class StallLookPage extends StallPage {
         Look look = shown();
         if (ItemWindow.inside(x, y, LARGE_X, HINT_Y, LARGE_WIDTH, mostLines() * LINE) && lines(Minecraft.getInstance().font, look).size() > mostLines()) return List.of(ClientLooks.has(look.id()) ? look.done() : bad(look.hint()));
         look = at(x, y);
-        return look == null ? null : List.of(look.name(), ClientLooks.has(look.id()) ? muted(look.done()) : bad(look.hint()));
+        if (look == null) return null;
+        Component done = progress(look);
+        return done == null ? List.of(look.name(), ClientLooks.has(look.id()) ? muted(look.done()) : bad(look.hint())) : List.of(look.name(), bad(look.hint()), muted(done));
     }
 
     private List<Component> takeHint() {

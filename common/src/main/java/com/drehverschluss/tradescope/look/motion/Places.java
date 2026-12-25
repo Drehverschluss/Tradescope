@@ -60,6 +60,30 @@ public final class Places {
         return point;
     }
 
+    /** Three rows that say where something looks that looks along an axis inside. Its length means nothing, and for something mirrored it is the other way round. */
+    public static void normals(double[] m, int at, double[] into) {
+        for (int row = 0; row < 3; row++) for (int column = 0; column < 3; column++) {
+            int r = (row + 1) % 3 * 4, s = (row + 2) % 3 * 4, c = (column + 1) % 3, d = (column + 2) % 3;
+            into[row * 3 + column] = m[at + r + c] * m[at + s + d] - m[at + r + d] * m[at + s + c];
+        }
+    }
+
+    /** The point inside that is at 0, 0, 0 outside. @return how many times larger everything is outside, 0 if it is flat */
+    public static double origin(double[] m, int at, double[] into) {
+        double volume = volume(m, at);
+        if (Math.abs(volume) < 1e-15) return 0;
+        for (int axis = 0; axis < 3; axis++) {
+            int c = (axis + 1) % 3, d = (axis + 2) % 3;
+            double sum = 0;
+            for (int row = 0; row < 3; row++) {
+                int r = (row + 1) % 3 * 4, s = (row + 2) % 3 * 4;
+                sum += (m[at + r + c] * m[at + s + d] - m[at + r + d] * m[at + s + c]) * m[at + row * 4 + 3];
+            }
+            into[axis] = -sum / volume;
+        }
+        return Math.cbrt(Math.abs(volume));
+    }
+
     /** How much larger the room inside is, less than 0 if it is mirrored. 0: flat, so there is nothing to see. */
     public static double volume(double[] m, int at) {
         return m[at] * (m[at + 5] * m[at + 10] - m[at + 6] * m[at + 9]) - m[at + 1] * (m[at + 4] * m[at + 10] - m[at + 6] * m[at + 8]) + m[at + 2] * (m[at + 4] * m[at + 9] - m[at + 5] * m[at + 8]);

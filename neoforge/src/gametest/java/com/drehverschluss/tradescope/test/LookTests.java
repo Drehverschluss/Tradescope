@@ -63,6 +63,9 @@ final class LookTests {
         TestList.add("y2_by_killing_the_wither", clean(LookTests::wither));
         TestList.add("y2_old_advancements_one_line", clean(LookTests::oldAdvancements));
         TestList.add("y2_message_can_be_turned_off", clean(LookTests::quiet));
+        TestList.add("y8_every_advancement_of_a_mod", clean(LookTests::every));
+        TestList.add("y8_old_world", clean(LookTests::everyBefore));
+        TestList.addWith("create", "y8_every_advancement_of_create", clean(LookTests::create));
         TestList.add("y3_commands_and_offline", clean(LookTests::commands));
         TestList.add("y3_saved_with_the_world", clean(LookTests::saved));
         TestList.add("y4_forged_requests", clean(LookTests::forged));
@@ -116,13 +119,23 @@ final class LookTests {
 
     private static void files(Scene scene) {
         List<String> there = Looks.all().stream().map(look -> look.id().toString()).toList();
-        same(there, List.of("tradescope:market", "tradescope:nether", "tradescope:end", "tradescope:wither", "tradescope_tests:both", "tradescope_tests:one_of_them", "tradescope_tests:by_command", "tradescope_tests:vendor_or_luck",
-            "tradescope_tests:secret", "tradescope_tests:for_everybody", "tradescope_tests:with_mods"), "looks that can be chosen, in their order");
+        boolean create = Mods.loaded("create");
+        same(there.stream().filter(look -> !look.equals("tradescope:create") && !look.equals("tradescope_tests:create_hidden")).toList(), List.of("tradescope:market", "tradescope:nether", "tradescope:end", "tradescope:wither", "tradescope_tests:both", "tradescope_tests:one_of_them", "tradescope_tests:by_command", "tradescope_tests:vendor_or_luck",
+            "tradescope_tests:secret", "tradescope_tests:for_everybody", "tradescope_tests:with_mods", "tradescope_tests:levers", "tradescope_tests:every_shown", "tradescope_tests:every_hidden", "tradescope_tests:every_nothing"), "looks that can be chosen, in their order");
         for (String off : new String[] {"missing_mod", "turned_off"}) check(Looks.get(test(off)) != null && !Looks.isThere(test(off)), off + " is there");
-        for (String wrong : new String[] {"broken", "wrong_way", "wrong_type", "empty_list", "unknown_word"}) check(Looks.get(test(wrong)) == null, wrong + " was read");
+        // Without its mod nobody hears of a look or a form, but a stall that has it keeps it
+        same(Looks.isThere(own("create")), create, "the look for Create");
+        List<String> listed = ((List<?>) Mods.call(Looks.class, "listed")).stream().map(look -> ((Look) look).id().toString()).toList();
+        check(listed.contains("tradescope:create") == create && !listed.contains("tradescope_tests:missing_mod") && listed.contains("tradescope_tests:turned_off"), "what an operator can hear of: " + listed);
+        var registries = scene.level.registryAccess();
+        check(registries.registryOrThrow(StallForm.REGISTRY).containsKey(test("without_mod")), "the form was not read, this proves nothing");
+        same(StallForm.known(registries, test("without_mod")), StallData.MARKET, "a form without its mod");
+        check(!StallForm.all(registries).contains(test("without_mod")), "it can be given to merchants");
+        same(StallForm.known(registries, own("create")), create ? own("create") : StallData.MARKET, "the form for Create");
+        for (String wrong : new String[] {"broken", "wrong_way", "wrong_type", "empty_list", "unknown_word", "every_and_more", "hidden_alone"}) check(Looks.get(test(wrong)) == null, wrong + " was read");
         same(Looks.get(test("for_everybody")).name().getString(), "for_everybody", "name of a file without one");
         for (Look look : Looks.all()) check(!look.hint().getString().isEmpty(), "no hint for " + look.id());
-        for (ResourceLocation look : new ResourceLocation[] {END, NETHER, WITHER}) check(!StallForm.all(scene.level.registryAccess()).contains(look), look + " can be given to merchants");
+        for (ResourceLocation look : new ResourceLocation[] {END, NETHER, WITHER, own("create"), test("levers")}) check(!StallForm.all(scene.level.registryAccess()).contains(look), look + " can be given to merchants");
         same(StallForm.all(scene.level.registryAccess()).size(), 15, "forms for merchants");
         // Read again like after /reload: the same once more
         Looks.apply(scene.level.getServer());
@@ -161,6 +174,86 @@ final class LookTests {
         check(LookUnlocks.unlock(bot.player().server, bot.player().getUUID(), NETHER, Way.COMMAND) && has(bot, NETHER), "an operator brings it back");
         same(told(bot), List.of(), "said once already");
         same(told(other), List.of(), "somebody else");
+    }
+
+    /** What the window of the own stall shows: "2 / 3", null for nothing. */
+    private static String progress(Bot bot, ResourceLocation look) {
+        LookUnlocks.showProgress(bot.player());
+        bot.read();
+        return bot.client.progress.looks().stream().filter(one -> one.look().equals(look)).map(one -> one.done() + " / " + one.all()).findFirst().orElse(null);
+    }
+
+    private static final ResourceLocation SHOWN = test("every_shown"), HIDDEN = test("every_hidden"), NOTHING = test("every_nothing");
+
+    private static void every(Scene scene) {
+        Bot bot = scene.bot(), other = scene.bot();
+        same(progress(bot, SHOWN) + ", " + progress(bot, HIDDEN), "0 / 3, 0 / 2", "at first");
+        for (ResourceLocation none : new ResourceLocation[] {NOTHING, END, StallData.MARKET, test("one_of_them"), test("by_command")}) check(progress(bot, none) == null, "a number for " + none + ": " + progress(bot, none));
+        same(progress(bot, test("both")), "0 / 2", "a look that names two");
+        for (String one : new String[] {"every_tests:one", "every_tests:secret_one", "every_tests:two"}) award(bot, one);
+        same(told(bot), List.of(), "one of each is missing");
+        same(progress(bot, SHOWN) + ", " + progress(bot, HIDDEN), "2 / 3, 1 / 2", "with two and one of them");
+        award(bot, "every_tests:three");
+        same(told(bot), List.of("New look for your market stall: Every shown"), "the last one, without the secret ones and without the recipe");
+        check(has(bot, SHOWN) && !has(bot, HIDDEN) && !has(bot, NOTHING) && !has(other, SHOWN), "who has what");
+        check(progress(bot, SHOWN) == null, "a number for something the player has");
+        award(bot, "every_tests:secret_two");
+        same(told(bot), List.of("New look for your market stall: Every hidden"), "the last secret one");
+        for (String all : new String[] {"minecraft:story/root", "every_tests:recipes/stone"}) award(bot, all);
+        same(told(bot), List.of(), "nothing in a list is never enough");
+        check(!has(bot, NOTHING), "a mod without advancements gives its look to everybody");
+        // An operator takes it away: the advancements do not bring it back, only the command
+        var server = bot.player().server;
+        check(LookUnlocks.lock(server, bot.player().getUUID(), SHOWN), "lock");
+        award(bot, "tradescope_tests:first");
+        told(bot);
+        check(!has(bot, SHOWN), "it is back by itself");
+        check(LookUnlocks.unlock(server, bot.player().getUUID(), SHOWN, Way.COMMAND) && LookUnlocks.unlock(server, bot.player().getUUID(), NOTHING, Way.COMMAND) && has(bot, SHOWN) && has(bot, NOTHING), "by command");
+        // Later there are more of them than when it was unlocked
+        var holder = server.getAdvancements().get(ResourceLocation.parse("every_tests:one"));
+        for (String criterion : bot.player().getAdvancements().getOrStartProgress(holder).getCompletedCriteria()) bot.player().getAdvancements().revoke(holder, criterion);
+        Looks.apply(server);
+        LookUnlocks.applied(server);
+        check(has(bot, SHOWN), "a new version of the mod has taken it away");
+        // What the window says never is a list, and nothing about the secret ones
+        same(Looks.get(SHOWN).hint().getString(), "Complete every advancement of every_tests", "the hint");
+        same(Looks.get(HIDDEN).hint().getString(), "Find every hidden advancement of every_tests", "the hint for the secret ones");
+    }
+
+    private static void everyBefore(Scene scene) {
+        Bot bot = scene.bot();
+        for (String one : new String[] {"every_tests:one", "every_tests:two", "every_tests:three"}) award(bot, one);
+        told(bot);
+        bot.disconnect();
+        forget(scene.level.getServer()); // as if the look was not there before
+        Bot again = new Bot(scene.level, bot.player().getScoreboardName(), bot.player().position(), true);
+        try {
+            same(told(again), List.of("New look for your market stall: Every shown"), "one line when joining");
+        } finally {
+            again.disconnect();
+            bot.join();
+        }
+    }
+
+    private static void create(Scene scene) {
+        Bot bot = scene.bot();
+        var all = bot.player().server.getAdvancements().getAllAdvancements().stream().filter(one -> one.id().getNamespace().equals("create")).toList();
+        List<String> shown = all.stream().filter(one -> one.value().display().filter(display -> !display.isHidden()).isPresent()).map(one -> one.id().toString()).toList(), secret = all.stream().filter(one -> one.value().display().filter(display -> display.isHidden()).isPresent()).map(one -> one.id().toString()).toList();
+        TestMod.LOG.info("[INFO] y8: Create has {} advancements to see, {} secret ones and {} others", shown.size(), secret.size(), all.size() - shown.size() - secret.size());
+        check(shown.size() > 50 && secret.size() > 10 && all.size() > 1000, "that are not the advancements of Create");
+        same(progress(bot, own("create")) + ", " + progress(bot, test("create_hidden")), "0 / " + shown.size() + ", 0 / " + secret.size(), "at first");
+        for (String one : shown.subList(1, shown.size())) award(bot, one);
+        told(bot);
+        check(!has(bot, own("create")), "one is missing");
+        same(progress(bot, own("create")), shown.size() - 1 + " / " + shown.size(), "all but one");
+        award(bot, shown.getFirst());
+        same(told(bot), List.of("New look for your market stall: Create"), "the last one");
+        check(!has(bot, test("create_hidden")), "the secret ones are another look");
+        for (String one : secret.subList(1, secret.size())) award(bot, one);
+        told(bot);
+        check(!has(bot, test("create_hidden")), "one secret one is missing");
+        award(bot, secret.getFirst());
+        check(told(bot).size() == 1 && has(bot, test("create_hidden")), "the last secret one");
     }
 
     private static void wither(Scene scene) {
