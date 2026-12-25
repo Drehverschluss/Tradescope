@@ -1,8 +1,11 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.market.Area;
+import com.drehverschluss.tradescope.market.MarketRules;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.ChatNotes;
+import com.drehverschluss.tradescope.server.Land;
 import com.drehverschluss.tradescope.server.MerchantSession;
 import com.drehverschluss.tradescope.stall.StallTrouble.Reason;
 import com.drehverschluss.tradescope.trade.TradeReason;
@@ -25,7 +28,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.stats.Stats;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -42,6 +48,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -104,7 +111,7 @@ public final class Stalls {
     public static TradeReason reason(Player player, StallEntity stall) {
         if (!player.isAlive() || player.isSpectator() || Services.PLATFORM.isMachine(player)) return TradeReason.PLAYER_UNABLE;
         // Turned, taken down, replaced or unloaded: the object of this window is not the stall any more.
-        if (stall.isRemoved() || stall.getLevel() != player.level() || stall.getLevel().getBlockEntity(stall.getBlockPos()) != stall) return TradeReason.TRADER_GONE;
+        if (stall.isRemoved() || stall.isStale() || stall.getLevel() != player.level() || stall.getLevel().getBlockEntity(stall.getBlockPos()) != stall) return TradeReason.TRADER_GONE;
         return StallSpace.room(stall.getBlockPos(), stall.facing()).distanceToSqr(player.position()) < MerchantSession.MAX_DISTANCE * MerchantSession.MAX_DISTANCE ? TradeReason.OK : TradeReason.TOO_FAR;
     }
 
@@ -118,6 +125,33 @@ public final class Stalls {
         BlockState state = level.getBlockState(pos);
         if (!state.is(block) || player.isSpectator() || Services.PLATFORM.isMachine(player)) return false;
         return !(player.isSecondaryUseActive() && !(player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty())) && find(level, pos, state) != null;
+    }
+
+    /**
+     * Does this click place a stall where the marketplace decides and nobody else? Then no mod that protects land is asked, and the click does nothing but that. The same for
+     * operators in creative mode. On a chunk of somebody else it is the other way round: it does nothing there, but the player reads what to do instead and not only that it is
+     * forbidden. A chest or a furnace still opens.
+     */
+    public static boolean takesPlacing(Player player, Level level, InteractionHand hand, BlockHitResult hit) {
+        if (!(player.getItemInHand(hand).getItem() instanceof StallItem) || player.isSpectator() || Services.PLATFORM.isMachine(player) || level.getBlockState(hit.getBlockPos()).is(block)) return false;
+        if (!player.isSecondaryUseActive() && level.getBlockState(hit.getBlockPos()).getMenuProvider(level, hit.getBlockPos()) != null) return false;
+        if (player instanceof ServerPlayer operator && Land.isFree(operator)) return true;
+        List<Area> areas = MarketRules.known(level).areas();
+        Spot spot = spot(new BlockPlaceContext(player, hand, player.getItemInHand(hand), hit), turns(player));
+        return !areas.isEmpty() && MarketRules.touches(areas, spot) || player instanceof ServerPlayer visitor && Land.isClaimedByOthers(visitor, spot);
+    }
+
+    /** Server only, for a click {@link #takesPlacing} has said yes to. Straight to the item: on the usual way other mods could take the blocks away again. */
+    public static InteractionResult placeDirectly(ServerPlayer player, InteractionHand hand, BlockHitResult hit) {
+        ItemStack stack = player.getItemInHand(hand);
+        InteractionResult result = ((StallItem) stack.getItem()).place(new BlockPlaceContext(player, hand, stack, hit));
+        if (result.consumesAction()) player.awardStat(Stats.ITEM_USED.get(item));
+        return result;
+    }
+
+    /** Clicks the protection of the spawn does not stop, because they can only do something at a stall. */
+    public static boolean worksAtSpawn(Player player, Level level, InteractionHand hand, BlockHitResult hit) {
+        return takesClick(player, level, hit.getBlockPos()) || takesPlacing(player, level, hand, hit);
     }
 
     /** Server only, for a click {@link #takesClick} has said yes to. */
@@ -159,13 +193,15 @@ public final class Stalls {
     // ---------------------------------------------------------------- placing
 
     /**
-     * The main part for a click: the row next to the player lies on the clicked place, the rest behind it. Without a turn the front looks at the player.
+     * The main part for a click: the row next to the player lies on the clicked place, the rest behind it. Without a turn the front looks at the player. On a plot of a
+     * marketplace it moves to where it fits.
      * @param turns quarter turns to the right
      */
     public static Spot spot(BlockPlaceContext context, int turns) {
         Direction away = context.getHorizontalDirection(), facing = away.getOpposite();
         for (int i = 0; i < Math.floorMod(turns, 4); i++) facing = facing.getClockWise();
-        return new Spot(facing == away.getOpposite() ? context.getClickedPos() : context.getClickedPos().relative(away), facing);
+        Spot spot = new Spot(facing == away.getOpposite() ? context.getClickedPos() : context.getClickedPos().relative(away), facing);
+        return MarketRules.snap(MarketRules.known(context.getLevel()).areas(), spot, context.getClickedPos());
     }
 
     public record Spot(BlockPos main, Direction facing) {}
@@ -183,9 +219,17 @@ public final class Stalls {
         TURNS.remove(player);
     }
 
-    /** Is there room? The same answer on both sides, null if it fits. Parts of {@code old} count as free. */
+    /** Is there room, and do the ways of a marketplace stay free? The same answer on both sides, null if it fits. Parts of {@code old} count as free. */
     @Nullable
     public static StallTrouble check(Level level, Spot spot, StallData data, @Nullable Player player, @Nullable StallEntity old) {
+        StallTrouble trouble = checkRoom(level, spot, data, player, old);
+        return trouble != null ? trouble : MarketRules.check(level, spot, old);
+    }
+
+    @Nullable
+    private static StallTrouble checkRoom(Level level, Spot spot, StallData data, @Nullable Player player, @Nullable StallEntity old) {
+        List<Area> areas = MarketRules.known(level).areas();
+        boolean market = !areas.isEmpty() && MarketRules.touches(areas, spot);
         for (int part = 0; part < StallSpace.PARTS; part++) {
             BlockPos pos = spot.main.offset(StallSpace.offset(spot.facing, part));
             if (level.isOutsideBuildHeight(pos)) return new StallTrouble(Reason.HEIGHT, pos);
@@ -194,7 +238,8 @@ public final class Stalls {
             BlockState state = level.getBlockState(pos);
             if (old != null && state.is(block) && find(level, pos, state) == old) continue;
             if (!state.getFluidState().isEmpty()) return new StallTrouble(Reason.FLUID, pos, state.getFluidState().createLegacyBlock().getBlock().getName());
-            if (!state.canBeReplaced() && !state.is(MAKES_ROOM)) return new StallTrouble(Reason.BLOCK, pos, state.getBlock().getName());
+            // The land of a marketplace can belong to somebody else: nothing is ever replaced there, not even grass.
+            if (market ? !state.isAir() : !state.canBeReplaced() && !state.is(MAKES_ROOM)) return new StallTrouble(Reason.BLOCK, pos, state.getBlock().getName());
         }
         for (int part = 0; part < StallSpace.WIDTH * StallSpace.DEPTH; part++) {
             BlockPos below = spot.main.offset(StallSpace.offset(spot.facing, part)).below();
@@ -206,15 +251,6 @@ public final class Stalls {
             if (Shapes.joinIsNotEmpty(shape, Shapes.create(body), BooleanOp.AND)) return new StallTrouble(entity == player ? Reason.YOU : Reason.ENTITY, entity.blockPosition(), entity.getDisplayName());
         }
         return null;
-    }
-
-    /**
-     * May this player build in every column of the stall? The game and other mods that protect land only look at the main part, but the rest can reach into the land of somebody
-     * else. Stops at the first no, so the other mod tells it only once. Server only.
-     */
-    static boolean mayBuild(ServerPlayer player, Spot spot) {
-        for (int part = 0; part < StallSpace.WIDTH * StallSpace.DEPTH; part++) if (!Services.PLATFORM.mayBuild(player, spot.main.offset(StallSpace.offset(spot.facing, part)))) return false;
-        return true;
     }
 
     public static StallEntity place(Level level, BlockPos main, Direction facing, StallData data) {
@@ -235,6 +271,7 @@ public final class Stalls {
             working = before;
         }
         StallEntity stall = (StallEntity) level.getBlockEntity(main);
+        stall.isNew();
         if (progress != null) stall.setProgress(progress);
         stall.setData(data);
         return stall;
@@ -249,12 +286,12 @@ public final class Stalls {
     }
 
     /**
-     * @param by   only turns it where this player may build, null: everywhere
+     * @param by   only turns it where this player could place it, null: everywhere
      * @param then gets the new main part: the old one is gone, and so are all windows that look at it
      */
     @Nullable
     public static StallTrouble turn(StallEntity stall, Direction facing, @Nullable ServerPlayer by, Consumer<StallEntity> then) {
-        if (stall.isRemoved()) return new StallTrouble(Reason.GONE, stall.getBlockPos());
+        if (stall.isRemoved() || stall.isStale()) return new StallTrouble(Reason.GONE, stall.getBlockPos());
         Direction old = stall.facing();
         if (facing == old) return null;
         if (StallStaff.isBusy(stall)) return new StallTrouble(Reason.BUSY, stall.getBlockPos());
@@ -265,7 +302,7 @@ public final class Stalls {
         for (BlockPos main : List.of(back, front)) {
             Spot spot = new Spot(main, facing);
             StallTrouble found = check(level, spot, stall.look().data(), null, stall);
-            if (found == null && by != null && !mayBuild(by, spot)) found = new StallTrouble(Reason.FORBIDDEN, main);
+            if (found == null && by != null) found = Land.refusal(by, spot, stall);
             if (found != null) {
                 if (trouble == null) trouble = found;
                 continue;
@@ -300,7 +337,7 @@ public final class Stalls {
     }
 
     /** With everything the owner has reached. */
-    private static ItemStack toItem(StallEntity stall) {
+    static ItemStack toItem(StallEntity stall) {
         ItemStack stack = toItem(stall.withoutWorker().withTier(stall.progress().tier()));
         if (!stall.progress().equals(StallProgress.start(stall.progress().tier()))) stack.set(StallProgress.COMPONENT, stall.progress());
         return stack;
@@ -313,26 +350,39 @@ public final class Stalls {
     @Nullable
     public static StallTrouble takeDown(ServerPlayer player, StallEntity stall) {
         BlockPos main = stall.getBlockPos();
-        if (stall.isRemoved()) return new StallTrouble(Reason.GONE, main);
+        if (stall.isRemoved() || stall.isStale()) return new StallTrouble(Reason.GONE, main);
         if (!mayChange(player, stall)) return new StallTrouble(Reason.NOT_YOURS, main, stall.look().data().ownerName());
         if (stall.worker() != null) return new StallTrouble(Reason.DISMISS_FIRST, main);
         if (!stall.isEmpty()) return new StallTrouble(Reason.NOT_EMPTY, main);
         int slot = freeSlot(player.getInventory());
         if (slot < 0) return new StallTrouble(Reason.INVENTORY_FULL, main);
         Level level = stall.getLevel();
-        Direction facing = stall.facing();
         ItemStack item = toItem(stall);
-        StallList.forget(stall);
-        working = true;
-        try {
-            for (int part = 0; part < StallSpace.PARTS; part++) level.removeBlock(main.offset(StallSpace.offset(facing, part)), false);
-        } finally {
-            working = false;
-        }
+        vanish(stall);
         player.getInventory().setItem(slot, item);
         level.playSound(null, main, SoundType.WOOD.getBreakSound(), SoundSource.BLOCKS, 1, 0.8F);
         level.gameEvent(player, GameEvent.BLOCK_DESTROY, main);
         return null;
+    }
+
+    /** Every part is away, and nothing of it lies anywhere. Whoever calls this has put everything in a safe place before. Server only. */
+    static void vanish(StallEntity stall) {
+        Level level = stall.getLevel();
+        BlockPos main = stall.getBlockPos();
+        Direction facing = stall.facing();
+        StallList.forget(stall);
+        boolean before = working;
+        working = true;
+        try {
+            for (int part = 0; part < StallSpace.PARTS; part++) {
+                BlockPos pos = main.offset(StallSpace.offset(facing, part));
+                BlockState there = level.getBlockState(pos);
+                if (there.is(block) && there.getValue(StallBlock.FACING) == facing && there.getValue(StallBlock.PART) == part) level.removeBlock(pos, false);
+            }
+        } finally {
+            working = before;
+        }
+        stall.shop().takeAll();
     }
 
     private static int freeSlot(Inventory inventory) {
@@ -354,7 +404,7 @@ public final class Stalls {
         try {
             Direction facing = state.getValue(StallBlock.FACING);
             BlockPos main = StallSpace.mainOf(pos, facing, state.getValue(StallBlock.PART));
-            StallEntity stall = level.getBlockEntity(main) instanceof StallEntity found && found.facing() == facing ? found : null;
+            StallEntity stall = level.getBlockEntity(main) instanceof StallEntity found && found.facing() == facing && !found.isStale() ? found : null;
             ItemStack left = stall == null ? ItemStack.EMPTY : toItem(stall);
             List<ItemStack> content = stall == null ? List.of() : stall.shop().takeAll();
             if (stall != null) StallList.forget(stall);

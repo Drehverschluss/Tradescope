@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.market.Markets;
 import com.drehverschluss.tradescope.mixin.ChunkMapAccessor;
 import com.drehverschluss.tradescope.mixin.EntityManagerAccessor;
 import com.drehverschluss.tradescope.mixin.MinecraftServerAccessor;
@@ -76,9 +77,14 @@ public final class StallStaff {
         return !StallForm.get(stall.getLevel().registryAccess(), stall.look().data().form()).hasFigure();
     }
 
+    /** Marketplaces are for players who sell themselves. Only operators in creative mode bring merchants there, for a town. Whoever stands at such a stall already stays. */
+    static boolean isForOwners(ServerPlayer player, StallEntity stall) {
+        return !mayHire(player) && Markets.of(player.server).at(player.level().dimension(), stall.spot()) != null;
+    }
+
     /** Everybody the player can see there. @param land what is known about the places where they stand: asking again and again would make other mods talk every time */
     static List<Nearby> nearby(ServerPlayer player, StallEntity stall, Map<BlockPos, Boolean> land) {
-        if (stall.look().data().keeper() != StallData.Keeper.NOBODY || !takesVillagers(stall)) return List.of();
+        if (stall.look().data().keeper() != StallData.Keeper.NOBODY || !takesVillagers(stall) || isForOwners(player, stall)) return List.of();
         return player.serverLevel().getEntities(EntityType.VILLAGER, area(stall), villager -> villager.isAlive() && sees(player, villager)).stream()
             .sorted(Comparator.comparingInt(Entity::getId)).limit(MOST)
             .map(villager -> new Nearby(villager.getId(), shown(villager), Optional.ofNullable(refusal(villager, () -> land.computeIfAbsent(villager.blockPosition().immutable(), pos -> Services.PLATFORM.mayBuild(player, pos)))))).toList();
@@ -125,6 +131,7 @@ public final class StallStaff {
     static Component takeIn(ServerPlayer player, StallEntity stall, int entity) {
         if (stall.look().data().keeper() != StallData.Keeper.NOBODY || !stall.isEmpty()) return text("not_empty");
         if (!takesVillagers(stall)) return text("own_figure");
+        if (isForOwners(player, stall)) return text("on_market");
         if (stall.isPausing()) return text("wait");
         ServerLevel level = player.serverLevel();
         if (!(level.getEntity(entity) instanceof Villager villager) || villager.getType() != EntityType.VILLAGER || !villager.isAlive() || !villager.getBoundingBox().intersects(area(stall))) return text("villager_gone");
@@ -151,6 +158,7 @@ public final class StallStaff {
             worker.villager().getBrain().eraseMemory(place);
         }
         if (villager.isLeashed()) villager.dropLeash(true, true);
+        worker.cameFrom(villager.chunkPosition());
         stall.employ(worker);
         villager.discard(); // a boat or a cart stays where it is
         arrived(level, stall);
@@ -175,6 +183,7 @@ public final class StallStaff {
     static Component takeIn(ServerPlayer player, StallEntity stall, ItemStack item) {
         if (stall.look().data().keeper() != StallData.Keeper.NOBODY || !stall.isEmpty()) return text("not_empty");
         if (!takesVillagers(stall)) return text("own_figure");
+        if (isForOwners(player, stall)) return text("on_market");
         if (stall.isPausing()) return text("wait");
         ServerLevel level = player.serverLevel();
         Villager villager = VillagerItems.read(level, item);
@@ -199,7 +208,7 @@ public final class StallStaff {
      * The item is gone, and the file of the player has to know it before the stall is saved. Otherwise it would be back after a crash, while its villager stands at the stall with a
      * number of its own, and nobody could tell that they are the same.
      */
-    private static void save(ServerPlayer player) {
+    static void save(ServerPlayer player) {
         try {
             MinecraftServer server = player.server;
             ((PlayerListAccessor) server.getPlayerList()).tradescope$save(player);
@@ -347,22 +356,29 @@ public final class StallStaff {
         StallWorker worker = stall.worker();
         worker.finish(level);
         Villager villager = worker.villager();
-        VillagerData data = villager.getVillagerData();
-        boolean keeps = ((KeepsProfession) villager).tradescope$keepsProfession();
-        if (villager.getVillagerXp() == 0 && data.getLevel() <= VillagerData.MIN_VILLAGER_LEVEL) ((KeepsProfession) villager).tradescope$keepsProfession(true);
-        villager.moveTo(place.x, place.y, place.z, stall.facing().toYRot(), 0);
-        villager.setYHeadRot(villager.getYRot());
-        villager.setYBodyRot(villager.getYRot());
-        villager.setDeltaMovement(Vec3.ZERO);
-        villager.resetFallDistance();
-        if (!join(level, villager)) {
-            ((KeepsProfession) villager).tradescope$keepsProfession(keeps);
+        if (!letOut(level, villager, place, stall.facing().toYRot())) {
             worker.goToCounter();
             return false;
         }
         stall.workerLeft();
-        save(level, villager);
+        // At once and not only in some minutes: the stall is saved without it soon, and then it must not be missing in both files.
+        saveEntities(level, villager.chunkPosition(), false);
         return true;
+    }
+
+    /** False if the world does not take it. */
+    static boolean letOut(ServerLevel level, Villager villager, Vec3 place, float turned) {
+        KeepsProfession mark = (KeepsProfession) villager;
+        boolean keeps = mark.tradescope$keepsProfession();
+        if (villager.getVillagerXp() == 0 && villager.getVillagerData().getLevel() <= VillagerData.MIN_VILLAGER_LEVEL) mark.tradescope$keepsProfession(true);
+        villager.moveTo(place.x, place.y, place.z, turned, 0);
+        villager.setYHeadRot(villager.getYRot());
+        villager.setYBodyRot(villager.getYRot());
+        villager.setDeltaMovement(Vec3.ZERO);
+        villager.resetFallDistance();
+        if (join(level, villager)) return true;
+        mark.tradescope$keepsProfession(keeps);
+        return false;
     }
 
     /** With another number if its own is taken: somebody in creative mode has copied it. */
@@ -375,12 +391,15 @@ public final class StallStaff {
         return false;
     }
 
-    /** At once and not only in some minutes: the stall is saved without it soon, and then it must not be missing in both files. */
-    private static void save(ServerLevel level, Villager villager) {
+    /** Everybody in this chunk. @param wait until it is really on the disk */
+    static void saveEntities(ServerLevel level, ChunkPos chunk, boolean wait) {
         try {
-            ((EntityManagerAccessor) ((ServerLevelAccessor) level).tradescope$entities()).tradescope$save(ChunkPos.asLong(villager.blockPosition()), entity -> {});
+            EntityManagerAccessor entities = (EntityManagerAccessor) ((ServerLevelAccessor) level).tradescope$entities();
+            if (!level.areEntitiesLoaded(chunk.toLong())) return; // saved when it was unloaded
+            entities.tradescope$save(chunk.toLong(), entity -> {});
+            if (wait) entities.tradescope$storage().flush(true);
         } catch (RuntimeException | LinkageError e) {
-            Constants.LOG.warn("{} is only saved later", villager, e);
+            Constants.LOG.warn("The villagers in chunk {} are only saved later", chunk, e);
         }
     }
 
@@ -449,6 +468,26 @@ public final class StallStaff {
         places.sort(Comparator.comparing((Vec3 place) -> !seen.test(place)).thenComparing(place -> WalkNodeEvaluator.getPathTypeStatic(villager, BlockPos.containing(place)) != PathType.WALKABLE)
             .thenComparingDouble(counter::distanceToSqr));
         return places;
+    }
+
+    /** For a villager out of the storage: near the player and in sight, null if there is no such place. @param taken by others who come at the same time */
+    @Nullable
+    static Vec3 placeBeside(ServerPlayer player, Villager villager, List<Vec3> taken) {
+        Level level = player.level();
+        BlockPos here = player.blockPosition();
+        List<Vec3> places = new ArrayList<>();
+        for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) for (int y : new int[] {0, 1, -1, 2, -2}) {
+            BlockPos pos = here.offset(x, y, z);
+            if (!level.isLoaded(pos) || !player.serverLevel().areEntitiesLoaded(ChunkPos.asLong(pos))) break;
+            if (!isGood(level, villager, pos)) continue;
+            Vec3 place = DismountHelper.findSafeDismountLocation(EntityType.VILLAGER, level, pos, true);
+            AABB body = place == null ? null : EntityType.VILLAGER.getDimensions().makeBoundingBox(place);
+            if (body == null || body.intersects(player.getBoundingBox()) || !level.noCollision(villager, body) || taken.stream().anyMatch(other -> other.distanceToSqr(place) < 0.8)) continue;
+            if (!isFree(level, player.getEyePosition(), place.add(0, 1.6, 0))) continue;
+            places.add(place);
+            break;
+        }
+        return places.stream().min(Comparator.comparingDouble(player.position()::distanceToSqr)).orElse(null);
     }
 
     /** Not in water or lava, and not on the counter of another stall. */

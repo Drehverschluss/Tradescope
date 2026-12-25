@@ -159,6 +159,10 @@ final class StallEmptyPage extends StallPage {
         }
         if (!window.view.takesIn()) return; // a stall for a merchant of its own
         StallWorkerPage.line(graphics, style, LINE_Y);
+        if (window.view.forOwners()) {
+            StallWorkerPage.middle(graphics, font, text("stall.answer.on_market"), NOBODY_Y, 4, 150, style.color(StyleColor.FIELD_TEXT));
+            return;
+        }
         graphics.drawString(font, text("stall.window.nearby"), FIELD_X + 7, HEADING_Y, style.color(StyleColor.FIELD_TEXT));
         if (nearby().isEmpty()) {
             StallWorkerPage.middle(graphics, font, text("stall.window.nobody_near"), NOBODY_Y, 1, StallWorkerPage.WIDE, style.color(StyleColor.FIELD_TEXT));

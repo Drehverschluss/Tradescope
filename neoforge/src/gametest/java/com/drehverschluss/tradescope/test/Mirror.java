@@ -3,6 +3,8 @@ package com.drehverschluss.tradescope.test;
 import com.drehverschluss.tradescope.network.EditorAnswer;
 import com.drehverschluss.tradescope.network.SomebodyWaits;
 import com.drehverschluss.tradescope.network.TraderState;
+import com.drehverschluss.tradescope.network.market.MarketView;
+import com.drehverschluss.tradescope.network.market.PlaceAnswer;
 import com.drehverschluss.tradescope.network.stall.StallGoods;
 import com.drehverschluss.tradescope.network.stall.StallItem;
 import com.drehverschluss.tradescope.network.stall.StallView;
@@ -76,6 +78,9 @@ final class Mirror {
     StallView stall;
     /** Every answer to a trade at a stall, oldest first. */
     final List<TradeReason> stallAnswers = new ArrayList<>();
+    /** What the preview of a stall in the hand has got to know. */
+    final List<PlaceAnswer> placeAnswers = new ArrayList<>();
+    MarketView markets = MarketView.NOTHING;
     String disconnected;
 
     Mirror() {
@@ -147,6 +152,8 @@ final class Mirror {
                 if (!now.update()) stallAnswers.add(now.reason());
             }
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof StallView now -> stall = now;
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof PlaceAnswer answer -> placeAnswers.add(answer);
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof MarketView now -> markets = now;
             case ClientboundMerchantOffersPacket offers -> vanilla = offers.getOffers();
             case ClientboundSystemChatPacket message when message.overlay() -> aboveHotbar.add(message.content().getString());
             case ClientboundSystemChatPacket message -> {

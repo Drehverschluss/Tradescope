@@ -26,13 +26,14 @@ import net.minecraft.world.item.ItemStack;
  * @param empty    nothing real is in it
  * @param nearby   villagers beside an empty stall
  * @param takesIn  false: a stall for a merchant of its own
+ * @param forOwners on a marketplace, where players sell themselves
  * @param pausing  somebody has come or gone within the last second
  * @param operator the player could hire somebody in creative mode
  * @param hires    there are merchants for this form
  * @param worker   the villager behind the counter
  */
 public record StallView(int containerId, int answered, Optional<Component> problem, StallData data, boolean own, boolean empty, Level level, Stalls stalls, List<Shown> rows, List<ItemStack> earnings,
-                        List<StallStaff.Nearby> nearby, boolean takesIn, boolean pausing, boolean operator, boolean hires, Optional<Worker> worker)
+                        List<StallStaff.Nearby> nearby, boolean takesIn, boolean forOwners, boolean pausing, boolean operator, boolean hires, Optional<Worker> worker)
     implements CustomPacketPayload {
     private static final StreamCodec<RegistryFriendlyByteBuf, StallWorker.Shown> SHOWN = StreamCodec.composite(
         UUIDUtil.STREAM_CODEC, StallWorker.Shown::id, VillagerData.STREAM_CODEC, StallWorker.Shown::data, ComponentSerialization.OPTIONAL_STREAM_CODEC, StallWorker.Shown::name, StallWorker.Shown::new);
@@ -99,14 +100,14 @@ public record StallView(int containerId, int answered, Optional<Component> probl
         ROWS.encode(buffer, rows);
         ItemStack.LIST_STREAM_CODEC.encode(buffer, earnings);
         NEARBY.encode(buffer, nearby);
-        buffer.writeBoolean(takesIn).writeBoolean(pausing).writeBoolean(operator).writeBoolean(hires);
+        buffer.writeBoolean(takesIn).writeBoolean(forOwners).writeBoolean(pausing).writeBoolean(operator).writeBoolean(hires);
         buffer.writeOptional(worker, (to, one) -> Worker.STREAM_CODEC.encode(buffer, one));
     }
 
     private static StallView read(RegistryFriendlyByteBuf buffer) {
         return new StallView(buffer.readVarInt(), buffer.readVarInt(), ComponentSerialization.OPTIONAL_STREAM_CODEC.decode(buffer), StallData.STREAM_CODEC.decode(buffer), buffer.readBoolean(), buffer.readBoolean(),
             Level.STREAM_CODEC.decode(buffer), Stalls.STREAM_CODEC.decode(buffer), ROWS.decode(buffer), ItemStack.LIST_STREAM_CODEC.decode(buffer),
-            NEARBY.decode(buffer), buffer.readBoolean(), buffer.readBoolean(), buffer.readBoolean(), buffer.readBoolean(), buffer.readOptional(from -> Worker.STREAM_CODEC.decode(buffer)));
+            NEARBY.decode(buffer), buffer.readBoolean(), buffer.readBoolean(), buffer.readBoolean(), buffer.readBoolean(), buffer.readBoolean(), buffer.readOptional(from -> Worker.STREAM_CODEC.decode(buffer)));
     }
 
     @Override

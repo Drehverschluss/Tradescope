@@ -152,7 +152,7 @@ public final class StallCommand {
         return 1;
     }
 
-    private static StallEntity seen(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+    public static StallEntity seen(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         HitResult hit = context.getSource().getPlayerOrException().pick(16, 1, false);
         return hit instanceof BlockHitResult block ? stall(context.getSource().getLevel(), block.getBlockPos()) : stall(context.getSource().getLevel(), BlockPos.containing(hit.getLocation()));
     }

@@ -351,11 +351,11 @@ public final class StallKeeping {
     // ---------------------------------------------------------------- what the window shows
 
     /** What can change without the stall itself: who stands beside it, and whether the villager can go out. */
-    public record Around(List<StallStaff.Nearby> nearby, boolean pausing, Optional<StallView.Worker> worker) {}
+    public record Around(List<StallStaff.Nearby> nearby, boolean forOwners, boolean pausing, Optional<StallView.Worker> worker) {}
 
     public static Around around(ServerPlayer player, OwnStallMenu menu) {
         StallWorker worker = menu.stall().worker();
-        return new Around(StallStaff.nearby(player, menu.stall(), menu.land), menu.stall().isPausing(), Optional.ofNullable(worker).map(one -> new StallView.Worker(menu.stall().look().worker().orElseGet(() -> StallWorker.Shown.of(one.villager())),
+        return new Around(StallStaff.nearby(player, menu.stall(), menu.land), StallStaff.isForOwners(player, menu.stall()), menu.stall().isPausing(), Optional.ofNullable(worker).map(one -> new StallView.Worker(menu.stall().look().worker().orElseGet(() -> StallWorker.Shown.of(one.villager())),
             one.works() ? one.villager().getVillagerXp() : 0, StallStaff.isBusy(menu.stall()), StallStaff.canBeReplaced(menu.stall()), Optional.ofNullable(StallStaff.dismissalRefused(player, menu.stall())).map(reason -> new StallTrouble(reason, menu.stall().getBlockPos()).text()))));
     }
 
@@ -371,7 +371,7 @@ public final class StallKeeping {
         return new StallView(menu.containerId, answered, Optional.ofNullable(problem), data, data.isOwner(player.getUUID()), stall.isEmpty(),
             new StallView.Level(progress.tier(), progress.experience(), StallProgress.needed(progress.tier()), next, places),
             new StallView.Stalls(selling, data.owner().flatMap(owner -> owner.id()).map(owner -> StallList.most(server, owner)).orElse(0), Optional.ofNullable(sellingRefused(stall))), rows, copy(stall.shop().earnings()),
-            around.nearby(), StallStaff.takesVillagers(stall), around.pausing(), Stalls.isOperator(player), StallStaff.canBeHired(stall), around.worker());
+            around.nearby(), StallStaff.takesVillagers(stall), around.forOwners(), around.pausing(), Stalls.isOperator(player), StallStaff.canBeHired(stall), around.worker());
     }
 
     private static List<ItemStack> copy(List<ItemStack> stacks) {

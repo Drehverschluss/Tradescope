@@ -7,6 +7,8 @@ import com.drehverschluss.tradescope.network.EditorRequest;
 import com.drehverschluss.tradescope.network.RerollRequest;
 import com.drehverschluss.tradescope.network.TradeRequest;
 import com.drehverschluss.tradescope.network.TraderState;
+import com.drehverschluss.tradescope.network.market.MarketView;
+import com.drehverschluss.tradescope.network.market.PlaceAnswer;
 import com.drehverschluss.tradescope.network.stall.StallGoods;
 import com.drehverschluss.tradescope.network.stall.StallItem;
 import com.drehverschluss.tradescope.network.stall.StallRequest;
@@ -84,10 +86,15 @@ final class Bot {
     Mirror client;
 
     Bot(ServerLevel level, String name, Vec3 place) {
+        this(level, name, place, false);
+    }
+
+    /** @param again with everything this player had when it was saved the last time */
+    Bot(ServerLevel level, String name, Vec3 place, boolean again) {
         this.level = level;
         this.place = place;
         profile = new GameProfile(UUIDUtil.createOfflinePlayerUUID(name), name);
-        forget();
+        if (!again) forget();
         join();
     }
 
@@ -167,6 +174,8 @@ final class Bot {
             case StallItem item -> encoded(StallItem.STREAM_CODEC, item);
             case StallGoods goods -> encoded(StallGoods.STREAM_CODEC, goods);
             case StallView view -> encoded(StallView.STREAM_CODEC, view);
+            case MarketView view -> encoded(MarketView.STREAM_CODEC, view);
+            case PlaceAnswer answer -> encoded(PlaceAnswer.STREAM_CODEC, answer);
             default -> packet;
         };
     }

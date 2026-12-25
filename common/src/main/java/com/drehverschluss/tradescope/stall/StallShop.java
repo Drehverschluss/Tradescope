@@ -201,10 +201,16 @@ public final class StallShop {
         changed.run();
     }
 
-    /** Everything that is real, each item exactly once. Afterwards nothing is in here any more. */
-    List<ItemStack> takeAll() {
+    /** Everything that is real, each item exactly once. For reading only. */
+    List<ItemStack> all() {
         List<ItemStack> all = new ArrayList<>(copy(earnings));
         for (Row row : rows) all.addAll(copy(row.held));
+        return all;
+    }
+
+    /** The same, and afterwards nothing is in here any more. */
+    List<ItemStack> takeAll() {
+        List<ItemStack> all = all();
         rows = List.of();
         earnings = List.of();
         changed.run();

@@ -119,7 +119,7 @@ final class RequestTests {
     private static void commands(Scene scene) {
         Bot[] bots = two(scene);
         var root = scene.level.getServer().getCommands().getDispatcher().getRoot().getChild("tradescope");
-        same(root.getChildren().stream().map(child -> child.getName()).sorted().toList(), List.of("accept", "decline", "export", "stall", "stalls"), "there is nothing to ask with");
+        same(root.getChildren().stream().map(child -> child.getName()).sorted().toList(), List.of("accept", "collect", "decline", "export", "market", "stall", "stalls"), "there is nothing to ask with");
         // Only those who were asked learn the words for the answer, everything else is for operators.
         for (String word : new String[] {"accept", "decline"}) check(!root.getChild(word).canUse(bots[1].player().createCommandSourceStack()), "the client is told nothing about it, so it suggests nothing");
         scene.step("commands that do not exist", () -> { for (String command : new String[] {"tradescope trade Bot2", "tradescope Bot2", "tradescope accept Bot2", "tradescope accept 5"}) bots[0].run(command); });

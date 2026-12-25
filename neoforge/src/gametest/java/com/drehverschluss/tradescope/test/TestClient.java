@@ -70,6 +70,7 @@ public final class TestClient {
                 StallClientTests.script(SCRIPT);
             } else if (MODE.equals("swapwire")) SwapWire.script(SCRIPT);
             else if (MODE.equals("stallwire")) StallWire.script(SCRIPT);
+            else if (MODE.equals("marketwire")) MarketWire.script(SCRIPT);
             else ClientWire.script(SCRIPT);
         }
         SCRIPT.run();

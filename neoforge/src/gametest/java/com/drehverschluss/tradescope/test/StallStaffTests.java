@@ -107,7 +107,7 @@ final class StallStaffTests {
     // ---------------------------------------------------------------- helpers
 
     /** An empty stall of its owner, who has its window open. */
-    private static final class Stand {
+    static final class Stand {
         final Scene scene;
         final ServerLevel level;
         final BlockPos main;
@@ -212,7 +212,7 @@ final class StallStaffTests {
         TestList.add(name, scene -> with(scene, test));
     }
 
-    private static void with(Scene scene, Consumer<Stand> test) {
+    static void with(Scene scene, Consumer<Stand> test) {
         Stand stand = new Stand(scene);
         try {
             test.accept(stand);
@@ -233,7 +233,7 @@ final class StallStaffTests {
     }
 
     /** Nothing about it is the default, so whatever gets lost would show. */
-    private static Villager rich(Stand stand, UUID friend) {
+    static Villager rich(Stand stand, UUID friend) {
         Villager villager = stand.villager(VillagerProfession.MASON, 3);
         villager.setVillagerXp(101);
         villager.setCustomName(Component.literal("Käthe").withStyle(net.minecraft.ChatFormatting.GOLD));
@@ -282,7 +282,7 @@ final class StallStaffTests {
     }
 
     /** The world stops and starts again: the stall is written into its chunk and read from there. */
-    private static void restart(Stand stand) {
+    static void restart(Stand stand) {
         StallEntity stall = stand.stall();
         CompoundTag tag = CopyTests.saved(stall);
         var chunk = stand.level.getChunkAt(stall.getBlockPos());

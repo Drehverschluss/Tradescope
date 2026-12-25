@@ -2,12 +2,14 @@ package com.drehverschluss.tradescope;
 
 import com.drehverschluss.tradescope.compat.create.CreateCannon;
 import com.drehverschluss.tradescope.config.ServerConfig;
+import com.drehverschluss.tradescope.market.MarketWatch;
 import com.drehverschluss.tradescope.network.NeoForgeNetwork;
 import com.drehverschluss.tradescope.network.TradeNetwork;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.BusyMerchants;
 import com.drehverschluss.tradescope.server.ChatNotes;
 import com.drehverschluss.tradescope.server.TradescopeCommand;
+import com.drehverschluss.tradescope.stall.Clearing;
 import com.drehverschluss.tradescope.stall.NeoForgeStalls;
 import com.drehverschluss.tradescope.stall.StallStaff;
 import com.drehverschluss.tradescope.swap.Swaps;
@@ -61,6 +63,8 @@ public class TradescopeNeoForge {
             BusyMerchants.clear();
             ChatNotes.clear();
             Swaps.clear();
+            MarketWatch.clear();
+            Clearing.stopped();
         });
         NeoForge.EVENT_BUS.addListener(OnDatapackSyncEvent.class, event -> {
             MinecraftServer server = event.getPlayerList().getServer();
@@ -73,6 +77,8 @@ public class TradescopeNeoForge {
             ChatNotes.tick();
             Swaps.tick();
             StallStaff.tick();
+            Clearing.tick();
+            MarketWatch.tick(event.getServer());
         });
         NeoForge.EVENT_BUS.addListener(AdvancementEvent.AdvancementProgressEvent.class, event -> {
             if (event.getEntity() instanceof ServerPlayer player) OfferLocks.advancementChanged(player);

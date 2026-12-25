@@ -25,7 +25,8 @@ public final class TestMod {
         NeoForge.EVENT_BUS.addListener(TradeWithVillagerEvent.class, event -> onTrade.accept(event));
         if (System.getProperty("tradescope.test", "").equals("server")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> WireServer.tick(event.getServer()));
         if (System.getProperty("tradescope.test", "").equals("stallserver")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> StallWireServer.tick(event.getServer()));
-        if (System.getProperty("tradescope.test", "").equals("saves")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> { if (System.getProperty("tradescope.only", "").equals("staff")) StaffSaves.tick(event.getServer()); else StallSaves.tick(event.getServer()); });
+        if (System.getProperty("tradescope.test", "").equals("saves")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> { if (System.getProperty("tradescope.only", "").equals("staff")) StaffSaves.tick(event.getServer()); else if (System.getProperty("tradescope.only", "").equals("clearing")) ClearingSaves.tick(event.getServer()); else StallSaves.tick(event.getServer()); });
+        if (System.getProperty("tradescope.test", "").equals("marketserver")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> MarketWireServer.tick(event.getServer()));
         if (System.getProperty("tradescope.test", "").equals("swapserver")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> SwapWireServer.tick(event.getServer()));
     }
 }

@@ -11,6 +11,7 @@ public final class ClientConfig {
     public static final ModConfigSpec.BooleanValue TRADE_REQUESTS;
     public static final ModConfigSpec.BooleanValue SHOW_INVENTORY;
     public static final ModConfigSpec.BooleanValue STALL_PREVIEW;
+    public static final ModConfigSpec.BooleanValue MARKET_AREAS;
     public static final ModConfigSpec.IntValue STALL_NAME_DISTANCE;
     public static final ModConfigSpec.IntValue STALL_FIGURE_DISTANCE;
     public static final ModConfigSpec.BooleanValue STALL_VILLAGERS_LOOK;
@@ -45,6 +46,9 @@ public final class ClientConfig {
         STALL_PREVIEW = builder
             .comment("Show the stall where it would stand while you hold it, and what is in the way.")
             .define("stallPreview", true);
+        MARKET_AREAS = builder
+            .comment("Show in green where a marketplace has room while you hold a stall.")
+            .define("marketAreas", true);
         STALL_NAME_DISTANCE = builder
             .comment("How close you have to be to read whose stall it is, in blocks. 0: never.")
             .defineInRange("stallNameDistance", 10, 0, 64);

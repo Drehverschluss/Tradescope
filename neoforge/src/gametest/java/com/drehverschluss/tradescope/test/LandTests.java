@@ -7,7 +7,16 @@ import static com.drehverschluss.tradescope.test.Scene.check;
 import static com.drehverschluss.tradescope.test.Scene.same;
 
 import com.drehverschluss.tradescope.config.ServerConfig;
+import com.drehverschluss.tradescope.market.Area;
+import com.drehverschluss.tradescope.market.Markets;
 import com.drehverschluss.tradescope.network.stall.StallRequest.Action;
+import com.drehverschluss.tradescope.server.ClaimRule;
+import com.drehverschluss.tradescope.server.FtbChunks;
+import com.drehverschluss.tradescope.server.Land;
+import com.drehverschluss.tradescope.stall.StallData;
+import com.drehverschluss.tradescope.stall.StallEntity;
+import com.drehverschluss.tradescope.stall.StallTrouble;
+import com.drehverschluss.tradescope.stall.StallTrouble.Reason;
 import com.drehverschluss.tradescope.stall.OwnStallMenu;
 import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.stall.StallShop.Row;
@@ -18,6 +27,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -37,6 +47,12 @@ final class LandTests {
         TestList.add("u2_no_part_on_foreign_land", market(LandTests::parts));
         TestList.add("u3_owner_on_land_of_somebody_else", market(LandTests::owner));
         TestList.addWith("ftbchunks", "u4_ftb_chunks", market(LandTests::ftbChunks));
+        TestList.addWith("ftbchunks", "u6_only_on_the_own_claim", market(scene -> claims(scene, LandTests::ownClaim)));
+        TestList.addWith("ftbchunks", "u6_party_with_every_setting", market(scene -> claims(scene, LandTests::partyClaims)));
+        TestList.addWith("ftbchunks", "u6_marketplace_on_a_claim", market(scene -> claims(scene, LandTests::marketplace)));
+        TestList.addWith("ftbchunks", "u6_another_version", market(scene -> claims(scene, LandTests::otherVersion)));
+        TestList.addWith("ftbchunks", "u6_preview_is_quiet", market(scene -> claims(scene, LandTests::quiet)));
+        TestList.addWith("minecolonies", "u6_colony_is_no_claim", market(LandTests::colonyIsNoClaim));
         TestList.addWith("minecolonies", "u4_minecolonies", market(LandTests::colony));
         TestList.addWith("ftbteams", "u5_party", market(LandTests::party));
     }
@@ -235,6 +251,204 @@ final class LandTests {
             onClaimedLand(market, landlord);
         } finally {
             for (Object place : claimed) Mods.call(land, "unclaim", landlord.player().createCommandSourceStack(), place, false, false);
+        }
+    }
+
+    // ---------------------------------------------------------------- claims decide where stalls can be placed
+
+    /** Turns the section of the settings on, and leaves no claim and no party behind. */
+    private static void claims(Market market, Consumer<Market> test) {
+        ServerConfig.USE_FTB_CHUNKS.set(true);
+        for (Bot bot : market.scene.bots) meet(bot);
+        try {
+            test.accept(market);
+        } finally {
+            ServerConfig.ONLY_ON_OWN_CLAIM.set(true);
+            ServerConfig.PARTY_CLAIMS.set(ClaimRule.OWN_CHUNKS);
+            for (Object chunk : List.copyOf((java.util.Collection<?>) Mods.call(chunks(), "getAllClaimedChunks"))) Mods.call(chunk, "unclaim", market.scene.level.getServer().createCommandSourceStack(), false);
+            for (Object team : List.copyOf((java.util.Collection<?>) Mods.call(teams(), "getTeams"))) if ((Boolean) Mods.call(team, "isPartyTeam")) Mods.call(team, "forceDisband", market.scene.level.getServer().createCommandSourceStack());
+            Markets markets = Markets.of(market.scene.level.getServer());
+            List.copyOf(markets.all().keySet()).forEach(markets::remove);
+        }
+    }
+
+    private static Object chunks() {
+        return Mods.call(Mods.type("dev.ftb.mods.ftbchunks.data.ClaimedChunkManagerImpl"), "getInstance");
+    }
+
+    private static Bot meet(Bot bot) {
+        Mods.call(teams(), "playerLoggedIn", bot.player(), bot.player().getUUID(), bot.player().getScoreboardName());
+        return bot;
+    }
+
+    /** In the middle of a chunk of its own, so everybody can have one: number 0, 1, 2. */
+    private static Stalls.Spot spot(Market market, int number) {
+        return new Stalls.Spot(new ChunkPos(new ChunkPos(market.main).x + number, new ChunkPos(market.main).z).getBlockAt(8, market.main.getY(), 8), Direction.NORTH);
+    }
+
+    private static void land(Bot bot, Stalls.Spot spot, Reason reason, String what) {
+        StallTrouble trouble = Land.refusal(bot.player(), spot, null);
+        check((trouble == null ? null : trouble.reason()) == reason, what + ": " + trouble + ", expected " + reason);
+    }
+
+    private static void ownClaim(Market market) {
+        Bot one = market.owner, other = meet(market.scene.bot());
+        claim(one.player(), new ChunkPos(spot(market, 0).main()));
+        claim(other.player(), new ChunkPos(spot(market, 1).main()));
+        land(one, spot(market, 0), null, "own claim");
+        land(one, spot(market, 1), Reason.CLAIMED, "claim of somebody else");
+        land(one, spot(market, 2), Reason.CLAIM_FIRST, "wilderness");
+        // Every part of it counts.
+        BlockPos border = new ChunkPos(new ChunkPos(market.main).x, new ChunkPos(market.main).z).getBlockAt(0, market.main.getY(), 8);
+        land(one, new Stalls.Spot(border, Direction.NORTH), Reason.CLAIM_FIRST, "one column in the wilderness");
+        land(one, new Stalls.Spot(border.east(), Direction.NORTH), null, "just inside");
+        land(one, new Stalls.Spot(border.east(16), Direction.NORTH), Reason.CLAIMED, "one column on the claim of somebody else");
+        ServerConfig.ONLY_ON_OWN_CLAIM.set(false);
+        land(one, spot(market, 2), null, "wilderness is allowed");
+        land(one, spot(market, 1), Reason.CLAIMED, "claim of somebody else, wilderness is allowed");
+        ServerConfig.ONLY_ON_OWN_CLAIM.set(true);
+        ServerConfig.USE_FTB_CHUNKS.set(false);
+        land(one, spot(market, 2), null, "wilderness without the claims");
+        land(one, spot(market, 1), Reason.FORBIDDEN, "claim of somebody else without the claims");
+        ServerConfig.USE_FTB_CHUNKS.set(true);
+        // The stall that stands keeps working when the claim is gone, it only cannot be turned any more.
+        Row bread = market.sell(new ItemStack(Items.BREAD, 20), 1, new ItemStack(Items.EMERALD));
+        for (Object chunk : List.copyOf((java.util.Collection<?>) Mods.call(chunks(), "getAllClaimedChunks"))) Mods.call(chunk, "unclaim", one.player().createCommandSourceStack(), false);
+        buys(market, other, bread, ItemStack.EMPTY, "without a claim");
+        one.close();
+        one.openStall(market.stall());
+        refused(one.stall(Action.TURN, 0, -1, 0), "trouble.claim_first", "turning in the wilderness");
+        done(one.stall(Action.TAKE_OUT, bread.id(), -1, 0), "taking out");
+        done(one.stall(Action.COLLECT, 0, -1, 0), "collecting");
+        done(one.stall(Action.TAKE_DOWN, 0, -1, 0), "taking down");
+        one.close();
+        // On the claim of somebody else FTB Chunks stops the click, but this reason comes first.
+        claim(other.player(), new ChunkPos(market.main));
+        one.client.messages.clear();
+        one.client.aboveHotbar.clear();
+        com.drehverschluss.tradescope.server.ChatNotes.clear();
+        StallTests.place(one, market.main, Stalls.toItem(StallData.NEW));
+        check(MarketTests.read(one, "tradescope.stall.trouble.claimed") && one.client.aboveHotbar.isEmpty(), "no way out in the chat: " + one.client.messages + ", above the hotbar: " + one.client.aboveHotbar);
+        for (Object chunk : List.copyOf((java.util.Collection<?>) Mods.call(chunks(), "getAllClaimedChunks"))) Mods.call(chunk, "unclaim", one.player().createCommandSourceStack(), false);
+        // A real click: the item stays in the hand, and the way out is in the chat, never above the hotbar.
+        one.client.messages.clear();
+        one.client.aboveHotbar.clear();
+        StallTests.place(one, market.main, Stalls.toItem(StallData.NEW));
+        same(StallTests.parts(market.scene.level, market.main), 0, "parts in the wilderness");
+        check(one.player().getMainHandItem().is(Stalls.item) && MarketTests.read(one, "tradescope.stall.trouble.claim_first"), "no way out in the chat: " + one.client.messages);
+        check(one.client.aboveHotbar.isEmpty(), "above the hotbar: " + one.client.aboveHotbar);
+        one.player().getInventory().clearContent();
+    }
+
+    private static Object party(Bot owner, Bot... members) {
+        Object party = Mods.call(teams(), "createParty", owner.player(), "Party");
+        for (Bot member : members) join(party, owner, member);
+        return party;
+    }
+
+    private static void join(Object party, Bot owner, Bot member) {
+        Mods.call(party, "invite", owner.player(), List.of(member.player().getGameProfile()));
+        Mods.call(party, "join", member.player());
+    }
+
+    private static void partyClaims(Market market) {
+        Bot member = market.owner, owner = meet(market.scene.bot()), stranger = meet(market.scene.bot());
+        // The member has a chunk with a stall, the owner has one, and one is claimed by the member once both are together.
+        claim(member.player(), new ChunkPos(spot(market, 0).main()));
+        claim(owner.player(), new ChunkPos(spot(market, 1).main()));
+        Object party = party(owner, member);
+        claim(member.player(), new ChunkPos(spot(market, 2).main()));
+        for (ClaimRule rule : ClaimRule.values()) {
+            ServerConfig.PARTY_CLAIMS.set(rule);
+            Reason other = rule == ClaimRule.EVERYONE ? null : rule == ClaimRule.PARTY_OWNER ? Reason.PARTY_OWNER : Reason.PARTY_CHUNK;
+            land(member, spot(market, 0), rule == ClaimRule.PARTY_OWNER ? Reason.PARTY_OWNER : null, rule + ": the chunk the member has brought");
+            land(member, spot(market, 1), other, rule + ": the chunk the owner has brought");
+            land(member, spot(market, 2), other, rule + ": a chunk of the party");
+            for (int chunk = 0; chunk < 3; chunk++) {
+                land(owner, spot(market, chunk), null, rule + ": the owner of the party in chunk " + chunk);
+                land(stranger, spot(market, chunk), Reason.CLAIMED, rule + ": a stranger in chunk " + chunk);
+            }
+        }
+        ServerConfig.PARTY_CLAIMS.set(ClaimRule.OWN_CHUNKS);
+        // Whoever leaves gets the own chunk back: the stall stands on the own land as before.
+        Row bread = market.sell(new ItemStack(Items.BREAD, 20), 1, new ItemStack(Items.EMERALD));
+        Mods.call(party, "leave", member.player().getUUID());
+        land(member, spot(market, 0), null, "own chunk after leaving");
+        land(member, spot(market, 2), Reason.CLAIMED, "chunk of the party after leaving");
+        land(owner, spot(market, 0), Reason.CLAIMED, "the chunk of whoever has left");
+        buys(market, stranger, bread, ItemStack.EMPTY, "after leaving the party");
+        member.close();
+        member.openStall(market.stall());
+        done(member.stall(Action.TURN, 0, -1, 0), "turning after leaving");
+    }
+
+    /** The town belongs to somebody, its marketplace is for everybody. */
+    private static void marketplace(Market market) {
+        Bot town = meet(market.scene.bot()), visitor = meet(market.scene.bot());
+        claim(town.player(), new ChunkPos(spot(market, 0).main()), new ChunkPos(spot(market, 1).main()));
+        ServerLevel level = market.scene.level;
+        BlockPos ground = market.main.offset(5, -1, 0);
+        Markets.of(level.getServer()).add("Town", Area.of(level.dimension(), ground, ground));
+        StallTests.place(visitor, ground.above(), Stalls.toItem(StallData.NEW));
+        same(StallTests.parts(level, market.main), 2 * StallSpace.PARTS, "parts with the one on the marketplace");
+        visitor.set(0, new ItemStack(Items.COBBLESTONE, 5));
+        visitor.use(ground.offset(0, 0, -1));
+        same(visitor.item(0).getCount(), 5, "blocks in the hand");
+        StallEntity stall = Stalls.find(level, ground.above(), level.getBlockState(ground.above()));
+        visitor.openStall(stall);
+        done(visitor.stall(Action.TURN, 0, -1, 0), "turning on the marketplace");
+        done(visitor.stall(Action.TAKE_DOWN, 0, -1, 0), "taking down on the marketplace");
+        visitor.player().getInventory().clearContent();
+    }
+
+    /** What is not in the API can be gone one day, and everything else too. */
+    private static void otherVersion(Market market) {
+        Bot member = market.owner, owner = meet(market.scene.bot());
+        claim(member.player(), new ChunkPos(spot(market, 0).main()));
+        party(owner, member);
+        land(member, spot(market, 0), null, "with the usual version");
+        try {
+            Mods.set(null, FtbChunks.class, "withoutOrigin", true);
+            land(member, spot(market, 0), Reason.PARTY_CHUNK, "nobody knows who has brought it");
+            land(owner, spot(market, 0), null, "the owner of the party");
+            Mods.set(null, FtbChunks.class, "broken", true);
+            check(!FtbChunks.isUsed(), "it is still used");
+            land(member, spot(market, 0), null, "as before");
+            land(member, spot(market, 3), null, "in the wilderness as before");
+        } finally {
+            Mods.set(null, FtbChunks.class, "withoutOrigin", false);
+            Mods.set(null, FtbChunks.class, "broken", false);
+        }
+    }
+
+    /** FTB Chunks writes above the hotbar as soon as it is asked. Not while somebody only looks around. */
+    private static void quiet(Market market) {
+        Bot landlord = meet(market.scene.bot()), visitor = meet(market.scene.bot());
+        claim(landlord.player(), new ChunkPos(spot(market, 0).main()));
+        ServerConfig.USE_FTB_CHUNKS.set(false); // so FTB Chunks is really asked
+        visitor.read();
+        visitor.client.aboveHotbar.clear();
+        visitor.client.messages.clear();
+        StallTrouble trouble = Land.quietRefusal(visitor.player(), spot(market, 0));
+        visitor.read();
+        check(trouble != null && trouble.reason() == Reason.FORBIDDEN, "it says yes: " + trouble);
+        check(visitor.client.aboveHotbar.isEmpty() && visitor.client.messages.isEmpty(), "it talks: " + visitor.client.aboveHotbar + visitor.client.messages);
+        Land.forget(visitor.player().getUUID());
+    }
+
+    /** With FTB Chunks as well: a colony alone is not enough. */
+    private static void colonyIsNoClaim(Market market) {
+        ServerLevel level = market.scene.level;
+        Object manager = Mods.call(Mods.type("com.minecolonies.api.colony.IColonyManager"), "getInstance");
+        Object colony = Mods.call(manager, "createColony", level, market.main.offset(0, 0, -6), market.owner.player(), "Somewhere", "Default");
+        try {
+            land(market.owner, new Stalls.Spot(market.main.offset(0, 0, 4), Direction.NORTH), null, "in the own colony without claims");
+            if (!Mods.loaded("ftbchunks")) return;
+            meet(market.owner);
+            ServerConfig.USE_FTB_CHUNKS.set(true);
+            land(market.owner, new Stalls.Spot(market.main.offset(0, 0, 4), Direction.NORTH), Reason.CLAIM_FIRST, "in the own colony with claims");
+        } finally {
+            Mods.call(manager, "deleteColonyByWorld", Mods.call(colony, "getID"), false, level);
         }
     }
 

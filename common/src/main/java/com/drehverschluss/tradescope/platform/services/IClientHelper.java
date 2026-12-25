@@ -31,6 +31,9 @@ public interface IClientHelper {
     /** Show where a stall in the hand would stand? */
     boolean stallPreview();
 
+    /** Show the areas of marketplaces while somebody holds a stall? */
+    boolean marketAreas();
+
     /** Blocks from which the name of a stall can be read, 0 never. */
     int stallNameDistance();
 

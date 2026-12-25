@@ -1,6 +1,9 @@
 package com.drehverschluss.tradescope.client.stall;
 
+import com.drehverschluss.tradescope.client.ClientMarkets;
 import com.drehverschluss.tradescope.client.ClientServices;
+import com.drehverschluss.tradescope.market.Area;
+import com.drehverschluss.tradescope.market.MarketRules;
 import com.drehverschluss.tradescope.network.StallTurn;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.stall.StallBlock;
@@ -18,6 +21,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalDouble;
 import javax.annotation.Nullable;
 import net.minecraft.client.DeltaTracker;
@@ -35,6 +39,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -63,10 +68,24 @@ public final class StallPreview {
         }
     };
     public static final KeyMapping TURN = new KeyMapping("key.tradescope.turn_stall", HOLDING, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R, "key.categories.tradescope");
-    private static final int GREEN = 0x55FF6E, RED = 0xFF5040;
+    private static final int GREEN = MarketGround.GREEN, RED = MarketGround.RED;
 
-    /** What is shown right now, looked up once a tick. */
-    private record Ghost(Stalls.Spot spot, StallData data, @Nullable StallTrouble trouble, List<List<BakedQuad>> parts) {}
+    /**
+     * What is shown right now, looked up once a tick.
+     *
+     * @param trouble what the client sees itself
+     * @param land    otherwise what the server says about the land
+     * @param free    blocks around the stall that stay free on this marketplace, 0 if there is no such rule here
+     */
+    private record Ghost(Stalls.Spot spot, StallData data, @Nullable StallTrouble trouble, Optional<Component> land, int free, List<List<BakedQuad>> parts) {
+        boolean fits() {
+            return trouble == null && land.isEmpty();
+        }
+
+        Optional<Component> problem() {
+            return trouble != null ? Optional.of(trouble.text()) : land;
+        }
+    }
 
     @Nullable
     private static Ghost ghost;
@@ -92,15 +111,23 @@ public final class StallPreview {
             Services.NETWORK.sendToServer(new StallTurn(wanted));
         }
         turns = wanted;
+        MarketGround.tick(hand != null);
         Ghost last = ghost;
         ghost = null;
-        if (hand == null || minecraft.level == null || !ClientServices.CLIENT.stallPreview() || !(minecraft.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return;
+        if (hand == null || minecraft.level == null || !ClientServices.CLIENT.stallPreview() || !(minecraft.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK
+            || !minecraft.player.canInteractWithBlock(hit.getBlockPos(), 1)) { // a camera that flies around looks at places the player cannot reach
+            ClientMarkets.forgetAnswer();
+            return;
+        }
         ItemStack stack = minecraft.player.getItemInHand(hand);
         StallData data = StallItem.data(stack);
         Stalls.Spot spot = Stalls.spot(new BlockPlaceContext(minecraft.player, hand, stack, hit), turns);
         StallTrouble trouble = Stalls.check(minecraft.level, spot, data, minecraft.player, null);
         boolean same = last != null && last.spot.facing() == spot.facing() && last.data.equals(data);
-        ghost = new Ghost(spot, data, trouble, same ? last.parts : quads(data, spot.facing()));
+        MarketRules.Known known = MarketRules.known(minecraft.level);
+        Area area = known.areas().isEmpty() ? null : MarketRules.areaOf(known.areas(), spot);
+        Optional<Component> land = ClientMarkets.problemAt(spot);
+        ghost = new Ghost(spot, data, trouble, trouble == null ? land : Optional.empty(), area == null || area.isPlot() ? 0 : known.free(), same ? last.parts : quads(data, spot.facing()));
     }
 
     private static List<List<BakedQuad>> quads(StallData data, Direction facing) {
@@ -115,12 +142,16 @@ public final class StallPreview {
 
     public static void draw(RenderLevelStageEvent event) {
         Ghost shown = ghost;
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || shown == null || Minecraft.getInstance().options.hideGui) return;
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || Minecraft.getInstance().options.hideGui) return;
         PoseStack pose = new PoseStack();
         Vec3 eye = event.getCamera().getPosition();
         pose.translate(-eye.x, -eye.y, -eye.z);
         MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
-        int color = shown.trouble == null ? GREEN : RED;
+        MarketGround.draw(pose, buffers, eye);
+        if (shown == null) return;
+        Stalls.Spot way = shown.trouble != null ? shown.trouble.way() : shown.free > 0 && shown.fits() ? shown.spot : null;
+        if (way != null) MarketGround.way(pose, buffers, way, shown.free, shown.fits() ? MarketGround.WHITE : RED);
+        int color = shown.fits() ? GREEN : RED;
         // Depth first, so nothing inside of the stall shines through.
         for (RenderType layer : new RenderType[] {Layers.DEPTH, Layers.COLOR}) {
             VertexConsumer consumer = buffers.getBuffer(layer);
@@ -144,7 +175,7 @@ public final class StallPreview {
         // The floor twice, a little inside: it stands out like in the drawing.
         box(pose, lines, new AABB(room.minX + 0.02, room.minY + 0.02, room.minZ + 0.02, room.maxX - 0.02, room.minY + 0.02, room.maxZ - 0.02), color);
         buffers.endBatch(RenderType.lines());
-        if (shown.trouble == null) return;
+        if (shown.trouble == null || shown.trouble.way() != null || shown.trouble.reason() == StallTrouble.Reason.NOT_WHOLE) return;
         box(pose, buffers.getBuffer(Layers.IN_THE_WAY), new AABB(shown.trouble.pos()).inflate(0.004), 0xFF2010);
         buffers.endBatch(Layers.IN_THE_WAY);
     }
@@ -179,15 +210,15 @@ public final class StallPreview {
         Minecraft minecraft = Minecraft.getInstance();
         if (ghost == null || minecraft.options.hideGui || !minecraft.options.getCameraType().isFirstPerson() || minecraft.screen != null) return;
         int middle = graphics.guiWidth() / 2, y = graphics.guiHeight() / 2 + 12;
-        if (ghost.trouble != null) {
-            hint(graphics, ghost.trouble.text(), middle, y, 0xFFFF7A6B);
-            y += 12;
+        if (ghost.problem().isPresent()) for (FormattedCharSequence line : minecraft.font.split(ghost.problem().get(), Math.min(240, graphics.guiWidth() - 20))) {
+            hint(graphics, line, middle, y, 0xFFFF7A6B);
+            y += 11;
         }
-        hint(graphics, Component.translatable("tradescope.stall.turn_hint", TURN.getTranslatedKeyMessage()), middle, y, 0xFFD0D0D0);
+        hint(graphics, Component.translatable("tradescope.stall.turn_hint", TURN.getTranslatedKeyMessage()).getVisualOrderText(), middle, y + 1, 0xFFD0D0D0);
     }
 
     /** On a dark ground, otherwise the frame of the stall runs through the letters. */
-    private static void hint(GuiGraphics graphics, Component text, int middle, int y, int color) {
+    private static void hint(GuiGraphics graphics, FormattedCharSequence text, int middle, int y, int color) {
         Font font = Minecraft.getInstance().font;
         int left = middle - font.width(text) / 2;
         graphics.fill(left - 3, y - 2, left + font.width(text) + 3, y + 9, 0x90000000);

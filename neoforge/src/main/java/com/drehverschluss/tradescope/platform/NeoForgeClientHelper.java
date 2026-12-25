@@ -58,6 +58,11 @@ public class NeoForgeClientHelper implements IClientHelper {
     }
 
     @Override
+    public boolean marketAreas() {
+        return ClientConfig.MARKET_AREAS.get();
+    }
+
+    @Override
     public int stallNameDistance() {
         return ClientConfig.STALL_NAME_DISTANCE.get();
     }

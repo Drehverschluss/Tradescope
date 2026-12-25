@@ -1,6 +1,10 @@
 package com.drehverschluss.tradescope.network;
 
 import com.drehverschluss.tradescope.network.LockedSlots;
+import com.drehverschluss.tradescope.market.MarketWatch;
+import com.drehverschluss.tradescope.network.market.MarketView;
+import com.drehverschluss.tradescope.network.market.PlaceAnswer;
+import com.drehverschluss.tradescope.network.market.PlaceQuestion;
 import com.drehverschluss.tradescope.network.stall.StallGoods;
 import com.drehverschluss.tradescope.network.stall.StallItem;
 import com.drehverschluss.tradescope.network.stall.StallNetwork;
@@ -60,6 +64,10 @@ public final class NeoForgeNetwork {
         toClient(registrar, StallItem.TYPE, StallItem.STREAM_CODEC);
         toClient(registrar, StallGoods.TYPE, StallGoods.STREAM_CODEC);
         toClient(registrar, StallView.TYPE, StallView.STREAM_CODEC);
+        // marketplaces
+        toServer(registrar, PlaceQuestion.TYPE, PlaceQuestion.STREAM_CODEC, MarketWatch::onQuestion);
+        toClient(registrar, PlaceAnswer.TYPE, PlaceAnswer.STREAM_CODEC);
+        toClient(registrar, MarketView.TYPE, MarketView.STREAM_CODEC);
         // trading between players
         toServer(registrar, SwapOffer.TYPE, SwapOffer.STREAM_CODEC, Swaps::onOffer);
         toServer(registrar, SwapConfirm.TYPE, SwapConfirm.STREAM_CODEC, Swaps::onConfirm);

@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.platform.services;
 
+import com.drehverschluss.tradescope.server.ClaimRule;
 import java.util.List;
 
 /** The server config. Only valid while a world is loaded. */
@@ -68,4 +69,22 @@ public interface IConfigHelper {
 
     /** Does every trade at a market stall go into the log of the server? */
     boolean logsStalls();
+
+    /** Do the claims of FTB Chunks decide where stalls can be placed? */
+    boolean usesFtbChunks();
+
+    /** With FTB Chunks: nowhere but on the own claim and on marketplaces? */
+    boolean onlyOnOwnClaim();
+
+    /** Who may place stalls on the claims of a party. */
+    ClaimRule partyClaims();
+
+    /** How many stalls one player can have on the same marketplace, below 0 without a limit. */
+    int stallsPerMarket();
+
+    /** Blocks that stay free in front of the stalls of an open market and beside them. */
+    int marketFreeBlocks();
+
+    /** After how many days without its owner a stall on a marketplace is cleared away, 0 never. */
+    int clearAfterDays();
 }

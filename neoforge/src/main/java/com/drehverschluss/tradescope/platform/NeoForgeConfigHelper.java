@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.platform;
 
 import com.drehverschluss.tradescope.config.ServerConfig;
 import com.drehverschluss.tradescope.platform.services.IConfigHelper;
+import com.drehverschluss.tradescope.server.ClaimRule;
 import java.util.List;
 
 public class NeoForgeConfigHelper implements IConfigHelper {
@@ -113,5 +114,35 @@ public class NeoForgeConfigHelper implements IConfigHelper {
     @Override
     public boolean logsStalls() {
         return ServerConfig.STALL_LOG.get();
+    }
+
+    @Override
+    public boolean usesFtbChunks() {
+        return ServerConfig.USE_FTB_CHUNKS.get();
+    }
+
+    @Override
+    public boolean onlyOnOwnClaim() {
+        return ServerConfig.ONLY_ON_OWN_CLAIM.get();
+    }
+
+    @Override
+    public ClaimRule partyClaims() {
+        return ServerConfig.PARTY_CLAIMS.get();
+    }
+
+    @Override
+    public int stallsPerMarket() {
+        return ServerConfig.STALLS_PER_MARKET.get();
+    }
+
+    @Override
+    public int marketFreeBlocks() {
+        return ServerConfig.MARKET_FREE_BLOCKS.get();
+    }
+
+    @Override
+    public int clearAfterDays() {
+        return ServerConfig.CLEAR_AFTER_DAYS.get();
     }
 }

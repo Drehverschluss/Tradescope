@@ -25,6 +25,7 @@ import net.minecraft.world.entity.npc.VillagerData;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.entity.schedule.Schedule;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -65,6 +66,9 @@ public final class StallWorker {
     @Nullable
     private Villager villager;
     private boolean settledIn, broken;
+    /** Where it stood before, only until the server stops: this file may still have it. */
+    @Nullable
+    private ChunkPos cameFrom;
 
     StallWorker(StallEntity stall, CompoundTag saved, ResourceLocation form, boolean hired) {
         this.stall = stall;
@@ -79,6 +83,7 @@ public final class StallWorker {
         this(stall, old.saved, old.form, old.hired);
         villager = old.villager;
         settledIn = old.settledIn;
+        cameFrom = old.cameFrom;
         if (villager != null) goToCounter();
     }
 
@@ -100,6 +105,15 @@ public final class StallWorker {
         tag.putString("form", form.toString());
         if (hired) tag.putBoolean("hired", true);
         return tag;
+    }
+
+    @Nullable
+    ChunkPos cameFrom() {
+        return cameFrom;
+    }
+
+    void cameFrom(ChunkPos chunk) {
+        cameFrom = chunk;
     }
 
     ResourceLocation form() {

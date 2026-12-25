@@ -2,7 +2,10 @@ package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.config.ServerConfig;
+import com.drehverschluss.tradescope.market.MarketWatch;
+import com.drehverschluss.tradescope.market.Marking;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -59,6 +62,9 @@ public final class NeoForgeStalls {
     /** tradescope.stalls.max, a number. Whoever has none gets the setting of the server. */
     private static final PermissionNode<Integer> MOST = new PermissionNode<>(Constants.MOD_ID, "stalls.max", PermissionTypes.INTEGER, (player, id, context) -> ServerConfig.STALL_MOST.get());
 
+    /** Client only: does this player mark areas right now? */
+    public static BooleanSupplier isMarking = () -> false;
+
     private NeoForgeStalls() {}
 
     public static int mostStalls(MinecraftServer server, UUID id) {
@@ -104,18 +110,38 @@ public final class NeoForgeStalls {
             if (event.getState().is(Stalls.block) && !Stalls.isLeftover(event.getLevel(), event.getPos(), event.getState())) event.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, PlayerInteractEvent.RightClickBlock.class, event -> {
+            if (event.getEntity() instanceof ServerPlayer player ? Marking.isMarking(player) : event.getLevel().isClientSide && isMarking.getAsBoolean()) {
+                if (event.getEntity() instanceof ServerPlayer player && event.getHand() == InteractionHand.MAIN_HAND) Marking.clicked(player, event.getPos());
+                event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide));
+                event.setCanceled(true);
+                return;
+            }
+            // Only the server: the client asks it anyway, and shows nothing before the answer.
+            if (event.getEntity() instanceof ServerPlayer player && Stalls.takesPlacing(player, event.getLevel(), event.getHand(), event.getHitVec())) {
+                event.setCancellationResult(Stalls.placeDirectly(player, event.getHand(), event.getHitVec()));
+                event.setCanceled(true);
+                return;
+            }
             if (!Stalls.takesClick(event.getEntity(), event.getLevel(), event.getPos())) return;
             if (event.getEntity() instanceof ServerPlayer player && event.getHand() == InteractionHand.MAIN_HAND) Stalls.clicked(player, event.getPos());
             event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide));
             event.setCanceled(true);
         });
-        // Out of the files of the world, but it stands at a stall: see StallWorker.isAtStall
+        // Out of the files of the world, but it stands at a stall: see StallWorker.isAtStall and Clearing
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, EntityJoinLevelEvent.class, event -> {
-            if (!event.loadedFromDisk() || !(event.getEntity() instanceof Villager villager) || !(event.getLevel() instanceof ServerLevel level) || !StallWorker.isAtStall(level, villager.getUUID())) return;
-            Constants.LOG.warn("{} stands at a stall as well, the one outside is left out", villager);
+            if (!event.loadedFromDisk() || !(event.getEntity() instanceof Villager villager) || !(event.getLevel() instanceof ServerLevel level) || !StallWorker.isAtStall(level, villager.getUUID()) && !Clearing.isStale(level, villager)) return;
+            Constants.LOG.warn("{} stands at a stall or lies ready for its owner as well, the one outside is left out", villager);
             event.setCanceled(true);
         });
-        NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedOutEvent.class, event -> Stalls.forget(event.getEntity().getUUID()));
+        NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedOutEvent.class, event -> {
+            Stalls.forget(event.getEntity().getUUID());
+            if (event.getEntity() instanceof ServerPlayer player) MarketWatch.left(player);
+        });
+        NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedInEvent.class, event -> {
+            if (!(event.getEntity() instanceof ServerPlayer player)) return;
+            MarketWatch.joined(player);
+            Clearing.joined(player);
+        });
         modEventBus.addListener(BuildCreativeModeTabContentsEvent.class, event -> {
             if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) event.accept(Stalls.item);
         });

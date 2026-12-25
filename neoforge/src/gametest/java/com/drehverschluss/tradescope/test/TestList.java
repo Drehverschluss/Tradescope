@@ -21,6 +21,7 @@ public final class TestList {
     static void add(String name, Consumer<Scene> test) {
         TESTS.add(new TestFunction("tradescope", name, TestMod.ID + ":empty", 100, 0, true, helper -> {
             long start = System.nanoTime();
+            com.drehverschluss.tradescope.config.ServerConfig.USE_FTB_CHUNKS.set(false); // most tests stand in the wilderness; those about claims turn it on
             try (Scene scene = new Scene(helper)) {
                 test.accept(scene);
             } catch (GameTestAssertException e) {
@@ -31,6 +32,7 @@ public final class TestList {
                 throw e;
             } finally {
                 com.drehverschluss.tradescope.config.ServerConfig.TRADE_FULL_BOXES.set(false);
+                com.drehverschluss.tradescope.config.ServerConfig.USE_FTB_CHUNKS.set(true);
                 TestMod.onTrade = event -> {};
             }
             TestMod.LOG.info("[OK] {} ({} ms)", name, (System.nanoTime() - start) / 1_000_000);
@@ -87,6 +89,8 @@ public final class TestList {
         CopyTests.register();
         BoxTests.register();
         LandTests.register();
+        MarketTests.register();
+        ClearingTests.register();
         RandomStalls.register();
         RandomTests.register();
         RandomSwaps.register();

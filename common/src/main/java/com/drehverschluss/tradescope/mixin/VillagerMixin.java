@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.mixin;
 
+import com.drehverschluss.tradescope.stall.Handed;
 import com.drehverschluss.tradescope.stall.KeepsProfession;
 import com.drehverschluss.tradescope.trader.TraderOffers;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
@@ -13,11 +14,13 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Villager.class)
-abstract class VillagerMixin implements KeepsProfession {
+abstract class VillagerMixin implements KeepsProfession, Handed {
     @Unique
     private static final String tradescope$KEEPS = "tradescope_keeps_profession";
     @Unique
     private boolean tradescope$keepsProfession;
+    @Unique
+    private Mark tradescope$handed;
 
     /** Around the whole method and not at its start: Villager API cancels it there for the merchants it has offers for. */
     @WrapMethod(method = "updateTrades")
@@ -29,11 +32,13 @@ abstract class VillagerMixin implements KeepsProfession {
     @Inject(method = "addAdditionalSaveData", at = @At("TAIL"))
     private void tradescope$save(CompoundTag tag, CallbackInfo info) {
         if (tradescope$keepsProfession) tag.putBoolean(tradescope$KEEPS, true);
+        Mark.save(tradescope$handed, tag);
     }
 
     @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
     private void tradescope$load(CompoundTag tag, CallbackInfo info) {
         tradescope$keepsProfession = tag.getBoolean(tradescope$KEEPS);
+        tradescope$handed = Mark.load(tag);
     }
 
     @Override
@@ -44,5 +49,15 @@ abstract class VillagerMixin implements KeepsProfession {
     @Override
     public void tradescope$keepsProfession(boolean keeps) {
         tradescope$keepsProfession = keeps;
+    }
+
+    @Override
+    public Mark tradescope$handed() {
+        return tradescope$handed;
+    }
+
+    @Override
+    public void tradescope$handed(Mark mark) {
+        tradescope$handed = mark;
     }
 }

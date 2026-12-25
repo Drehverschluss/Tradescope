@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope;
 
+import com.drehverschluss.tradescope.client.ClientMarkets;
 import com.drehverschluss.tradescope.client.ClientPackets;
 import com.drehverschluss.tradescope.client.ClientSwap;
 import com.drehverschluss.tradescope.client.TradeScreens;
@@ -19,7 +20,9 @@ import com.drehverschluss.tradescope.client.stall.StallVillagers;
 import com.drehverschluss.tradescope.client.stall.VillagerFigures;
 import com.drehverschluss.tradescope.client.style.StyleLoader;
 import com.drehverschluss.tradescope.config.ClientConfig;
+import com.drehverschluss.tradescope.market.MarketRules;
 import com.drehverschluss.tradescope.network.NeoForgeNetwork;
+import com.drehverschluss.tradescope.stall.NeoForgeStalls;
 import com.drehverschluss.tradescope.stall.OwnStallMenu;
 import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.stall.Stalls;
@@ -106,10 +109,13 @@ public class TradescopeNeoForgeClient {
         Stalls.onShown = StallLooks::changed;
         Stalls.onGone = StallLooks::gone;
         Stalls.burningLamp = StallLooks::burningLamp;
+        MarketRules.onClient = () -> ClientMarkets.known(Minecraft.getInstance().level == null ? null : Minecraft.getInstance().level.dimension());
+        NeoForgeStalls.isMarking = () -> ClientMarkets.view().marking().isPresent();
         NeoForge.EVENT_BUS.addListener(LevelEvent.Unload.class, event -> {
             if (!event.getLevel().isClientSide()) return;
             StallLooks.clear();
             VillagerFigures.clear();
+            ClientMarkets.forget();
         });
         modEventBus.addListener(RegisterMenuScreensEvent.class, TradescopeNeoForgeClient::stallWindows);
         modEventBus.addListener(StallModel::bake);

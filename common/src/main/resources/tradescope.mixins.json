@@ -18,6 +18,8 @@
     "PlayerListAccessor",
     "PlayerMixin",
     "ResetProfessionMixin",
+    "ServerCommonPacketListenerImplMixin",
+    "ServerGamePacketListenerImplMixin",
     "ServerLevelAccessor",
     "ServerPlayerMixin",
     "VillagerAccessor",

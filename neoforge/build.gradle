@@ -127,6 +127,24 @@ neoForge {
             }
         }
         [testStallServer, testStallServerAgain, testStallClient1, testStallClient2].each { it.systemProperty 'tradescope.notes', rootProject.file('run/tests/stallnotes').absolutePath }
+        // Where stalls can be placed, two real clients on a dedicated server with a protected spawn, see marketWire below.
+        testMarketServer {
+            server()
+            gameDirectory = rootProject.file('run/tests/marketserver')
+            systemProperty 'tradescope.test', 'marketserver'
+            if (project.hasProperty('tradescope.only')) systemProperty 'tradescope.only', project.property('tradescope.only') // plots: only these
+            programArgument '--nogui'
+        }
+        [1, 2].each { number ->
+            create("testMarketClient${number}") {
+                client()
+                gameDirectory = rootProject.file("run/tests/marketclient${number}")
+                systemProperty 'tradescope.test', 'marketwire'
+                systemProperty 'tradescope.window', "${number + 1}"
+                programArguments.addAll('--username', "Dev${number}", '--width', '940', '--height', '480')
+            }
+        }
+        [testMarketServer, testMarketClient1, testMarketClient2].each { it.systemProperty 'tradescope.notes', rootProject.file('run/tests/marketnotes').absolutePath }
         [testSwapServer, testSwapClient1, testSwapClient2].each { it.systemProperty 'tradescope.notes', rootProject.file('run/tests/swapnotes').absolutePath }
 
         configureEach {
@@ -209,13 +227,14 @@ version = "${mod_version}+${minecraft_version}"
 def prepareTestServer = tasks.register('prepareTestServer') {
     def folder = rootProject.file('run/tests'), eula = rootProject.file('run/eula.txt')
     doLast {
-        ['notes', 'swapnotes', 'stallnotes'].each { new File(folder, it).deleteDir() }
-        [server: 25599, swapserver: 25598, stallserver: 25597].each { name, port ->
+        ['notes', 'swapnotes', 'stallnotes', 'marketnotes'].each { new File(folder, it).deleteDir() }
+        [server: 25599, swapserver: 25598, stallserver: 25597, marketserver: 25596].each { name, port ->
             def home = new File(folder, name)
             new File(home, 'world').deleteDir()
             home.mkdirs()
             if (eula.exists()) new File(home, 'eula.txt').text = eula.text
-            new File(home, 'server.properties').text = "server-port=${port}\n" + '''\
+            def protection = name == 'marketserver' ? 6 : 0
+            new File(home, 'server.properties').text = "server-port=${port}\nspawn-protection=${protection}\n" + '''\
 server-ip=127.0.0.1
 online-mode=false
 enforce-secure-profile=false
@@ -225,7 +244,6 @@ spawn-monsters=false
 spawn-animals=false
 difficulty=peaceful
 allow-flight=true
-spawn-protection=0
 view-distance=4
 '''
         }
@@ -248,7 +266,14 @@ tasks.register('stallWire') {
     description = 'Two real clients at a market stall over a slow connection, and a server that dies in the middle of a trade.'
     dependsOn 'runTestStallServerAgain', 'runTestStallClient1', 'runTestStallClient2'
 }
+// ./gradlew :neoforge:marketWire --parallel             two real clients and where they can place stalls; with claims: -PtestMods=architectury -PextraMods=test-ftb
+tasks.register('marketWire') {
+    group = 'verification'
+    description = 'Two real clients place stalls on a server with a protected spawn, with or without FTB Chunks.'
+    dependsOn 'runTestMarketServer', 'runTestMarketClient1', 'runTestMarketClient2'
+}
 afterEvaluate {
+    ['runTestMarketServer', 'runTestMarketClient1', 'runTestMarketClient2'].each { name -> tasks.named(name) { dependsOn prepareTestServer } }
     ['runTestStallServer', 'runTestStallClient1', 'runTestStallClient2'].each { name -> tasks.named(name) { dependsOn prepareTestServer } }
     tasks.named('runTestStallServerAgain') { dependsOn 'runTestStallServer' }
     ['runTestSwapServer', 'runTestSwapClient1', 'runTestSwapClient2'].each { name -> tasks.named(name) { dependsOn prepareTestServer } }

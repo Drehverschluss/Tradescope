@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.market.Markets;
 import com.drehverschluss.tradescope.platform.Services;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -41,6 +42,7 @@ public final class StallList extends SavedData {
 
     /** The stall says what it is now. */
     static void note(StallEntity stall) {
+        Markets.note(stall);
         if (!(stall.getLevel() instanceof ServerLevel level)) return;
         StallList list = of(level.getServer());
         GlobalPos place = place(stall);
@@ -52,6 +54,7 @@ public final class StallList extends SavedData {
     }
 
     static void forget(StallEntity stall) {
+        Markets.forget(stall);
         if (!(stall.getLevel() instanceof ServerLevel level)) return;
         StallList list = of(level.getServer());
         GlobalPos place = place(stall);

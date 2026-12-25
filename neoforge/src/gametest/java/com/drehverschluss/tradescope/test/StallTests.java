@@ -162,11 +162,11 @@ final class StallTests {
         player.gameMode.useItemOn(player, player.level(), stack, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atBottomCenterOf(main), Direction.UP, main.below(), false));
     }
 
-    private static void op(Bot bot) {
+    static void op(Bot bot) {
         bot.player().getServer().getPlayerList().getOps().add(new ServerOpListEntry(bot.player().getGameProfile(), 4, false));
     }
 
-    private static void deop(Bot bot) {
+    static void deop(Bot bot) {
         bot.player().getServer().getPlayerList().getOps().remove(bot.player().getGameProfile());
     }
 

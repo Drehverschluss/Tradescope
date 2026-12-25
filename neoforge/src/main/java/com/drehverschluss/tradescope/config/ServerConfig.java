@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.config;
 
+import com.drehverschluss.tradescope.server.ClaimRule;
 import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.common.ModConfigSpec;
@@ -29,6 +30,12 @@ public final class ServerConfig {
     public static final ModConfigSpec.IntValue STALL_MOST;
     public static final ModConfigSpec.ConfigValue<String> STALL_LIMIT_HINT;
     public static final ModConfigSpec.BooleanValue STALL_LOG;
+    public static final ModConfigSpec.BooleanValue USE_FTB_CHUNKS;
+    public static final ModConfigSpec.BooleanValue ONLY_ON_OWN_CLAIM;
+    public static final ModConfigSpec.EnumValue<ClaimRule> PARTY_CLAIMS;
+    public static final ModConfigSpec.IntValue STALLS_PER_MARKET;
+    public static final ModConfigSpec.IntValue MARKET_FREE_BLOCKS;
+    public static final ModConfigSpec.IntValue CLEAR_AFTER_DAYS;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -114,6 +121,30 @@ public final class ServerConfig {
         STALL_LOG = builder
             .comment("Write every trade at a stall into the log of the server: who has traded with whose stall, and which items.")
             .define("logStallTrades", true);
+        builder.pop();
+        builder.comment("Where market stalls can be placed with FTB Chunks. Without that mod nothing in here has an effect. Stalls that stand already always stay and work.").push("ftbChunks");
+        USE_FTB_CHUNKS = builder
+            .comment("Turns everything in this section on. Off: stalls can be placed wherever the player may build.")
+            .define("useFtbChunks", true);
+        ONLY_ON_OWN_CLAIM = builder
+            .comment("Only on the own claim and on marketplaces. Off: also where nobody has claimed anything, but still not on the claims of others.")
+            .define("onlyOnOwnClaim", true);
+        PARTY_CLAIMS = builder
+            .comment("Who can place stalls on the claims of a party. OWN_CHUNKS: everybody on the chunks they have brought into the party, its owner on all of them.",
+                "PARTY_OWNER: only its owner. EVERYONE: all members.")
+            .defineEnum("partyClaims", ClaimRule.OWN_CHUNKS);
+        builder.pop();
+        builder.comment("Marketplaces, where everybody can place a stall. Operators mark them with /tradescope market edit <name>.").push("marketplaces");
+        STALLS_PER_MARKET = builder
+            .comment("How many stalls one player can have on the same marketplace. -1: no limit.")
+            .defineInRange("stallsPerMarket", 1, -1, 10_000);
+        MARKET_FREE_BLOCKS = builder
+            .comment("Blocks that stay free in front of every stall and beside it, so there are always ways. Not on plots of 3 x 3 blocks.")
+            .defineInRange("freeBlocks", 1, 0, 3);
+        CLEAR_AFTER_DAYS = builder
+            .comment("Clears a stall on a marketplace away when its owner was not online for this many days. The owner gets everything back. 0: never.",
+                "Only days on which the server was running count. Stalls of operators and hired merchants stay.")
+            .defineInRange("clearAfterDays", 0, 0, 3650);
         builder.pop();
         SPEC = builder.build();
     }

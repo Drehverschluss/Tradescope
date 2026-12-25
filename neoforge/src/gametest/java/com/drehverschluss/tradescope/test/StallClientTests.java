@@ -193,6 +193,7 @@ final class StallClientTests {
             Bot landlord = new Bot(player.serverLevel(), "Landlord", Vec3.atBottomCenterOf(border[0].offset(8, 0, 0)));
             LandTests.claim(landlord.player(), new net.minecraft.world.level.ChunkPos(border[0].west()));
             landlord.disconnect();
+            LandTests.claim(player, new net.minecraft.world.level.ChunkPos(border[0])); // with FTB Chunks a stall needs an own claim, in singleplayer too
             player.getInventory().clearContent();
             player.getInventory().setItem(0, Stalls.toItem(StallData.NEW));
         });
@@ -201,6 +202,8 @@ final class StallClientTests {
             onServer("stand in front", player -> { player.getInventory().selected = 0; player.teleportTo(player.serverLevel(), border[0].getX() + east + 0.5, border[0].getY(), border[0].getZ() - 2.5, 0, 35); });
             s.pause(30);
             s.act("select", () -> MC.player.getInventory().selected = 0);
+            s.pause(60);
+            s.act("the server says it before the click", () -> s.same("allowed, " + east + " blocks east of the border", com.drehverschluss.tradescope.client.ClientMarkets.problemAt(new Stalls.Spot(border[0].offset(east, 0, 0), Direction.NORTH)).isEmpty(), east > 0));
             s.act("place it", () -> MC.gameMode.useItemOn(MC.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atBottomCenterOf(border[0].offset(east, 0, 0)), Direction.UP, border[0].offset(east, -1, 0), false)));
             s.pause(15);
             shot("land_" + (east == 0 ? "border" : east < 0 ? "inside" : "free"));

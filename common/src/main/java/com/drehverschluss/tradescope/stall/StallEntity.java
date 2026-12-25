@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.FtbTeams;
 import com.mojang.authlib.GameProfile;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -52,6 +53,12 @@ public class StallEntity extends BlockEntity {
     private StallWorker worker;
     /** Game time of the last time somebody came in or went out: each of them writes to the disk at once, so nobody can do it again and again with quick clicks. */
     private long movedAt = Long.MIN_VALUE / 2;
+    /** Stays the same as long as it stands, wherever it is turned or moved to. Null: it was built before there were numbers, see {@link #id}. */
+    @Nullable
+    private UUID id;
+    /** Looked up once: a stall that was cleared away does not stand in the world any more. */
+    @Nullable
+    private Boolean stale;
     /** All parts are away, only the villager is still to be set free. */
     private boolean collapsed;
     /** Counts every change, so open windows know when to look again. */
@@ -96,6 +103,31 @@ public class StallEntity extends BlockEntity {
         setChanged();
     }
 
+    @Nullable
+    public UUID owner() {
+        return look.data.owner().flatMap(ResolvableProfile::id).orElse(null);
+    }
+
+    public Stalls.Spot spot() {
+        return new Stalls.Spot(worldPosition, facing());
+    }
+
+    /** Only while it is in a world. An old stall gets one by its place, so it is the same again if the server dies before it is saved. */
+    UUID id() {
+        if (id == null) id = UUID.nameUUIDFromBytes((level.dimension().location() + " " + worldPosition.asLong()).getBytes(StandardCharsets.UTF_8));
+        return id;
+    }
+
+    void isNew() {
+        id = UUID.randomUUID();
+    }
+
+    /** Was it cleared away already, and only an old file of the world still has it? */
+    boolean isStale() {
+        if (stale == null) stale = Clearing.isStale(this);
+        return stale;
+    }
+
     /** The player who sells here, null if nobody does. */
     @Nullable
     public UUID seller() {
@@ -114,6 +146,7 @@ public class StallEntity extends BlockEntity {
 
     /** Takes over everything of a stall that was built again somewhere else. The old one has nothing any more. */
     void moveFrom(StallEntity old) {
+        id = old.id();
         progress = old.progress;
         shop.adopt(old.shop);
         movedAt = old.movedAt;
@@ -233,6 +266,10 @@ public class StallEntity extends BlockEntity {
     }
 
     static void tick(Level level, BlockPos pos, BlockState state, StallEntity stall) {
+        if (stall.isStale()) {
+            Clearing.removeStale(stall);
+            return;
+        }
         long time = level.getGameTime() + pos.asLong();
         if (stall.worker != null) stall.worker.tick((ServerLevel) level);
         if (time % 20 == 0 && candlesWanted(level) != stall.look.candles && stall.isWhole()) {
@@ -242,6 +279,7 @@ public class StallEntity extends BlockEntity {
         if (time % 100 != 0) return;
         stall.recognizeOwner();
         StallList.note(stall);
+        Clearing.look(stall);
     }
 
     /** The owner is here: maybe with another name or skin than last time. */
@@ -308,6 +346,7 @@ public class StallEntity extends BlockEntity {
         saveLook(tag, registries);
         StallProgress.CODEC.encodeStart(NbtOps.INSTANCE, progress()).resultOrPartial(Constants.LOG::error).ifPresent(saved -> tag.put("progress", saved));
         tag.put("shop", shop.save(registries));
+        if (id != null) tag.putUUID("number", id); // "id" is the kind of block for the game
         if (worker != null) tag.put("worker", worker.save());
     }
 
@@ -343,6 +382,7 @@ public class StallEntity extends BlockEntity {
             tag.contains("shown") ? StallWorker.Shown.CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), tag.get("shown")).resultOrPartial(Constants.LOG::error) : Optional.empty());
         progress = tag.contains("progress") ? StallProgress.CODEC.parse(NbtOps.INSTANCE, tag.get("progress")).resultOrPartial(Constants.LOG::error).orElse(null) : null;
         shop.load(tag.getCompound("shop"), registries);
+        id = tag.hasUUID("number") ? tag.getUUID("number") : null;
         version++;
         if (level != null && level.isClientSide) Stalls.onShown.accept(this);
     }

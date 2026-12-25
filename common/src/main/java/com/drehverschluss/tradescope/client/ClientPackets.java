@@ -5,6 +5,8 @@ import com.drehverschluss.tradescope.network.LockedSlots;
 import com.drehverschluss.tradescope.network.SomebodyWaits;
 import com.drehverschluss.tradescope.network.TraderState;
 import com.drehverschluss.tradescope.network.stall.StallGoods;
+import com.drehverschluss.tradescope.network.market.MarketView;
+import com.drehverschluss.tradescope.network.market.PlaceAnswer;
 import com.drehverschluss.tradescope.network.stall.StallItem;
 import com.drehverschluss.tradescope.network.stall.StallView;
 import com.drehverschluss.tradescope.network.swap.SwapEnded;
@@ -26,6 +28,8 @@ public final class ClientPackets {
             case StallGoods goods -> ClientStall.receive(goods);
             case StallView view -> ClientStall.receive(view);
             case LockedSlots locked -> ClientBoxes.receive(locked);
+            case MarketView view -> ClientMarkets.receive(view);
+            case PlaceAnswer answer -> ClientMarkets.receive(answer);
             case SomebodyWaits waiting -> ClientSwap.receive(waiting);
             case SwapOpened opened -> ClientSwap.receive(opened);
             case SwapView view -> ClientSwap.receive(view);
