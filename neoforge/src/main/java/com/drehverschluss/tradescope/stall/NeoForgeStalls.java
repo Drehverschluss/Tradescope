@@ -1,10 +1,14 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.config.ServerConfig;
+import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -12,6 +16,8 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.level.BlockAndTintGetter;
@@ -26,6 +32,10 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.registries.DataPackRegistryEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
+import net.neoforged.neoforge.server.permission.PermissionAPI;
+import net.neoforged.neoforge.server.permission.events.PermissionGatherEvent;
+import net.neoforged.neoforge.server.permission.nodes.PermissionNode;
+import net.neoforged.neoforge.server.permission.nodes.PermissionTypes;
 
 /** Registers what the stalls need. Runs on both sides. */
 public final class NeoForgeStalls {
@@ -41,7 +51,21 @@ public final class NeoForgeStalls {
         }
     }
 
+    /** tradescope.stalls.max, a number. Whoever has none gets the setting of the server. */
+    private static final PermissionNode<Integer> MOST = new PermissionNode<>(Constants.MOD_ID, "stalls.max", PermissionTypes.INTEGER, (player, id, context) -> ServerConfig.STALL_MOST.get());
+
     private NeoForgeStalls() {}
+
+    public static int mostStalls(MinecraftServer server, UUID id) {
+        ServerPlayer player = server.getPlayerList().getPlayer(id);
+        try {
+            Integer most = player != null ? PermissionAPI.getPermission(player, MOST) : PermissionAPI.getOfflinePermission(id, MOST);
+            if (most != null) return most;
+        } catch (RuntimeException e) { // a permission mod that cannot answer for somebody who is offline
+            Constants.LOG.debug("No permission for {}", id, e);
+        }
+        return ServerConfig.STALL_MOST.get();
+    }
 
     public static void register(IEventBus modEventBus) {
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, Stalls.NAME);
@@ -53,9 +77,14 @@ public final class NeoForgeStalls {
             event.register(Registries.ITEM, id, () -> Stalls.item = new StallItem(Stalls.block, new Item.Properties().stacksTo(1)));
             event.register(Registries.BLOCK_ENTITY_TYPE, id, () -> Stalls.entityType = BlockEntityType.Builder.of(StallEntity::new, Stalls.block).build(null));
             event.register(Registries.DATA_COMPONENT_TYPE, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall"), () -> StallData.COMPONENT);
+            event.register(Registries.DATA_COMPONENT_TYPE, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall_progress"), () -> StallProgress.COMPONENT);
+            event.register(Registries.MENU, id, () -> StallMenu.type = new MenuType<>(StallMenu::new, FeatureFlags.VANILLA_SET));
+            event.register(Registries.MENU, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "own_stall"), () -> OwnStallMenu.type = new MenuType<>(OwnStallMenu::new, FeatureFlags.VANILLA_SET));
         });
         // Also sent to the clients: they need to know the lamps
         modEventBus.addListener(DataPackRegistryEvent.NewRegistry.class, event -> event.dataPackRegistry(StallForm.REGISTRY, StallForm.CODEC, StallForm.CODEC));
+        MOST.setInformation(Component.translatable("tradescope.permission.stalls"), Component.translatable("tradescope.permission.stalls.description"));
+        NeoForge.EVENT_BUS.addListener(PermissionGatherEvent.Nodes.class, event -> event.addNodes(MOST));
         // Hitting a stall does nothing. In creative mode the client breaks blocks at once without waiting for an answer, so it is stopped there as well.
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, PlayerInteractEvent.LeftClickBlock.class, event -> {
             Level level = event.getLevel();

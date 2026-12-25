@@ -1,0 +1,351 @@
+package com.drehverschluss.tradescope.stall;
+
+import com.drehverschluss.tradescope.inventory.InventoryDraft;
+import com.drehverschluss.tradescope.network.stall.StallRequest;
+import com.drehverschluss.tradescope.network.stall.StallSave;
+import com.drehverschluss.tradescope.network.stall.StallView;
+import com.drehverschluss.tradescope.network.stall.StallWriting;
+import com.drehverschluss.tradescope.network.swap.OfferedItem;
+import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.stall.StallShop.Row;
+import com.drehverschluss.tradescope.trade.SlotUse;
+import com.drehverschluss.tradescope.trade.TradeReason;
+import io.netty.buffer.Unpooled;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.IntStream;
+import javax.annotation.Nullable;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.RegistryOps;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.FilteredText;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+
+/**
+ * What the owner does with a stall. Real items move at once and completely, patterns only change with {@link #save}. Every single request is checked: the open window,
+ * the distance, the rights. All methods return why something was refused, null if it is done.
+ */
+public final class StallKeeping {
+    /** Bytes of one item. Everybody who opens the stall has to load it. */
+    private static final int MOST_DATA = 1_000_000;
+
+    private StallKeeping() {}
+
+    private static MutableComponent text(String key, Object... args) {
+        return Component.translatable("tradescope.stall.answer." + key, args);
+    }
+
+    /** May this player look after the stall of this window right now? */
+    @Nullable
+    private static Component refusal(ServerPlayer player, int containerId) {
+        if (!(player.containerMenu instanceof OwnStallMenu menu) || menu.containerId != containerId) return text("closed");
+        TradeReason reason = Stalls.reason(player, menu.stall());
+        if (reason != TradeReason.OK) return reason.stallMessage();
+        return Stalls.mayKeep(player, menu.stall()) ? null : text("not_yours");
+    }
+
+    @Nullable
+    public static Component execute(ServerPlayer player, StallRequest request) {
+        if (request.action() == StallRequest.Action.KEEP) return keep(player, request.containerId());
+        Component refusal = refusal(player, request.containerId());
+        if (refusal != null) return refusal;
+        OwnStallMenu menu = (OwnStallMenu) player.containerMenu;
+        StallEntity stall = menu.stall();
+        StallShop shop = stall.shop();
+        Row row = shop.row(request.row());
+        Component problem = switch (request.action()) {
+            case KEEP -> null;
+            case SELL_MYSELF -> sellMyself(stall);
+            case LIGHT_AUTO -> light(stall, StallData.Light.AUTO);
+            case LIGHT_ON -> light(stall, StallData.Light.ON);
+            case LIGHT_OFF -> light(stall, StallData.Light.OFF);
+            case TURN -> trouble(Stalls.turn(stall, stall.facing().getClockWise(), menu::follow));
+            case TAKE_DOWN -> {
+                StallTrouble trouble = Stalls.takeDown(player, stall);
+                if (trouble == null) player.closeContainer();
+                yield trouble(trouble);
+            }
+            case COLLECT -> collect(player, shop);
+            default -> {
+                if (stall.seller() == null) yield text("nobody_sells");
+                yield switch (request.action()) {
+                    case PUT -> put(player, stall, row, request);
+                    case FILL -> row == null ? text("row_gone") : fill(player, shop, row, request);
+                    case TAKE_OUT -> row == null ? text("row_gone") : takeOut(player, shop, row);
+                    case REMOVE -> row == null || shop.remove(row) ? null : text("take_out_first");
+                    default -> null;
+                };
+            }
+        };
+        player.containerMenu.broadcastChanges();
+        return problem;
+    }
+
+    @Nullable
+    private static Component trouble(@Nullable StallTrouble trouble) {
+        return trouble == null ? null : trouble.text();
+    }
+
+    // ---------------------------------------------------------------- the stall itself
+
+    /** Out of the trade window. */
+    @Nullable
+    private static Component keep(ServerPlayer player, int containerId) {
+        if (!(player.containerMenu instanceof StallMenu menu) || menu.containerId != containerId || !menu.stillValid(player)) return text("closed");
+        if (!Stalls.mayKeep(player, menu.stall())) return text("not_yours");
+        Stalls.openOwn(player, menu.stall());
+        return null;
+    }
+
+    @Nullable
+    private static Component light(StallEntity stall, StallData.Light light) {
+        if (stall.look().data().light() != light) stall.setData(stall.look().data().withLight(light));
+        return null;
+    }
+
+    @Nullable
+    private static Component sellMyself(StallEntity stall) {
+        Component refusal = sellingRefused(stall);
+        if (refusal == null) stall.setData(stall.look().data().withKeeper(StallData.Keeper.OWNER));
+        return refusal;
+    }
+
+    /** Why the owner cannot sell here, null if it is possible. */
+    @Nullable
+    private static Component sellingRefused(StallEntity stall) {
+        StallData data = stall.look().data();
+        UUID owner = data.owner().flatMap(profile -> profile.id()).orElse(null);
+        if (data.keeper() != StallData.Keeper.NOBODY) return text("not_empty");
+        if (owner == null) return text("no_owner");
+        if (!StallForm.known(stall.getLevel().registryAccess(), data.form()).equals(StallData.MARKET)) return text("for_merchants");
+        MinecraftServer server = stall.getLevel().getServer();
+        int most = StallList.most(server, owner);
+        if (most < 0 || StallList.of(server).count(server, owner) < most) return null;
+        String hint = Services.CONFIG.stallLimitHint().strip();
+        MutableComponent text = most == 0 ? text("none_allowed") : most == 1 ? text("one_already") : text("too_many", most);
+        return hint.isEmpty() ? text : text.append(" ").append(Component.translatable(hint)); // a text that is no key stays as it is
+    }
+
+    // ---------------------------------------------------------------- real items
+
+    /** What the client has seen in a slot, as far as it is still there: never something else that has come there meanwhile. */
+    @Nullable
+    private static SlotUse from(ServerPlayer player, Optional<OfferedItem> item) {
+        if (item.isEmpty()) return null;
+        SlotUse use = item.get().use();
+        List<ItemStack> inventory = player.getInventory().items;
+        if (use.slot() < 0 || use.slot() >= inventory.size() || use.count() < 1 || use.item().isEmpty()) return null;
+        ItemStack now = inventory.get(use.slot());
+        boolean same = !now.isEmpty() && (item.get().exact() ? use.matches(now, player.registryAccess()) : now.is(use.item().getItem()));
+        return same ? new SlotUse(use.slot(), Math.min(use.count(), now.getCount()), now.copyWithCount(1)) : null;
+    }
+
+    @Nullable
+    private static Component put(ServerPlayer player, StallEntity stall, @Nullable Row row, StallRequest request) {
+        StallShop shop = stall.shop();
+        SlotUse use = from(player, request.from());
+        if (use == null) return text("item_gone");
+        if (row == null && request.row() != 0) return text("row_gone");
+        if (row != null && (row.buys() || !row.held().isEmpty())) return text("take_out_first");
+        if (row == null && shop.rows().size() >= stall.places()) return text("no_place");
+        ItemStack item = use.item();
+        if (size(player, item) > MOST_DATA) return text("too_much_data");
+        ItemStack goods = item.copyWithCount(Math.min(use.count(), item.getMaxStackSize()));
+        if (!canBeSaved(player, goods)) return text("not_savable");
+        InventoryDraft draft = Moves.draft(player);
+        if (!draft.take(use.slot(), goods.getCount())) return text("item_gone");
+        if (!Moves.write(player, draft)) return text("failed");
+        if (row == null) shop.add(false, item, 1, List.of(), List.of(goods));
+        else {
+            // Something else never goes for the old price.
+            if (!ItemStack.isSameItemSameComponents(row.item(), item)) shop.change(row, item, 1, List.of());
+            shop.hold(shop.row(row.id()), List.of(goods));
+        }
+        return null;
+    }
+
+    /** Goods for selling, or what the stall pays with. At most one stack of each. */
+    @Nullable
+    private static Component fill(ServerPlayer player, StallShop shop, Row row, StallRequest request) {
+        SlotUse only = from(player, request.from());
+        if (only == null && request.from().isPresent()) return text("item_gone");
+        List<ItemStack> wanted = row.buys() ? row.price() : List.of(row.item());
+        if (wanted.isEmpty()) return text("price_first");
+        List<ItemStack> held = new ArrayList<>(row.held().stream().map(ItemStack::copy).toList());
+        // Something of an old price is still in there: without this an owner could pile up one thing after the other.
+        if (held.stream().anyMatch(stack -> wanted.stream().noneMatch(like -> ItemStack.isSameItemSameComponents(like, stack)))) return text("take_out_first");
+        InventoryDraft draft = Moves.draft(player);
+        boolean full = true, found = false;
+        for (ItemStack like : wanted) {
+            int room = like.getMaxStackSize() - row.count(like), moved = 0;
+            if (room <= 0) continue;
+            full = false;
+            List<Integer> slots = only != null ? List.of(only.slot()) : IntStream.range(Inventory.getSelectionSize(), draft.size()).boxed().toList();
+            for (int slot : slots) {
+                ItemStack stack = draft.get(slot);
+                if (stack.isEmpty() || !ItemStack.isSameItemSameComponents(stack, like)) continue;
+                int count = Math.min(room - moved, only != null ? Math.min(only.count(), stack.getCount()) : stack.getCount());
+                if (count > 0 && draft.take(slot, count)) moved += count;
+            }
+            if (moved == 0) continue;
+            found = true;
+            int more = moved;
+            held.stream().filter(stack -> ItemStack.isSameItemSameComponents(stack, like)).findFirst().ifPresentOrElse(stack -> stack.grow(more), () -> held.add(like.copyWithCount(more)));
+        }
+        if (full) return text("row_full");
+        if (!found) return text("nothing_to_fill");
+        if (!Moves.write(player, draft)) return text("failed");
+        shop.hold(row, held);
+        return null;
+    }
+
+    /** What has room, the rest stays where it is. */
+    @Nullable
+    private static Component takeOut(ServerPlayer player, StallShop shop, Row row) {
+        if (row.held().isEmpty()) return null;
+        InventoryDraft draft = Moves.draft(player);
+        List<ItemStack> rest = give(draft, row.held());
+        if (count(rest) == count(row.held())) return text("inventory_full");
+        if (!Moves.write(player, draft)) return text("failed");
+        shop.hold(row, rest);
+        return null;
+    }
+
+    @Nullable
+    private static Component collect(ServerPlayer player, StallShop shop) {
+        if (shop.earnings().isEmpty()) return null;
+        InventoryDraft draft = Moves.draft(player);
+        List<ItemStack> rest = give(draft, shop.earnings());
+        if (count(rest) == count(shop.earnings())) return text("inventory_full");
+        if (!Moves.write(player, draft)) return text("failed");
+        shop.setEarnings(rest);
+        return null;
+    }
+
+    /** Returns what had no room. */
+    private static List<ItemStack> give(InventoryDraft draft, List<ItemStack> stacks) {
+        List<ItemStack> rest = new ArrayList<>();
+        for (ItemStack stack : stacks) {
+            int left = (int) draft.insertSome(stack, stack.getCount());
+            if (left > 0) rest.add(stack.copyWithCount(left));
+        }
+        return rest;
+    }
+
+    private static int count(List<ItemStack> stacks) {
+        return stacks.stream().mapToInt(ItemStack::getCount).sum();
+    }
+
+    @SuppressWarnings("deprecation") // NeoForge deprecates the vanilla constructor, common has no other
+    private static int size(ServerPlayer player, ItemStack stack) {
+        RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), player.registryAccess());
+        try {
+            ItemStack.STREAM_CODEC.encode(buffer, stack);
+            return buffer.readableBytes();
+        } catch (RuntimeException e) { // it cannot be sent to anybody
+            return Integer.MAX_VALUE;
+        } finally {
+            buffer.release();
+        }
+    }
+
+    /** An item that cannot be written or not be read again would be gone after the next start of the world. So it does not get into the stall at all. */
+    private static boolean canBeSaved(ServerPlayer player, ItemStack stack) {
+        RegistryOps<Tag> ops = player.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+        try {
+            return ItemStack.CODEC.encodeStart(ops, stack).flatMap(tag -> ItemStack.CODEC.parse(ops, tag)).result().filter(read -> read.getCount() == stack.getCount()).isPresent();
+        } catch (RuntimeException e) { // a component of another mod
+            return false;
+        }
+    }
+
+    // ---------------------------------------------------------------- patterns
+
+    /** Is this a pattern a normal client could have sent? */
+    private static boolean isPattern(ServerPlayer player, ItemStack stack) {
+        return !stack.isEmpty() && stack.getCount() >= 1 && stack.getCount() <= stack.getMaxStackSize() && ItemStack.validateComponents(stack.getComponents()).isSuccess() && canBeSaved(player, stack) && size(player, stack) <= StallSave.MOST_DATA;
+    }
+
+    @Nullable
+    public static Component save(ServerPlayer player, StallSave request) {
+        Component refusal = refusal(player, request.containerId());
+        if (refusal != null) return refusal;
+        StallEntity stall = ((OwnStallMenu) player.containerMenu).stall();
+        StallShop shop = stall.shop();
+        if (stall.seller() == null) return text("nobody_sells");
+        Row row = shop.row(request.id());
+        if (row == null && request.id() != 0) return text("row_gone");
+        if (row != null && row.mark() != request.mark()) return text("changed");
+        if (row == null && shop.rows().size() >= stall.places()) return text("no_place");
+        boolean buys = row == null || row.buys();
+        // The goods are what really lies there, whatever the client says.
+        ItemStack item = buys ? request.item() : row.item();
+        if (buys && !isPattern(player, item)) return text("bad_pattern");
+        if (request.amount() < 1 || request.amount() > item.getMaxStackSize() || request.price().size() > StallShop.PRICES) return text("bad_pattern");
+        for (int i = 0; i < request.price().size(); i++) {
+            ItemStack pay = request.price().get(i);
+            if (!isPattern(player, pay) || i > 0 && ItemStack.isSameItemSameComponents(pay, request.price().getFirst())) return text("bad_pattern");
+        }
+        if (row == null) shop.add(true, item, request.amount(), request.price(), List.of());
+        else shop.change(row, item, request.amount(), request.price());
+        return null;
+    }
+
+    // ---------------------------------------------------------------- the text above the stall
+
+    /** Through the text filter of the server like a sign. That may take a while, so everything is checked again afterwards. */
+    static void filter(ServerPlayer player, StallText text, Consumer<StallText> then) {
+        StallText clean = text.clean();
+        player.getTextFilter().processMessageBundle(clean.lines().stream().map(StallText.Line::text).toList()).thenAcceptAsync(filtered -> {
+            if (player.hasDisconnected()) return;
+            List<StallText.Line> lines = new ArrayList<>();
+            for (int i = 0; i < clean.lines().size(); i++) lines.add(clean.line(i).withText(i < filtered.size() ? Optional.of(filtered.get(i)).map(FilteredText::filteredOrEmpty).orElse("") : ""));
+            then.accept(new StallText(lines).clean());
+        }, player.server);
+    }
+
+    public static void write(ServerPlayer player, StallWriting request, Consumer<Component> answer) {
+        Component refusal = refusal(player, request.containerId());
+        if (refusal != null) {
+            answer.accept(refusal);
+            return;
+        }
+        filter(player, request.text(), text -> {
+            Component now = refusal(player, request.containerId());
+            if (now == null) {
+                StallEntity stall = ((OwnStallMenu) player.containerMenu).stall();
+                if (!stall.look().data().text().equals(text)) stall.setData(stall.look().data().withText(text));
+            }
+            answer.accept(now);
+        });
+    }
+
+    // ---------------------------------------------------------------- what the window shows
+
+    public static StallView view(ServerPlayer player, OwnStallMenu menu, int answered, @Nullable Component problem) {
+        StallEntity stall = menu.stall();
+        StallData data = stall.look().data();
+        StallProgress progress = stall.progress();
+        List<Integer> places = IntStream.rangeClosed(1, StallData.TIERS).map(StallEntity::places).boxed().toList();
+        int next = progress.tier() < StallData.TIERS ? StallProgress.needed(progress.tier() + 1) : 0;
+        var server = player.server;
+        int selling = data.owner().flatMap(owner -> owner.id()).map(owner -> StallList.of(server).count(server, owner)).orElse(0);
+        List<StallView.Shown> rows = stall.shop().rows().stream().map(row -> new StallView.Shown(row.id(), row.mark(), row.buys(), row.amount(), copy(row.price()), row.count(), row.buys() ? copy(row.held()) : List.of())).toList();
+        return new StallView(menu.containerId, answered, Optional.ofNullable(problem), data, data.isOwner(player.getUUID()), stall.isEmpty(),
+            new StallView.Level(progress.tier(), progress.experience(), StallProgress.needed(progress.tier()), next, places),
+            new StallView.Stalls(selling, data.owner().flatMap(owner -> owner.id()).map(owner -> StallList.most(server, owner)).orElse(0), Optional.ofNullable(sellingRefused(stall))), rows, copy(stall.shop().earnings()));
+    }
+
+    private static List<ItemStack> copy(List<ItemStack> stacks) {
+        return stacks.stream().map(ItemStack::copy).toList();
+    }
+}

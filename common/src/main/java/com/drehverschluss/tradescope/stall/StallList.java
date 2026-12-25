@@ -1,0 +1,122 @@
+package com.drehverschluss.tradescope.stall;
+
+import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.platform.Services;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.datafix.DataFixTypes;
+import net.minecraft.world.level.saveddata.SavedData;
+
+/**
+ * Where everybody sells, saved with the world, so stalls in places that are not loaded count as well. Every stall enters itself again and again, and whatever is
+ * loaded is looked at before it counts: the list is right again by itself, however a stall came or went.
+ */
+public final class StallList extends SavedData {
+    private static final String FILE = Constants.MOD_ID + "_stalls";
+    public static final int MOST_EXTRA = 10_000;
+    private final Map<UUID, Set<GlobalPos>> selling = new HashMap<>();
+    /** Stalls somebody may have on top of the permission or the setting, for example as a reward. */
+    private final Map<UUID, Integer> extra = new HashMap<>();
+
+    private StallList() {}
+
+    public static StallList of(MinecraftServer server) {
+        return server.overworld().getDataStorage().computeIfAbsent(new Factory<>(StallList::new, StallList::load, DataFixTypes.SAVED_DATA_COMMAND_STORAGE), FILE);
+    }
+
+    private static GlobalPos place(StallEntity stall) {
+        return GlobalPos.of(stall.getLevel().dimension(), stall.getBlockPos());
+    }
+
+    /** The stall says what it is now. */
+    static void note(StallEntity stall) {
+        if (!(stall.getLevel() instanceof ServerLevel level)) return;
+        StallList list = of(level.getServer());
+        GlobalPos place = place(stall);
+        UUID seller = stall.seller();
+        boolean[] news = new boolean[1];
+        list.selling.forEach((owner, places) -> { if (!owner.equals(seller)) news[0] |= places.remove(place); });
+        if (seller != null) news[0] |= list.selling.computeIfAbsent(seller, id -> new LinkedHashSet<>()).add(place);
+        if (news[0]) list.setDirty();
+    }
+
+    static void forget(StallEntity stall) {
+        if (!(stall.getLevel() instanceof ServerLevel level)) return;
+        StallList list = of(level.getServer());
+        GlobalPos place = place(stall);
+        for (Set<GlobalPos> places : list.selling.values()) if (places.remove(place)) list.setDirty();
+    }
+
+    /** At how many stalls this player sells. */
+    public int count(MinecraftServer server, UUID owner) {
+        Set<GlobalPos> places = selling.get(owner);
+        if (places == null) return 0;
+        if (places.removeIf(place -> isGone(server, owner, place))) setDirty();
+        return places.size();
+    }
+
+    /** At how many stalls this player can sell, below 0 without a limit. Whoever has more already goes on selling at all of them. */
+    public static int most(MinecraftServer server, UUID owner) {
+        int most = Services.PLATFORM.mostStalls(server, owner);
+        return most < 0 ? -1 : (int) Math.min(Integer.MAX_VALUE, (long) most + of(server).extra(owner));
+    }
+
+    public int extra(UUID owner) {
+        return extra.getOrDefault(owner, 0);
+    }
+
+    public void setExtra(UUID owner, int number) {
+        if (number <= 0) extra.remove(owner);
+        else extra.put(owner, Math.min(number, MOST_EXTRA));
+        setDirty();
+    }
+
+    /** Only says yes if it can look there without loading anything. */
+    private static boolean isGone(MinecraftServer server, UUID owner, GlobalPos place) {
+        ServerLevel level = server.getLevel(place.dimension());
+        return level == null || level.isLoaded(place.pos()) && !(level.getBlockEntity(place.pos()) instanceof StallEntity stall && owner.equals(stall.seller()));
+    }
+
+    @Override
+    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+        ListTag owners = new ListTag();
+        selling.forEach((owner, places) -> {
+            if (places.isEmpty()) return;
+            CompoundTag one = new CompoundTag();
+            one.putUUID("owner", owner);
+            GlobalPos.CODEC.listOf().encodeStart(NbtOps.INSTANCE, places.stream().toList()).resultOrPartial(Constants.LOG::error).ifPresent(list -> one.put("places", list));
+            owners.add(one);
+        });
+        tag.put("selling", owners);
+        ListTag more = new ListTag();
+        extra.forEach((owner, number) -> {
+            CompoundTag one = new CompoundTag();
+            one.putUUID("owner", owner);
+            one.putInt("extra", number);
+            more.add(one);
+        });
+        tag.put("extra", more);
+        return tag;
+    }
+
+    private static StallList load(CompoundTag tag, HolderLookup.Provider registries) {
+        StallList list = new StallList();
+        for (Tag entry : tag.getList("selling", Tag.TAG_COMPOUND)) {
+            CompoundTag one = (CompoundTag) entry;
+            GlobalPos.CODEC.listOf().parse(NbtOps.INSTANCE, one.get("places")).resultOrPartial(Constants.LOG::error).ifPresent(places -> list.selling.put(one.getUUID("owner"), new LinkedHashSet<>(places)));
+        }
+        for (Tag entry : tag.getList("extra", Tag.TAG_COMPOUND)) list.extra.put(((CompoundTag) entry).getUUID("owner"), ((CompoundTag) entry).getInt("extra"));
+        return list;
+    }
+}

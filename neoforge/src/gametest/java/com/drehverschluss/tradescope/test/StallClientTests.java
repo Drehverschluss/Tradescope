@@ -1,0 +1,502 @@
+package com.drehverschluss.tradescope.test;
+
+import static com.drehverschluss.tradescope.test.ClientInput.*;
+import static com.drehverschluss.tradescope.test.ClientTests.*;
+import static com.drehverschluss.tradescope.test.TestClient.MC;
+
+import com.drehverschluss.tradescope.client.ClientStall;
+import com.drehverschluss.tradescope.client.screen.StallScreen;
+import com.drehverschluss.tradescope.client.screen.TradeScreen;
+import com.drehverschluss.tradescope.stall.StallData;
+import com.drehverschluss.tradescope.stall.StallEntity;
+import com.drehverschluss.tradescope.stall.StallShop;
+import com.drehverschluss.tradescope.stall.Stalls;
+import com.mojang.authlib.GameProfile;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.lwjgl.glfw.GLFW;
+
+/** R with a real client: the three pages of the owner and the trade window at a stall, with real clicks, keys and dragging. */
+final class StallClientTests {
+    static final int SHIFT = GLFW.GLFW_KEY_LEFT_SHIFT;
+    static final Supplier<int[]> SELL_MYSELF = () -> new int[] {102, 102}, GOODS = () -> new int[] {122, 43}, PRICE = () -> new int[] {174, 43}, PRICE_2 = () -> new int[] {192, 43}, FILL = () -> new int[] {157, 80},
+        TAKE = () -> new int[] {157, 99}, COLLECT = () -> new int[] {239, 62}, SAVE = () -> new int[] {239, 84}, SET_UP = () -> new int[] {239, 105}, LIGHT = () -> new int[] {238, 39}, TURN = () -> new int[] {238, 60},
+        TAKE_DOWN = () -> new int[] {238, 108}, SAVE_TEXT = () -> new int[] {238, 146}, BACK = () -> new int[] {238, 167}, TRADE = () -> new int[] {229, 80}, AWAY = () -> new int[] {150, 119};
+    private static Script s;
+    /** On the server. */
+    static BlockPos main;
+
+    private StallClientTests() {}
+
+    static void script(Script script) {
+        s = script;
+        use(script);
+        s.pause(60);
+        Map<String, Runnable> parts = new LinkedHashMap<>();
+        parts.put("owner", () -> { selling(); buying(); leaving(); });
+        parts.put("setup", StallClientTests::settingUp);
+        parts.put("customer", () -> { customer(); halves(); });
+        parts.put("level", () -> { levelUp(); limit(); });
+        parts.put("mods", StallClientTests::mods);
+        parts.put("clicks", StallClientTests::everyClick);
+        List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
+        parts.forEach((name, part) -> { if (only.stream().anyMatch(name::startsWith)) part.run(); });
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    static StallEntity stall(ServerPlayer player) {
+        for (BlockPos pos : BlockPos.betweenClosed(main.offset(-3, -1, -3), main.offset(3, 1, 3))) if (player.serverLevel().getBlockEntity(pos) instanceof StallEntity stall) return stall;
+        return null;
+    }
+
+    static <R> R shop(Function<StallShop, R> what) {
+        return server(player -> what.apply(stall(player).shop()));
+    }
+
+    /** A new stall in front of the player. @param owner null for the player */
+    static void place(int tier, String owner) {
+        s.step("no window", () -> { if (MC.screen != null) MC.player.closeContainer(); }, () -> MC.screen == null);
+        onServer("a stall", player -> {
+            player.setGameMode(GameType.SURVIVAL);
+            player.setInvulnerable(true);
+            if (main == null) main = player.blockPosition().offset(0, 0, 3);
+            for (StallEntity old; (old = stall(player)) != null; ) player.serverLevel().setBlock(old.getBlockPos(), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+            player.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(main).inflate(20)).forEach(net.minecraft.world.entity.Entity::discard);
+            player.getInventory().clearContent();
+            player.teleportTo(player.serverLevel(), main.getX() + 0.5, main.getY(), main.getZ() - 2.5, 0, 10);
+            GameProfile profile = owner == null ? player.getGameProfile() : new GameProfile(UUID.nameUUIDFromBytes(owner.getBytes()), owner);
+            StallData data = StallData.NEW.withTier(tier).withOwner(profile);
+            Stalls.place(player.serverLevel(), main, Direction.NORTH, owner == null ? data : data.withKeeper(StallData.Keeper.OWNER));
+        });
+        s.step("the client sees it", () -> {}, () -> MC.level.getBlockEntity(main) instanceof StallEntity now && now.look().data().tier() == tier && MC.player.distanceToSqr(Vec3.atBottomCenterOf(main)) < 16);
+        s.pause(25); // the server ignores clicks until the client has answered the teleport
+    }
+
+    static void open() {
+        s.step("a right click", () -> MC.gameMode.useItemOn(MC.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(main), Direction.NORTH, main, false)),
+            () -> MC.screen instanceof TradeScreen ? ready() : MC.screen instanceof StallScreen && idle());
+        s.pause(3);
+    }
+
+    /** Everything that was asked for is answered. */
+    static boolean idle() {
+        return MC.screen instanceof StallScreen screen && !ClientStall.isWaiting(screen.getMenu());
+    }
+
+    static void press(Supplier<int[]> place) {
+        clickAt(place, 0);
+        s.step("answer", () -> {}, () -> !(MC.screen instanceof StallScreen) || idle());
+        s.pause(2);
+    }
+
+    static Object sellPage() {
+        return Mods.get(MC.screen, "sell");
+    }
+
+    /** Middle of the slot of a line of the list: "goods", "wish" for the empty places, otherwise the number of the row from the top. */
+    static Supplier<int[]> line(Object which) {
+        return () -> {
+            int number = 0;
+            for (Object row : (List<?>) Mods.get(sellPage(), "rows")) {
+                Object entry = Mods.call(row, "entry");
+                int tier = (int) Mods.call(row, "tier"), y = (int) Mods.call(row, "y") - (int) Mods.get(sellPage(), "scroll") + 9;
+                if (entry != null ? which.equals(number++) : tier == 0 && which.equals((boolean) Mods.call(row, "buys") ? "wish" : "goods")) return new int[] {17, y};
+            }
+            throw new IllegalStateException("no line " + which);
+        };
+    }
+
+    static void carry(int slot, Supplier<int[]> to) {
+        clickAt(() -> slot(slot), 0);
+        press(to);
+    }
+
+    static void turnWheel(Supplier<int[]> place, int notches) {
+        at(place);
+        s.act("wheel", () -> { for (int i = 0; i < Math.abs(notches); i++) wheel(Math.signum(notches)); });
+        s.pause(2);
+    }
+
+    static void set(ServerPlayer player, Object... slotsItemsCounts) {
+        Inventory inventory = player.getInventory();
+        for (int i = 0; i < slotsItemsCounts.length; i += 3) inventory.setItem((int) slotsItemsCounts[i], new ItemStack((Item) slotsItemsCounts[i + 1], (int) slotsItemsCounts[i + 2]));
+    }
+
+    private static void items(Object... slotsItemsCounts) {
+        onServer("items", player -> set(player, slotsItemsCounts));
+        s.pause(20);
+    }
+
+    private static void see(String what, Supplier<Object> actual, Object expected) {
+        s.act(what, () -> s.same(what, actual.get(), expected));
+    }
+
+    private static String text() {
+        return shop(shop -> {
+            StringBuilder text = new StringBuilder();
+            for (StallShop.Row row : shop.rows()) text.append(row.buys() ? "wants " : "sells ").append(row.amount()).append(' ').append(row.item().getItem()).append(" for ").append(row.price()).append(" with ").append(row.held()).append("; ");
+            return text.append(shop.earnings()).toString().replace("minecraft:", "");
+        });
+    }
+
+    private static boolean active(Object page, String button) {
+        return ((AbstractWidget) Mods.get(page, button)).active;
+    }
+
+    private static String label(Object page, String button) {
+        return ((AbstractWidget) Mods.get(page, button)).getMessage().getString();
+    }
+
+    private static void noGhosts(String what) {
+        s.pause(5);
+        s.act("ghosts", () -> s.check(what + ": the client shows what the server has: " + ghosts(), ghosts() == null));
+    }
+
+    static void sellMyself() {
+        open();
+        press(SELL_MYSELF);
+        s.step("the page for selling", () -> {}, () -> idle() && ((StallScreen) MC.screen).getMenu() != null && Mods.get(MC.screen, "page") == sellPage());
+    }
+
+    // ---------------------------------------------------------------- the owner
+
+    private static void selling() {
+        place(3, null);
+        items(9, Items.IRON_INGOT, 50, 10, Items.GOLD_INGOT, 12, 11, Items.EMERALD, 30, 12, Items.IRON_INGOT, 20, 2, Items.IRON_INGOT, 9);
+        sellMyself();
+        carry(9, line("goods"));
+        see("goods lie in the stall at once", StallClientTests::text, "sells 1 iron_ingot for [] with [50 iron_ingot]; []");
+        turnWheel(GOODS, 2);
+        clickAt(() -> slot(10), 0);
+        clickAt(PRICE, 1);
+        clickAt(PRICE, 1);
+        s.act("put the rest back", () -> key(GLFW.GLFW_KEY_ESCAPE));
+        see("still open", () -> MC.screen instanceof StallScreen, true);
+        see("not before it is saved", StallClientTests::text, "sells 1 iron_ingot for [] with [50 iron_ingot]; []");
+        see("red button", () -> label(sellPage(), "save"), "Save");
+        press(SAVE);
+        see("saved", StallClientTests::text, "sells 3 iron_ingot for [2 gold_ingot] with [50 iron_ingot]; []");
+        see("green button", () -> label(sellPage(), "save"), "Saved");
+        press(FILL);
+        see("filled up from the inventory, not from the hotbar", StallClientTests::text, "sells 3 iron_ingot for [2 gold_ingot] with [64 iron_ingot]; []");
+        see("the hotbar is as before", () -> MC.player.getInventory().getItem(2).getCount(), 9);
+        press(TAKE);
+        see("taken out", StallClientTests::text, "sells 3 iron_ingot for [2 gold_ingot] with []; []");
+        see("nothing left to take", () -> label(sellPage(), "take"), "Remove");
+        s.act("shift", () -> hold(SHIFT));
+        press(() -> slot(2));
+        s.act("no shift", () -> hold());
+        see("shift-click in the hotbar", StallClientTests::text, "sells 3 iron_ingot for [2 gold_ingot] with [9 iron_ingot]; []");
+        clickAt(() -> slot(11), 0);
+        clickAt(PRICE_2, 1);
+        s.act("put the rest back", () -> key(GLFW.GLFW_KEY_ESCAPE));
+        turnWheel(PRICE_2, 4);
+        clickAt(PRICE, 0);
+        press(SAVE);
+        see("gold is out of the price again", StallClientTests::text, "sells 3 iron_ingot for [5 emerald] with [9 iron_ingot]; []");
+        noGhosts("selling");
+    }
+
+    private static void buying() {
+        items(13, Items.WHEAT, 20);
+        carry(13, line("wish"));
+        see("a pattern stays in the inventory", () -> MC.player.getInventory().getItem(13).getCount(), 20);
+        see("nothing to pay with yet", () -> active(sellPage(), "fill"), false);
+        carry(11, PRICE);
+        turnWheel(PRICE, -29);
+        press(SAVE);
+        s.act("rows", () -> s.check("the wish is saved: " + text(), text().contains("wants 20 wheat for [1 emerald] with []")));
+        press(FILL);
+        s.act("rows", () -> s.check("30 emeralds are paid in: " + text(), text().contains("wants 20 wheat for [1 emerald] with [30 emerald]")));
+        press(TAKE);
+        press(TAKE);
+        s.act("rows", () -> s.check("taken back and deleted: " + text(), !text().contains("wheat")));
+        noGhosts("buying");
+    }
+
+    private static void leaving() {
+        turnWheel(GOODS, 1);
+        s.act("escape", () -> key(GLFW.GLFW_KEY_ESCAPE));
+        s.pause(3);
+        see("a question", () -> MC.screen instanceof StallScreen && Mods.get(MC.screen, "dialog") != null, true);
+        s.act("escape", () -> key(GLFW.GLFW_KEY_ESCAPE));
+        see("still open", () -> MC.screen instanceof StallScreen && Mods.get(MC.screen, "dialog") == null, true);
+        s.act("escape", () -> key(GLFW.GLFW_KEY_ESCAPE));
+        s.pause(3);
+        s.step("save and close", () -> ((AbstractWidget) ((List<?>) Mods.call(Mods.get(MC.screen, "dialog"), "buttons")).getFirst()).onClick(0, 0), () -> MC.screen == null);
+        s.pause(5);
+        s.act("saved", () -> s.check("closing has saved: " + text(), text().contains("sells 4 iron_ingot")));
+        noGhosts("leaving");
+        // Everything changes while the window is open.
+        open();
+        turnWheel(GOODS, 1);
+        onServer("somebody turns it", player -> Stalls.turn(stall(player), Direction.EAST));
+        s.step("the window closes", () -> {}, () -> MC.screen == null);
+        noGhosts("turned by somebody else");
+    }
+
+    // ---------------------------------------------------------------- setting up
+
+    private static void settingUp() {
+        place(1, null);
+        open();
+        press(LIGHT);
+        see("light on an empty stall", () -> server(player -> stall(player).look().data().light()), StallData.Light.ON);
+        press(TURN);
+        see("turned, and the window is still open", () -> MC.screen instanceof StallScreen && server(player -> stall(player).facing()) == Direction.EAST, true);
+        press(TURN);
+        press(TURN);
+        press(TURN);
+        press(SELL_MYSELF);
+        press(SET_UP);
+        clickAt(() -> new int[] {50, 39}, 0);
+        s.act("write", () -> type("Alex's Waren and much more than fits"));
+        s.act("cut like on a sign", () -> { String line = String.valueOf(Mods.call(Mods.call(Mods.get(MC.screen, "setup"), "line", 0), "text")); s.check("as wide as a sign: " + line, line.startsWith("Alex's Waren") && MC.font.width(line) <= 90 && MC.font.width(line) > 80); });
+        clickAt(() -> new int[] {144, 98}, 0); // bold
+        s.act("bold is wider", () -> { var line = (com.drehverschluss.tradescope.stall.StallText.Line) Mods.call(Mods.get(MC.screen, "setup"), "line", 0); s.check("bold: " + line, line.bold() && MC.font.width(line.component()) <= 90); });
+        clickAt(() -> new int[] {134 + 2 * 14 + 5, 32 + 14 + 5}, 0); // yellow
+        s.act("two lines further", () -> { key(GLFW.GLFW_KEY_ENTER); key(GLFW.GLFW_KEY_ENTER); }); // the first line is still being written
+        s.act("write", () -> type("eQ1"));
+        see("letters are only letters", () -> MC.screen instanceof StallScreen, true);
+        s.act("not saved", () -> s.check("before saving", server(player -> stall(player).look().data().text().isEmpty())));
+        press(SAVE_TEXT);
+        s.act("saved", () -> { var text = server(player -> stall(player).look().data().text()); s.check("saved text: " + text, text.line(0).bold() && text.line(0).color() == net.minecraft.world.item.DyeColor.YELLOW && text.line(1).text().isEmpty() && text.line(2).text().equals("eQ1")); });
+        s.step("everybody sees it", () -> {}, () -> MC.level.getBlockEntity(main) instanceof StallEntity now && now.look().data().text().line(2).text().equals("eQ1"));
+        clickAt(() -> new int[] {238, 81}, 0); // text back
+        press(SAVE_TEXT);
+        s.act("empty again", () -> s.check("the usual text again", server(player -> stall(player).look().data().text().isEmpty())));
+        press(TAKE_DOWN);
+        s.step("yes", () -> ((AbstractWidget) ((List<?>) Mods.call(Mods.get(MC.screen, "dialog"), "buttons")).getFirst()).onClick(0, 0), () -> MC.screen == null);
+        s.act("taken down", () -> s.check("one stall in the inventory", server(player -> stall(player) == null && player.getInventory().countItem(Stalls.item) == 1)));
+        noGhosts("taking down");
+    }
+
+    // ---------------------------------------------------------------- a customer
+
+    static void goods(ServerPlayer player) {
+        StallShop shop = stall(player).shop();
+        ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
+        Mods.call(shop, "add", false, new ItemStack(Items.IRON_INGOT), 3, List.of(new ItemStack(Items.GOLD_INGOT, 2)), List.of(new ItemStack(Items.IRON_INGOT, 48)));
+        Mods.call(shop, "add", false, sword, 1, List.of(new ItemStack(Items.EMERALD, 24)), List.of(sword.copy()));
+        Mods.call(shop, "add", false, new ItemStack(Items.BREAD), 6, List.of(new ItemStack(Items.EMERALD, 1)), List.of(new ItemStack(Items.BREAD, 48)));
+        Mods.call(shop, "add", true, new ItemStack(Items.WHEAT), 20, List.of(new ItemStack(Items.EMERALD, 1)), List.of(new ItemStack(Items.EMERALD, 5)));
+        Mods.call(shop, "add", true, new ItemStack(Items.DIAMOND), 1, List.of(new ItemStack(Items.EMERALD, 8), new ItemStack(Items.GOLD_INGOT, 1)), List.of(new ItemStack(Items.EMERALD, 40), new ItemStack(Items.GOLD_INGOT, 3)));
+    }
+
+    private static void customer() {
+        place(3, "Alex");
+        onServer("goods", player -> { goods(player); set(player, 9, Items.GOLD_INGOT, 9, 10, Items.WHEAT, 34, 11, Items.EMERALD, 12, 12, Items.DIAMOND, 2); });
+        open();
+        see("the trade window", () -> MC.screen instanceof TradeScreen, true);
+        see("whose stall it is", () -> MC.screen.getTitle().getString(), "Alex's Market Stall");
+        clickAt(() -> offer(0), 0);
+        clickAt(() -> offer(2), 0);
+        clickAt(() -> slot(10), 0);
+        clickAt(() -> slot(12), 0);
+        press(TRADE);
+        s.step("answer", () -> {}, ClientTests::ready);
+        see("everything in one trade", () -> server(player -> count(player, Items.IRON_INGOT) + " iron, " + count(player, Items.BREAD) + " bread, " + count(player, Items.GOLD_INGOT) + " gold, " + count(player, Items.EMERALD) + " emeralds, " + count(player, Items.WHEAT) + " wheat, " + count(player, Items.DIAMOND) + " diamonds"),
+            "3 iron, 6 bread, 8 gold, 20 emeralds, 14 wheat, 1 diamonds");
+        noGhosts("a trade");
+        // The owner changes the price while something lies on the table: only this row leaves it.
+        clickAt(() -> offer(0), 0);
+        clickAt(() -> offer(2), 0);
+        onServer("another price", player -> { StallShop shop = stall(player).shop(); Mods.call(shop, "change", shop.rows().getFirst(), new ItemStack(Items.IRON_INGOT), 3, List.of(new ItemStack(Items.GOLD_INGOT, 5))); });
+        s.pause(20);
+        see("the bread is still on the table", () -> ((com.drehverschluss.tradescope.client.TradeTable) Mods.get(MC.screen, "table")).lines().size(), 1);
+        onServer("gone", player -> player.serverLevel().setBlock(main, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3));
+        s.step("the window closes", () -> {}, () -> MC.screen == null);
+        noGhosts("the stall is gone");
+    }
+
+    private static int count(ServerPlayer player, Item item) {
+        return player.getInventory().countItem(item);
+    }
+
+    /** A right click takes half of a stack. */
+    private static void halves() {
+        place(3, "Alex");
+        onServer("goods", player -> { goods(player); set(player, 9, Items.WHEAT, 64, 10, Items.WHEAT, 64, 11, Items.DIAMOND, 5); });
+        open();
+        clickAt(() -> slot(11), 1);
+        see("three of five diamonds", () -> given(Items.DIAMOND), 3L);
+        clickAt(() -> slot(9), 1);
+        see("one bundle of 32 wheat", () -> given(Items.WHEAT), 20L);
+    }
+
+    private static long given(Item item) {
+        return ((com.drehverschluss.tradescope.client.TradeTable) Mods.get(MC.screen, "table")).given().stream().filter(entry -> entry.stack().is(item)).mapToLong(entry -> entry.count()).sum();
+    }
+
+    // ---------------------------------------------------------------- levels, limits
+
+    /** Somebody else has traded, or the customer has: both windows stay open, and nothing on the table is lost. */
+    private static void levelUp() {
+        place(1, null);
+        sellMyself();
+        s.act("two places, eight more to come", () -> s.same("lines of the list", ((List<?>) Mods.get(sellPage(), "rows")).size(), 2 + 8));
+        onServer("somebody has traded", player -> { Mods.call(stall(player), "setProgress", new com.drehverschluss.tradescope.stall.StallProgress(1, 8)); Bot kim = new Bot(player.serverLevel(), "Kim", player.position()); Mods.call(stall(player), "traded", kim.player()); kim.disconnect(); });
+        s.step("the new places", () -> {}, () -> MC.screen instanceof StallScreen && (int) Mods.call(sellPage(), "places") == 4);
+        see("the first empty place is free now", () -> ((List<?>) Mods.get(sellPage(), "rows")).size(), 2 + 6);
+        s.step("it looks like level 2", () -> {}, () -> MC.level.getBlockEntity(main) instanceof StallEntity now && now.look().data().tier() == 2);
+        noGhosts("level up as the owner");
+
+        place(1, "Alex");
+        onServer("goods", player -> {
+            StallShop shop = stall(player).shop();
+            Mods.call(shop, "add", false, new ItemStack(Items.BREAD), 6, List.of(new ItemStack(Items.EMERALD, 1)), List.of(new ItemStack(Items.BREAD, 48)));
+            Mods.call(stall(player), "setProgress", new com.drehverschluss.tradescope.stall.StallProgress(1, 8));
+            set(player, 11, Items.EMERALD, 12);
+        });
+        open();
+        clickAt(() -> offer(0), 0);
+        clickAt(() -> offer(0), 0);
+        onServer("somebody else trades", player -> { Bot kim = new Bot(player.serverLevel(), "Kim", player.position()); Mods.call(stall(player), "traded", kim.player()); kim.disconnect(); });
+        s.step("level 2", () -> {}, () -> MC.level.getBlockEntity(main) instanceof StallEntity now && now.look().data().tier() == 2);
+        s.pause(10);
+        see("the bread is still on the table", () -> MC.screen instanceof TradeScreen ? ((com.drehverschluss.tradescope.client.TradeTable) Mods.get(MC.screen, "table")).lines().getFirst().pieces() : 0, 12);
+        press(TRADE);
+        s.step("answer", () -> {}, ClientTests::ready);
+        see("and can be bought", () -> server(player -> count(player, Items.BREAD)), 12);
+        noGhosts("level up as a customer");
+    }
+
+    private static void limit() {
+        s.act("only one", () -> com.drehverschluss.tradescope.config.ServerConfig.STALL_MOST.set(0));
+        place(2, null);
+        open();
+        see("grey button", () -> active(Mods.get(MC.screen, "empty"), "sell"), false);
+        press(SELL_MYSELF);
+        see("nobody sells", () -> server(player -> stall(player).seller() == null), true);
+        s.act("the usual number", () -> com.drehverschluss.tradescope.config.ServerConfig.STALL_MOST.set(3));
+    }
+
+    // ---------------------------------------------------------------- other mods
+
+    /** Sorting, emptying and other keys of inventory mods in both windows. Only what they really do to the own inventory may change. */
+    private static void mods() {
+        for (boolean own : new boolean[] {true, false}) {
+            place(5, own ? null : "Alex");
+            if (own) sellMyself();
+            onServer("goods", player -> { goods(player); set(player, 0, Items.IRON_INGOT, 5, 9, Items.WHEAT, 14, 12, Items.EMERALD, 12, 20, Items.WHEAT, 20, 24, Items.EMERALD, 7, 30, Items.GOLD_INGOT, 9, 33, Items.STONE, 40); });
+            if (!own) open();
+            s.pause(10);
+            if (!own) {
+                clickAt(() -> offer(2), 0);
+                clickAt(() -> slot(9), 0);
+            }
+            String[] before = new String[1];
+            s.act("count", () -> before[0] = everything());
+            for (int round = 0; round < 3; round++) for (int[] place : new int[][] {{119, 135}, {137, 153}, {17, 43}, {17, 130}, {122, 43}, {174, 43}, {221, 43}, {229, 80}, {150, 119}, {-20, 60}, {300, 60}}) {
+                s.act("mouse", () -> { move(place[0], place[1]); click(2); wheel(1); wheel(-1); });
+                s.pause(1);
+                s.act("keys", () -> { for (int key : new int[] {GLFW.GLFW_KEY_R, GLFW.GLFW_KEY_O, GLFW.GLFW_KEY_B, GLFW.GLFW_KEY_X, GLFW.GLFW_KEY_C, GLFW.GLFW_KEY_V}) if (MC.screen instanceof StallScreen || MC.screen instanceof TradeScreen) key(key); });
+                s.pause(1);
+                s.act("back", () -> { if (MC.screen != null && !(MC.screen instanceof StallScreen) && !(MC.screen instanceof TradeScreen)) MC.screen.onClose(); });
+                s.pause(1);
+            }
+            s.step("answers", () -> {}, () -> !(MC.screen instanceof StallScreen) || idle());
+            s.pause(20);
+            s.act("the same", () -> s.same("everything with inventory mods, " + (own ? "own stall" : "customer"), everything(), before[0]));
+            // The back button of the mouse closes the window with Quark.
+            s.act("back button", () -> { move(119, 135); click(3); click(4); });
+            s.pause(10);
+            s.act("the same", () -> s.same("everything after the back button, " + (own ? "own stall" : "customer"), everything(), before[0]));
+            s.step("closed", () -> { if (MC.screen != null) MC.player.closeContainer(); }, () -> MC.screen == null);
+            s.pause(5);
+            open();
+            // Trash Slot and others that delete something: never out of the stall.
+            String[] shop = new String[1];
+            s.act("the stall", () -> shop[0] = text());
+            for (int[] place : new int[][] {{17, 43}, {17, 61}, {122, 43}, {221, 43}, {209, 41}}) {
+                s.act("delete", () -> { move(place[0], place[1]); key(GLFW.GLFW_KEY_DELETE); hold(SHIFT); key(GLFW.GLFW_KEY_DELETE); hold(); });
+                s.pause(2);
+            }
+            s.pause(10);
+            s.act("the stall is as before", () -> s.same("goods after the delete key", text(), shop[0]));
+            if (!own) {
+                clickAt(() -> offer(2), 0);
+                press(TRADE);
+                s.step("answer", () -> {}, ClientTests::ready);
+                s.act("bread", () -> s.check("a trade works after sorting", server(player -> count(player, Items.BREAD)) >= 6));
+            }
+            noGhosts("inventory mods, " + (own ? "own stall" : "customer"));
+        }
+    }
+
+    // ---------------------------------------------------------------- every click
+
+    /** Every button with every key on many places: the sum of inventory and stall stays the same, and nothing falls to the ground. */
+    private static void everyClick() {
+        for (boolean shown : new boolean[] {true, false}) {
+            showHotbar(shown);
+            place(5, null);
+            sellMyself();
+            onServer("goods", player -> { goods(player); set(player, 0, Items.IRON_INGOT, 5, 9, Items.GOLD_INGOT, 9, 10, Items.WHEAT, 34, 11, Items.EMERALD, 12, 12, Items.DIAMOND, 2, 13, Items.IRON_INGOT, 30, 14, Items.BREAD, 60); });
+            s.pause(10);
+            String[] before = new String[1];
+            s.act("count", () -> before[0] = everything());
+            for (int[] keys : new int[][] {{}, {SHIFT}, {GLFW.GLFW_KEY_LEFT_CONTROL}, {GLFW.GLFW_KEY_LEFT_ALT}}) for (int button : new int[] {0, 1, 2, 3}) for (int from : new int[] {0, 9, 13, 14, 20}) {
+                for (int[] place : new int[][] {{17, 43}, {17, 61}, {60, 61}, {17, 130}, {122, 43}, {174, 43}, {192, 43}, {157, 80}, {157, 99}, {221, 43}, {239, 62}, {-9, 60}, {150, 119}, {128, 135}, {128, 193}}) {
+                    s.act("click", () -> {
+                        if (!(MC.screen instanceof StallScreen) || !idle()) return;
+                        if (Mods.get(MC.screen, "dialog") != null) key(GLFW.GLFW_KEY_ESCAPE);
+                        hold(keys);
+                        int[] slot = slot(from);
+                        move(slot[0], slot[1]);
+                        click(button);
+                        move(place[0], place[1]);
+                        click(button);
+                        button(button, true);
+                        move(slot[0], slot[1]);
+                        button(button, false);
+                        hold();
+                    });
+                    s.pause(1);
+                }
+            }
+            s.step("answer", () -> {}, StallClientTests::idle);
+            s.pause(5);
+            s.act("the same as before", () -> s.same("everything after many clicks, hotbar " + shown, everything(), before[0]));
+            s.act("keys", () -> { for (int key : new int[] {GLFW.GLFW_KEY_Q, GLFW.GLFW_KEY_F, GLFW.GLFW_KEY_1, GLFW.GLFW_KEY_9, GLFW.GLFW_KEY_DELETE, GLFW.GLFW_KEY_TAB, GLFW.GLFW_KEY_ENTER}) key(key); });
+            s.pause(5);
+            s.act("the same as before", () -> s.same("everything after some keys", everything(), before[0]));
+            noGhosts("many clicks");
+        }
+        showHotbar(true);
+    }
+
+    /** Inventory, stall and ground, each item with its number. */
+    private static String everything() {
+        return server(player -> {
+            Map<String, Integer> count = new java.util.TreeMap<>();
+            for (ItemStack stack : player.getInventory().items) add(count, stack);
+            for (StallShop.Row row : stall(player).shop().rows()) row.held().forEach(stack -> add(count, stack));
+            stall(player).shop().earnings().forEach(stack -> add(count, stack));
+            add(count, player.containerMenu.getCarried());
+            player.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, player.getBoundingBox().inflate(20)).forEach(entity -> count.merge("on the ground: " + entity.getItem(), 1, Integer::sum));
+            return count.toString();
+        });
+    }
+
+    private static void add(Map<String, Integer> count, ItemStack stack) {
+        if (!stack.isEmpty()) count.merge(stack.getItem().toString(), stack.getCount(), Integer::sum);
+    }
+}

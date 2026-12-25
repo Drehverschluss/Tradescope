@@ -6,6 +6,7 @@ import com.drehverschluss.tradescope.server.Reroll;
 import com.drehverschluss.tradescope.server.TraderEditing;
 import com.drehverschluss.tradescope.trade.OfferInfo;
 import com.drehverschluss.tradescope.trade.PriceReason;
+import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import com.drehverschluss.tradescope.trader.OfferLocks;
 import java.util.EnumSet;
@@ -64,7 +65,7 @@ public record TraderState(int containerId, int revision, TradeReason reason, Mer
     }
 
     static TraderState of(ServerPlayer player, int containerId, TradeReason reason, boolean update) {
-        if (!(player.containerMenu instanceof MerchantMenu menu) || menu.containerId != containerId) {
+        if (!(player.containerMenu instanceof MerchantMenu menu) || menu.containerId != containerId || menu instanceof StallMenu) {
             return new TraderState(containerId, 0, reason, new MerchantOffers(), 0, 0, TradeReason.MENU_CLOSED, Set.of(), Map.of(), false, update);
         }
         // Copies: in singleplayer the client gets this very object.

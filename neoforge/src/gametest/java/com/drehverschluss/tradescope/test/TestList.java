@@ -37,6 +37,18 @@ public final class TestList {
         }));
     }
 
+    /**
+     * Random sequences run with and without picking things up while a window is open, half of them each. -Ptradescope.pickup=true always picks up, as it was before there was
+     * a setting: so the results can be compared with an older version.
+     */
+    static void pickup(int sequence) {
+        com.drehverschluss.tradescope.config.ServerConfig.LEAVE_ITEMS_ON_GROUND.set(!Boolean.getBoolean("tradescope.pickup") && sequence % 2 == 0);
+    }
+
+    static void usualPickup() {
+        com.drehverschluss.tradescope.config.ServerConfig.LEAVE_ITEMS_ON_GROUND.set(true);
+    }
+
     /** Only with this mod. Without it the test is left out and says so. */
     static void addWith(String mod, String name, Consumer<Scene> test) {
         if (Mods.loaded(mod)) add(name, test);
@@ -58,6 +70,7 @@ public final class TestList {
         TESTS.clear();
         TimingTests.register();
         InventoryTests.register();
+        PickupTests.register();
         ForgeryTests.register();
         MerchantTests.register();
         ItemTests.register();
@@ -68,6 +81,8 @@ public final class TestList {
         SwapTests.register();
         RequestTests.register();
         StallTests.register();
+        StallTradeTests.register();
+        RandomStalls.register();
         RandomTests.register();
         RandomSwaps.register();
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));

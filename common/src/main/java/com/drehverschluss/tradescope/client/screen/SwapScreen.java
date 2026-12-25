@@ -302,7 +302,8 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         }
         Target target = targetAt(x, y);
         if (target != null) {
-            if (button == 0) click(target);
+            if (button == 0) click(target, hasShiftDown() ? Integer.MAX_VALUE : 1);
+            else if (button == 1 && target instanceof Target.OwnSlot own) click(target, Math.ceilDiv(left(own.slot()), 2)); // half of the stack
             return true;
         }
         super.mouseClicked(mouseX, mouseY, button);
@@ -339,14 +340,14 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         return inside(x, y, BAR_X - 3 - width, ROWS_Y + chatRows() * ROW - 9, width, 9);
     }
 
-    private void click(Target target) {
+    private void click(Target target, int most) {
         hover(target);
         clickProblem = null;
         List<SlotUse> offer = new ArrayList<>(swap.own());
         switch (target) {
             case Target.OwnSlot own -> {
                 ItemStack stack = minecraft.player.getInventory().getItem(own.slot());
-                Places.add(offer, new SlotUse(own.slot(), hasShiftDown() ? left(own.slot()) : 1, stack.copyWithCount(1)));
+                Places.add(offer, new SlotUse(own.slot(), Math.min(most, left(own.slot())), stack.copyWithCount(1)));
                 if (!swap.offer(offer)) {
                     clickProblem = text("swap.hint.full", Places.MAX);
                     play(SoundEvents.VILLAGER_NO);
@@ -355,7 +356,7 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
             }
             case Target.Place place when place.own() -> {
                 ItemStack stack = ownPlaces.get(place.place());
-                Places.take(offer, stack, hasShiftDown() ? stack.getCount() : 1);
+                Places.take(offer, stack, Math.min(most, stack.getCount()));
                 swap.offer(offer);
             }
             case Target.TheirSlot their -> swap.point(their.slot());

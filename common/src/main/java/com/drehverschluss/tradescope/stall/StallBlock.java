@@ -1,14 +1,17 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.mixin.AbstractCandleBlockAccessor;
+import com.drehverschluss.tradescope.platform.Services;
 import com.mojang.serialization.MapCodec;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
@@ -26,6 +29,7 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.pathfinder.PathComputationType;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -102,6 +106,17 @@ public class StallBlock extends Block implements EntityBlock {
     @Override
     protected boolean isPathfindable(BlockState state, PathComputationType type) {
         return false;
+    }
+
+    // ---------------------------------------------------------------- using
+
+    /** Any part will do. */
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        StallEntity stall = Stalls.find(level, pos, state);
+        if (stall == null || Services.PLATFORM.isMachine(player)) return InteractionResult.PASS;
+        if (player instanceof ServerPlayer visitor) Stalls.click(visitor, stall);
+        return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     // ---------------------------------------------------------------- breaking

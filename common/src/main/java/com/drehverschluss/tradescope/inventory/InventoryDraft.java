@@ -3,6 +3,7 @@ package com.drehverschluss.tradescope.inventory;
 import java.util.List;
 import java.util.function.Predicate;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
 
@@ -63,8 +64,18 @@ public final class InventoryDraft {
 
     /** Puts items in, first onto matching stacks, then into empty slots. False if not everything fits: discard the draft then. */
     public boolean insert(ItemStack what, long count) {
-        if (what.isEmpty() || count <= 0) return true;
-        return insert(what, insert(what, count, fillFrom, slots.length), 0, fillFrom) == 0;
+        return insertSome(what, count) == 0;
+    }
+
+    /** The same, but what fits stays in. Returns how many did not fit. */
+    public long insertSome(ItemStack what, long count) {
+        if (what.isEmpty() || count <= 0) return 0;
+        return insert(what, insert(what, count, fillFrom, slots.length), 0, fillFrom);
+    }
+
+    /** What is in the slots now. */
+    public List<ItemStack> contents() {
+        return Stream.of(slots).map(ItemStack::copy).toList();
     }
 
     /** Returns what did not fit into this range. */

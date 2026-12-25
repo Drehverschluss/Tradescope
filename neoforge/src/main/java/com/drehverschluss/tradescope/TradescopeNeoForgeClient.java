@@ -5,7 +5,9 @@ import com.drehverschluss.tradescope.client.ClientSwap;
 import com.drehverschluss.tradescope.client.TradeScreens;
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.screen.SettingsScreen;
+import com.drehverschluss.tradescope.client.screen.StallScreen;
 import com.drehverschluss.tradescope.client.screen.SwapScreen;
+import com.drehverschluss.tradescope.client.screen.TradeScreen;
 import com.drehverschluss.tradescope.client.stall.StallLooks;
 import com.drehverschluss.tradescope.client.stall.StallModel;
 import com.drehverschluss.tradescope.client.stall.StallPreview;
@@ -13,8 +15,12 @@ import com.drehverschluss.tradescope.client.stall.StallRenderer;
 import com.drehverschluss.tradescope.client.style.StyleLoader;
 import com.drehverschluss.tradescope.config.ClientConfig;
 import com.drehverschluss.tradescope.network.NeoForgeNetwork;
+import com.drehverschluss.tradescope.stall.OwnStallMenu;
+import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.stall.Stalls;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.MerchantMenu;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
@@ -27,6 +33,7 @@ import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
@@ -61,8 +68,18 @@ public class TradescopeNeoForgeClient {
             if (event.getScreen() instanceof SwapScreen window && window.isWriting()) {
                 window.keyPressed(event.getKeyCode(), event.getScanCode(), event.getModifiers());
                 event.setCanceled(true);
+            } else if (event.getScreen() instanceof StallScreen window && window.isWriting()) {
+                window.keyPressed(event.getKeyCode(), event.getScanCode(), event.getModifiers());
+                event.setCanceled(true);
             } else if (ItemLists.keyPressed(event.getKeyCode(), event.getScanCode(), event.getModifiers())) event.setCanceled(true);
         });
+    }
+
+    /** A stall always has the window of Tradescope: the one of the game shows neither two payments nor who sells there. */
+    @SuppressWarnings("unchecked")
+    private static void stallWindows(RegisterMenuScreensEvent event) {
+        event.<MerchantMenu, TradeScreen>register((MenuType<MerchantMenu>) (MenuType<?>) StallMenu.type, TradeScreen::new);
+        event.register(OwnStallMenu.type, StallScreen::new);
     }
 
     private static void stalls(IEventBus modEventBus) {
@@ -70,6 +87,7 @@ public class TradescopeNeoForgeClient {
         Stalls.onGone = StallLooks::gone;
         Stalls.burningLamp = StallLooks::burningLamp;
         NeoForge.EVENT_BUS.addListener(LevelEvent.Unload.class, event -> { if (event.getLevel().isClientSide()) StallLooks.clear(); });
+        modEventBus.addListener(RegisterMenuScreensEvent.class, TradescopeNeoForgeClient::stallWindows);
         modEventBus.addListener(StallModel::bake);
         modEventBus.addListener(EntityRenderersEvent.RegisterRenderers.class, event -> event.registerBlockEntityRenderer(Stalls.entityType, StallRenderer::new));
         modEventBus.addListener(RegisterKeyMappingsEvent.class, event -> event.register(StallPreview.TURN));

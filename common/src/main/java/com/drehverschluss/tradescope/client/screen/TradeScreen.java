@@ -5,7 +5,9 @@ import static com.drehverschluss.tradescope.client.screen.Hints.muted;
 import static com.drehverschluss.tradescope.client.screen.Hints.text;
 
 import com.drehverschluss.tradescope.client.ClientEditing;
+import com.drehverschluss.tradescope.client.ClientStall;
 import com.drehverschluss.tradescope.client.ClientTrading;
+import com.drehverschluss.tradescope.client.TradeTable.Amount;
 import com.drehverschluss.tradescope.client.TradeTable.Attempt;
 import com.drehverschluss.tradescope.client.TradeTable.Demand;
 import com.drehverschluss.tradescope.client.TradeTable.Entry;
@@ -15,6 +17,7 @@ import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
 import com.drehverschluss.tradescope.client.style.Styles;
 import com.drehverschluss.tradescope.network.TraderState;
+import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trade.ItemPicker.Clicked;
 import com.drehverschluss.tradescope.trade.OfferTerms;
@@ -81,7 +84,7 @@ public class TradeScreen extends MerchantWindow {
         record Stack(Slot slot) implements Target {}
     }
 
-    private final TradeTable table = new TradeTable();
+    private final TradeTable table = new TradeTable(menu instanceof StallMenu);
     private final OfferList list = new OfferList(table);
     private final int[] page = new int[2];
     /** What the merchant can use the items of the inventory for, by slot. */
@@ -141,7 +144,7 @@ public class TradeScreen extends MerchantWindow {
         trade = addRenderableWidget(new StyledButton(left + TRADE_X, top + BUTTON_Y, TRADE_WIDTH, BUTTON_HEIGHT, text("screen.trade"), null, 0, this::trade));
         clear = addRenderableWidget(new StyledButton(left + CLEAR_X, top + BUTTON_Y, CLEAR_WIDTH, BUTTON_HEIGHT, text("screen.clear"), StyleSprite.ICON_CLEAR, 6, table::clear));
         reroll = addRenderableWidget(new StyledButton(left + REROLL_X, top + REROLL_Y, REROLL_SIZE, REROLL_SIZE, text("screen.reroll"), StyleSprite.ICON_REROLL, 8, () -> ClientTrading.reroll(menu)));
-        edit = addRenderableWidget(new StyledButton(left + EDIT_X, top + REROLL_Y, REROLL_SIZE, REROLL_SIZE, text("editor.open"), StyleSprite.ICON_EDIT, 8, () -> ClientEditing.open(menu)));
+        edit = addRenderableWidget(new StyledButton(left + EDIT_X, top + REROLL_Y, REROLL_SIZE, REROLL_SIZE, text(table.isStall() ? "stall.window.keep" : "editor.open"), StyleSprite.ICON_EDIT, 8, () -> { if (menu instanceof StallMenu) ClientStall.keep(menu); else ClientEditing.open(menu); }));
         sync();
     }
 
@@ -264,10 +267,10 @@ public class TradeScreen extends MerchantWindow {
         return picked != null && demands[picked.slot()] != null && demands[picked.slot()].swaps().contains(offer) ? picked : null;
     }
 
-    private Attempt attempt(Target target, boolean most) {
+    private Attempt attempt(Target target, Amount amount) {
         return switch (target) {
-            case Target.Offer offer -> most ? table.most(offer.index(), pickedFor(offer.index())) : table.one(offer.index(), pickedFor(offer.index()));
-            case Target.Stack stack -> table.use(stack.slot().getContainerSlot(), demands[stack.slot().getContainerSlot()], most);
+            case Target.Offer offer -> amount == Amount.MOST ? table.most(offer.index(), pickedFor(offer.index())) : table.one(offer.index(), pickedFor(offer.index()));
+            case Target.Stack stack -> table.use(stack.slot().getContainerSlot(), demands[stack.slot().getContainerSlot()], amount);
             default -> null;
         };
     }
@@ -284,7 +287,8 @@ public class TradeScreen extends MerchantWindow {
         }
         Target target = targetAt(x, y);
         if (target != null) {
-            if (button == 0) click(target);
+            if (button == 0) click(target, hasShiftDown() ? Amount.MOST : Amount.ONE);
+            else if (button == 1 && target instanceof Target.Stack) click(target, Amount.HALF);
             return true;
         }
         super.mouseClicked(mouseX, mouseY, button);
@@ -292,13 +296,13 @@ public class TradeScreen extends MerchantWindow {
         return true;
     }
 
-    private void click(Target target) {
+    private void click(Target target, Amount amount) {
         switch (target) {
             case Target.OnTable onTable -> table.takeBack(onTable.entry(), hasShiftDown());
             case Target.More more -> page[more.given() ? 0 : 1]++;
             default -> {
                 hover(target);
-                Attempt attempt = attempt(target, hasShiftDown());
+                Attempt attempt = attempt(target, amount);
                 clickProblem = attempt != null && attempt.reason().ok() ? null : attempt != null ? Hints.refused(table, attempt) : noUse(((Target.Stack) target).slot().getContainerSlot());
                 picked = attempt == null && target instanceof Target.Stack stack && !demands[stack.slot().getContainerSlot()].isEmpty()
                     ? new Clicked(stack.slot().getContainerSlot(), table.left(stack.slot().getContainerSlot()).copy()) : clickProblem != null ? picked : null;
@@ -313,8 +317,8 @@ public class TradeScreen extends MerchantWindow {
     private Component noUse(int slot) {
         if (table.currency().isMoney(table.left(slot))) return text("hint.is_money");
         if (demands[slot].isEmpty()) {
-            return demands[slot].closed().isEmpty() ? text("hint.not_wanted")
-                : demands[slot].closed().stream().flatMap(offer -> table.info(offer).lock().stream()).findFirst().orElse(TradeReason.SOLD_OUT.message());
+            return demands[slot].closed().isEmpty() ? text(table.isStall() ? "stall.hint.not_wanted" : "hint.not_wanted")
+                : demands[slot].closed().stream().flatMap(offer -> table.info(offer).lock().stream()).findFirst().orElse(Hints.message(table, TradeReason.SOLD_OUT));
         }
         return text("hint.choose");
     }
@@ -379,7 +383,7 @@ public class TradeScreen extends MerchantWindow {
         }
         hoverTarget = target;
         hoverVersion = table.version();
-        hoverAttempt = target instanceof Target.Offer ? attempt(target, false) : null;
+        hoverAttempt = target instanceof Target.Offer ? attempt(target, Amount.ONE) : null;
         pointedOffers = target instanceof Target.Stack stack ? demands[stack.slot().getContainerSlot()].offers() : Set.of();
     }
 
@@ -585,8 +589,8 @@ public class TradeScreen extends MerchantWindow {
     @Nullable
     private List<Component> fieldHint(int x, int y, int mouseX, int mouseY) {
         if (inside(x, y, TRADE_X, BUTTON_Y, TRADE_WIDTH, BUTTON_HEIGHT)) {
-            if (refusal != null) return List.of(bad(refusal.message()));
-            if (waitingTicks > WAITING_TICKS) return List.of(muted(text("hint.waiting")));
+            if (refusal != null) return List.of(bad(Hints.message(table, refusal)));
+            if (waitingTicks > WAITING_TICKS) return List.of(muted(text(table.isStall() ? "stall.hint.waiting" : "hint.waiting")));
             return table.plan().reason().ok() ? null : Hints.blocked(table);
         }
         if (inside(x, y, CLEAR_X, BUTTON_Y, CLEAR_WIDTH, BUTTON_HEIGHT)) {
@@ -595,10 +599,10 @@ public class TradeScreen extends MerchantWindow {
         if (reroll.visible && inside(x, y, REROLL_X, REROLL_Y, REROLL_SIZE, REROLL_SIZE)) {
             return List.of(reroll.getMessage(), state.reroll().ok() ? muted(text("hint.reroll")) : bad(state.reroll().message()));
         }
-        if (edit.visible && inside(x, y, EDIT_X, REROLL_Y, REROLL_SIZE, REROLL_SIZE)) return List.of(edit.getMessage(), muted(text("editor.open.hint")));
+        if (edit.visible && inside(x, y, EDIT_X, REROLL_Y, REROLL_SIZE, REROLL_SIZE)) return List.of(edit.getMessage(), muted(text(table.isStall() ? "stall.hint.keep" : "editor.open.hint")));
         if (inside(x, y, SUM_X, BOUGHT_Y - 2, SUM_WIDTH, 12)) return Hints.change(table, true, priceReasons());
         if (inside(x, y, SUM_X, SOLD_Y - 2, SUM_WIDTH, 12)) return Hints.change(table, false, priceReasons());
-        if (inside(x, y, MONEY_X, MONEY_Y, MONEY_WIDTH, MONEY_HEIGHT)) return List.of(Hints.emeralds(table.money()), muted(text("hint.money")));
+        if (inside(x, y, MONEY_X, MONEY_Y, MONEY_WIDTH, MONEY_HEIGHT)) return List.of(Hints.emeralds(table.money()), muted(text(table.isStall() ? "stall.hint.money" : "hint.money")));
         if (showsExperience() && inside(x, y, experienceX(), EXPERIENCE_Y - 1, EXPERIENCE_WIDTH, EXPERIENCE_HEIGHT + 2)) {
             int from = VillagerData.getMinXpPerLevel(menu.getTraderLevel());
             Component experience = text("hint.experience", menu.getTraderXp() - from, VillagerData.getMaxXpPerLevel(menu.getTraderLevel()) - from);

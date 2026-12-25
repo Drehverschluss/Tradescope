@@ -16,6 +16,11 @@ public class NeoForgeConfigHelper implements IConfigHelper {
     }
 
     @Override
+    public boolean leavesItemsOnGround() {
+        return ServerConfig.LEAVE_ITEMS_ON_GROUND.get();
+    }
+
+    @Override
     public boolean editorOperatorsOnly() {
         return ServerConfig.EDITOR_OPERATORS_ONLY.get();
     }
@@ -63,5 +68,40 @@ public class NeoForgeConfigHelper implements IConfigHelper {
     @Override
     public boolean damageEndsSwaps() {
         return ServerConfig.DAMAGE_ENDS_TRADE.get();
+    }
+
+    @Override
+    public List<? extends Integer> stallPlaces() {
+        return ServerConfig.STALL_PLACES.get();
+    }
+
+    @Override
+    public List<? extends Integer> stallExperience() {
+        return ServerConfig.STALL_EXPERIENCE.get();
+    }
+
+    @Override
+    public int stallMost() {
+        return ServerConfig.STALL_MOST.get();
+    }
+
+    @Override
+    public String stallLimitHint() {
+        return ServerConfig.STALL_LIMIT_HINT.get();
+    }
+
+    @Override
+    public int stallExperiencePerTrade() {
+        return ServerConfig.STALL_EXPERIENCE_PER_TRADE.get();
+    }
+
+    @Override
+    public int stallTradesPerCustomer() {
+        return ServerConfig.STALL_TRADES_PER_CUSTOMER.get();
+    }
+
+    @Override
+    public boolean logsStalls() {
+        return ServerConfig.STALL_LOG.get();
     }
 }

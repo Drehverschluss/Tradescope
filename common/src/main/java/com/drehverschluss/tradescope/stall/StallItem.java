@@ -35,12 +35,12 @@ public class StallItem extends BlockItem {
         Player player = context.getPlayer();
         if (player == null || Services.PLATFORM.isMachine(player)) return InteractionResult.FAIL; // a stall needs an owner
         ItemStack stack = context.getItemInHand();
-        StallData data = data(stack).withOwner(player.getGameProfile());
+        StallData data = data(stack).withOwner(player.getGameProfile()).withKeeper(StallData.Keeper.NOBODY);
         Stalls.Spot spot = Stalls.spot(context, Stalls.turns(player));
         // The client shows the reason below the crosshair all the time.
         if (Stalls.check(level, spot, data, player, null) != null) return InteractionResult.FAIL;
         if (level.isClientSide) return InteractionResult.SUCCESS;
-        Stalls.place(level, spot.main(), spot.facing(), data);
+        Stalls.place(level, spot.main(), spot.facing(), data, stack.get(StallProgress.COMPONENT));
         if (player instanceof ServerPlayer placing) CriteriaTriggers.PLACED_BLOCK.trigger(placing, spot.main(), stack);
         level.playSound(null, spot.main(), SoundType.WOOD.getPlaceSound(), SoundSource.BLOCKS, 1, 0.8F);
         level.gameEvent(player, GameEvent.BLOCK_PLACE, spot.main());

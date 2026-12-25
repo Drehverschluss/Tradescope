@@ -16,21 +16,26 @@ import net.minecraft.util.ByIdMap;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.item.component.ResolvableProfile;
 
-/** Everything a stall keeps, in the world and as an item. */
-public record StallData(ResourceLocation form, int tier, Optional<ResolvableProfile> owner, Light light, Keeper keeper) {
+/**
+ * What everybody sees of a stall, in the world and as an item. What lies in it is not in here, see {@link StallShop}: these data go to everybody nearby.
+ *
+ * @param tier the level it shows
+ */
+public record StallData(ResourceLocation form, int tier, Optional<ResolvableProfile> owner, Light light, Keeper keeper, StallText text) {
     public static final int TIERS = 5;
     public static final ResourceLocation MARKET = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "market");
-    public static final StallData NEW = new StallData(MARKET, 1, Optional.empty(), Light.AUTO, Keeper.OWNER);
+    public static final StallData NEW = new StallData(MARKET, 1, Optional.empty(), Light.AUTO, Keeper.NOBODY, StallText.EMPTY);
 
     public static final Codec<StallData> CODEC = RecordCodecBuilder.create(data -> data.group(
         ResourceLocation.CODEC.optionalFieldOf("form", MARKET).forGetter(StallData::form),
         Codec.intRange(1, TIERS).optionalFieldOf("tier", 1).forGetter(StallData::tier),
         ResolvableProfile.CODEC.optionalFieldOf("owner").forGetter(StallData::owner),
         Light.CODEC.optionalFieldOf("light", Light.AUTO).forGetter(StallData::light),
-        Keeper.CODEC.optionalFieldOf("keeper", Keeper.OWNER).forGetter(StallData::keeper)).apply(data, StallData::new));
+        Keeper.CODEC.optionalFieldOf("keeper", Keeper.OWNER).forGetter(StallData::keeper), // not written before there were empty ones
+        StallText.CODEC.lenientOptionalFieldOf("text", StallText.EMPTY).forGetter(StallData::text)).apply(data, StallData::new));
     public static final StreamCodec<ByteBuf, StallData> STREAM_CODEC = StreamCodec.composite(
         ResourceLocation.STREAM_CODEC, StallData::form, ByteBufCodecs.VAR_INT, StallData::tier, ByteBufCodecs.optional(ResolvableProfile.STREAM_CODEC), StallData::owner,
-        Light.STREAM_CODEC, StallData::light, Keeper.STREAM_CODEC, StallData::keeper, StallData::new);
+        Light.STREAM_CODEC, StallData::light, Keeper.STREAM_CODEC, StallData::keeper, StallText.STREAM_CODEC, StallData::text, StallData::new);
     /** Registered by the loader as tradescope:stall. */
     public static final DataComponentType<StallData> COMPONENT = DataComponentType.<StallData>builder().persistent(CODEC).networkSynchronized(STREAM_CODEC).build();
 
@@ -43,29 +48,33 @@ public record StallData(ResourceLocation form, int tier, Optional<ResolvableProf
     }
 
     public StallData withOwner(GameProfile owner) {
-        return new StallData(form, tier, Optional.of(new ResolvableProfile(owner)), light, keeper);
+        return new StallData(form, tier, Optional.of(new ResolvableProfile(owner)), light, keeper, text);
     }
 
     public StallData withTier(int tier) {
-        return new StallData(form, tier, owner, light, keeper);
+        return new StallData(form, tier, owner, light, keeper, text);
     }
 
     /** The same stall with the look of another form, for forms that are missing. */
     public StallData shownAs(ResourceLocation form) {
-        return new StallData(form, tier, owner, light, keeper);
+        return new StallData(form, tier, owner, light, keeper, text);
     }
 
     public StallData withKeeper(Keeper keeper) {
-        return new StallData(form, tier, owner, light, keeper);
+        return new StallData(form, tier, owner, light, keeper, text);
     }
 
-    /** Another kind of stall. The owner only stands in one for own goods, the other ones are empty until somebody moves in. */
+    /** Another kind of stall, it is empty until somebody moves in. */
     public StallData withForm(ResourceLocation form) {
-        return new StallData(form, tier, owner, light, form.equals(MARKET) ? Keeper.OWNER : Keeper.NOBODY);
+        return new StallData(form, tier, owner, light, Keeper.NOBODY, text);
     }
 
     public StallData withLight(Light light) {
-        return new StallData(form, tier, owner, light, keeper);
+        return new StallData(form, tier, owner, light, keeper, text);
+    }
+
+    public StallData withText(StallText text) {
+        return new StallData(form, tier, owner, light, keeper, text);
     }
 
     /** What the owner chose. AUTO: lanterns always, candles when it is dark or raining. OFF: completely dark. */

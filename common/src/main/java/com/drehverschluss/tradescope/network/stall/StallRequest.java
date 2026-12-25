@@ -1,0 +1,42 @@
+package com.drehverschluss.tradescope.network.stall;
+
+import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.network.swap.OfferedItem;
+import java.util.Optional;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.ByIdMap;
+
+/**
+ * Client to server: whoever looks after the stall wants something done right now.
+ *
+ * @param number counts the requests of this window, the answer names it
+ * @param row    id of the row it is about, 0 for none
+ * @param from   items out of a slot of the inventory
+ */
+public record StallRequest(int containerId, int number, Action action, int row, Optional<OfferedItem> from) implements CustomPacketPayload {
+    public enum Action {
+        /** From the trade window: an operator in creative mode wants to look after the stall. */
+        KEEP,
+        SELL_MYSELF, LIGHT_AUTO, LIGHT_ON, LIGHT_OFF, TURN, TAKE_DOWN,
+        /** Real items out of a slot: into a new row, or into a row that is empty. */
+        PUT,
+        /** More of the same: out of one slot, or out of the whole inventory without the hotbar. */
+        FILL,
+        TAKE_OUT, REMOVE, COLLECT
+    }
+
+    public static final Type<StallRequest> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall_request"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, StallRequest> STREAM_CODEC = StreamCodec.composite(
+        ByteBufCodecs.VAR_INT, StallRequest::containerId, ByteBufCodecs.VAR_INT, StallRequest::number,
+        ByteBufCodecs.idMapper(ByIdMap.continuous(Action::ordinal, Action.values(), ByIdMap.OutOfBoundsStrategy.CLAMP), Action::ordinal), StallRequest::action,
+        ByteBufCodecs.VAR_INT, StallRequest::row, ByteBufCodecs.optional(OfferedItem.STREAM_CODEC), StallRequest::from, StallRequest::new);
+
+    @Override
+    public Type<StallRequest> type() {
+        return TYPE;
+    }
+}

@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.network.RerollRequest;
 import com.drehverschluss.tradescope.network.TradeRequest;
 import com.drehverschluss.tradescope.network.TraderState;
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.trade.OfferInfo;
 import com.drehverschluss.tradescope.trade.TradeLine;
 import com.drehverschluss.tradescope.trade.TradeReason;
@@ -45,6 +46,7 @@ public final class ClientTrading {
 
     /** Asks the server to settle the table. False if the server does not have Tradescope. */
     public static boolean trade(MerchantMenu with, List<TradeLine> lines) {
+        if (with instanceof StallMenu) return send(with, ClientStall.trade(with, revision(with), lines));
         return send(with, new TradeRequest(with.containerId, revision(with), List.copyOf(lines)));
     }
 

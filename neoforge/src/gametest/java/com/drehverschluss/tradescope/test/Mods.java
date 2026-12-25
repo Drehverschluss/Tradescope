@@ -100,6 +100,8 @@ final class Mods {
     static void removeGifts(net.minecraft.world.entity.player.Player player) {
         var inventory = player.getInventory();
         for (int i = 0; i < 41; i++) if (BuiltInRegistries.ITEM.getKey(inventory.getItem(i).getItem()).getNamespace().equals("tombstone")) inventory.setItem(i, ItemStack.EMPTY);
+        for (var entity : player.level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, player.getBoundingBox().inflate(4)))
+            if (BuiltInRegistries.ITEM.getKey(entity.getItem().getItem()).getNamespace().equals("tombstone")) entity.discard();
     }
 
     // ---------------------------------------------------------------- Easy Villagers

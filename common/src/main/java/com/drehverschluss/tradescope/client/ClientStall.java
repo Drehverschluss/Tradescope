@@ -1,0 +1,147 @@
+package com.drehverschluss.tradescope.client;
+
+import com.drehverschluss.tradescope.client.screen.StallScreen;
+import com.drehverschluss.tradescope.network.TraderState;
+import com.drehverschluss.tradescope.network.stall.StallGoods;
+import com.drehverschluss.tradescope.network.stall.StallItem;
+import com.drehverschluss.tradescope.network.stall.StallRequest;
+import com.drehverschluss.tradescope.network.stall.StallRequest.Action;
+import com.drehverschluss.tradescope.network.stall.StallSave;
+import com.drehverschluss.tradescope.network.stall.StallTrade;
+import com.drehverschluss.tradescope.network.stall.StallView;
+import com.drehverschluss.tradescope.network.stall.StallWriting;
+import com.drehverschluss.tradescope.network.swap.OfferedItem;
+import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.stall.OwnStallMenu;
+import com.drehverschluss.tradescope.stall.StallMenu;
+import com.drehverschluss.tradescope.stall.StallText;
+import com.drehverschluss.tradescope.trade.ExactOffer;
+import com.drehverschluss.tradescope.trade.OfferInfo;
+import com.drehverschluss.tradescope.trade.SlotUse;
+import com.drehverschluss.tradescope.trade.TradeLine;
+import com.drehverschluss.tradescope.trade.TradeReason;
+import java.lang.ref.WeakReference;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import javax.annotation.Nullable;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.trading.MerchantOffers;
+
+/** The client side of the market stalls: what the open window shows, and what it asks the server for. */
+public final class ClientStall {
+    private static WeakReference<OwnStallMenu> menu = new WeakReference<>(null);
+    private static StallView view;
+    /** Number of the last request of this window. */
+    private static int asked;
+    /** Recipes may be in front of it when an answer comes. */
+    private static WeakReference<StallScreen> window = new WeakReference<>(null);
+
+    private ClientStall() {}
+
+    @Nullable
+    private static AbstractContainerMenu open(int containerId) {
+        var player = Minecraft.getInstance().player;
+        return player == null || player.containerMenu.containerId != containerId ? null : player.containerMenu;
+    }
+
+    public static void receive(StallItem packet) {
+        switch (open(packet.containerId())) {
+            case StallMenu stall -> stall.known.put(packet.mark(), packet.item());
+            case OwnStallMenu own -> own.known.put(packet.mark(), packet.item());
+            case null, default -> {}
+        }
+    }
+
+    // ---------------------------------------------------------------- the stall of somebody else
+
+    /** For the trade window it is a merchant like every other one. */
+    public static void receive(StallGoods goods) {
+        if (!(open(goods.containerId()) instanceof StallMenu stall)) return;
+        MerchantOffers offers = new MerchantOffers();
+        Map<Integer, OfferInfo> infos = new HashMap<>();
+        Set<Long> marks = new HashSet<>();
+        for (StallGoods.Shown row : goods.rows()) {
+            ItemStack item = stall.known.get(row.mark()).copyWithCount(row.amount());
+            marks.add(row.mark());
+            if (row.full()) infos.put(offers.size(), new OfferInfo(Optional.of(TradeReason.STALL_FULL.message()), List.of()));
+            offers.add(row.buys() ? ExactOffer.wants(row.mark(), item, row.price(), row.uses()) : ExactOffer.sells(row.mark(), item, row.price(), row.uses()));
+        }
+        stall.known.keySet().retainAll(marks);
+        ClientTrading.receive(new TraderState(goods.containerId(), goods.revision(), goods.reason(), offers, 0, 0, TradeReason.REROLL_NOT_VILLAGER, Set.of(), infos, goods.mayKeep(), goods.update()));
+    }
+
+    static StallTrade trade(MerchantMenu with, int revision, List<TradeLine> lines) {
+        return new StallTrade(with.containerId, revision, lines.stream().map(line -> {
+            ExactOffer offer = (ExactOffer) with.getOffers().get(line.offer());
+            int bundle = offer.isWanted() ? line.costA().getCount() : line.result().getCount();
+            return new StallTrade.Line(offer.mark(), line.pieces() / bundle, line.slots().stream().map(use -> new StallTrade.Use(use.slot(), use.count())).toList());
+        }).toList());
+    }
+
+    /** An operator in creative mode looks after the stall. */
+    public static void keep(MerchantMenu with) {
+        Services.NETWORK.sendToServer(new StallRequest(with.containerId, 0, Action.KEEP, 0, Optional.empty()));
+    }
+
+    // ---------------------------------------------------------------- the own stall
+
+    public static void shown(StallScreen screen) {
+        window = new WeakReference<>(screen);
+    }
+
+    public static void receive(StallView now) {
+        if (!(open(now.containerId()) instanceof OwnStallMenu own)) return;
+        if (menu.get() != own) {
+            menu = new WeakReference<>(own);
+            asked = 0;
+        }
+        view = now;
+        StallScreen screen = window.get();
+        if (screen != null && screen.getMenu() == own) screen.receive(now);
+    }
+
+    /** Null until the server has sent something for this window. */
+    @Nullable
+    public static StallView view(OwnStallMenu of) {
+        return menu.get() == of ? view : null;
+    }
+
+    /** The server has not dealt with everything yet. */
+    public static boolean isWaiting(OwnStallMenu of) {
+        return menu.get() != of || view.answered() < asked;
+    }
+
+    /** What the window calls the last request that was sent. */
+    public static int asked() {
+        return asked;
+    }
+
+    public static void ask(OwnStallMenu with, Action action, int row) {
+        Services.NETWORK.sendToServer(new StallRequest(with.containerId, ++asked, action, row, Optional.empty()));
+    }
+
+    /** With real items out of a slot of the inventory. */
+    public static void ask(OwnStallMenu with, Action action, int row, int slot, int count) {
+        var player = Minecraft.getInstance().player;
+        SlotUse use = new SlotUse(slot, count, player.getInventory().getItem(slot).copyWithCount(1));
+        Services.NETWORK.sendToServer(new StallRequest(with.containerId, ++asked, action, row, Optional.of(OfferedItem.of(List.of(use), player.registryAccess()).getFirst())));
+    }
+
+    /** Amount, price and wanted item of one row. Returns the number of the request. */
+    public static int save(OwnStallMenu with, int row, long mark, ItemStack item, int amount, List<ItemStack> price) {
+        Services.NETWORK.sendToServer(new StallSave(with.containerId, ++asked, row, mark, item, amount, price));
+        return asked;
+    }
+
+    public static int write(OwnStallMenu with, StallText text) {
+        Services.NETWORK.sendToServer(new StallWriting(with.containerId, ++asked, text));
+        return asked;
+    }
+}

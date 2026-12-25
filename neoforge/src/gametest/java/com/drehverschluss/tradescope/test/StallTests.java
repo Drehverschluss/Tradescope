@@ -3,6 +3,7 @@ package com.drehverschluss.tradescope.test;
 import static com.drehverschluss.tradescope.test.Scene.check;
 import static com.drehverschluss.tradescope.test.Scene.same;
 
+import com.drehverschluss.tradescope.network.stall.StallRequest;
 import com.drehverschluss.tradescope.stall.StallBlock;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallEntity;
@@ -223,13 +224,17 @@ final class StallTests {
                     BlockPos counter = main.above(size.tier() == 1 ? 0 : 1);
                     lookAt(stranger, main);
                     stranger.run("tradescope stall remove");
+                    stranger.stall(StallRequest.Action.TAKE_DOWN, 0, -1, 0);
                     standing(scene.level, main, "a stranger");
                     same(stranger.player().getInventory().countItem(Stalls.item), 0, "item of the stranger");
                     who.player().getInventory().clearContent();
                     if (who == operator) who.run("tradescope stall remove " + at(counter));
                     else {
                         lookAt(who, main);
-                        who.run("tradescope stall remove");
+                        who.run("tradescope stall remove"); // only for operators, the owner has a window
+                        standing(scene.level, main, "the owner uses the command");
+                        who.openStall((StallEntity) scene.level.getBlockEntity(main));
+                        who.stall(StallRequest.Action.TAKE_DOWN, 0, -1, 0);
                     }
                     inInventory(scene, main, data, "level " + size.tier() + " " + facing, bot, operator);
                     check(!who.player().getInventory().items.subList(0, 9).stream().anyMatch(stack -> stack.is(Stalls.item)), "it lies in the hotbar though there is other room");

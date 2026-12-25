@@ -3,6 +3,7 @@ package com.drehverschluss.tradescope.client;
 import com.drehverschluss.tradescope.inventory.InventoryDraft;
 import com.drehverschluss.tradescope.network.TradeRequest;
 import com.drehverschluss.tradescope.trade.Currency;
+import com.drehverschluss.tradescope.trade.ExactOffer;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trade.ItemPicker.Clicked;
 import com.drehverschluss.tradescope.trade.ItemPicker;
@@ -16,6 +17,7 @@ import com.drehverschluss.tradescope.trade.UsualAmounts;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -58,22 +60,37 @@ public final class TradeTable {
         }
     }
 
+    /** How much one click takes: one bundle, half of the stack (at least one bundle), or as much as possible. */
+    public enum Amount { ONE, HALF, MOST }
+
     /** What an offer asks for and how many suitable items are left. */
     public record Need(ItemStack item, int needed, long left) {}
 
-    private final Currency currency = Currency.current();
+    /** At the stall of a player: only exactly the same items count, and rows are known by their mark. */
+    private final boolean stall;
+    private final Currency currency;
     private final Map<Integer, List<List<Part>>> chosen = new LinkedHashMap<>();
     private MerchantOffers offers = new MerchantOffers();
     private List<ItemStack> inventory = List.of();
     private List<TradeLine> lines = List.of();
     private InventoryDraft left = new InventoryDraft(List.of());
-    private TradePlan plan = TradePlan.create(currency, offers, Set.of(), inventory, lines);
+    private TradePlan plan;
     /** What a trader file says about single offers. */
     private Map<Integer, OfferInfo> infos = Map.of();
     private UsualAmounts usual = new UsualAmounts(Fraction.ZERO, Fraction.ZERO);
     /** Items on the table that are in no slot any more. */
     private boolean incomplete;
     private int version;
+
+    public TradeTable(boolean stall) {
+        this.stall = stall;
+        currency = stall ? Currency.STALL : Currency.current();
+        plan = TradePlan.create(currency, offers, Set.of(), inventory, lines);
+    }
+
+    public boolean isStall() {
+        return stall;
+    }
 
     /**
      * Takes over the offers and the inventory as they are now. Items that were moved (sorted by another mod, for example) are
@@ -84,8 +101,8 @@ public final class TradeTable {
     public boolean update(MerchantOffers newOffers, Map<Integer, OfferInfo> newInfos, List<ItemStack> newInventory, RegistryAccess registries) {
         boolean same = true;
         if (newOffers != offers) {
-            same = lines.stream().allMatch(line -> line.offer() < newOffers.size() && line.matches(newOffers.get(line.offer()), registries));
-            if (!same) chosen.clear();
+            same = stall ? follow(newOffers) : lines.stream().allMatch(line -> line.offer() < newOffers.size() && line.matches(newOffers.get(line.offer()), registries));
+            if (!same && !stall) chosen.clear();
         } else if (inventory.size() == newInventory.size() && IntStream.range(0, inventory.size()).allMatch(i -> ItemStack.matches(inventory.get(i), newInventory.get(i)))) {
             return true;
         }
@@ -95,6 +112,19 @@ public final class TradeTable {
         findAgain(false);
         calculate();
         return same;
+    }
+
+    /** The owner works at the stall while others trade: what has not changed stays on the table, wherever its row is now. False if something is gone. */
+    private boolean follow(MerchantOffers now) {
+        Map<Long, Integer> places = new HashMap<>();
+        for (int i = 0; i < now.size(); i++) places.put(((ExactOffer) now.get(i)).mark(), i);
+        Map<Integer, List<List<Part>>> before = new LinkedHashMap<>(chosen);
+        chosen.clear();
+        before.forEach((offer, bundles) -> {
+            Integer place = places.get(((ExactOffer) offers.get(offer)).mark());
+            if (place != null) chosen.put(place, bundles);
+        });
+        return chosen.size() == before.size();
     }
 
     /** Are all items on the table still in the inventory? If not, they may be on their way: the slots arrive one by one. */
@@ -282,8 +312,7 @@ public final class TradeTable {
         List<Entry> entries = new ArrayList<>();
         int line = 0;
         for (Map.Entry<Integer, List<List<Part>>> e : chosen.entrySet()) {
-            ItemStack result = offers.get(e.getKey()).getResult();
-            if (terms(e.getKey()).kind() != OfferTerms.Kind.SELL) entries.add(new Entry(e.getKey(), line, result, (long) result.getCount() * e.getValue().size(), false));
+            for (ItemStack goods : terms(e.getKey()).goods()) entries.add(new Entry(e.getKey(), line, goods, (long) goods.getCount() * e.getValue().size(), false));
             line++;
         }
         return entries;
@@ -341,10 +370,15 @@ public final class TradeTable {
 
     /** As many bundles as stock, items, money and room allow. */
     public Attempt most(int offer, @Nullable Clicked clicked) {
+        return most(offer, clicked, MAX_BUNDLES);
+    }
+
+    /** The same, but not more than this. */
+    private Attempt most(int offer, @Nullable Clicked clicked, int atMost) {
         OfferTerms terms = terms(offer);
         TradeReason refusal = refusal(offer, terms);
         if (refusal != null) return Attempt.refused(offer, refusal, clicked);
-        long limit = Math.min(MAX_BUNDLES, terms.stock() - bundles(offer));
+        long limit = Math.min(atMost, terms.stock() - bundles(offer));
         if (terms.balance().signum() < 0) {
             Fraction funds = currency.owned(left).plus(plan.balance());
             limit = funds.signum() < 0 ? 0 : Math.min(limit, funds.dividedBy(terms.balance().negate()).floor());
@@ -415,10 +449,15 @@ public final class TradeTable {
         ItemStack stack = left.get(slot);
         if (stack.isEmpty() || currency.isMoney(stack)) return Demand.NONE;
         List<Integer> fitting = IntStream.range(0, offers.size()).filter(i -> takes(i, stack) > 0).boxed().toList();
-        List<Integer> buys = fitting.stream().filter(i -> isOpen(i) && terms(i).kind() == OfferTerms.Kind.SELL)
+        List<Integer> buys = fitting.stream().filter(i -> isOpen(i) && paysMoney(i))
             .sorted(Comparator.<Integer, Fraction>comparing(i -> terms(i).balanceFor(1)).reversed()).toList();
-        List<Integer> swaps = fitting.stream().filter(i -> isOpen(i) && terms(i).kind() != OfferTerms.Kind.SELL).toList();
+        List<Integer> swaps = fitting.stream().filter(i -> isOpen(i) && !paysMoney(i)).toList();
         return new Demand(buys, swaps, fitting.stream().filter(i -> !isOpen(i)).toList());
+    }
+
+    /** Only money, so the one that pays the most is always the right one. For things the player has to choose. */
+    private boolean paysMoney(int offer) {
+        return terms(offer).goods().isEmpty();
     }
 
     private boolean isOpen(int offer) {
@@ -438,12 +477,16 @@ public final class TradeTable {
      * @return null if there is nothing to do or the player has to choose between several goods
      */
     @Nullable
-    public Attempt use(int slot, Demand demand, boolean most) {
+    public Attempt use(int slot, Demand demand, Amount amount) {
         List<Integer> candidates = !demand.buys().isEmpty() ? demand.buys() : demand.swaps().size() == 1 ? demand.swaps() : List.of();
         Clicked clicked = new Clicked(slot, left.get(slot).copy());
         Attempt refused = null;
         for (int offer : candidates) {
-            Attempt attempt = most ? most(offer, clicked) : one(offer, clicked);
+            Attempt attempt = switch (amount) {
+                case ONE -> one(offer, clicked);
+                case HALF -> most(offer, clicked, Math.max(1, Math.ceilDiv(clicked.like().getCount(), 2) / takes(offer, clicked.like())));
+                case MOST -> most(offer, clicked);
+            };
             if (attempt.reason().ok()) return attempt;
             if (refused == null) refused = attempt;
         }

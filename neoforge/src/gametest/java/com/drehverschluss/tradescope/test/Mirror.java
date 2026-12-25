@@ -3,6 +3,12 @@ package com.drehverschluss.tradescope.test;
 import com.drehverschluss.tradescope.network.EditorAnswer;
 import com.drehverschluss.tradescope.network.SomebodyWaits;
 import com.drehverschluss.tradescope.network.TraderState;
+import com.drehverschluss.tradescope.network.stall.StallGoods;
+import com.drehverschluss.tradescope.network.stall.StallItem;
+import com.drehverschluss.tradescope.network.stall.StallView;
+import com.drehverschluss.tradescope.trade.TradeReason;
+import java.util.HashMap;
+import java.util.Map;
 import com.drehverschluss.tradescope.network.swap.SwapEnded;
 import com.drehverschluss.tradescope.network.swap.SwapInventory;
 import com.drehverschluss.tradescope.network.swap.SwapOpened;
@@ -64,6 +70,12 @@ final class Mirror {
     final List<SwapTalk> talk = new ArrayList<>();
     final ItemStack[] theirs = new ItemStack[36];
     int inventoryPackets;
+    /** The window of a stall: the items by their mark, what a customer sees, and what the owner sees. */
+    final Map<Long, ItemStack> stallItems = new HashMap<>();
+    StallGoods goods;
+    StallView stall;
+    /** Every answer to a trade at a stall, oldest first. */
+    final List<TradeReason> stallAnswers = new ArrayList<>();
     String disconnected;
 
     Mirror() {
@@ -99,6 +111,10 @@ final class Mirror {
                 closed();
                 menu = open.getContainerId();
                 answers.clear(); // menu numbers are used again
+                stallItems.clear();
+                stallAnswers.clear();
+                goods = null;
+                stall = null;
             }
             case ClientboundContainerClosePacket close -> closed();
             case ClientboundRespawnPacket respawn -> { // a new player object on the client
@@ -125,6 +141,12 @@ final class Mirror {
                 else answers.add(now);
             }
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof EditorAnswer answer -> editor.add(answer.result());
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof StallItem now -> stallItems.put(now.mark(), now.item());
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof StallGoods now -> {
+                if (now.containerId() == menu) goods = now;
+                if (!now.update()) stallAnswers.add(now.reason());
+            }
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof StallView now -> stall = now;
             case ClientboundMerchantOffersPacket offers -> vanilla = offers.getOffers();
             case ClientboundSystemChatPacket message when message.overlay() -> aboveHotbar.add(message.content().getString());
             case ClientboundSystemChatPacket message -> {

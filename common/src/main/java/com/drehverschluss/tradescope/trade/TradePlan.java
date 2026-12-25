@@ -72,7 +72,6 @@ public record TradePlan(TradeReason reason, int culprit, Fraction bought, Fracti
 
         List<Booking> bookings = new ArrayList<>();
         Map<Item, Long> promised = new HashMap<>();
-        List<Booking> goods = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
             TradeLine line = lines.get(i);
             OfferTerms terms = allTerms.get(i);
@@ -85,8 +84,7 @@ public record TradePlan(TradeReason reason, int culprit, Fraction bought, Fracti
             Booking booking = new Booking(terms.offer(), bundles, paid[0], paid[1]);
             bookings.add(booking);
             ItemStack result = terms.offer().getResult();
-            if (terms.kind() == OfferTerms.Kind.SELL) promised.merge(result.getItem(), Math.multiplyExact((long) result.getCount(), bundles), Math::addExact);
-            else goods.add(booking);
+            if (terms.goods().isEmpty()) promised.merge(result.getItem(), Math.multiplyExact((long) result.getCount(), bundles), Math::addExact);
         }
 
         boolean fits = true;
@@ -95,9 +93,8 @@ public record TradePlan(TradeReason reason, int culprit, Fraction bought, Fracti
             if (missing.signum() > 0) return new TradePlan(TradeReason.NOT_ENOUGH_MONEY, -1, bought, sold, balance, missing, slots, List.of());
             fits = currency.pay(slots, balance.negate());
         }
-        for (Booking booking : goods) {
-            ItemStack result = booking.offer().assemble();
-            fits = fits && slots.insert(result, (long) result.getCount() * booking.bundles());
+        for (int i = 0; i < bookings.size(); i++) {
+            for (ItemStack goods : allTerms.get(i).handedOut()) fits = fits && slots.insert(goods, (long) goods.getCount() * bookings.get(i).bundles());
         }
         if (balance.signum() > 0) fits = fits && currency.give(slots, balance, promised);
         return new TradePlan(fits ? TradeReason.OK : TradeReason.INVENTORY_FULL, -1, bought, sold, balance, Fraction.ZERO, slots, fits ? List.copyOf(bookings) : List.of());

@@ -24,7 +24,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -116,8 +116,8 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
     // ---------------------------------------------------------------- the sign
 
     /** What is written above the stall, from top to bottom. More lines grow upwards, everything here counts with them. */
-    private static List<Component> signLines(StallEntity stall) {
-        return List.of(Component.translatable("tradescope.stall.name", stall.look().data().ownerName()));
+    private static List<FormattedCharSequence> signLines(StallEntity stall) {
+        return StallSign.lines(stall.look().data().text(), stall.look().data().ownerName());
     }
 
     /** In blocks. */
@@ -133,14 +133,14 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
 
     /** Looks like the name of a player, but nothing of it shines through a wall. */
     private void sign(StallEntity stall, PoseStack pose, MultiBufferSource buffers, int light) {
-        List<Component> lines = signLines(stall);
+        List<FormattedCharSequence> lines = signLines(stall);
         Vec3 place = signPlace(stall);
         int background = (int) (Minecraft.getInstance().options.getBackgroundOpacity(0.25F) * 255) << 24;
         pose.pushPose();
         pose.translate(place.x, place.y + lines.size() * LINE, place.z);
         pose.mulPose(Minecraft.getInstance().getEntityRenderDispatcher().cameraOrientation());
         pose.scale(LETTERS, -LETTERS, -LETTERS); // the background lies behind the letters
-        for (int line = 0; line < lines.size(); line++) font.drawInBatch(lines.get(line), -font.width(lines.get(line)) / 2F, line * 10 + 1, -1, false, pose.last().pose(), buffers, Font.DisplayMode.NORMAL, background, light);
+        for (int line = 0; line < lines.size(); line++) if (font.width(lines.get(line)) > 0) font.drawInBatch(lines.get(line), -font.width(lines.get(line)) / 2F, line * 10 + 1, -1, false, pose.last().pose(), buffers, Font.DisplayMode.NORMAL, background, light);
         pose.popPose();
     }
 

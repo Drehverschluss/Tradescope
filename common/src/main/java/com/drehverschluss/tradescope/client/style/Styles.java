@@ -59,6 +59,12 @@ public final class Styles {
         return style.background().players() != null ? style : loaded.getOrDefault(Style.VANILLA.id(), Style.VANILLA);
     }
 
+    /** The style in use, or the vanilla one if that has no window for the own market stall. */
+    public static Style forStall() {
+        Style style = active();
+        return style.background().hasStalls() ? style : loaded.getOrDefault(Style.VANILLA.id(), Style.VANILLA);
+    }
+
     public static Style active() {
         if (reloading) return Style.VANILLA;
         String wanted = ClientServices.CLIENT.style();

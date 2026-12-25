@@ -1,0 +1,367 @@
+package com.drehverschluss.tradescope.client.screen;
+
+import static com.drehverschluss.tradescope.client.screen.Hints.bad;
+import static com.drehverschluss.tradescope.client.screen.Hints.muted;
+import static com.drehverschluss.tradescope.client.screen.Hints.text;
+
+import com.drehverschluss.tradescope.client.ClientStall;
+import com.drehverschluss.tradescope.client.screen.EditorDialog.Choice;
+import com.drehverschluss.tradescope.client.style.Style;
+import com.drehverschluss.tradescope.client.style.StyleColor;
+import com.drehverschluss.tradescope.client.style.StyleSprite;
+import com.drehverschluss.tradescope.client.style.Styles;
+import com.drehverschluss.tradescope.network.stall.StallRequest.Action;
+import com.drehverschluss.tradescope.network.stall.StallView;
+import com.drehverschluss.tradescope.stall.OwnStallMenu;
+import com.drehverschluss.tradescope.stall.StallData;
+import java.util.List;
+import java.util.Optional;
+import javax.annotation.Nullable;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import org.lwjgl.glfw.GLFW;
+
+/**
+ * The owner looks after the stall: an empty one, selling and buying, and setting it up. Real items only ever move when the server says so, and everything else is
+ * a note until it is saved. No slot of the menu is reachable while the window is open, so other mods find none to click, sort or empty either.
+ */
+public final class StallScreen extends ItemWindow<OwnStallMenu> {
+    /** The column with the buttons of the stall itself, on two of the pages. */
+    static final int SIDE_X = 200, SIDE_WIDTH = 76;
+    private static final int LIGHT_Y = 31, TURN_Y = 52, TAKE_DOWN_Y = 100, REASON_Y = 119, SIDE_HEIGHT = 16, RIGHT = 276;
+
+    final StallEmptyPage empty = new StallEmptyPage(this);
+    final StallSellPage sell = new StallSellPage(this);
+    final StallSetupPage setup = new StallSetupPage(this);
+    /** Null until the first answer of the server. */
+    @Nullable
+    StallView view;
+    private StallPage page = empty;
+    private boolean settingUp;
+    @Nullable
+    private EditorDialog dialog;
+    /** Close the window as soon as everything is saved. */
+    private boolean leaveWhenSaved;
+    private StyledButton light, turn, takeDown;
+    @Nullable
+    private Slot displaySlot;
+
+    public StallScreen(OwnStallMenu menu, Inventory inventory, Component title) {
+        super(menu, inventory, title);
+        view = ClientStall.view(menu);
+    }
+
+    @Override
+    Style style() {
+        return Styles.forStall();
+    }
+
+    static boolean showsHotbar() {
+        return MerchantWindow.showsHotbar();
+    }
+
+    @Override
+    int windowHeight() {
+        return MerchantWindow.HEIGHT + MerchantWindow.extraHeight();
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        ClientStall.shown(this);
+        for (Slot slot : menu.slots) slot.x = slot.y = HIDDEN;
+        light = turn = takeDown = null;
+        page = view == null || view.data().keeper() != StallData.Keeper.OWNER ? empty : settingUp ? setup : sell;
+        if (view != null) page.init();
+        if (dialog != null) dialog.layout(font, width, height, this::style);
+        update();
+    }
+
+    /** Another page, or the same one from the beginning. */
+    void show(boolean settingUp) {
+        this.settingUp = settingUp;
+        rebuildWidgets();
+    }
+
+    // ---------------------------------------------------------------- widgets for the pages
+
+    <W extends AbstractWidget> W add(W widget) {
+        return addRenderableWidget(widget);
+    }
+
+    StyledButton button(int x, int y, int width, int height, Component name, Runnable action) {
+        StyledButton button = addRenderableWidget(new StyledButton(left + x, top + y, width, height, name, null, 0, () -> { if (!isBusy()) action.run(); }));
+        button.style = this::style;
+        return button;
+    }
+
+    /** What two pages have in common: light, turning and taking down. All of it works at once. */
+    void stallButtons() {
+        light = button(SIDE_X, LIGHT_Y, SIDE_WIDTH, SIDE_HEIGHT, Component.empty(), () -> ClientStall.ask(menu, switch (view.data().light()) {
+            case AUTO -> Action.LIGHT_ON;
+            case ON -> Action.LIGHT_OFF;
+            case OFF -> Action.LIGHT_AUTO;
+        }, 0));
+        turn = button(SIDE_X, TURN_Y, SIDE_WIDTH, SIDE_HEIGHT, text("stall.window.turn"), () -> ClientStall.ask(menu, Action.TURN, 0));
+        takeDown = button(SIDE_X, TAKE_DOWN_Y, SIDE_WIDTH, SIDE_HEIGHT, text("stall.window.take_down"), () -> ask(text("stall.window.ask.take_down"),
+            new Choice(text("stall.window.take_down"), () -> { closeDialog(); ClientStall.ask(menu, Action.TAKE_DOWN, 0); }), new Choice(text("editor.cancel"), this::closeDialog)));
+    }
+
+    boolean isBusy() {
+        return view == null || ClientStall.isWaiting(menu);
+    }
+
+    /** Why the stall cannot be taken down now: a word below the button and the way out as a hint. Null if it can. */
+    @Nullable
+    private String inTheWay() {
+        if (!view.empty()) return "not_empty";
+        return minecraft.player.getInventory().items.stream().noneMatch(ItemStack::isEmpty) ? "no_room" : null;
+    }
+
+    private void update() {
+        if (view == null) return;
+        page.update();
+        if (light == null) return;
+        light.setMessage(text("stall.light." + view.data().light().getSerializedName()));
+        takeDown.active = inTheWay() == null;
+    }
+
+    // ---------------------------------------------------------------- answers
+
+    /** Every answer in its order, also while recipes are in front. */
+    public void receive(StallView now) {
+        StallView before = view;
+        boolean answer = before == null || now.answered() != before.answered();
+        view = now;
+        if (answer) {
+            sell.answered(now);
+            setup.answered(now);
+            now.problem().ifPresent(problem -> {
+                leaveWhenSaved = false;
+                showNotice(problem);
+                play(SoundEvents.VILLAGER_NO);
+            });
+        }
+        if (minecraft == null || minecraft.screen != this) return;
+        if (before == null || before.data().keeper() != now.data().keeper()) {
+            if (before != null && now.data().keeper() == StallData.Keeper.OWNER) play(SoundEvents.VILLAGER_YES);
+            show(false);
+        }
+        if (leaveWhenSaved && !isBusy() && !isChanged()) super.onClose();
+    }
+
+    /** The button says it, above the window there are only problems. */
+    void saved() {
+        play(SoundEvents.VILLAGER_YES);
+    }
+
+    void refuse(Component why) {
+        showNotice(why);
+        play(SoundEvents.VILLAGER_NO);
+    }
+
+    void click() {
+        play(SoundEvents.UI_BUTTON_CLICK.value());
+    }
+
+    private boolean isChanged() {
+        return sell.isChanged() || setup.isChanged();
+    }
+
+    // ---------------------------------------------------------------- questions and leaving
+
+    void ask(Component text, Choice... choices) {
+        dialog = new EditorDialog(text, choices);
+        dialog.layout(font, width, height, this::style);
+    }
+
+    void closeDialog() {
+        dialog = null;
+    }
+
+    /** Escape, the inventory key and other mods. */
+    @Override
+    public void onClose() {
+        if (dialog != null) return;
+        if (view == null || !isChanged()) {
+            super.onClose();
+            return;
+        }
+        ask(text("stall.window.ask.unsaved"), new Choice(text("editor.save"), () -> {
+            closeDialog();
+            leaveWhenSaved = true;
+            sell.save();
+            setup.save();
+        }), new Choice(text("editor.discard"), super::onClose), new Choice(text("editor.stay"), this::closeDialog));
+    }
+
+    // ---------------------------------------------------------------- mouse and keys
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (dialog != null) {
+            dialog.click(mouseX, mouseY, button);
+            return true;
+        }
+        if (view == null) return true;
+        update();
+        if (getFocused() != null && !getFocused().isMouseOver(mouseX, mouseY)) setFocused(null);
+        boolean overWidget = children().stream().anyMatch(child -> child.isMouseOver(mouseX, mouseY));
+        if (overWidget) super.mouseClicked(mouseX, mouseY, button);
+        else page.click(mouseX - left, mouseY - top, button);
+        page.clicked();
+        if (!page.isWriting()) setFocused(null); // or Enter would press the button again
+        return true;
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (dialog == null && view != null && !page.drag(mouseX - left, mouseY - top) && page.isWriting()) getFocused().mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (view != null) page.release(mouseX - left, mouseY - top, button);
+        return true;
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (dialog == null && view != null && scrollY != 0) page.wheel(mouseX - left, mouseY - top, scrollY);
+        return true;
+    }
+
+    /** While somebody writes, every key is a letter. */
+    public boolean isWriting() {
+        return dialog == null && page.isWriting();
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (dialog != null) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) dialog.dismiss();
+            return true;
+        }
+        if (view != null && page.key(keyCode, scanCode, modifiers)) return true;
+        if (keyCode == GLFW.GLFW_KEY_TAB || keyCode >= GLFW.GLFW_KEY_RIGHT && keyCode <= GLFW.GLFW_KEY_UP) return true; // no button has the focus here
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        if (view != null) page.tick();
+    }
+
+    // ---------------------------------------------------------------- drawing
+
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        followStyle();
+        update();
+        boolean covered = dialog != null;
+        int x = covered ? HIDDEN : mouseX, y = covered ? HIDDEN : mouseY;
+        super.render(graphics, x, y, partialTick);
+        notice(graphics);
+        if (covered) dialog.render(graphics, font, style(), mouseX, mouseY, partialTick);
+        else if (view != null && !page.drawPointer(graphics, mouseX, mouseY)) tooltip(graphics, mouseX, mouseY);
+    }
+
+    @Override
+    protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
+        Style style = style();
+        shortened.clear();
+        graphics.pose().pushPose();
+        graphics.pose().translate(left, top, 0);
+        background(graphics, style, style.background().stalls().get(page.picture() + (showsHotbar() ? "_hotbar" : "")), windowHeight(), style.background().linear());
+        if (view != null) page.draw(graphics, style, headings(), mouseX - left, mouseY - top);
+        graphics.pose().popPose();
+    }
+
+    /** In front of the buttons. */
+    @Override
+    protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
+        if (view == null) return;
+        graphics.pose().pushPose();
+        graphics.pose().translate(margin, margin, 300);
+        page.drawFront(graphics, style(), mouseX - left, mouseY - top);
+        graphics.pose().popPose();
+    }
+
+    int headings() {
+        return TradeScreen.HEADING_Y + offsets.headings();
+    }
+
+    /** Whose stall it is stands in the header if it is not the own one. */
+    Component name(String key) {
+        return view.own() ? text(key) : text("stall.name", view.data().ownerName());
+    }
+
+    /** At how many stalls the owner sells, on the right of the header. */
+    void stalls(GuiGraphics graphics, Style style) {
+        Component stalls = stallsText();
+        graphics.drawString(font, stalls, RIGHT - font.width(stalls), 8, style.color(StyleColor.STOCK), style.textShadow());
+    }
+
+    private Component stallsText() {
+        return view.stalls().most() < 0 ? text("stall.window.stalls_unlimited", view.stalls().now()) : text("stall.window.stalls", view.stalls().now(), view.stalls().most());
+    }
+
+    /** What belongs to {@link #stallButtons}. */
+    void stallLabels(GuiGraphics graphics, Style style, int headings) {
+        label(graphics, style, text("stall.window.light"), SIDE_X + 1, headings, SIDE_WIDTH);
+        String reason = inTheWay();
+        if (reason == null) return;
+        Component word = text("stall.window.take_down." + reason);
+        graphics.drawString(font, word, SIDE_X + (SIDE_WIDTH - font.width(word) + 1) / 2, REASON_Y, style.color(StyleColor.PRICE_WORSE), style.textShadow());
+    }
+
+    @Nullable
+    List<Component> stallHint(int x, int y) {
+        if (inside(x, y, RIGHT - font.width(stallsText()), 6, font.width(stallsText()), 11)) return List.of(text("stall.window.hint.stalls"));
+        if (inside(x, y, SIDE_X, LIGHT_Y, SIDE_WIDTH, SIDE_HEIGHT)) return List.of(text("stall.window.hint.light." + view.data().light().getSerializedName()), muted(text("stall.window.hint.light")));
+        if (inside(x, y, SIDE_X, TURN_Y, SIDE_WIDTH, SIDE_HEIGHT)) return List.of(text("stall.window.hint.turn"));
+        if (!inside(x, y, SIDE_X, TAKE_DOWN_Y, SIDE_WIDTH, SIDE_HEIGHT + 12)) return null;
+        String reason = inTheWay();
+        return List.of(reason == null ? text("stall.window.hint.take_down") : bad(text("stall.window.hint.take_down." + reason)));
+    }
+
+    static void slot(GuiGraphics graphics, Style style, int x, int y) {
+        slots(graphics, style, StyleSprite.SLOT_LIST, x, y, 1, 1);
+    }
+
+    @Override
+    protected void renderSlot(GuiGraphics graphics, Slot slot) {
+        if (slot.x != HIDDEN) super.renderSlot(graphics, slot); // another mod draws one of its own
+    }
+
+    // ---------------------------------------------------------------- tooltips
+
+    /** Every item in the window: none of them is in a real slot. */
+    @Override
+    public Optional<ShownItem> shownItemAt(double mouseX, double mouseY) {
+        if (dialog != null || view == null) return Optional.empty();
+        ShownItem item = page.itemAt((int) Math.floor(mouseX) - left, (int) Math.floor(mouseY) - top);
+        return item == null || item.stack().isEmpty() ? Optional.empty() : Optional.of(new ShownItem(item.stack(), margin + item.x() + 1, margin + item.y() + 1));
+    }
+
+    private void tooltip(GuiGraphics graphics, int mouseX, int mouseY) {
+        ShownItem shown = shownItemAt(mouseX, mouseY).orElse(null);
+        if (shown == null) {
+            displaySlot = null;
+            int x = mouseX - left, y = mouseY - top;
+            List<Component> hint = page.hint(x, y);
+            hint(graphics, hint != null ? hint : shortenedAt(x, y), mouseX, mouseY);
+            return;
+        }
+        // The same slot as long as the mouse stays on the same item: other mods measure the time with it.
+        if (displaySlot == null || displaySlot.x != shown.x() || displaySlot.y != shown.y() || !ItemStack.matches(displaySlot.getItem(), shown.stack())) displaySlot = new DisplaySlot(shown.stack(), shown.x(), shown.y());
+        itemTooltip(graphics, displaySlot, shown, mouseX, mouseY);
+    }
+}

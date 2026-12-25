@@ -1,8 +1,8 @@
 package com.drehverschluss.tradescope.client.screen;
 
-import com.drehverschluss.tradescope.client.TradeTable;
 import com.drehverschluss.tradescope.client.TradeTable.Attempt;
 import com.drehverschluss.tradescope.client.TradeTable.Entry;
+import com.drehverschluss.tradescope.client.TradeTable;
 import com.drehverschluss.tradescope.client.style.Styles;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trade.OfferTerms;
@@ -100,13 +100,18 @@ final class Hints {
         return lines;
     }
 
+    /** At the stall of a player some reasons have another text. */
+    static Component message(TradeTable table, TradeReason reason) {
+        return table.isStall() ? reason.stallMessage() : reason.message();
+    }
+
     /** Why a click puts nothing on the table. */
     static Component refused(TradeTable table, Attempt attempt) {
         if (attempt.reason() == TradeReason.LOCKED && table.info(attempt.offer()).isLocked()) return table.info(attempt.offer()).lock().get();
         TradeTable.Need need = attempt.reason() == TradeReason.ITEMS_MISSING ? table.need(attempt.offer(), attempt.clicked()) : null;
         if (need != null) return text("hint.missing_items", need.needed() - need.left(), need.item().getHoverName());
         if (attempt.reason() == TradeReason.CLICK_IN_HOTBAR && !Styles.showsHotbar()) return TradeReason.ONLY_IN_HOTBAR.message();
-        return attempt.reason() == TradeReason.NOT_ENOUGH_STOCK ? text("hint.no_more") : attempt.reason().message();
+        return attempt.reason() == TradeReason.NOT_ENOUGH_STOCK ? text(table.isStall() ? "stall.hint.no_more" : "hint.no_more") : message(table, attempt.reason());
     }
 
     /** Why the table cannot be settled. */
@@ -119,7 +124,7 @@ final class Hints {
             OfferTerms terms = table.terms(table.lines().get(plan.culprit()).offer());
             lines.add((terms.kind() != OfferTerms.Kind.SELL ? terms.offer().getResult() : terms.itemsA() > 0 ? terms.offer().getCostA() : terms.offer().getCostB()).getHoverName());
         }
-        lines.add(bad(plan.reason() == TradeReason.LOCKED ? table.info(table.lines().get(plan.culprit()).offer()).lock().orElse(plan.reason().message()) : plan.reason().message()));
+        lines.add(bad(plan.reason() == TradeReason.LOCKED ? table.info(table.lines().get(plan.culprit()).offer()).lock().orElse(message(table, plan.reason())) : message(table, plan.reason())));
         return lines;
     }
 

@@ -5,6 +5,7 @@ import com.drehverschluss.tradescope.server.MerchantSession;
 import com.drehverschluss.tradescope.server.Reroll;
 import com.drehverschluss.tradescope.server.TradeExecutor;
 import com.drehverschluss.tradescope.server.TraderEditing;
+import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import com.drehverschluss.tradescope.trader.EditorFiles.Kind;
 import net.minecraft.server.level.ServerPlayer;
@@ -13,7 +14,7 @@ import net.minecraft.world.inventory.MerchantMenu;
 /** Requests of the clients, handled on the server thread one after the other. Every request gets an answer. */
 public final class TradeNetwork {
     /** Raise it when a packet changes. */
-    public static final String VERSION = "7";
+    public static final String VERSION = "8";
 
     private TradeNetwork() {}
 
@@ -38,6 +39,7 @@ public final class TradeNetwork {
 
     /** A merchant menu just opened: prices, their reasons and whether rolling new offers is allowed. */
     public static void onOpened(ServerPlayer player, MerchantMenu menu) {
+        if (menu instanceof StallMenu) return; // it sends its own goods
         MerchantSession.opened(player, menu);
         answer(player, menu.containerId, TradeReason.OK);
     }
@@ -48,7 +50,7 @@ public final class TradeNetwork {
      */
     public static void onClosed(ServerPlayer player, MerchantMenu menu) {
         TraderEditing.closed(menu);
-        if (MerchantSession.closed(menu)) player.inventoryMenu.sendAllDataToRemote();
+        if (MerchantSession.closed(menu) || menu instanceof StallMenu stall && stall.revision() > 0) player.inventoryMenu.sendAllDataToRemote();
     }
 
     /** Something about the offers has changed without a request of the player. */

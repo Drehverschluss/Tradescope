@@ -1,0 +1,177 @@
+package com.drehverschluss.tradescope.test;
+
+import com.drehverschluss.tradescope.stall.StallData;
+import com.drehverschluss.tradescope.stall.StallEntity;
+import com.drehverschluss.tradescope.stall.StallList;
+import com.drehverschluss.tradescope.stall.StallShop;
+import com.drehverschluss.tradescope.stall.Stalls;
+import java.util.List;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.AABB;
+
+/**
+ * A dedicated server with two real clients at one stall: Dev1 owns it, Dev2 trades there. In every single tick it counts what both own together with everything in the
+ * stall. At the end it dies in the tick of a trade and starts again.
+ */
+final class StallWireServer {
+    /** Here, because a server must not load the class of the clients. In milliseconds, for each direction. */
+    static final int[] DELAYS = {100, 1000};
+    static final BlockPos MAIN = new BlockPos(0, -60, 3);
+    private static final String CRASHED = "crashed", EXPECTED = "expected";
+    private static final Script SCRIPT = new Script();
+    private static MinecraftServer server;
+    private static Ledger before;
+    private static boolean started;
+    private static int counted, revision;
+    private static String wrong;
+
+    private StallWireServer() {}
+
+    static void tick(MinecraftServer running) {
+        server = running;
+        if (!started) {
+            started = true;
+            Wire.write("up", "");
+            if (Wire.has(CRASHED)) afterTheCrash();
+            else script();
+        }
+        if (before != null && both()) {
+            String difference = Ledger.compare(before, everything(), List.of(), null);
+            counted++;
+            if (difference != null && wrong == null) wrong = difference;
+        }
+        SCRIPT.run();
+    }
+
+    private static ServerPlayer player(String name) {
+        return server.getPlayerList().getPlayerByName(name);
+    }
+
+    private static boolean both() {
+        return player("Dev1") != null && player("Dev2") != null && player("Dev1").tickCount > 20 && player("Dev2").tickCount > 20;
+    }
+
+    static StallEntity stall() {
+        for (BlockPos pos : BlockPos.betweenClosed(MAIN.offset(-3, 0, -3), MAIN.offset(3, 0, 3))) if (server.overworld().getBlockEntity(pos) instanceof StallEntity stall) return stall;
+        return null;
+    }
+
+    private static Ledger everything() {
+        Ledger ledger = Ledger.of(player("Dev1"));
+        ServerPlayer customer = player("Dev2");
+        for (int i = 0; i < 41; i++) ledger.add(customer.getInventory().getItem(i), 1);
+        ledger.add(customer.containerMenu.getCarried(), 1);
+        StallShop shop = stall().shop();
+        for (StallShop.Row row : shop.rows()) for (ItemStack stack : row.held()) ledger.add(stack, 1);
+        for (ItemStack stack : shop.earnings()) ledger.add(stack, 1);
+        for (ItemEntity entity : server.overworld().getEntitiesOfClass(ItemEntity.class, new AABB(MAIN).inflate(30))) ledger.add(entity.getItem(), 1);
+        return ledger;
+    }
+
+    /** Without the numbers of Java objects, they are others after every start. */
+    private static String text() {
+        return (everything() + " " + everything().money()).replaceAll("@[0-9a-f]+", "");
+    }
+
+    private static void script() {
+        SCRIPT.step("two clients", 240_000, () -> {}, StallWireServer::both);
+        SCRIPT.act("a stall and items", () -> {
+            ServerPlayer owner = player("Dev1"), customer = player("Dev2");
+            for (ServerPlayer player : List.of(owner, customer)) {
+                player.setGameMode(GameType.SURVIVAL);
+                player.setInvulnerable(true);
+                player.getInventory().clearContent();
+            }
+            owner.teleportTo(server.overworld(), -0.7, -60, 0.8, 0, 10);
+            customer.teleportTo(server.overworld(), 1.7, -60, 0.8, 0, 10);
+            Stalls.place(server.overworld(), MAIN, Direction.NORTH, StallData.NEW.withTier(3).withOwner(owner.getGameProfile()));
+            var a = owner.getInventory();
+            var b = customer.getInventory();
+            a.setItem(9, new ItemStack(Items.IRON_INGOT, 64));
+            a.setItem(10, new ItemStack(Items.GOLD_INGOT, 30));
+            a.setItem(11, new ItemStack(Items.EMERALD, 40));
+            a.setItem(12, new ItemStack(Items.BREAD, 64));
+            a.setItem(13, Deals.box(new ItemStack(Items.DIAMOND, 3)));
+            a.setItem(14, new ItemStack(Items.WHEAT, 5));
+            b.setItem(9, new ItemStack(Items.GOLD_INGOT, 64));
+            b.setItem(10, new ItemStack(Items.EMERALD, 64));
+            b.setItem(11, new ItemStack(Items.WHEAT, 64));
+            before = everything();
+            Wire.write("go", "");
+        });
+        SCRIPT.step("the owner has laid in goods", 120_000, () -> {}, () -> Wire.has("goods_Dev1"));
+        for (int delay : DELAYS) {
+            SCRIPT.step("round " + delay, 200_000, () -> {}, () -> Wire.has("end" + delay + "_Dev1") && Wire.has("end" + delay + "_Dev2"));
+            SCRIPT.act("counted", () -> SCRIPT.check(delay + " ms: counted in " + counted + " ticks, " + (wrong == null ? "nothing made or lost" : wrong), wrong == null && counted > 100));
+        }
+        SCRIPT.act("trades", () -> SCRIPT.check("Dev2 has really traded: " + stall().progress(), stall().progress().experience() > 70));
+        for (String name : List.of("Dev1", "Dev2")) {
+            SCRIPT.step(name + " says what it shows", 60_000, () -> {}, () -> Wire.has("inventory_" + name));
+            SCRIPT.act("same", () -> SCRIPT.same(name + " shows what the server has", Wire.read("inventory_" + name), WireServer.inventory(player(name))));
+        }
+        // The customer trades and is gone in the same moment.
+        SCRIPT.act("goods for the rest", () -> {
+            StallShop shop = stall().shop();
+            for (StallShop.Row row : List.copyOf(shop.rows())) Mods.call(shop, "hold", row, List.of());
+            for (StallShop.Row row : List.copyOf(shop.rows())) Mods.call(shop, "remove", row);
+            Mods.call(shop, "setEarnings", List.of());
+            Mods.call(shop, "add", false, new ItemStack(Items.IRON_INGOT), 1, List.of(new ItemStack(Items.EMERALD, 1)), List.of(new ItemStack(Items.IRON_INGOT, 64)));
+            player("Dev2").getInventory().clearContent();
+            player("Dev2").getInventory().setItem(9, new ItemStack(Items.EMERALD, 50));
+            before = everything();
+            wrong = null;
+            Wire.write("cut", "");
+        });
+        SCRIPT.step("the connection breaks", 120_000, () -> {}, () -> player("Dev2") == null);
+        SCRIPT.step("and comes back", 120_000, () -> {}, () -> Wire.has("back_Dev2") && both());
+        SCRIPT.pause(30);
+        SCRIPT.act("counted", () -> SCRIPT.check("connection lost right after a trade, " + stall().shop().earnings() + ", " + (wrong == null ? "nothing made or lost" : wrong), wrong == null && Ledger.compare(before, everything(), List.of(), null) == null));
+        // The server dies in the tick of a trade: everything is as it was saved the last time, on both sides.
+        SCRIPT.act("save", () -> {
+            server.saveEverything(true, true, true);
+            Wire.write(EXPECTED, text());
+            revision = stall().version();
+            Wire.write("last", "");
+        });
+        SCRIPT.step("a last trade, then the server dies", 90_000, () -> {}, () -> {
+            if (stall().version() == revision) return false;
+            Wire.write(CRASHED, SCRIPT.checks + " " + SCRIPT.failures);
+            TestMod.LOG.info("[INFO] the server dies in the tick of the trade");
+            TestMod.LOG.info("[RESULT] server with a stall before the crash: {} checks, {} failures", SCRIPT.checks, SCRIPT.failures);
+            Wire.remove("up");
+            Runtime.getRuntime().halt(0); // the second run reports what went wrong here: without it both clients would wait for a server that never comes back
+            return true;
+        });
+    }
+
+    private static void afterTheCrash() {
+        SCRIPT.failures += Integer.parseInt(Wire.read(CRASHED).split(" ")[1]);
+        SCRIPT.act("somebody who is offline", () -> {
+            UUID id = server.getProfileCache().get("Dev1").orElseThrow().getId();
+            for (String command : List.of("tradescope stalls add Dev1 2", "tradescope stalls get Dev1")) server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command);
+            SCRIPT.same("stalls for somebody who is offline", StallList.most(server, id), 5);
+        });
+        SCRIPT.step("two clients", 240_000, () -> {}, StallWireServer::both);
+        SCRIPT.act("count", () -> {
+            SCRIPT.same("everything after the crash", text(), Wire.read(EXPECTED));
+            before = everything();
+            StallList list = StallList.of(server);
+            SCRIPT.same("the owner still sells at one stall", list.count(server, player("Dev1").getUUID()), 1);
+            SCRIPT.check("owner and level are still there: " + stall().look().data(), stall().look().data().isOwner(player("Dev1").getUUID()) && stall().progress().experience() > 70);
+            Wire.write("again", "");
+        });
+        SCRIPT.step("a trade after the restart", 90_000, () -> revision = stall().version(), () -> Wire.has("traded_Dev2"));
+        SCRIPT.act("count", () -> SCRIPT.check("a trade after the restart: " + (wrong == null ? "nothing made or lost" : wrong), wrong == null && !stall().shop().earnings().isEmpty()));
+        SCRIPT.act("end", () -> { Wire.write("done", ""); TestMod.LOG.info("[RESULT] server with a stall after the crash: {} checks, {} failures", SCRIPT.checks, SCRIPT.failures); });
+        SCRIPT.pause(60);
+        SCRIPT.act("stop", () -> Runtime.getRuntime().halt(SCRIPT.failures == 0 ? 0 : 1));
+    }
+}

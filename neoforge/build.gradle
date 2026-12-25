@@ -45,7 +45,7 @@ neoForge {
             gameDirectory = rootProject.file('run/tests/' + (project.findProperty('tradescope.folder') ?: 'gametest'))
             systemProperty 'neoforge.enabledGameTestNamespaces', 'tradescope_tests'
             // Repeat one random sequence: -Ptradescope.seed=<seed> -Ptradescope.sequences=1
-            ['tradescope.seed', 'tradescope.sequences', 'tradescope.only'].each { if (project.hasProperty(it)) systemProperty it, project.property(it) }
+            ['tradescope.seed', 'tradescope.sequences', 'tradescope.only', 'tradescope.pickup'].each { if (project.hasProperty(it)) systemProperty it, project.property(it) }
         }
         // The tests that need a real client, see tradeTests below. A small game window opens and closes by itself.
         // -Ptradescope.only=saving,looks takes some parts of testEditor (testWindow: items, clicks, keys, styles, mods, files, slow), with -Ptradescope.folder and -Ptradescope.window=2 beside others.
@@ -61,6 +61,8 @@ neoForge {
         testEditor { testClient(it, 'editor', 'editor'); if (!project.hasProperty('tradescope.window')) systemProperty 'tradescope.window', '1' }
         // Trading with another player: trade, still, chat, clicks, mods
         testSwap { testClient(it, 'swap', 'swap'); if (!project.hasProperty('tradescope.window')) systemProperty 'tradescope.window', '3' }
+        // Market stalls: owner, setup, customer, clicks
+        testStall { testClient(it, 'stall', 'stall') }
         // The editor with a list of all items beside it, needs one of: -PtestMods=jei,mezz_config   -PtestMods=architectury -PextraMods=test-rei
         // -PtestMods=none -PextraMods=test-emi   -PtestMods=jei,mezz_config -PextraMods=test-emi
         testLists { testClient(it, 'lists', 'lists') }
@@ -92,6 +94,25 @@ neoForge {
                 programArguments.addAll('--username', "Dev${number}", '--width', '940', '--height', '480')
             }
         }
+        // Two real clients at a market stall on a dedicated server, which dies in the middle and starts again, see stallWire below.
+        ['testStallServer', 'testStallServerAgain'].each { name ->
+            create(name) {
+                server()
+                gameDirectory = rootProject.file('run/tests/stallserver')
+                systemProperty 'tradescope.test', 'stallserver'
+                programArgument '--nogui'
+            }
+        }
+        [1, 2].each { number ->
+            create("testStallClient${number}") {
+                client()
+                gameDirectory = rootProject.file("run/tests/stallclient${number}")
+                systemProperty 'tradescope.test', 'stallwire'
+                systemProperty 'tradescope.window', "${number + 1}"
+                programArguments.addAll('--username', "Dev${number}", '--width', '940', '--height', '480')
+            }
+        }
+        [testStallServer, testStallServerAgain, testStallClient1, testStallClient2].each { it.systemProperty 'tradescope.notes', rootProject.file('run/tests/stallnotes').absolutePath }
         [testSwapServer, testSwapClient1, testSwapClient2].each { it.systemProperty 'tradescope.notes', rootProject.file('run/tests/swapnotes').absolutePath }
 
         configureEach {
@@ -174,8 +195,8 @@ version = "${mod_version}+${minecraft_version}"
 def prepareTestServer = tasks.register('prepareTestServer') {
     def folder = rootProject.file('run/tests'), eula = rootProject.file('run/eula.txt')
     doLast {
-        ['notes', 'swapnotes'].each { new File(folder, it).deleteDir() }
-        [server: 25599, swapserver: 25598].each { name, port ->
+        ['notes', 'swapnotes', 'stallnotes'].each { new File(folder, it).deleteDir() }
+        [server: 25599, swapserver: 25598, stallserver: 25597].each { name, port ->
             def home = new File(folder, name)
             new File(home, 'world').deleteDir()
             home.mkdirs()
@@ -199,7 +220,7 @@ view-distance=4
 tasks.register('tradeTests') {
     group = 'verification'
     description = 'Runs all tests against made and lost items.'
-    dependsOn 'runGameTestServer', 'runTestWindow', 'runTestEditor', 'runTestSwap', 'runTestServer', 'runTestServerAgain', 'runTestWireClient'
+    dependsOn 'runGameTestServer', 'runTestWindow', 'runTestEditor', 'runTestSwap', 'runTestStall', 'runTestServer', 'runTestServerAgain', 'runTestWireClient'
 }
 // ./gradlew :neoforge:swapWire --parallel               two real clients on a dedicated server
 tasks.register('swapWire') {
@@ -207,7 +228,15 @@ tasks.register('swapWire') {
     description = 'Two real clients trade with each other over a slow connection.'
     dependsOn 'runTestSwapServer', 'runTestSwapClient1', 'runTestSwapClient2'
 }
+// ./gradlew :neoforge:stallWire --parallel              two real clients at a market stall on a dedicated server that dies and starts again
+tasks.register('stallWire') {
+    group = 'verification'
+    description = 'Two real clients at a market stall over a slow connection, and a server that dies in the middle of a trade.'
+    dependsOn 'runTestStallServerAgain', 'runTestStallClient1', 'runTestStallClient2'
+}
 afterEvaluate {
+    ['runTestStallServer', 'runTestStallClient1', 'runTestStallClient2'].each { name -> tasks.named(name) { dependsOn prepareTestServer } }
+    tasks.named('runTestStallServerAgain') { dependsOn 'runTestStallServer' }
     ['runTestSwapServer', 'runTestSwapClient1', 'runTestSwapClient2'].each { name -> tasks.named(name) { dependsOn prepareTestServer } }
     tasks.named('runTestServer') { dependsOn prepareTestServer }
     tasks.named('runTestWireClient') { dependsOn prepareTestServer }

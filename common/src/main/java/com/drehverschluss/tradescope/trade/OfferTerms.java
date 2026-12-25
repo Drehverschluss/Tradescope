@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.trade;
 
+import java.util.List;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.trading.MerchantOffer;
 
@@ -11,8 +12,9 @@ import net.minecraft.world.item.trading.MerchantOffer;
  * @param itemsA  items of the first cost per bundle that come from chosen slots, 0 if it is paid with money
  * @param itemsB  the same for the second cost
  * @param balance emeralds per bundle, negative if the player pays
+ * @param goods   items the player gets for one bundle, empty if it is only money
  */
-public record OfferTerms(MerchantOffer offer, Kind kind, int bundle, int itemsA, int itemsB, Fraction balance) {
+public record OfferTerms(MerchantOffer offer, Kind kind, int bundle, int itemsA, int itemsB, Fraction balance, List<ItemStack> goods) {
     public enum Kind {
         /** Money for goods. */
         BUY,
@@ -25,6 +27,7 @@ public record OfferTerms(MerchantOffer offer, Kind kind, int bundle, int itemsA,
     }
 
     public static OfferTerms of(Currency currency, MerchantOffer offer) {
+        if (offer instanceof ExactOffer exact) return of(currency, exact);
         ItemStack costA = offer.getCostA(), costB = offer.getCostB(), result = offer.getResult();
         boolean moneyA = currency.isMoney(costA), moneyB = currency.isMoney(costB), pays = currency.isMoney(result);
         if (pays && moneyA && (moneyB || costB.isEmpty())) moneyA = moneyB = pays = false;
@@ -37,7 +40,32 @@ public record OfferTerms(MerchantOffer offer, Kind kind, int bundle, int itemsA,
 
         Kind kind = pays ? Kind.SELL : !moneyA && !moneyB ? Kind.BARTER : itemsA + itemsB > 0 ? Kind.BUY_WITH_ITEM : Kind.BUY;
         int bundle = !pays ? result.getCount() : itemsA > 0 ? itemsA : itemsB;
-        return new OfferTerms(offer, kind, Math.max(1, bundle), itemsA, itemsB, balance);
+        return new OfferTerms(offer, kind, Math.max(1, bundle), itemsA, itemsB, balance, pays ? List.of() : List.of(result));
+    }
+
+    /** At the stall of a player it is clear which side is which: what the stall wants never counts as money, and it may pay with two things. */
+    private static OfferTerms of(Currency currency, ExactOffer offer) {
+        Fraction balance = Fraction.ZERO;
+        if (offer.isWanted()) {
+            for (ItemStack pay : offer.results()) balance = balance.plus(currency.worth(pay));
+            int items = offer.getCostA().getCount();
+            return new OfferTerms(offer, Kind.SELL, Math.max(1, items), items, 0, balance, offer.results().stream().filter(pay -> !currency.isMoney(pay)).toList());
+        }
+        ItemStack costA = offer.getCostA(), costB = offer.getCostB();
+        int itemsA = currency.isMoney(costA) ? 0 : costA.getCount(), itemsB = currency.isMoney(costB) ? 0 : costB.getCount();
+        balance = balance.minus(currency.worth(costA)).minus(currency.worth(costB));
+        Kind kind = balance.signum() == 0 ? Kind.BARTER : itemsA + itemsB > 0 ? Kind.BUY_WITH_ITEM : Kind.BUY;
+        return new OfferTerms(offer, kind, Math.max(1, offer.getResult().getCount()), itemsA, itemsB, balance, offer.results());
+    }
+
+    /** The goods of one bundle as they are handed out. */
+    List<ItemStack> handedOut() {
+        return goods.isEmpty() || offer instanceof ExactOffer ? goods : List.of(offer.assemble());
+    }
+
+    /** Only the very same item with the same data will do. */
+    boolean isExact() {
+        return offer instanceof ExactOffer;
     }
 
     /** Does the offer take this item for its first (or second) cost? The offer decides itself, some mods have their own rules. */

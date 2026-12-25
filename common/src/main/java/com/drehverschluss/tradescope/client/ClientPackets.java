@@ -3,6 +3,9 @@ package com.drehverschluss.tradescope.client;
 import com.drehverschluss.tradescope.network.EditorAnswer;
 import com.drehverschluss.tradescope.network.SomebodyWaits;
 import com.drehverschluss.tradescope.network.TraderState;
+import com.drehverschluss.tradescope.network.stall.StallGoods;
+import com.drehverschluss.tradescope.network.stall.StallItem;
+import com.drehverschluss.tradescope.network.stall.StallView;
 import com.drehverschluss.tradescope.network.swap.SwapEnded;
 import com.drehverschluss.tradescope.network.swap.SwapInventory;
 import com.drehverschluss.tradescope.network.swap.SwapOpened;
@@ -18,6 +21,9 @@ public final class ClientPackets {
         switch (packet) {
             case TraderState state -> ClientTrading.receive(state);
             case EditorAnswer answer -> ClientEditing.receive(answer);
+            case StallItem item -> ClientStall.receive(item);
+            case StallGoods goods -> ClientStall.receive(goods);
+            case StallView view -> ClientStall.receive(view);
             case SomebodyWaits waiting -> ClientSwap.receive(waiting);
             case SwapOpened opened -> ClientSwap.receive(opened);
             case SwapView view -> ClientSwap.receive(view);

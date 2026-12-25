@@ -1,7 +1,10 @@
 package com.drehverschluss.tradescope.platform;
 
 import com.drehverschluss.tradescope.platform.services.IPlatformHelper;
+import com.drehverschluss.tradescope.stall.NeoForgeStalls;
 import java.nio.file.Path;
+import java.util.UUID;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.neoforged.fml.ModList;
@@ -28,6 +31,11 @@ public class NeoForgePlatformHelper implements IPlatformHelper {
     @Override
     public boolean isMachine(Player player) {
         return player instanceof FakePlayer;
+    }
+
+    @Override
+    public int mostStalls(MinecraftServer server, UUID player) {
+        return NeoForgeStalls.mostStalls(server, player);
     }
 
     @Override

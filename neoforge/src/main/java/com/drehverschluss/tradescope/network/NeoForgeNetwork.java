@@ -1,5 +1,13 @@
 package com.drehverschluss.tradescope.network;
 
+import com.drehverschluss.tradescope.network.stall.StallGoods;
+import com.drehverschluss.tradescope.network.stall.StallItem;
+import com.drehverschluss.tradescope.network.stall.StallNetwork;
+import com.drehverschluss.tradescope.network.stall.StallRequest;
+import com.drehverschluss.tradescope.network.stall.StallSave;
+import com.drehverschluss.tradescope.network.stall.StallTrade;
+import com.drehverschluss.tradescope.network.stall.StallView;
+import com.drehverschluss.tradescope.network.stall.StallWriting;
 import com.drehverschluss.tradescope.network.swap.SwapChoice;
 import com.drehverschluss.tradescope.network.swap.SwapConfirm;
 import com.drehverschluss.tradescope.network.swap.SwapEnded;
@@ -41,7 +49,15 @@ public final class NeoForgeNetwork {
         toClient(registrar, TraderState.TYPE, TraderState.STREAM_CODEC);
         toClient(registrar, EditorAnswer.TYPE, EditorAnswer.STREAM_CODEC);
         toClient(registrar, SomebodyWaits.TYPE, SomebodyWaits.STREAM_CODEC);
+        // market stalls
         toServer(registrar, StallTurn.TYPE, StallTurn.STREAM_CODEC.cast(), StallTurn::receive);
+        toServer(registrar, StallTrade.TYPE, StallTrade.STREAM_CODEC, StallNetwork::onTrade);
+        toServer(registrar, StallRequest.TYPE, StallRequest.STREAM_CODEC, StallNetwork::onRequest);
+        toServer(registrar, StallSave.TYPE, StallSave.STREAM_CODEC, StallNetwork::onSave);
+        toServer(registrar, StallWriting.TYPE, StallWriting.STREAM_CODEC, StallNetwork::onWriting);
+        toClient(registrar, StallItem.TYPE, StallItem.STREAM_CODEC);
+        toClient(registrar, StallGoods.TYPE, StallGoods.STREAM_CODEC);
+        toClient(registrar, StallView.TYPE, StallView.STREAM_CODEC);
         // trading between players
         toServer(registrar, SwapOffer.TYPE, SwapOffer.STREAM_CODEC, Swaps::onOffer);
         toServer(registrar, SwapConfirm.TYPE, SwapConfirm.STREAM_CODEC, Swaps::onConfirm);

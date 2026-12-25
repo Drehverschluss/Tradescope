@@ -2,7 +2,9 @@ package com.drehverschluss.tradescope.client.style;
 
 import com.drehverschluss.tradescope.Constants;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -29,11 +31,19 @@ public record Style(ResourceLocation id, Component name, @Nullable Component des
      * @param hotbar the higher window that shows the hotbar as well, null if the style has none: then the hotbar is not shown
      * @param editorHotbar the same for the editor
      * @param players the window for trading with another player, with eight rows for the chat; null if the style has none: then the vanilla style is used
+     * @param stalls the pages of the window for the own market stall, by the names in {@link #STALL_PAGES}; without all of them the vanilla style is used
      * @param linear smooth it when it is scaled (paintings), or keep hard pixels (pixel art)
      * @param margin how far the picture extends beyond the window on every side
      */
     public record Picture(ResourceLocation texture, @Nullable ResourceLocation editor, @Nullable ResourceLocation hotbar, @Nullable ResourceLocation editorHotbar,
-                          @Nullable ResourceLocation players, boolean linear, int margin) {}
+                          @Nullable ResourceLocation players, Map<String, ResourceLocation> stalls, boolean linear, int margin) {
+        public boolean hasStalls() {
+            return stalls.keySet().containsAll(STALL_PAGES);
+        }
+    }
+
+    /** Keys in a style file: every page without and with the hotbar. */
+    public static final List<String> STALL_PAGES = List.of("stall_empty", "stall_empty_hotbar", "stall_sell", "stall_sell_hotbar", "stall_setup", "stall_setup_hotbar");
 
     /** Down is positive. The headings are those above the list, the table and the inventory. */
     public record Offsets(int headings, int search) {
@@ -42,7 +52,7 @@ public record Style(ResourceLocation id, Component name, @Nullable Component des
 
     /** Used if not even the file of the vanilla style can be read. Its values also fill the gaps in other style files. */
     static final Style VANILLA = new Style(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "vanilla"), Component.translatable("tradescope.style.vanilla"), null, 10,
-        new Picture(own("background"), own("editor"), own("hotbar"), own("editor_hotbar"), own("players"), false, 0), false, Offsets.NONE, StyleSprite.withDefaults(Map.of()), Map.of());
+        new Picture(own("background"), own("editor"), own("hotbar"), own("editor_hotbar"), own("players"), STALL_PAGES.stream().collect(Collectors.toMap(page -> page, Style::own)), false, 0), false, Offsets.NONE, StyleSprite.withDefaults(Map.of()), Map.of());
 
     public Style {
         Map<StyleColor, Integer> allColors = new EnumMap<>(StyleColor.class);

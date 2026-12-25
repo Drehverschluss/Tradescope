@@ -332,6 +332,11 @@ public final class Swaps {
         SETTINGS.remove(player.getUUID());
     }
 
+    /** Is the window for trading with another player open? */
+    public static boolean isTrading(ServerPlayer player) {
+        return RUNNING.containsKey(player.getUUID());
+    }
+
     public static void tick() {
         now++;
         List.copyOf(REQUESTS.values()).forEach(Swaps::look);

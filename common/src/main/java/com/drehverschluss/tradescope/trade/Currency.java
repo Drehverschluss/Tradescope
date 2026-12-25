@@ -21,11 +21,15 @@ public final class Currency {
      */
     public record Coin(Item item, long value, boolean change) {}
 
+    private static final Map<Item, Integer> EMERALD_PRICES = Map.of(Items.EMERALD, 1, Items.EMERALD_BLOCK, 9);
+
     /** Emeralds and emerald blocks, change in single emeralds like vanilla. */
     public static final Currency EMERALDS = new Currency(1, List.of(new Coin(Items.EMERALD, 1, true), new Coin(Items.EMERALD_BLOCK, 9, false)));
 
-    private static final Map<Item, Integer> EMERALD_PRICES = Map.of(Items.EMERALD, 1, Items.EMERALD_BLOCK, 9);
+    /** For the stalls of players: an emerald is an emerald. A block is an item like every other one, so nothing is ever changed into something else. */
+    public static final Currency STALL = new Currency(1, List.of(new Coin(Items.EMERALD, 1, true)), Map.of(Items.EMERALD, 1));
 
+    private final Map<Item, Integer> prices;
     private final long emeraldValue;
     /** Highest value first. */
     private final List<Coin> coins;
@@ -33,7 +37,13 @@ public final class Currency {
     private final long step;
 
     public Currency(long emeraldValue, List<Coin> coins) {
+        this(emeraldValue, coins, EMERALD_PRICES);
+    }
+
+    /** @param prices what the offers ask for and how many emeralds that is */
+    private Currency(long emeraldValue, List<Coin> coins, Map<Item, Integer> prices) {
         this.emeraldValue = emeraldValue;
+        this.prices = prices;
         this.coins = coins.stream().sorted(Comparator.comparingLong(Coin::value).reversed()).toList();
         this.step = coins.stream().filter(Coin::change).mapToLong(Coin::value).min().orElse(0);
         if (emeraldValue <= 0 || step <= 0) throw new IllegalArgumentException("A currency needs an emerald value and at least one coin for change");
@@ -62,7 +72,7 @@ public final class Currency {
     public Fraction worth(ItemStack inOffer) {
         if (inOffer.isEmpty() || !inOffer.getComponentsPatch().isEmpty()) return Fraction.ZERO;
         for (Coin coin : coins) if (is(inOffer, coin.item())) return inEmeralds(coin.value()).times(inOffer.getCount());
-        return Fraction.of(EMERALD_PRICES.getOrDefault(inOffer.getItem(), 0)).times(inOffer.getCount());
+        return Fraction.of(prices.getOrDefault(inOffer.getItem(), 0)).times(inOffer.getCount());
     }
 
     private Fraction inEmeralds(long units) {
@@ -113,7 +123,7 @@ public final class Currency {
      *
      * @param promised how many of a coin the offers themselves pay out, for coins that are not used as change
      */
-    boolean give(InventoryDraft slots, Fraction emeralds, Map<Item, Long> promised) {
+    public boolean give(InventoryDraft slots, Fraction emeralds, Map<Item, Long> promised) {
         return give(slots, emeralds.times(emeraldValue).floor(), promised);
     }
 

@@ -18,6 +18,9 @@ public enum StyleSprite {
     BUTTON_DISABLED("widget/button_disabled"),
     SEARCH("widget/text_field"),
     SEARCH_FOCUSED("widget/text_field_highlighted"),
+    /** The larger fields for the text above a market stall, 100 x 16 pixels; without them those of the search are used. */
+    TEXT_FIELD("widget/text_field"),
+    TEXT_FIELD_FOCUSED("widget/text_field_highlighted"),
     SCROLLER("container/villager/scroller"),
     SCROLLER_DISABLED("container/villager/scroller_disabled"),
     EXPERIENCE_BACKGROUND("container/villager/experience_bar_background"),
@@ -45,15 +48,24 @@ public enum StyleSprite {
         return name().toLowerCase(java.util.Locale.ROOT);
     }
 
+    private StyleSprite similar() {
+        return switch (this) {
+            case SLOT_LIST -> SLOT;
+            case TEXT_FIELD -> SEARCH;
+            case TEXT_FIELD_FOCUSED -> SEARCH_FOCUSED;
+            default -> this;
+        };
+    }
+
     /**
-     * Fills the gaps with the vanilla style, or with "slot" of the same style for the list.
+     * Fills the gaps with the vanilla style, or with a similar part of the same style.
      *
      * @param sprites null as a value stands for a part that is not drawn, it is left out of the result
      */
     static Map<StyleSprite, ResourceLocation> withDefaults(Map<StyleSprite, ResourceLocation> sprites) {
         Map<StyleSprite, ResourceLocation> all = new EnumMap<>(StyleSprite.class);
         for (StyleSprite sprite : values()) {
-            StyleSprite from = sprite == SLOT_LIST && !sprites.containsKey(sprite) ? SLOT : sprite;
+            StyleSprite from = sprites.containsKey(sprite) ? sprite : sprite.similar();
             ResourceLocation location = sprites.containsKey(from) ? sprites.get(from) : from.vanilla;
             if (location != null) all.put(sprite, location);
         }

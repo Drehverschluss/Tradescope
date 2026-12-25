@@ -47,13 +47,27 @@ final class SwapClientTests {
         use(script);
         s.pause(60);
         Map<String, Runnable> parts = new LinkedHashMap<>();
-        parts.put("trade", () -> { theWholeWay(); gift(); hiddenInventory(); });
+        parts.put("trade", () -> { theWholeWay(); gift(); hiddenInventory(); half(); });
         parts.put("still", () -> { restless(); tight(); });
         parts.put("chat", () -> { writing(); reading(); noTrace(); });
         parts.put("clicks", SwapClientTests::everyClick);
         parts.put("mods", () -> { reachable(); mods(); endings(); });
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
         parts.forEach((name, part) -> { if (only.stream().anyMatch(name::startsWith)) part.run(); });
+    }
+
+    /** A right click offers half of a stack, another one half of the rest. */
+    private static void half() {
+        open();
+        clickAt(own(9), 1);
+        s.pause(10);
+        see("half of 40 iron", () -> places(true), "[20 minecraft:iron_ingot]");
+        clickAt(own(15), 1);
+        s.pause(10);
+        see("three of five pearls", () -> places(true), "[20 minecraft:iron_ingot, 3 minecraft:ender_pearl]");
+        clickAt(own(9), 1);
+        s.pause(10);
+        see("half of the rest", () -> places(true), "[30 minecraft:iron_ingot, 3 minecraft:ender_pearl]");
     }
 
     // ---------------------------------------------------------------- helpers
@@ -558,7 +572,12 @@ final class SwapClientTests {
             int[] state = new int[1];
             s.act("remember", () -> { old[0] = slots(); state[0] = swap().view().state(); });
             clickAt(own(22), 2);
+            long[] since = new long[1];
             waitFor("sorted", () -> !slots().equals(old[0]));
+            s.act("clock", () -> since[0] = System.nanoTime());
+            // The server says it at its next look, a few ticks later. If it never does, this step fails.
+            waitFor("told the new slots", () -> swap().own().stream().allMatch(use -> ItemStack.isSameItem(MC.player.getInventory().getItem(use.slot()), use.item())));
+            s.act("clock", () -> TestMod.LOG.info("[INFO] new slots after {} ms", (System.nanoTime() - since[0]) / 1_000_000));
             s.pause(20);
             s.act("sorted", () -> {
                 s.same("the offer follows Inventory Sorter", places(true), "[1 minecraft:emerald, 1 minecraft:cobblestone]");

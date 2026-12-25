@@ -50,7 +50,13 @@ final class RandomTests {
     }
 
     static void register() {
-        TestList.add("i_random_sequences", scene -> new RandomTests(scene).run());
+        TestList.add("i_random_sequences", scene -> {
+            try {
+                new RandomTests(scene).run();
+            } finally {
+                TestList.usualPickup();
+            }
+        });
     }
 
     private void run() {
@@ -59,6 +65,7 @@ final class RandomTests {
         for (int i = 0; i < SEQUENCES; i++) {
             log.clear();
             random = new Random(SEED + i);
+            TestList.pickup(i);
             try {
                 prepare();
                 for (int n = 0; n < STEPS; n++) step();

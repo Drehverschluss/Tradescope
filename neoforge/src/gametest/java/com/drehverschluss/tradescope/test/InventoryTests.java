@@ -72,12 +72,15 @@ final class InventoryTests {
         Bot bot = scene.customer();
         TradeRequest request = bot.request(List.of(line(bot, SELL_WHEAT, 3, use(bot, 9, 60))));
         scene.foreign(new ItemStack(Items.WHEAT, 64), 1);
+        com.drehverschluss.tradescope.config.ServerConfig.LEAVE_ITEMS_ON_GROUND.set(false); // otherwise it stays on the ground, see PickupTests
         scene.step("pick up", () -> {
             ItemEntity entity = new ItemEntity(scene.level, bot.player().getX(), bot.player().getY(), bot.player().getZ(), new ItemStack(Items.WHEAT, 64));
             entity.setNoPickUpDelay();
             scene.level.addFreshEntity(entity);
             entity.playerTouch(bot.player());
+            Scene.check(entity.isRemoved(), "it was not picked up");
         });
+        com.drehverschluss.tradescope.config.ServerConfig.LEAVE_ITEMS_ON_GROUND.set(true);
         scene.expect("trade", bot, request, TradeReason.OK);
     }
 

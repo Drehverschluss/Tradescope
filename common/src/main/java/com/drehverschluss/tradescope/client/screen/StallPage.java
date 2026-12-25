@@ -1,0 +1,79 @@
+package com.drehverschluss.tradescope.client.screen;
+
+import com.drehverschluss.tradescope.client.screen.ItemWindow.ShownItem;
+import com.drehverschluss.tradescope.client.style.Style;
+import com.drehverschluss.tradescope.network.stall.StallView;
+import java.util.List;
+import javax.annotation.Nullable;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+
+/** One page of {@link StallScreen}. All places are relative to the window. It keeps what is not saved yet while another page is shown. */
+abstract class StallPage {
+    final StallScreen window;
+
+    StallPage(StallScreen window) {
+        this.window = window;
+    }
+
+    /** Its background in a style file, without the end for the hotbar. */
+    abstract String picture();
+
+    abstract void init();
+
+    /** Before every frame and every click. */
+    void update() {}
+
+    void tick() {}
+
+    /** The server has dealt with a request. */
+    void answered(StallView view) {}
+
+    boolean isChanged() {
+        return false;
+    }
+
+    void save() {}
+
+    abstract void draw(GuiGraphics graphics, Style style, int headings, int x, int y);
+
+    /** In front of the buttons. */
+    void drawFront(GuiGraphics graphics, Style style, int x, int y) {}
+
+    /** An item at the mouse pointer, in coordinates of the screen. True: there is one, so no tooltip. */
+    boolean drawPointer(GuiGraphics graphics, int mouseX, int mouseY) {
+        return false;
+    }
+
+    /** The item in a place and the upper left corner of the place. */
+    @Nullable
+    ShownItem itemAt(int x, int y) {
+        return null;
+    }
+
+    @Nullable
+    abstract List<Component> hint(int x, int y);
+
+    /** On anything that is no button and no field. */
+    void click(double x, double y, int button) {}
+
+    /** True if the page does something with it. */
+    boolean drag(double x, double y) {
+        return false;
+    }
+
+    void release(double x, double y, int button) {}
+
+    void wheel(double x, double y, double notches) {}
+
+    boolean key(int keyCode, int scanCode, int modifiers) {
+        return false;
+    }
+
+    boolean isWriting() {
+        return false;
+    }
+
+    /** After every click, also on a button. */
+    void clicked() {}
+}

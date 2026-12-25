@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.server;
 
+import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.trade.PriceReason;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import java.util.Map;
@@ -90,7 +91,7 @@ public final class MerchantSession {
 
     /** May this player deal with the merchant of the open menu right now? */
     static TradeReason check(ServerPlayer player, int containerId) {
-        if (!(player.containerMenu instanceof MerchantMenu menu) || menu.containerId != containerId) return TradeReason.MENU_CLOSED;
+        if (!(player.containerMenu instanceof MerchantMenu menu) || menu.containerId != containerId || menu instanceof StallMenu) return TradeReason.MENU_CLOSED;
         if (!player.isAlive() || player.isSpectator()) return TradeReason.PLAYER_UNABLE;
         MerchantSession session = of(player, menu);
         if (!session.isPresent(menu.trader) || !menu.stillValid(player)) return TradeReason.TRADER_GONE;

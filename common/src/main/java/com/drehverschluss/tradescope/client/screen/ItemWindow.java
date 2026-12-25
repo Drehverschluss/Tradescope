@@ -95,7 +95,7 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
     }
 
     final void notice(GuiGraphics graphics) {
-        if (notice != null) graphics.drawCenteredString(font, notice, width / 2, topPos - 12, 0xFFFFFFFF);
+        if (notice != null) graphics.drawCenteredString(font, notice, width / 2, Math.max(1, topPos - 12), 0xFFFFFFFF);
     }
 
     static boolean inside(double x, double y, int left, int top, int width, int height) {

@@ -1,6 +1,8 @@
 package com.drehverschluss.tradescope.platform.services;
 
 import java.nio.file.Path;
+import java.util.UUID;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 
@@ -17,6 +19,9 @@ public interface IPlatformHelper {
 
     /** A machine that only acts like a player. */
     boolean isMachine(Player player);
+
+    /** At how many stalls this player can sell: the permission of the loader, or the setting of the server if there is none. Below 0 without a limit. The player may be offline. */
+    int mostStalls(MinecraftServer server, UUID player);
 
     /** Another mod has forbidden to place something, and the loader puts the old blocks back right now. */
     boolean isUndoing(Level level);

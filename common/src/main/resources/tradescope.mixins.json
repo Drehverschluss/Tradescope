@@ -7,8 +7,11 @@
     "AbstractCandleBlockAccessor",
     "AbstractVillagerAccessor",
     "AbstractVillagerMixin",
+    "CloneCommandsMixin",
     "MerchantContainerMixin",
     "MerchantOfferMixin",
+    "PickedUpMixin",
+    "PlayerMixin",
     "ServerPlayerMixin",
     "VillagerMixin",
     "WanderingTraderMixin"

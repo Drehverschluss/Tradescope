@@ -1,0 +1,118 @@
+package com.drehverschluss.tradescope.stall;
+
+import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.network.stall.StallGoods;
+import com.drehverschluss.tradescope.network.stall.StallTrade;
+import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.stall.StallShop.Row;
+import com.drehverschluss.tradescope.stall.StallShop.Sale;
+import com.drehverschluss.tradescope.trade.Currency;
+import com.drehverschluss.tradescope.trade.SlotUse;
+import com.drehverschluss.tradescope.trade.TradeLine;
+import com.drehverschluss.tradescope.trade.TradePlan;
+import com.drehverschluss.tradescope.trade.TradeReason;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.trading.MerchantOffers;
+
+/** Trades at the stall of another player: everything or nothing, always checked against what really lies in the stall at this moment. */
+public final class StallTrading {
+    /** More than anybody can carry. */
+    private static final int MOST_BUNDLES = Inventory.INVENTORY_SIZE * 99;
+
+    private StallTrading() {}
+
+    /** The rows a customer sees: with a price, and in a place the stall has. */
+    public static List<Row> shown(StallEntity stall) {
+        return stall.shop().rows().stream().limit(stall.places()).filter(row -> !row.price().isEmpty()).toList();
+    }
+
+    public static StallGoods goods(ServerPlayer player, StallMenu menu, TradeReason reason, boolean update) {
+        StallShop shop = menu.stall().shop();
+        List<StallGoods.Shown> rows = new ArrayList<>();
+        for (Row row : shown(menu.stall())) {
+            int uses = uses(shop, row);
+            rows.add(new StallGoods.Shown(row.mark(), row.buys(), row.amount(), row.price().stream().map(ItemStack::copy).toList(), uses, uses == 0 && row.uses() > 0));
+        }
+        return new StallGoods(menu.containerId, menu.revision(), reason, rows, Stalls.isOperator(player), update);
+    }
+
+    /** As often as there are goods and room for what the stall gets. */
+    private static int uses(StallShop shop, Row row) {
+        int fits = 0, tooMany = row.uses() + 1;
+        while (tooMany - fits > 1) {
+            int middle = (fits + tooMany) / 2;
+            if (shop.after(List.of(new Sale(row, middle))) != null) fits = middle;
+            else tooMany = middle;
+        }
+        return fits;
+    }
+
+    /** May this player trade here right now, and does the client know about everything done in this window? */
+    private static TradeReason check(ServerPlayer player, StallTrade request) {
+        if (!(player.containerMenu instanceof StallMenu menu) || menu.containerId != request.containerId()) return TradeReason.MENU_CLOSED;
+        TradeReason reason = Stalls.reason(player, menu.stall());
+        if (reason != TradeReason.OK) return reason;
+        if (menu.stall().seller() == null || !menu.stillValid(player)) return TradeReason.TRADER_GONE;
+        return menu.revision() == request.revision() ? TradeReason.OK : TradeReason.OUTDATED;
+    }
+
+    public static TradeReason execute(ServerPlayer player, StallTrade request) {
+        TradeReason reason = check(player, request);
+        if (!reason.ok()) return reason;
+        StallMenu menu = (StallMenu) player.containerMenu;
+        StallShop shop = menu.stall().shop();
+        Map<Long, Row> open = shown(menu.stall()).stream().collect(Collectors.toMap(Row::mark, Function.identity()));
+        List<Row> rows = new ArrayList<>();
+        for (StallTrade.Line line : request.lines()) {
+            Row row = open.get(line.mark());
+            if (row == null) return TradeReason.OFFERS_CHANGED; // another item, amount or price than the player has seen
+            if (rows.contains(row)) return TradeReason.INVALID_REQUEST;
+            if (line.bundles() < 1) return TradeReason.BAD_AMOUNT;
+            if (line.bundles() > MOST_BUNDLES) return TradeReason.AMOUNT_TOO_LARGE;
+            rows.add(row);
+        }
+
+        Inventory inventory = player.getInventory();
+        MerchantOffers offers = new MerchantOffers();
+        List<TradeLine> lines = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            Row row = rows.get(i);
+            StallTrade.Line line = request.lines().get(i);
+            offers.add(row.offer(row.uses()));
+            List<SlotUse> uses = line.slots().stream().map(use -> new SlotUse(use.slot(), use.count(), ItemStack.EMPTY)).toList();
+            lines.add(TradeLine.of(i, offers.get(i), line.bundles() * row.amount(), uses));
+        }
+        TradePlan plan = TradePlan.create(Currency.STALL, offers, Set.of(), inventory.items, lines);
+        if (!plan.reason().ok()) return plan.reason();
+        List<Sale> sales = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) sales.add(new Sale(rows.get(i), request.lines().get(i).bundles()));
+        StallShop.After after = shop.after(sales);
+        if (after == null) return TradeReason.STALL_FULL;
+
+        // From here on nothing can be refused any more. If another mod fails while the inventory changes, neither side has traded.
+        if (!Moves.write(player, plan.slots())) return TradeReason.STALL_FAILED;
+        shop.settle(after);
+        menu.stall().traded(player);
+        menu.advance();
+        menu.slotsChanged(inventory);
+        menu.broadcastChanges();
+        if (Services.CONFIG.logsStalls()) Constants.LOG.info("{} has traded at the stall of {} at {}: {}", player.getScoreboardName(), menu.stall().look().data().ownerName().getString(), menu.stall().getBlockPos().toShortString(), text(sales));
+        return TradeReason.OK;
+    }
+
+    private static String text(List<Sale> sales) {
+        return sales.stream().map(sale -> {
+            Row row = sale.row();
+            String item = (long) row.amount() * sale.bundles() + " " + row.item().getItem(), price = row.price().stream().map(pay -> (long) pay.getCount() * sale.bundles() + " " + pay.getItem()).collect(Collectors.joining(" + "));
+            return (row.buys() ? "sold " : "bought ") + item + " for " + price;
+        }).collect(Collectors.joining(", "));
+    }
+}

@@ -3,25 +3,29 @@ package com.drehverschluss.tradescope.stall;
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.ChatNotes;
+import com.drehverschluss.tradescope.server.MerchantSession;
 import com.drehverschluss.tradescope.stall.StallTrouble.Reason;
+import com.drehverschluss.tradescope.trade.TradeReason;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
@@ -56,6 +60,9 @@ public final class Stalls {
     public static BiFunction<BlockPos, BlockState, BlockState> burningLamp = (pos, state) -> state;
     /** Parts come and go on purpose right now, so a missing part does not take the others with it. */
     private static boolean working;
+    /** What /clone ... move is taking away right now: it has copied everything already. */
+    @Nullable
+    private static Collection<BlockPos> moving;
     /** How many quarter turns a player has chosen for the stall in the hand. */
     private static final Map<UUID, Integer> TURNS = new ConcurrentHashMap<>();
 
@@ -80,6 +87,45 @@ public final class Stalls {
     /** The owner and operators, never a machine, not even one that uses the name of the owner. */
     public static boolean mayChange(Player player, StallEntity stall) {
         return !Services.PLATFORM.isMachine(player) && (player.hasPermissions(2) || stall.look().data().isOwner(player.getUUID()));
+    }
+
+    /** Somebody with the rights of an operator, never a machine. */
+    static boolean isOperator(Player player) {
+        return !Services.PLATFORM.isMachine(player) && player.hasPermissions(2);
+    }
+
+    /** Whoever looks after the stall in its window: the owner, and operators in creative mode. */
+    public static boolean mayKeep(Player player, StallEntity stall) {
+        return !player.isSpectator() && mayChange(player, stall) && (player.isCreative() || stall.look().data().isOwner(player.getUUID()));
+    }
+
+    /** Can this player do anything with the stall right now? OK, PLAYER_UNABLE, TRADER_GONE or TOO_FAR. */
+    public static TradeReason reason(Player player, StallEntity stall) {
+        if (!player.isAlive() || player.isSpectator() || Services.PLATFORM.isMachine(player)) return TradeReason.PLAYER_UNABLE;
+        // Turned, taken down, replaced or unloaded: the object of this window is not the stall any more.
+        if (stall.isRemoved() || stall.getLevel() != player.level() || stall.getLevel().getBlockEntity(stall.getBlockPos()) != stall) return TradeReason.TRADER_GONE;
+        return StallSpace.room(stall.getBlockPos(), stall.facing()).distanceToSqr(player.position()) < MerchantSession.MAX_DISTANCE * MerchantSession.MAX_DISTANCE ? TradeReason.OK : TradeReason.TOO_FAR;
+    }
+
+    // ---------------------------------------------------------------- opening
+
+    /** A right click on any part. Whoever looks after the stall gets its window, everybody else buys there. */
+    static void click(ServerPlayer player, StallEntity stall) {
+        if (reason(player, stall) != TradeReason.OK) return;
+        StallData data = stall.look().data();
+        // An operator goes through the trade window, like for the editor of merchants. Only a stall without anybody has none.
+        if (data.isOwner(player.getUUID()) || stall.seller() == null && mayKeep(player, stall)) openOwn(player, stall);
+        else if (stall.seller() == null) ChatNotes.tell(player, "stall nobody", Component.translatable("tradescope.stall.nobody_here").withStyle(ChatFormatting.YELLOW));
+        else open(player, new SimpleMenuProvider((id, inventory, who) -> new StallMenu(id, inventory, stall), Component.translatable("tradescope.stall.name", data.ownerName())));
+    }
+
+    static void openOwn(ServerPlayer player, StallEntity stall) {
+        open(player, new SimpleMenuProvider((id, inventory, who) -> new OwnStallMenu(id, inventory, stall), Component.translatable("block.tradescope.market_stall")));
+    }
+
+    /** The goods follow at once and not with the next tick, so the window never shows an empty stall. */
+    private static void open(ServerPlayer player, SimpleMenuProvider menu) {
+        if (player.openMenu(menu).isPresent()) player.containerMenu.broadcastChanges();
     }
 
     // ---------------------------------------------------------------- placing
@@ -134,8 +180,12 @@ public final class Stalls {
         return null;
     }
 
-    /** Server only. The caller has checked the room. */
     public static StallEntity place(Level level, BlockPos main, Direction facing, StallData data) {
+        return place(level, main, facing, data, null);
+    }
+
+    /** Server only. The caller has checked the room. @param progress what the owner has reached with it, null for the start of its level */
+    public static StallEntity place(Level level, BlockPos main, Direction facing, StallData data, @Nullable StallProgress progress) {
         int[] light = StallEntity.light(level, data);
         BlockState state = block.defaultBlockState().setValue(StallBlock.FACING, facing);
         boolean before = working;
@@ -148,6 +198,7 @@ public final class Stalls {
             working = before;
         }
         StallEntity stall = (StallEntity) level.getBlockEntity(main);
+        if (progress != null) stall.setProgress(progress);
         stall.setData(data);
         return stall;
     }
@@ -157,6 +208,13 @@ public final class Stalls {
     /** Server only: turns a standing stall. Everything it keeps comes along, and if there is no room it stays as it is. */
     @Nullable
     public static StallTrouble turn(StallEntity stall, Direction facing) {
+        return turn(stall, facing, turned -> {});
+    }
+
+    /** @param then gets the new main part: the old one is gone, and so are all windows that look at it */
+    @Nullable
+    public static StallTrouble turn(StallEntity stall, Direction facing, Consumer<StallEntity> then) {
+        if (stall.isRemoved()) return new StallTrouble(Reason.GONE, stall.getBlockPos());
         Direction old = stall.facing();
         if (facing == old) return null;
         Level level = stall.getLevel();
@@ -169,14 +227,17 @@ public final class Stalls {
                 if (trouble == null) trouble = found;
                 continue;
             }
-            CompoundTag kept = stall.saveCustomOnly(level.registryAccess());
             StallData data = stall.look().data();
             working = true;
             try {
                 for (int part = 0; part < StallSpace.PARTS; part++) level.removeBlock(front.offset(StallSpace.offset(old, part)), false);
-                StallEntity turned = place(level, main, facing, data);
-                turned.loadCustomOnly(kept, level.registryAccess());
-                turned.setData(data);
+                StallList.forget(stall);
+                StallEntity turned = place(level, main, facing, data, stall.progress());
+                turned.moveFrom(stall);
+                then.accept(turned);
+            } catch (RuntimeException e) { // another mod that listens: whatever happens to the blocks, nothing real gets lost
+                drop(level, front, stall.shop().takeAll());
+                throw e;
             } finally {
                 working = false;
             }
@@ -187,9 +248,17 @@ public final class Stalls {
 
     // ---------------------------------------------------------------- leaving the world
 
+    /** Nobody stands in an item, and never anything of what lies in the stall. */
     public static ItemStack toItem(StallData data) {
         ItemStack stack = new ItemStack(item);
-        stack.set(StallData.COMPONENT, data);
+        stack.set(StallData.COMPONENT, data.withKeeper(StallData.Keeper.NOBODY));
+        return stack;
+    }
+
+    /** With everything the owner has reached. */
+    private static ItemStack toItem(StallEntity stall) {
+        ItemStack stack = toItem(stall.look().data().withTier(stall.progress().tier()));
+        if (!stall.progress().equals(StallProgress.start(stall.progress().tier()))) stack.set(StallProgress.COMPONENT, stall.progress());
         return stack;
     }
 
@@ -207,7 +276,8 @@ public final class Stalls {
         if (slot < 0) return new StallTrouble(Reason.INVENTORY_FULL, main);
         Level level = stall.getLevel();
         Direction facing = stall.facing();
-        ItemStack item = toItem(stall.look().data());
+        ItemStack item = toItem(stall);
+        StallList.forget(stall);
         working = true;
         try {
             for (int part = 0; part < StallSpace.PARTS; part++) level.removeBlock(main.offset(StallSpace.offset(facing, part)), false);
@@ -240,26 +310,48 @@ public final class Stalls {
             Direction facing = state.getValue(StallBlock.FACING);
             BlockPos main = StallSpace.mainOf(pos, facing, state.getValue(StallBlock.PART));
             StallEntity stall = level.getBlockEntity(main) instanceof StallEntity found && found.facing() == facing ? found : null;
-            ItemStack left = stall == null ? ItemStack.EMPTY : toItem(stall.look().data());
+            ItemStack left = stall == null ? ItemStack.EMPTY : toItem(stall);
+            List<ItemStack> content = stall == null ? List.of() : stall.shop().takeAll();
+            if (stall != null) StallList.forget(stall);
             for (int part = 0; part < StallSpace.PARTS; part++) {
                 BlockPos other = main.offset(StallSpace.offset(facing, part));
                 BlockState there = level.getBlockState(other);
                 if (!other.equals(pos) && there.is(block) && there.getValue(StallBlock.FACING) == facing && there.getValue(StallBlock.PART) == part) level.removeBlock(other, false);
             }
-            if (left.isEmpty()) return;
-            // Not like the drop of a block: a server without such drops would swallow the whole stall.
-            ItemEntity dropped = new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 0.25, pos.getZ() + 0.5, left);
-            dropped.setDefaultPickUpDelay();
-            level.addFreshEntity(dropped);
+            if (moving != null && moving.contains(main)) return; // the stall stands at its new place with everything in it
+            drop(level, pos, List.of(left));
+            drop(level, pos, content); // never into the item
         } finally {
             working = false;
+        }
+    }
+
+    /** Around every block /clone ... move takes away. A stall whose main part comes along leaves nothing behind, every other one falls down like always. */
+    public static <T> T whileMoving(Collection<BlockPos> blocks, Supplier<T> action) {
+        Collection<BlockPos> before = moving;
+        moving = blocks;
+        try {
+            return action.get();
+        } finally {
+            moving = before;
+        }
+    }
+
+    /** Not like the drop of a block: a server without such drops would swallow everything. */
+    private static void drop(Level level, BlockPos pos, List<ItemStack> stacks) {
+        for (ItemStack stack : stacks) {
+            if (stack.isEmpty()) continue;
+            ItemEntity dropped = new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 0.25, pos.getZ() + 0.5, stack);
+            dropped.setDefaultPickUpDelay();
+            level.addFreshEntity(dropped);
         }
     }
 
     /** Hitting a stall does nothing. Whoever may take it down reads how, the others read whose it is. */
     public static void tellHitter(ServerPlayer player, StallEntity stall) {
         Component text = Component.translatable("tradescope.stall.trouble.not_yours", stall.look().data().ownerName());
-        if (mayChange(player, stall)) text = Component.translatable("tradescope.stall.how_to_take_down", Component.literal("/" + StallCommand.REMOVE)
+        if (mayKeep(player, stall)) text = Component.translatable("tradescope.stall.how_to_take_down");
+        else if (mayChange(player, stall)) text = Component.translatable("tradescope.stall.how_to_take_down.operator", Component.literal("/" + StallCommand.REMOVE)
             .withStyle(style -> style.withColor(ChatFormatting.GREEN).withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/" + StallCommand.REMOVE))));
         ChatNotes.tell(player, "stall " + stall.look().data().ownerName().getString(), text);
     }

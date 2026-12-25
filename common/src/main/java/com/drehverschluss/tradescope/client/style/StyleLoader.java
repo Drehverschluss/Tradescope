@@ -107,8 +107,10 @@ public final class StyleLoader extends SimplePreparableReloadListener<Map<Resour
             if (!filter.equals("linear") && !filter.equals("nearest")) warn("background.filter", "expected \"linear\" or \"nearest\"");
             int margin = number(section, "background.", "margin", 0, MAX_MARGIN, 0);
             Style.Picture vanilla = Style.VANILLA.background();
-            if (texture == null) return new Style.Picture(vanilla.texture(), vanilla.editor(), vanilla.hotbar(), vanilla.editorHotbar(), vanilla.players(), filter.equals("linear"), margin);
-            return new Style.Picture(texture, window(section, "editor"), window(section, "hotbar"), window(section, "editor_hotbar"), window(section, "players"), filter.equals("linear"), margin);
+            if (texture == null) return new Style.Picture(vanilla.texture(), vanilla.editor(), vanilla.hotbar(), vanilla.editorHotbar(), vanilla.players(), vanilla.stalls(), filter.equals("linear"), margin);
+            Map<String, ResourceLocation> stalls = new HashMap<>();
+            for (String page : Style.STALL_PAGES) if (window(section, page) instanceof ResourceLocation picture) stalls.put(page, picture);
+            return new Style.Picture(texture, window(section, "editor"), window(section, "hotbar"), window(section, "editor_hotbar"), window(section, "players"), stalls, filter.equals("linear"), margin);
         }
 
         /** The picture of one of the windows, null if the style has none. */

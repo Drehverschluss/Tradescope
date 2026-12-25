@@ -8,6 +8,12 @@
     "hotbar": "tradescope:textures/gui/styles/vanilla/hotbar.png",
     "editor_hotbar": "tradescope:textures/gui/styles/vanilla/editor_hotbar.png",
     "players": "tradescope:textures/gui/styles/vanilla/players.png",
+    "stall_empty": "tradescope:textures/gui/styles/vanilla/stall_empty.png",
+    "stall_empty_hotbar": "tradescope:textures/gui/styles/vanilla/stall_empty_hotbar.png",
+    "stall_sell": "tradescope:textures/gui/styles/vanilla/stall_sell.png",
+    "stall_sell_hotbar": "tradescope:textures/gui/styles/vanilla/stall_sell_hotbar.png",
+    "stall_setup": "tradescope:textures/gui/styles/vanilla/stall_setup.png",
+    "stall_setup_hotbar": "tradescope:textures/gui/styles/vanilla/stall_setup_hotbar.png",
     "filter": "nearest"
   },
   "sprites": {
@@ -18,6 +24,8 @@
     "button_disabled": "minecraft:widget/button_disabled",
     "search": "minecraft:widget/text_field",
     "search_focused": "minecraft:widget/text_field_highlighted",
+    "text_field": "minecraft:widget/text_field",
+    "text_field_focused": "minecraft:widget/text_field_highlighted",
     "scroller": "minecraft:container/villager/scroller",
     "scroller_disabled": "minecraft:container/villager/scroller_disabled",
     "experience_background": "minecraft:container/villager/experience_bar_background",

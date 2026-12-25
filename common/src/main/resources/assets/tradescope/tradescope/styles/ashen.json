@@ -8,6 +8,12 @@
     "hotbar": "tradescope:textures/gui/styles/ashen/hotbar.png",
     "editor_hotbar": "tradescope:textures/gui/styles/ashen/editor_hotbar.png",
     "players": "tradescope:textures/gui/styles/ashen/players.png",
+    "stall_empty": "tradescope:textures/gui/styles/ashen/stall_empty.png",
+    "stall_empty_hotbar": "tradescope:textures/gui/styles/ashen/stall_empty_hotbar.png",
+    "stall_sell": "tradescope:textures/gui/styles/ashen/stall_sell.png",
+    "stall_sell_hotbar": "tradescope:textures/gui/styles/ashen/stall_sell_hotbar.png",
+    "stall_setup": "tradescope:textures/gui/styles/ashen/stall_setup.png",
+    "stall_setup_hotbar": "tradescope:textures/gui/styles/ashen/stall_setup_hotbar.png",
     "filter": "nearest"
   },
   "text_shadow": true,

@@ -70,7 +70,7 @@ public final class ItemPicker {
         private boolean suits(int slot, boolean special, boolean hotbar) {
             ItemStack stack = left.get(slot);
             if (free(slot) <= 0 || !hotbar && !isClicked(slot) && isProtected(currency, slot, stack)) return false;
-            return (special || (clicked == null ? isPlain(stack, cost) : ItemStack.isSameItemSameComponents(stack, clicked.like()))) && terms.accepts(first, stack);
+            return (special || (clicked == null ? terms.isExact() || isPlain(stack, cost) : ItemStack.isSameItemSameComponents(stack, clicked.like()))) && terms.accepts(first, stack);
         }
 
         private boolean isClicked(int slot) {

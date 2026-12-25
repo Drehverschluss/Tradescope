@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.client.TradeTable;
 import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
+import com.drehverschluss.tradescope.trade.ExactOffer;
 import com.drehverschluss.tradescope.trade.OfferTerms;
 import com.drehverschluss.tradescope.trade.PriceComparison;
 import com.drehverschluss.tradescope.trade.UsualAmounts;
@@ -57,7 +58,7 @@ record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting co
             if (first && price.now() != price.base()) countColor = price.cheaper() ? ChatFormatting.GREEN : ChatFormatting.RED;
             // Two things are asked for: the one in the slot plus the other one make the payout.
             if (!other.isEmpty()) prices.add(price("", "+", other, StyleColor.PRICE));
-            prices.add(price("", other.isEmpty() ? "" : "=", offer.getResult(), StyleColor.PRICE));
+            for (ItemStack pay : ExactOffer.resultsOf(offer)) prices.add(price("", other.isEmpty() ? "" : "=", pay, StyleColor.PRICE)); // a stall can pay with two things
         } else {
             item = offer.getResult();
             prices.add(price(price.now() == price.base() ? "" : TradeScreen.number(price.base()), "", offer.getCostA(),

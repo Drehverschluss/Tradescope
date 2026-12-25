@@ -1,7 +1,11 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.platform.Services;
 import com.mojang.authlib.GameProfile;
+import java.util.List;
+import java.util.UUID;
+import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -9,7 +13,13 @@ import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -26,6 +36,13 @@ public class StallEntity extends BlockEntity {
     }
 
     private Look look = new Look(StallData.NEW, false);
+    /** Server only, and never sent to everybody nearby: what lies in it, and what the owner has reached by selling. */
+    private StallShop shop = new StallShop(this::contentChanged);
+    /** Null: the start of the level it shows. */
+    @Nullable
+    private StallProgress progress;
+    /** Counts every change, so open windows know when to look again. */
+    private int version;
 
     public StallEntity(BlockPos pos, BlockState state) {
         super(Stalls.entityType, pos, state);
@@ -39,9 +56,67 @@ public class StallEntity extends BlockEntity {
         return getBlockState().getValue(StallBlock.FACING);
     }
 
-    /** Nothing in it that would be lost. Goods and money come with the window of the stall, then this looks after them. */
+    /** Nothing in it that would be lost: no goods, nothing paid in, no earnings. */
     public boolean isEmpty() {
-        return true;
+        return shop.isEmpty();
+    }
+
+    public StallShop shop() {
+        return shop;
+    }
+
+    public StallProgress progress() {
+        return progress == null ? StallProgress.start(look.data.tier()) : progress;
+    }
+
+    public int version() {
+        return version;
+    }
+
+    private void contentChanged() {
+        version++;
+        setChanged();
+    }
+
+    /** The player who sells here, null if nobody does. */
+    @Nullable
+    public UUID seller() {
+        return look.data.keeper() == StallData.Keeper.OWNER ? look.data.owner().flatMap(ResolvableProfile::id).orElse(null) : null;
+    }
+
+    /** Rows of the list this stall may have. */
+    public int places() {
+        return places(progress().tier());
+    }
+
+    public static int places(int tier) {
+        List<? extends Integer> places = Services.CONFIG.stallPlaces();
+        return places.isEmpty() ? 0 : places.get(Math.min(tier, places.size()) - 1);
+    }
+
+    /** Takes over everything of a stall that was built again somewhere else. The old one has nothing any more. */
+    void moveFrom(StallEntity old) {
+        progress = old.progress;
+        shop.adopt(old.shop);
+    }
+
+    void setProgress(@Nullable StallProgress progress) {
+        this.progress = progress;
+        contentChanged();
+    }
+
+    /** Somebody has traded here. The owner never brings experience, and one customer only some of it each day. */
+    void traded(ServerPlayer customer) {
+        if (seller() == null || look.data.isOwner(customer.getUUID())) return;
+        StallProgress before = progress(), now = before.after(customer.getUUID(), level.getGameTime());
+        if (now.equals(before)) return;
+        setProgress(now);
+        if (now.tier() == before.tier()) return;
+        setData(look.data.withTier(now.tier())); // it looks like its new level at once, and all open windows get the new places
+        Vec3 middle = StallSpace.room(worldPosition, facing()).getCenter();
+        ServerLevel world = (ServerLevel) level;
+        world.playSound(null, worldPosition, SoundEvents.PLAYER_LEVELUP, SoundSource.BLOCKS, 0.6F, 1.2F);
+        world.sendParticles(ParticleTypes.HAPPY_VILLAGER, middle.x, worldPosition.getY() + 1.8, middle.z, 40, 1.2, 1, 1.2, 0);
     }
 
     /** Only while it is in a world. */
@@ -51,12 +126,20 @@ public class StallEntity extends BlockEntity {
 
     /** Server only: new data, everybody nearby sees it. */
     public void setData(StallData data) {
+        if (data.keeper() != StallData.Keeper.MERCHANT) {
+            // The merchant has left: the stall shows again what the owner has reached. Otherwise somebody has set another level.
+            if (look.data.keeper() == StallData.Keeper.MERCHANT && data.tier() == look.data.tier()) data = data.withTier(progress().tier());
+            else if (data.tier() != progress().tier()) progress = null;
+        }
+        VoxelShape before = tier().whole(look.data, facing());
         look = new Look(data, candlesWanted(level));
         changed();
+        StallList.note(this);
+        if (tier().whole(data, facing()) != before) StallSpace.free(this); // every shape exists only once
     }
 
     private void changed() {
-        setChanged();
+        contentChanged();
         shine();
         level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
     }
@@ -67,7 +150,9 @@ public class StallEntity extends BlockEntity {
             stall.look = new Look(stall.look.data, candlesWanted(level));
             stall.changed();
         }
-        if (time % 100 == 0) stall.recognizeOwner();
+        if (time % 100 != 0) return;
+        stall.recognizeOwner();
+        StallList.note(stall);
     }
 
     /** The owner is here: maybe with another name or skin than last time. */
@@ -123,6 +208,14 @@ public class StallEntity extends BlockEntity {
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
+        saveLook(tag, registries);
+        if (level != null && level.isClientSide) return; // it knows nothing about the rest
+        StallProgress.CODEC.encodeStart(NbtOps.INSTANCE, progress()).resultOrPartial(Constants.LOG::error).ifPresent(saved -> tag.put("progress", saved));
+        tag.put("shop", shop.save(registries));
+    }
+
+    /** All that somebody without an open window ever gets to know. */
+    private void saveLook(CompoundTag tag, HolderLookup.Provider registries) {
         StallData.CODEC.encodeStart(registries.createSerializationContext(NbtOps.INSTANCE), look.data)
             .resultOrPartial(error -> Constants.LOG.error("Stall at {} could not be saved: {}", worldPosition, error)).ifPresent(data -> tag.put("stall", data));
         tag.putBoolean("candles", look.candles);
@@ -134,6 +227,10 @@ public class StallEntity extends BlockEntity {
         StallData data = StallData.CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), tag.getCompound("stall"))
             .resultOrPartial(error -> Constants.LOG.error("Stall at {} could not be read: {}", worldPosition, error)).orElse(StallData.NEW);
         look = new Look(data, tag.getBoolean("candles"));
+        progress = tag.contains("progress") ? StallProgress.CODEC.parse(NbtOps.INSTANCE, tag.get("progress")).resultOrPartial(Constants.LOG::error).orElse(null) : null;
+        shop.load(tag.getCompound("shop"), registries);
+        version++;
+        if (level instanceof ServerLevel) StallList.note(this); // a copy made by a command counts from the beginning
         if (level != null && level.isClientSide) Stalls.onShown.accept(this);
     }
 
@@ -146,7 +243,9 @@ public class StallEntity extends BlockEntity {
 
     @Override
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-        return saveCustomOnly(registries);
+        CompoundTag tag = new CompoundTag();
+        saveLook(tag, registries);
+        return tag;
     }
 
     @Override
@@ -163,6 +262,6 @@ public class StallEntity extends BlockEntity {
     @Override
     protected void collectImplicitComponents(DataComponentMap.Builder builder) {
         super.collectImplicitComponents(builder);
-        builder.set(StallData.COMPONENT, look.data);
+        builder.set(StallData.COMPONENT, look.data.withKeeper(StallData.Keeper.NOBODY)); // nobody ever stands in an item
     }
 }

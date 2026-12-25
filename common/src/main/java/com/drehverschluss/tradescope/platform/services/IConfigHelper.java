@@ -9,6 +9,9 @@ public interface IConfigHelper {
     /** Ids of professions and entity types whose offers cannot be rolled again. */
     List<? extends String> rerollExcluded();
 
+    /** Does a player pick up nothing from the ground while a trade window is open? */
+    boolean leavesItemsOnGround();
+
     /** Is the editor only for operators, and not for everyone in creative mode? */
     boolean editorOperatorsOnly();
 
@@ -38,4 +41,25 @@ public interface IConfigHelper {
 
     /** Does damage end a trade between players? */
     boolean damageEndsSwaps();
+
+    /** Rows for selling and buying together a market stall has on each of its five levels. */
+    List<? extends Integer> stallPlaces();
+
+    /** Experience the levels 2 to 5 of a market stall begin with. */
+    List<? extends Integer> stallExperience();
+
+    /** At how many stalls one player can sell, below 0 without a limit. */
+    int stallMost();
+
+    /** What the owner adds to the reason why there are no more stalls: a text or a translation key, empty for nothing. */
+    String stallLimitHint();
+
+    /** Experience a stall gets for each trade, however large it is. */
+    int stallExperiencePerTrade();
+
+    /** How many trades of one customer give experience within a day, below 0 without a limit. */
+    int stallTradesPerCustomer();
+
+    /** Does every trade at a market stall go into the log of the server? */
+    boolean logsStalls();
 }

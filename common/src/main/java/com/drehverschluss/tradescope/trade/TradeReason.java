@@ -34,6 +34,9 @@ public enum TradeReason {
     CLICK_IN_HOTBAR,
     NOT_ENOUGH_MONEY,
     INVENTORY_FULL,
+    // the stall of a player
+    STALL_FULL,
+    STALL_FAILED,
     // rolling new offers
     REROLL_DISABLED,
     REROLL_EXCLUDED,
@@ -55,5 +58,13 @@ public enum TradeReason {
 
     public Component message() {
         return Component.translatable(translationKey());
+    }
+
+    /** At the stall of a player some things have another cause, and another way out. */
+    public Component stallMessage() {
+        return switch (this) {
+            case MENU_CLOSED, TRADER_GONE, TOO_FAR, SOLD_OUT, NOT_ENOUGH_STOCK, LOCKED -> Component.translatable(translationKey() + ".stall");
+            default -> message();
+        };
     }
 }

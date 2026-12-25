@@ -7,6 +7,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 /** tradescope-server.toml. NeoForge sends it to the clients. */
 public final class ServerConfig {
     public static final ModConfigSpec SPEC;
+    public static final ModConfigSpec.BooleanValue LEAVE_ITEMS_ON_GROUND;
     public static final ModConfigSpec.BooleanValue REROLL_ENABLED;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> REROLL_EXCLUDED;
     public static final ModConfigSpec.BooleanValue EDITOR_OPERATORS_ONLY;
@@ -19,9 +20,22 @@ public final class ServerConfig {
     public static final ModConfigSpec.BooleanValue DAMAGE_ENDS_TRADE;
     public static final ModConfigSpec.BooleanValue TRADE_CHAT;
     public static final ModConfigSpec.BooleanValue LOG_TRADES;
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> STALL_PLACES;
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> STALL_EXPERIENCE;
+    public static final ModConfigSpec.IntValue STALL_EXPERIENCE_PER_TRADE;
+    public static final ModConfigSpec.IntValue STALL_TRADES_PER_CUSTOMER;
+    public static final ModConfigSpec.IntValue STALL_MOST;
+    public static final ModConfigSpec.ConfigValue<String> STALL_LIMIT_HINT;
+    public static final ModConfigSpec.BooleanValue STALL_LOG;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+        builder.comment("All trade windows: merchants, market stalls and trading between players").push("windows");
+        LEAVE_ITEMS_ON_GROUND = builder
+            .comment("While such a window is open, the player picks up no items, arrows or tridents. They stay on the ground and come once the window is closed,",
+                "so nobody can fill the inventory of somebody who is trading. Experience comes as usual.")
+            .define("leaveItemsOnGround", true);
+        builder.pop();
         builder.comment("Rolling new offers for a villager nobody has traded with yet").push("reroll");
         REROLL_ENABLED = builder
             .comment("Players can roll new offers as long as the villager has no experience and none of its offers was used.")
@@ -66,6 +80,30 @@ public final class ServerConfig {
         LOG_TRADES = builder
             .comment("Write finished trades between players into the log of the server: who has given which items. What they wrote to each other is never logged.")
             .define("logTrades", true);
+        builder.pop();
+        builder.comment("The market stalls of players").push("stallTrading");
+        STALL_PLACES = builder
+            .comment("Rows for selling and buying together, on the levels 1 to 5. A stall never loses what is in a row that is locked now.")
+            .defineList("stallPlaces", List.of(2, 4, 6, 8, 10), () -> 2, o -> o instanceof Integer places && places >= 0 && places <= 50);
+        STALL_EXPERIENCE = builder
+            .comment("Experience a stall needs for the levels 2 to 5. A level that is reached stays.")
+            .defineList("stallExperience", List.of(10, 70, 150, 250), () -> 10, o -> o instanceof Integer experience && experience >= 0);
+        STALL_EXPERIENCE_PER_TRADE = builder
+            .comment("Experience a stall gets for each trade, the same for a small and a large one. The owner never brings any.")
+            .defineInRange("experiencePerTrade", 2, 0, 1000);
+        STALL_TRADES_PER_CUSTOMER = builder
+            .comment("How many trades of the same customer give experience within a day (24000 ticks). They can trade as often as they like. -1: all of them.")
+            .defineInRange("tradesPerCustomer", 5, -1, 1000);
+        STALL_MOST = builder
+            .comment("At how many stalls one player can sell. Empty stalls do not count. If the number goes down, all stalls go on selling. -1: no limit.",
+                "The permission tradescope.stalls.max (a number) replaces it for single players, /tradescope stalls add gives more on top.")
+            .defineInRange("stallLimit", 3, -1, 10_000);
+        STALL_LIMIT_HINT = builder
+            .comment("Shown behind the reason why a player cannot sell at one more stall, for example \"More stalls through quests.\". A text or a translation key.")
+            .define("stallLimitHint", "");
+        STALL_LOG = builder
+            .comment("Write every trade at a stall into the log of the server: who has traded with whose stall, and which items.")
+            .define("logStallTrades", true);
         builder.pop();
         SPEC = builder.build();
     }

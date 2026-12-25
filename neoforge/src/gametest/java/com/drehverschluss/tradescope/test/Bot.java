@@ -7,6 +7,15 @@ import com.drehverschluss.tradescope.network.EditorRequest;
 import com.drehverschluss.tradescope.network.RerollRequest;
 import com.drehverschluss.tradescope.network.TradeRequest;
 import com.drehverschluss.tradescope.network.TraderState;
+import com.drehverschluss.tradescope.network.stall.StallGoods;
+import com.drehverschluss.tradescope.network.stall.StallItem;
+import com.drehverschluss.tradescope.network.stall.StallRequest;
+import com.drehverschluss.tradescope.network.stall.StallSave;
+import com.drehverschluss.tradescope.network.stall.StallTrade;
+import com.drehverschluss.tradescope.network.stall.StallView;
+import com.drehverschluss.tradescope.network.stall.StallWriting;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import com.drehverschluss.tradescope.stall.StallEntity;
 import com.drehverschluss.tradescope.network.swap.SwapChoice;
 import com.drehverschluss.tradescope.network.swap.SwapConfirm;
 import com.drehverschluss.tradescope.network.swap.SwapLeave;
@@ -149,7 +158,17 @@ final class Bot {
 
     void read() {
         client.learn(player().containerMenu, player());
-        for (Object packet; (packet = channel.outboundMessages().poll()) != null; ) client.receive(packet);
+        for (Object packet; (packet = channel.outboundMessages().poll()) != null; ) client.receive(packet instanceof ClientboundCustomPayloadPacket payload ? new ClientboundCustomPayloadPacket(overTheWire(payload.payload())) : packet);
+    }
+
+    /** What the windows of the stalls get has really been written and read once. */
+    private CustomPacketPayload overTheWire(CustomPacketPayload packet) {
+        return switch (packet) {
+            case StallItem item -> encoded(StallItem.STREAM_CODEC, item);
+            case StallGoods goods -> encoded(StallGoods.STREAM_CODEC, goods);
+            case StallView view -> encoded(StallView.STREAM_CODEC, view);
+            default -> packet;
+        };
     }
 
     // ---------------------------------------------------------------- packets
@@ -271,6 +290,60 @@ final class Bot {
         packet(SwapChoice.STREAM_CODEC, new SwapChoice(requests, showInventory));
     }
 
+    // ---------------------------------------------------------------- market stalls
+
+    private int stallRequests;
+
+    /** A right click on the stall from one block before its front. */
+    void openStall(StallEntity stall) {
+        net.minecraft.core.BlockPos before = stall.getBlockPos().relative(stall.facing(), 2);
+        if (player().distanceToSqr(Vec3.atBottomCenterOf(before)) > 1) player().teleportTo(level, before.getX() + 0.5, before.getY(), before.getZ() + 0.5, 0, 0);
+        use(stall.getBlockPos().above());
+    }
+
+    private Component stallAnswer(int number) {
+        read();
+        if (client.stall == null || client.stall.answered() != number) return null; // the window is closed
+        return client.stall.problem().orElse(null);
+    }
+
+    /** What the owner does. Returns why it was refused, null if it was done. @param slot -1 for none, otherwise with what the client sees in it */
+    Component stall(StallRequest.Action action, int row, int slot, int count) {
+        return stall(containerId(), action, row, slot, count, slot < 0 || slot > 35 ? ItemStack.EMPTY : item(slot).copyWithCount(1));
+    }
+
+    Component stall(int containerId, StallRequest.Action action, int row, int slot, int count, ItemStack seen) {
+        var from = slot == -1 ? java.util.Optional.<com.drehverschluss.tradescope.network.swap.OfferedItem>empty()
+            : java.util.Optional.of(com.drehverschluss.tradescope.network.swap.OfferedItem.of(List.of(new SlotUse(slot, count, seen)), level.registryAccess()).getFirst());
+        packet(StallRequest.STREAM_CODEC, new StallRequest(containerId, ++stallRequests, action, row, from));
+        return stallAnswer(stallRequests);
+    }
+
+    Component stallSave(int id, long mark, ItemStack item, int amount, ItemStack... price) {
+        packet(StallSave.STREAM_CODEC, new StallSave(containerId(), ++stallRequests, id, mark, item, amount, List.of(price)));
+        return stallAnswer(stallRequests);
+    }
+
+    Component stallText(com.drehverschluss.tradescope.stall.StallText text) {
+        packet(StallWriting.STREAM_CODEC, new StallWriting(containerId(), ++stallRequests, text));
+        return stallAnswer(stallRequests);
+    }
+
+    /** Sends a trade at a stall, with the revision the client knows, and returns the answer. */
+    TradeReason stallTrade(StallTrade.Line... lines) {
+        read();
+        return stallTrade(new StallTrade(containerId(), client.goods == null ? 0 : client.goods.revision(), List.of(lines)));
+    }
+
+    TradeReason stallTrade(StallTrade request) {
+        read();
+        int before = client.stallAnswers.size();
+        packet(StallTrade.STREAM_CODEC, request);
+        read();
+        if (client.stallAnswers.size() != before + 1) throw new IllegalStateException("expected one answer, got " + (client.stallAnswers.size() - before));
+        return client.stallAnswers.getLast();
+    }
+
     <T extends CustomPacketPayload> void packet(StreamCodec<RegistryFriendlyByteBuf, T> codec, T packet) {
         listener.handleCustomPayload(new ServerboundCustomPayloadPacket(encoded(codec, packet)));
     }
@@ -361,7 +434,7 @@ final class Bot {
     void die() {
         player().setHealth(0);
         player().die(player().damageSources().genericKill());
-        Mods.removeGifts(player()); // Tombstone gives the player something for dying
+        Mods.removeGifts(player()); // Tombstone gives the player something for dying, with a full inventory it falls to the ground
     }
 
     void respawn() {

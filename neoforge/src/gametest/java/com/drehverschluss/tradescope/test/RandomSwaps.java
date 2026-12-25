@@ -41,6 +41,7 @@ final class RandomSwaps {
                 new RandomSwaps(scene).run();
             } finally {
                 ServerConfig.LOG_TRADES.set(true);
+                TestList.usualPickup();
             }
         });
     }
@@ -50,6 +51,7 @@ final class RandomSwaps {
         for (int i = 0; i < SEQUENCES; i++) {
             log.clear();
             random = new Random(SEED + i);
+            TestList.pickup(i);
             try {
                 prepare();
                 for (int n = 0; n < STEPS; n++) step();
