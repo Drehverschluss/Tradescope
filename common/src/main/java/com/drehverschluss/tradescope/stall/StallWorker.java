@@ -4,10 +4,12 @@ import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.mixin.VillagerAccessor;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.function.Consumer;
 import javax.annotation.Nullable;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.particles.ParticleTypes;
@@ -253,6 +255,15 @@ public final class StallWorker {
         if (!(level.getEntity(villager.getUUID()) instanceof Villager other) || other == villager) return;
         Constants.LOG.warn("{} stands at the stall at {} as well, the one outside is removed", other, stall.getBlockPos().toShortString());
         other.discard();
+    }
+
+    /** Every villager that stands at a loaded stall right now. */
+    public static void forEach(Consumer<Villager> what) {
+        for (StallEntity stall : List.copyOf(HERE.keySet())) {
+            if (stall.isRemoved() || !(stall.getLevel() instanceof ServerLevel) || stall.worker() == null || !stall.worker().works()) continue;
+            what.accept(stall.worker().villager());
+            stall.setChanged();
+        }
     }
 
     /** Asked for every villager that is loaded from the files of the world. */

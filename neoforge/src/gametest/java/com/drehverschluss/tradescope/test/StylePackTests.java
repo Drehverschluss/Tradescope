@@ -124,8 +124,8 @@ public final class StylePackTests {
         edit();
         clickAt(row(2), 0);
         clickAt(() -> new int[] {157, 110}, 0);
-        for (String list : new String[] {"groups", "names", "pictures"}) {
-            clickAt(list.equals("groups") ? () -> new int[] {220, 40} : list.equals("names") ? () -> new int[] {240, 70} : ConditionClientTests.SAMPLE, 0);
+        for (String list : new String[] {"groups", "names", "pictures", "templates"}) {
+            clickAt(list.equals("groups") ? () -> new int[] {220, 40} : list.equals("names") ? ConditionClientTests.line("values", 240) : list.equals("templates") ? ConditionClientTests.TEMPLATES : ConditionClientTests.SAMPLE, 0);
             int[][] rect = new int[1][];
             int[][] without = new int[1][];
             s.act("bare", () -> { bare = true; Veil.clear(); });

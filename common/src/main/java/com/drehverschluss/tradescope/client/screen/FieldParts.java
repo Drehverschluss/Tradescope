@@ -31,6 +31,15 @@ final class FieldParts {
         graphics.setColor(1, 1, 1, 1);
     }
 
+    /** A sign without a button around it. */
+    static void icon(GuiGraphics graphics, Style style, StyleSprite icon, int x, int y, int size, StyleColor tint) {
+        int color = style.color(tint);
+        RenderSystem.enableBlend();
+        graphics.setColor((color >> 16 & 255) / 255F, (color >> 8 & 255) / 255F, (color & 255) / 255F, 1);
+        graphics.blitSprite(style.sprite(icon), x, y, size, size);
+        graphics.setColor(1, 1, 1, 1);
+    }
+
     static void button(GuiGraphics graphics, Style style, String text, int x, int y, int width, int height, boolean hovered, boolean active) {
         graphics.blitSprite(style.sprite(!active ? StyleSprite.BUTTON_DISABLED : hovered ? StyleSprite.BUTTON_HOVER : StyleSprite.BUTTON), x, y, width, height);
         var font = Minecraft.getInstance().font;

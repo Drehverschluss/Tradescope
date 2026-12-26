@@ -14,9 +14,10 @@ import net.minecraft.world.item.trading.MerchantOffer;
  *
  * @param entry id of the entry in the file of this trader
  * @param gated the entry had a requirement; keeps the lock shut while the file cannot be read
+ * @param pool  level or group it was drawn for, so it is still known when the entry is gone. Null if nobody has written it down
  */
-public record OfferMark(String entry, boolean gated) {
-    private static final String ENTRY = "tradescope_entry", GATED = "tradescope_gated";
+public record OfferMark(String entry, boolean gated, @Nullable String pool) {
+    private static final String ENTRY = "tradescope_entry", GATED = "tradescope_gated", POOL = "tradescope_pool";
 
     /** Implemented by every offer. */
     public interface Holder {
@@ -32,7 +33,7 @@ public record OfferMark(String entry, boolean gated) {
         OfferMark mark = ((Holder) offer).tradescope$mark();
         if (mark != null) return mark;
         WantedOffers.Data data = WantedOffers.data(offer);
-        return data == null ? null : new OfferMark(data.entry(), data.gated());
+        return data == null ? null : new OfferMark(data.entry(), data.gated(), null);
     }
 
     static void set(MerchantOffer offer, OfferMark mark) {
@@ -48,6 +49,7 @@ public record OfferMark(String entry, boolean gated) {
                 DataResult<T> saved = plain.encode(offer, ops, prefix);
                 if (mark == null) return saved;
                 saved = saved.flatMap(map -> ops.mergeToMap(map, ops.createString(ENTRY), ops.createString(mark.entry)));
+                if (mark.pool != null) saved = saved.flatMap(map -> ops.mergeToMap(map, ops.createString(POOL), ops.createString(mark.pool)));
                 return mark.gated ? saved.flatMap(map -> ops.mergeToMap(map, ops.createString(GATED), ops.createBoolean(true))) : saved;
             }
 
@@ -55,7 +57,7 @@ public record OfferMark(String entry, boolean gated) {
             public <T> DataResult<Pair<MerchantOffer, T>> decode(DynamicOps<T> ops, T input) {
                 return plain.decode(ops, input).map(read -> {
                     ops.get(input, ENTRY).flatMap(ops::getStringValue).result()
-                        .ifPresent(entry -> set(read.getFirst(), new OfferMark(entry, ops.get(input, GATED).flatMap(ops::getBooleanValue).result().orElse(false))));
+                        .ifPresent(entry -> set(read.getFirst(), new OfferMark(entry, ops.get(input, GATED).flatMap(ops::getBooleanValue).result().orElse(false), ops.get(input, POOL).flatMap(ops::getStringValue).result().orElse(null))));
                     return read;
                 });
             }

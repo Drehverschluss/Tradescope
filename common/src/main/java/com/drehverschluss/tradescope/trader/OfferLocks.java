@@ -54,8 +54,8 @@ public final class OfferLocks {
         OfferMark mark = OfferMark.of(offer);
         if (mark == null) return null;
         TraderEntry entry = TraderFiles.entry(merchant, mark);
-        // A mistake in the file must not open what was locked. Without a file, or without the entry in it, there is no lock.
-        if (entry == null) return mark.gated() && TraderFiles.isDamaged(merchant) ? hidden() : null;
+        // Neither a mistake in the file nor a file that is gone may open what was locked. Only without the entry in it there is no lock.
+        if (entry == null) return !mark.gated() || !TraderFiles.isUnknown(merchant) ? null : TraderFiles.isGone(merchant) ? TraderFiles.message("lock.no_file", "Locked until this merchant gets new offers.") : hidden();
         if (entry.requires() == null) return null;
         AdvancementHolder advancement = player.server.getAdvancements().get(entry.requires());
         if (advancement != null && player.getAdvancements().getOrStartProgress(advancement).isDone()) return null;
@@ -116,7 +116,7 @@ public final class OfferLocks {
     }
 
     /** The vanilla menu forgets what it has calculated, and the window gets the offers as they are now. */
-    private static void refresh(ServerPlayer player, MerchantMenu menu) {
+    public static void refresh(ServerPlayer player, MerchantMenu menu) {
         MerchantOffers offers = menu.trader.getOffers();
         menu.slotsChanged(player.getInventory());
         menu.broadcastChanges();

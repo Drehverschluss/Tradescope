@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.trader;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.platform.SafeFiles;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.trader.OriginalOffers.Original;
 import com.drehverschluss.tradescope.trader.TraderFileReader.Rejected;
@@ -16,14 +17,10 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -51,12 +48,8 @@ import net.minecraft.world.item.trading.MerchantOffer;
  * have changed them with a text editor. Whoever calls this has checked that the player may do it.
  */
 public final class EditorFiles {
-    /** Copies that are kept for each trader. */
-    static final int BACKUPS = 10;
     /** Deeper than any real item, but not deep enough to overflow anything that walks through it. */
     private static final int MAX_DEPTH = 100;
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss-SSS"); // sorted by name is sorted by age
-    private static final Pattern BACKUP_NAME = Pattern.compile("\\d{4}(-\\d\\d){2}_(\\d\\d-){3}\\d{3}\\.json");
 
     private EditorFiles() {}
 
@@ -73,8 +66,14 @@ public final class EditorFiles {
      * @param message    what there is to say, for the player
      * @param file       the present state, missing if nothing about it matters
      * @param rollNeeded the merchant only shows the changes after a roll
+     * @param others     levels or groups that all other merchants of this kind only show after a roll as well. An empty list: only those whose offers do not come from the file
+     *                   any more. Nothing if nobody needs it, or if this player may not do that
      */
-    public record Result(Kind kind, Optional<Component> message, Optional<EditorFile> file, boolean rollNeeded) {
+    public record Result(Kind kind, Optional<Component> message, Optional<EditorFile> file, boolean rollNeeded, Optional<List<String>> others) {
+        public Result(Kind kind, Optional<Component> message, Optional<EditorFile> file, boolean rollNeeded) {
+            this(kind, message, file, rollNeeded, Optional.empty());
+        }
+
         public static Result refused(Component why) {
             return new Result(Kind.REFUSED, Optional.of(why), Optional.empty(), false);
         }
@@ -211,13 +210,13 @@ public final class EditorFiles {
 
     public static Result open(ServerPlayer player, ResourceLocation trader) {
         try {
-            return describe(player, trader, Kind.OPENED, null, false);
+            return describe(player, trader, Kind.OPENED, null, false, false);
         } catch (IOException | RuntimeException e) {
             return failed(e, trader);
         }
     }
 
-    private static Result describe(ServerPlayer player, ResourceLocation trader, Kind kind, @Nullable Component message, boolean rollNeeded) throws IOException {
+    private static Result describe(ServerPlayer player, ResourceLocation trader, Kind kind, @Nullable Component message, boolean rollNeeded, boolean others) throws IOException {
         Found found = find(player, trader);
         String json = found.json == null ? "" : found.json.toString();
         if (json.length() > EditorFile.MAX_SIZE) return Result.refused(say("too_large", "This file is too large for the editor. Change it with a text editor."));
@@ -229,7 +228,8 @@ public final class EditorFiles {
         Message wrong = found.unreadable != null ? found.unreadable : found.rejected().isEmpty() ? null : found.rejected().getFirst().message();
         if (wrong == null && found.read != null && found.read.file == null && !found.read.report.details().isEmpty()) wrong = found.read.report.details().getFirst().message();
         return new Result(kind, Optional.ofNullable(message), Optional.of(new EditorFile(trader, found.source, found.dataPack, found.base, json, normal.toString(), samples(player, trader, keys),
-            Optional.ofNullable(wrong).map(Message::component), found.source.isEmpty() ? Optional.ofNullable(seen.warning).map(Message::component) : Optional.empty())), rollNeeded);
+            Optional.ofNullable(wrong).map(Message::component), found.source.isEmpty() ? Optional.ofNullable(seen.warning).map(Message::component) : Optional.empty())), rollNeeded,
+            (rollNeeded || others) && mayRollEverybody(player) ? Optional.of(RollOrders.changed(player.server, trader)) : Optional.empty());
     }
 
     /** What the trader offers without a file, as far as the file says nothing about it. */
@@ -241,6 +241,11 @@ public final class EditorFiles {
         if (all == null) return none;
         if (file != null && file.get("levels") instanceof JsonObject levels) for (String level : levels.keySet()) if (levels.get(level) instanceof JsonObject) all.getAsJsonObject("levels").remove(level);
         return all;
+    }
+
+    /** That is more than the editor: it takes offers away from every player of the server. */
+    public static boolean mayRollEverybody(ServerPlayer player) {
+        return player.hasPermissions(2);
     }
 
     private static void originals(JsonElement json, Set<String> keys) {
@@ -287,7 +292,7 @@ public final class EditorFiles {
             if (json == null) return Result.refused(say("no_draft", "The draft cannot be read. Nothing was saved."));
             if (!(json.get("trader") instanceof JsonPrimitive id) || !trader.equals(ResourceLocation.tryParse(id.getAsString()))) return Result.refused(say("other_trader", "This draft is for another merchant. Nothing was saved."));
             Found found = find(player, trader);
-            if (!found.base.equals(base)) return describe(player, trader, Kind.CHANGED, null, false);
+            if (!found.base.equals(base)) return describe(player, trader, Kind.CHANGED, null, false, false);
 
             Reading read = read(player, "draft", json);
             for (Rejected rejected : read.rejected) {
@@ -301,7 +306,7 @@ public final class EditorFiles {
             TraderFile before = TraderFiles.file(trader);
             if (found.dataPack || !json.equals(found.json)) write(trader, found, json);
             TraderFiles.apply(player.server);
-            return describe(player, trader, Kind.SAVED, found.dataPack ? say("copied", "Copied from the data pack to %s, that file counts from now on.", TraderFiles.shown(found.target)) : null, rollNeeded(merchant, before, TraderFiles.file(trader)));
+            return describe(player, trader, Kind.SAVED, found.dataPack ? say("copied", "Copied from the data pack to %s, that file counts from now on.", TraderFiles.shown(found.target)) : null, rollNeeded(merchant, before, TraderFiles.file(trader)), RollOrders.differs(before, TraderFiles.file(trader)));
         } catch (IOException | RuntimeException e) {
             return failed(e, trader);
         }
@@ -314,7 +319,7 @@ public final class EditorFiles {
 
     /** Null if this is no JSON object of a sane size. */
     @Nullable
-    private static JsonObject parse(byte[] draft) {
+    public static JsonObject parse(byte[] draft) {
         if (draft.length > EditorFile.MAX_SIZE) return null;
         String text;
         try {
@@ -345,47 +350,26 @@ public final class EditorFiles {
     }
 
     private static void write(ResourceLocation trader, Found found, JsonObject json) throws IOException {
-        if (found.present != null) backup(trader, found.present);
-        Files.createDirectories(found.target.getParent());
-        Path unfinished = found.target.resolveSibling(found.target.getFileName() + ".tmp"); // so nobody ever reads half a file
-        try {
-            Files.writeString(unfinished, TraderFileWriter.write(json));
-            Files.move(unfinished, found.target, StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(unfinished);
-        }
-    }
-
-    static Path backups(ResourceLocation trader) {
-        return Services.PLATFORM.configFolder().resolve(EditorFile.FOLDER).resolve(fileName(trader));
+        if (found.present != null) SafeFiles.backup(backups(trader), found.present);
+        SafeFiles.write(found.target, TraderFileWriter.write(json));
     }
 
     /** Outside of the folder with the trader files, or the copies would be read as well. */
-    private static void backup(ResourceLocation trader, byte[] content) throws IOException {
-        Path folder = backups(trader);
-        Files.createDirectories(folder);
-        LocalDateTime now = LocalDateTime.now();
-        while (Files.exists(folder.resolve(now.format(TIME) + ".json"))) now = now.plusNanos(1_000_000);
-        Path path = folder.resolve(now.format(TIME) + ".json");
-        Files.write(path, content);
-        try (Stream<Path> files = Files.list(folder)) {
-            List<Path> copies = files.filter(file -> BACKUP_NAME.matcher(file.getFileName().toString()).matches())
-                .sorted(Comparator.reverseOrder()).toList();
-            for (Path old : copies.subList(Math.min(BACKUPS, copies.size()), copies.size())) Files.delete(old);
-        }
+    static Path backups(ResourceLocation trader) {
+        return Services.PLATFORM.configFolder().resolve(EditorFile.FOLDER).resolve(fileName(trader));
     }
 
     /** Takes the files of the trader out of the config folder, so the normal offers or those of a data pack count again. */
     public static Result restore(ServerPlayer player, Merchant merchant, ResourceLocation trader, String base) {
         try {
-            if (!find(player, trader).base.equals(base)) return describe(player, trader, Kind.CHANGED, null, false);
+            if (!find(player, trader).base.equals(base)) return describe(player, trader, Kind.CHANGED, null, false, false);
             TraderFile before = TraderFiles.file(trader);
             for (Candidate candidate : candidates(player, trader)) { // a second one would count otherwise
-                backup(trader, candidate.bytes);
+                SafeFiles.backup(backups(trader), candidate.bytes);
                 Files.delete(candidate.path);
             }
             TraderFiles.apply(player.server);
-            return describe(player, trader, Kind.RESTORED, null, rollNeeded(merchant, before, TraderFiles.file(trader)));
+            return describe(player, trader, Kind.RESTORED, null, rollNeeded(merchant, before, TraderFiles.file(trader)), RollOrders.differs(before, TraderFiles.file(trader)));
         } catch (IOException | RuntimeException e) {
             return failed(e, trader);
         }
@@ -420,7 +404,8 @@ public final class EditorFiles {
             if (!reached(merchant, name) || !(merchant instanceof Villager) && pool.all().isEmpty()) return; // a pool with nothing in it does not count
             drawn.add(file.add() + name + pool.most());
             for (TraderFile.Pool part : pool.parts()) drawn.add("" + part.chance() + part.pick() + part.pickSells() + part.pickBuys() + part.all().size());
-            pool.all().forEach(entry -> drawn.add(entry.id() + entry.goods() + entry.weight() + entry.kinds()));
+            // Other conditions count at once, like another price.
+            pool.all().forEach(entry -> drawn.add(entry.id() + (entry.goods() instanceof TraderEntry.Goods.Matching ? "" : entry.goods()) + entry.weight() + entry.kinds()));
         });
         return drawn;
     }

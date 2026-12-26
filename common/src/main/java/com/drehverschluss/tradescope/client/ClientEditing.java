@@ -1,23 +1,31 @@
 package com.drehverschluss.tradescope.client;
 
 import com.drehverschluss.tradescope.client.editor.Draft;
+import com.drehverschluss.tradescope.client.editor.MatchDraft;
+import com.drehverschluss.tradescope.client.editor.TemplateStore;
 import com.drehverschluss.tradescope.client.screen.EditorScreen;
 import com.drehverschluss.tradescope.client.screen.TradeScreen;
 import com.drehverschluss.tradescope.network.EditorAnswer;
 import com.drehverschluss.tradescope.network.EditorDraft;
 import com.drehverschluss.tradescope.network.EditorRequest;
 import com.drehverschluss.tradescope.network.EditorRequest.Action;
+import com.drehverschluss.tradescope.network.PropertyRequest;
+import com.drehverschluss.tradescope.network.TemplateRequest;
 import com.drehverschluss.tradescope.network.TraderState;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.trader.EditorFile;
 import com.drehverschluss.tradescope.trader.EditorFiles.Kind;
 import com.drehverschluss.tradescope.trader.EditorFiles.Result;
+import com.drehverschluss.tradescope.wanted.ClientProperties;
+import com.drehverschluss.tradescope.wanted.Template;
+import com.google.gson.JsonObject;
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import javax.annotation.Nullable;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.MerchantMenu;
@@ -64,6 +72,11 @@ public final class ClientEditing {
         return ask(menu, Action.ROLL, "");
     }
 
+    /** Only what has changed. @param everybody all merchants of this kind */
+    public static boolean rollChanged(MerchantMenu menu, boolean everybody) {
+        return ask(menu, everybody ? Action.ROLL_EVERYBODY : Action.ROLL_CHANGED, "");
+    }
+
     /** False if the draft is too large. */
     public static boolean save(MerchantMenu menu, Draft draft, boolean confirmed) {
         List<EditorDraft> parts = EditorDraft.of(menu.containerId, draft.base(), confirmed, draft.write().toString());
@@ -85,8 +98,38 @@ public final class ClientEditing {
         else if (behind != null && behind.isBehind()) behind.receiveLater(result);
         else if (minecraft.screen instanceof TradeScreen window) {
             if (result.kind() == Kind.OPENED) result.file().ifPresent(file -> minecraft.setScreen(new EditorScreen(window, file)));
-            else result.message().ifPresent(window::showNotice);
+            else result.message().ifPresent(message -> window.showNotice(message, result.kind() == Kind.ROLLED ? ChatFormatting.GREEN : ChatFormatting.RED));
         }
+    }
+
+    /** The same in every window of an editor: the server keeps them, and answers everybody with the new list. */
+    public static TemplateStore templates(MerchantMenu menu) {
+        return new TemplateStore() {
+            @Override
+            public List<Template> all() {
+                return ClientProperties.templates();
+            }
+
+            @Override
+            public void save(String name, JsonObject with, boolean overwrite) {
+                Services.NETWORK.sendToServer(new TemplateRequest(menu.containerId, overwrite ? TemplateRequest.Action.OVERWRITE : TemplateRequest.Action.SAVE, name, with.toString()));
+            }
+
+            @Override
+            public void delete(Template template) {
+                Services.NETWORK.sendToServer(new TemplateRequest(menu.containerId, TemplateRequest.Action.DELETE, template.id(), ""));
+            }
+        };
+    }
+
+    /** Gives a value of a mod a name, for everybody. */
+    public static void name(MerchantMenu menu, MatchDraft.Row row, String name) {
+        String text = row.property.text();
+        Services.NETWORK.sendToServer(new PropertyRequest(menu.containerId, row.property.components().getFirst(), row.place(), name, Optional.ofNullable(text != null && text.length() <= 256 ? text : null), row.asked instanceof MatchDraft.Names names && names.several));
+    }
+
+    public static void propertiesChanged() {
+        if (editor.get() instanceof EditorScreen window) window.propertiesChanged();
     }
 
     // ---------------------------------------------------------------- drafts

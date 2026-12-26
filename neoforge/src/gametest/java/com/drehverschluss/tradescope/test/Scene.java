@@ -71,6 +71,11 @@ final class Scene implements AutoCloseable {
         merchants.forEach(this::remove);
         clearGround();
         Files.clear(this);
+        // No test knows of the orders of another one.
+        Object orders = Mods.call(com.drehverschluss.tradescope.trader.RollOrders.class, "of", level.getServer());
+        ((java.util.Map<?, ?>) Mods.get(orders, "orders")).clear();
+        ((java.util.Map<?, ?>) Mods.get(orders, "before")).clear();
+        Mods.call(orders, "tell");
     }
 
     private void remove(Merchant merchant) {

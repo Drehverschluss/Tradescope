@@ -20,6 +20,9 @@ public interface IPlatformHelper {
     /** Is a mod with this id installed (valid once mod loading has started). */
     boolean isModLoaded(String modId);
 
+    /** Data of any entity that is saved with it. */
+    net.minecraft.nbt.CompoundTag persistentData(net.minecraft.world.entity.Entity entity);
+
     /** A machine that only acts like a player. */
     boolean isMachine(Player player);
 

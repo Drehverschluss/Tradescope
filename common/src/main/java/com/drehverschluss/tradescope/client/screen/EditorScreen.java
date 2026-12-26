@@ -35,6 +35,7 @@ import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -474,7 +475,15 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
         DraftEntry entry = selected;
         MatchDraft conditions = entry.match();
         pageEntry = entry;
-        page = new ConditionPage(this, this::style, conditions, () -> { if (conditions.problem() == null || conditions.isUnfinished()) entry.setMatch(conditions); }, () -> page = null);
+        page = new ConditionPage(this, this::style, conditions, ClientEditing.templates(menu), (row, name) -> ClientEditing.name(menu, row, name), () -> { if (conditions.problem() == null || conditions.isUnfinished()) entry.setMatch(conditions); }, () -> page = null);
+    }
+
+    /** Somebody has given a value of a mod a name. */
+    public void propertiesChanged() {
+        if (page == null) return;
+        page.closeOpen();
+        page.draft.propertiesChanged();
+        if (pageEntry.kind() == DraftEntry.Kind.MATCHING && (page.draft.problem() == null || page.draft.isUnfinished())) pageEntry.setMatch(page.draft);
     }
 
     private static boolean takesExtras(DraftEntry entry) {
@@ -709,10 +718,8 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
                 Runnable next = leaveWhenDone ? this::close : this::closeDialog;
                 Component done = text(result.kind() == Kind.SAVED ? "editor.answer.saved" : "editor.answer.restored");
                 Component more = result.message().<Component>map(message -> done.copy().append(" ").append(message)).orElse(done);
-                if (result.rollNeeded()) {
-                    ask(more.copy().append(" ").append(text(menu.getTraderXp() > 0 ? "editor.ask.roll_experienced" : "editor.ask.roll")),
-                        new Choice(text("screen.reroll"), () -> { ClientEditing.roll(menu); next.run(); }), new Choice(text("editor.later"), next));
-                } else if (result.message().isPresent()) ask(more, new Choice(text("editor.ok"), next));
+                if (result.rollNeeded() || result.others().isPresent()) askRoll(more, result, next);
+                else if (result.message().isPresent()) ask(more, new Choice(text("editor.ok"), next));
                 else {
                     (leaveWhenDone ? parent : this).showNotice(done, ChatFormatting.GREEN);
                     if (leaveWhenDone) close();
@@ -720,7 +727,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
                 leaveWhenDone = false;
             }
             case ROLLED -> {
-                showNotice(text("editor.answer.rolled"), ChatFormatting.GREEN);
+                showNotice(result.message().orElse(text("editor.answer.rolled")), ChatFormatting.GREEN);
                 play(SoundEvents.VILLAGER_YES);
             }
             case CHANGED -> result.file().ifPresent(file -> ask(text("editor.ask.changed"),
@@ -738,6 +745,38 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
                 ask(result.message().orElse(Component.empty()), new Choice(text("editor.ok"), this::closeDialog));
             }
         }
+    }
+
+    /** Who gets new offers for what has changed? */
+    private void askRoll(Component done, Result result, Runnable next) {
+        List<Choice> choices = new ArrayList<>();
+        if (result.rollNeeded()) choices.add(new Choice(text("editor.roll.this", draft.trader()), () -> { ClientEditing.rollChanged(menu, false); next.run(); }));
+        if (result.others().isPresent()) choices.add(new Choice(everybody("editor.roll.all"), () -> {
+            closeDialog();
+            askEverybody(done, result, next);
+        }));
+        choices.add(new Choice(text("editor.later"), next));
+        ask(done.copy().append(" ").append(text(!result.rollNeeded() ? "editor.ask.roll_others" : menu.getTraderXp() > 0 ? "editor.ask.roll_experienced" : "editor.ask.roll")), choices.toArray(Choice[]::new));
+    }
+
+    /** Players roll a long time for a certain book, so nobody does this by accident. */
+    private void askEverybody(Component done, Result result, Runnable next) {
+        List<String> pools = result.others().orElseThrow();
+        String all = String.join(", ", pools);
+        Component where = !draft.hasLevels() ? null : pools.size() == 1 ? text("editor.roll.level", all) : text("editor.roll.levels", all);
+        Component what = pools.isEmpty() ? everybody("editor.roll.lose_old") : where == null ? everybody("editor.roll.lose") : everybody("editor.roll.lose_levels", where);
+        ask(text("editor.roll.sure").withStyle(ChatFormatting.BOLD).append(Component.literal("\n").append(what).withStyle(style -> style.withBold(false))), new Choice(text("editor.roll.yes"), () -> { ClientEditing.rollChanged(menu, true); next.run(); }, true), new Choice(text("editor.cancel"), () -> {
+            closeDialog();
+            askRoll(done, result, next);
+        }));
+    }
+
+    /** With the plural of a profession if there is a text for it. */
+    private Component everybody(String key, Object... more) {
+        String plural = "tradescope.plural." + draft.file().trader().toLanguageKey();
+        List<Object> values = new ArrayList<>(List.of(I18n.exists(plural) ? Component.translatable(plural) : draft.trader()));
+        values.addAll(List.of(more));
+        return text(I18n.exists(plural) ? key : key + ".kind", values.toArray());
     }
 
     // ---------------------------------------------------------------- mouse and keys
@@ -895,6 +934,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (!dialogs.isEmpty()) {
             if (keyCode == GLFW.GLFW_KEY_ESCAPE) dialogs.getFirst().dismiss();
+            else if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) dialogs.getFirst().confirm();
             return true;
         }
         if (number != null) {
@@ -971,7 +1011,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
         label(graphics, style, text(draft.hasLevels() ? "editor.levels" : "editor.groups"), 8, headings, LEVELS_X - 10);
         list.draw(this, graphics, style, pool, selected, list.rowAt(x, y).orElse(null));
         if (page != null) {
-            label(graphics, style, text("editor.match.title"), FIELD_X + 1, headings, ConditionPage.WIDTH - 2);
+            label(graphics, style, text("editor.match.title"), FIELD_X + 1, headings, ConditionPage.headingWidth());
             page.draw(graphics, x, y);
         } else {
             if (selected != null) entry(graphics, style, headings, x, y);

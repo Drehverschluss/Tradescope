@@ -86,7 +86,7 @@ final class ClientWire {
         s.act("release", () -> ClientInput.hold());
         price(3);
         ClientTests.clickAt(EditorClientTests.SAVE, 0);
-        EditorClientTests.answer("answer.saved", 1);
+        EditorClientTests.answer("answer.saved", -1);
         s.act("tell", () -> Wire.write("editor_again", ""));
         s.step("closed by the server", () -> {}, () -> MC.screen == null);
     }

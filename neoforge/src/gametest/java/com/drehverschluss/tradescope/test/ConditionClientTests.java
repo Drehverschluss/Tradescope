@@ -94,7 +94,7 @@ final class ConditionClientTests {
     }
 
     /** Middle of a line of the list, it is scrolled there. @param x from the left of the window */
-    private static Supplier<int[]> line(String where, int x) {
+    static Supplier<int[]> line(String where, int x) {
         return () -> {
             List<?> lines = (List<?>) Mods.call(page(), "lines");
             for (Object line : lines) {
@@ -305,6 +305,264 @@ final class ConditionClientTests {
         s.pause(20);
     }
 
+    // ---------------------------------------------------------------- templates
+
+    static final Supplier<int[]> TEMPLATES = () -> new int[] {240, (int) Mods.call(page(), "templatesY") + 6};
+
+    private static Object naming() {
+        return Mods.get(page(), "naming");
+    }
+
+    /** The first button is to save, the second one to leave. */
+    private static Supplier<int[]> nameButton(int button) {
+        return () -> new int[] {(int) Mods.get(naming(), "x") + 20 + button * 80, (int) Mods.get(naming(), "y") + 85 - 14};
+    }
+
+    private static Supplier<int[]> more() {
+        return () -> new int[] {(int) Mods.get(open(), "x") + 20, (int) Mods.get(open(), "y") + (int) Mods.call(open(), "height") - 9};
+    }
+
+    private static List<String> templateNames() {
+        return com.drehverschluss.tradescope.wanted.ClientProperties.templates().stream().map(com.drehverschluss.tradescope.wanted.Template::name).toList();
+    }
+
+    private static void clearFolder(String name) {
+        onServer("empty folder " + name, player -> {
+            java.nio.file.Path folder = Files.folder().resolve(name);
+            if (java.nio.file.Files.isDirectory(folder)) try (var files = java.nio.file.Files.walk(folder)) {
+                for (java.nio.file.Path file : files.sorted(java.util.Comparator.reverseOrder()).toList()) java.nio.file.Files.delete(file);
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException(e);
+            }
+            com.drehverschluss.tradescope.wanted.PropertyFiles.apply(player.server);
+            com.drehverschluss.tradescope.wanted.TemplateFiles.apply();
+        });
+    }
+
+    static void templates(Script script) {
+        s = script;
+        for (String style : List.of("vanilla", "ashen", "hudscope")) {
+            clearFolder("templates");
+            style(style);
+            keep(style);
+        }
+        smallTemplates();
+        clearFolder("templates");
+        style("vanilla");
+    }
+
+    private static void keep(String style) {
+        trade(1, "farmer", FARMER);
+        inventory(ConditionClientTests::swords);
+        edit();
+        clickAt(() -> slot(9), 0);
+        clickAt(row(4), 0);
+        clickAt(TEMPLATES, 0);
+        s.act("empty", () -> s.check("an empty list", open() != null && ((List<?>) Mods.call(open(), "options")).isEmpty()));
+        hovered("nothing to keep", more(), "Tick at least one");
+        shot("keep_none_" + style);
+        clickAt(more(), 0);
+        s.act("grey", () -> s.check("nothing happens without a tick", open() != null && naming() == null));
+        s.act("escape", () -> key(GLFW.GLFW_KEY_ESCAPE));
+        clickAt(line("enchantments", 118), 0);
+        clickAt(line("durability", 118), 0);
+        clickAt(TEMPLATES, 0);
+        clickAt(more(), 0);
+        s.act("name", () -> s.check("asks for a name", naming() != null && open() == null && ((EditorScreen) MC.screen).isWriting()));
+        s.act("type", () -> type("Good loot"));
+        shot("keep_name_" + style);
+        clickAt(nameButton(0), 0);
+        waitFor("saved", () -> templateNames().equals(List.of("Good loot")));
+        s.act("closed", () -> s.check("back on the page", naming() == null && page() != null));
+        // The same name again: only the second click counts.
+        clickAt(TEMPLATES, 0);
+        clickAt(more(), 0);
+        s.act("type", () -> type("good LOOT"));
+        clickAt(nameButton(0), 0);
+        s.act("asked", () -> s.check("asks before it overwrites", naming() != null && (boolean) Mods.get(naming(), "asked")));
+        shot("keep_overwrite_" + style);
+        clickAt(nameButton(1), 0);
+        s.act("left", () -> s.check("not overwritten", naming() == null && templateNames().equals(List.of("Good loot"))));
+        for (String name : List.of("As new", "To take apart")) {
+            clickAt(TEMPLATES, 0);
+            clickAt(more(), 0);
+            s.act("type", () -> type(name));
+            s.act("enter", () -> key(GLFW.GLFW_KEY_ENTER));
+            waitFor("saved", () -> templateNames().contains(name));
+        }
+        clickAt(TEMPLATES, 0);
+        hovered("what is in it", option("good_loot", 0), "Enchantments", "Durability");
+        shot("keep_list_" + style);
+        // The cross: only the second click counts, and going somewhere else is no.
+        clickAt(option("to_take_apart", 9), 0);
+        s.act("asked", () -> s.check("not deleted yet", templateNames().size() == 3 && "to_take_apart".equals(Mods.get(open(), "removing"))));
+        shot("keep_delete_" + style);
+        at(option("as_new", 0));
+        s.pause(2);
+        s.act("forgotten", () -> s.check("the question is gone", Mods.get(open(), "removing") == null));
+        clickAt(option("to_take_apart", 9), 0);
+        clickAt(option("to_take_apart", 0), 0);
+        waitFor("deleted", () -> templateNames().equals(List.of("As new", "Good loot")));
+        s.act("escape", () -> key(GLFW.GLFW_KEY_ESCAPE));
+        clickAt(DONE, 0);
+        // Bread cannot be worn out.
+        clickAt(() -> slot(15), 0);
+        clickAt(row(5), 0);
+        s.act("page of the bread", () -> { if (page() == null) Mods.call(MC.screen, "openPage"); });
+        s.pause(2);
+        clickAt(TEMPLATES, 0);
+        clickAt(option("good_loot", 0), 0);
+        s.act("used", () -> s.check("only what bread can have: " + match().with(), open() == null && match().with().has("enchantments") && !match().with().has("durability")));
+        hovered("the rest is named", () -> new int[] {140, 109}, "1 of 2", "Durability");
+        at(AWAY);
+        shot("keep_used_" + style);
+        clickAt(line("enchantments", 118), 0);
+        s.act("again", () -> s.check("the note goes with the next change", Mods.get(page(), "taken") == null));
+        untouched("templates with " + style);
+    }
+
+    private static void smallTemplates() {
+        s.act("small", () -> org.lwjgl.glfw.GLFW.glfwSetWindowSize(MC.getWindow().getWindow(), 640, 480));
+        s.pause(20);
+        trade(1, "farmer", SWORDS);
+        edit();
+        clickAt(row(2), 0);
+        clickAt(BUTTON, 0);
+        s.act("size", () -> s.same("size", MC.getWindow().getGuiScaledWidth() + "x" + MC.getWindow().getGuiScaledHeight(), "320x240"));
+        clickAt(TEMPLATES, 0);
+        s.pause(3);
+        s.act("inside", () -> {
+            int x = (int) Mods.get(open(), "x") + (int) Mods.get(MC.screen, "left"), y = (int) Mods.get(open(), "y") + (int) Mods.get(MC.screen, "top");
+            s.check("the list is on the screen: " + x + " " + y, x >= 0 && y >= 0 && x + (int) Mods.get(open(), "width") <= 320 && y + (int) Mods.call(open(), "height") <= 240);
+        });
+        shot("keep_small");
+        clickAt(more(), 0);
+        s.act("name", () -> s.check("the question as well", naming() != null));
+        shot("keep_small_name");
+        s.act("escape", () -> key(GLFW.GLFW_KEY_ESCAPE));
+        s.act("large", () -> org.lwjgl.glfw.GLFW.glfwSetWindowSize(MC.getWindow().getWindow(), 940, 480));
+        s.pause(20);
+    }
+
+    // ---------------------------------------------------------------- only this farmer, or all of them
+
+    static void everybody(Script script) {
+        s = script;
+        for (String style : List.of("vanilla", "ashen", "hudscope")) {
+            style(style);
+            trade(1, "farmer", FARMER);
+            onServer("nobody waits for anything", player -> ((java.util.Map<?, ?>) Mods.get(Mods.call(com.drehverschluss.tradescope.trader.RollOrders.class, "of", player.server), "before")).clear());
+            edit();
+            clickAt(row(0), 0);
+            s.act("something else", () -> { ((DraftEntry) Mods.get(MC.screen, "selected")).setItem(new ItemStack(Items.CLOCK)); });
+            clickAt(SAVE, 0);
+            waitFor("question", () -> dialog().equals("answer.saved"));
+            s.act("three ways", () -> s.same("buttons", labels().toString(), "[Only this Farmer, All Farmers, Later]"));
+            at(AWAY);
+            shot("roll_" + style);
+            answer("answer.saved", 1);
+            waitFor("sure", () -> dialog().startsWith("roll.sure"));
+            s.act("locked", () -> {
+                AbstractWidget yes = button(0);
+                s.check("the button counts down: " + yes.getMessage().getString(), !yes.active && yes.getMessage().getString().matches("I know what I'm doing \\([123]\\)") && dialogText().contains("All Farmers lose their present offers of level 1"));
+            });
+            shot("roll_sure_" + style);
+            clickAt(() -> middle(button(0)), 0);
+            s.act("too early", () -> s.check("a click does nothing yet", dialog().startsWith("roll.sure")));
+            s.act("enter", () -> key(GLFW.GLFW_KEY_ENTER));
+            waitFor("enter is cancel", () -> dialog().equals("answer.saved"));
+            answer("answer.saved", 1);
+            s.act("escape", () -> key(GLFW.GLFW_KEY_ESCAPE));
+            waitFor("escape is cancel", () -> dialog().equals("answer.saved"));
+            answer("answer.saved", 1);
+            waitFor("three seconds", () -> button(0).active);
+            shot("roll_open_" + style);
+            clickAt(() -> middle(button(0)), 0);
+            waitFor("rolled", () -> dialogs().isEmpty() && ((AbstractWidget) Mods.get(MC.screen, "reroll")).active);
+            s.act("new offers", () -> s.check("the open window has them", ((EditorScreen) MC.screen).getMenu().getOffers().stream().anyMatch(offer -> offer.getResult().is(Items.CLOCK))));
+            shot("roll_done_" + style);
+        }
+        style("vanilla");
+    }
+
+    private static java.util.ArrayDeque<?> dialogs() {
+        return EditorClientTests.dialogs();
+    }
+
+    private static AbstractWidget button(int index) {
+        return (AbstractWidget) ((List<?>) Mods.call(dialogs().getFirst(), "buttons")).get(index);
+    }
+
+    private static List<String> labels() {
+        return ((List<?>) Mods.call(dialogs().getFirst(), "buttons")).stream().map(button -> ((AbstractWidget) button).getMessage().getString()).toList();
+    }
+
+    private static String dialogText() {
+        return ((Component) Mods.get(dialogs().getFirst(), "text")).getString();
+    }
+
+    private static int[] middle(AbstractWidget widget) {
+        return new int[] {widget.getX() + widget.getWidth() / 2 - (int) Mods.get(MC.screen, "left"), widget.getY() + widget.getHeight() / 2 - (int) Mods.get(MC.screen, "top")};
+    }
+
+    // ---------------------------------------------------------------- values of mods nobody knows
+
+    private static MatchDraft.Row find(String where) {
+        return match().rows().stream().filter(row -> row.where().equals(where)).findFirst().orElseThrow(() -> new IllegalStateException(where + " is not in " + match().rows().stream().map(MatchDraft.Row::where).toList()));
+    }
+
+    /** What a player can see stands with the others and has the name from the tooltip, everything else is folded away. A pencil gives it a name for everybody. */
+    private static void unknown() {
+        clearFolder("properties");
+        trade(1, "farmer", FARMER);
+        inventory(player -> {
+            player.getInventory().clearContent();
+            player.getInventory().setItem(9, TestValues.on(new ItemStack(Items.IRON_SWORD)));
+            player.getInventory().setItem(10, new ItemStack(Items.IRON_SWORD));
+        });
+        edit();
+        int[] before = new int[2];
+        s.act("count", () -> { before[0] = TestValues.asked; before[1] = TestValues.wrong; });
+        openPage(9);
+        String level = "tradescope_tests:shown_level", kind = "tradescope_tests:kinds", counter = "tradescope_tests:counter", angry = "tradescope_tests:angry";
+        s.act("seen", () -> {
+            s.same("name of the number", find(level).title().getString() + " " + find(level).isAside(), "Strange Level false");
+            s.same("name of the text", find(kind).title().getString() + " " + find(kind).isAside(), "Element false");
+            s.same("nobody sees it", find(counter).title().getString() + " " + find(counter).isAside(), "counter true");
+            s.same("a tooltip that breaks", find(angry).title().getString() + " " + find(angry).isAside(), "angry true");
+            s.check("the other mod was asked with values it does not know: " + (TestValues.wrong - before[1]), TestValues.wrong > before[1]);
+            s.check("the item itself is as it was", MC.player.getInventory().getItem(9).get(TestValues.LEVEL) == 7);
+        });
+        at(NOWHERE);
+        int[] later = new int[1];
+        s.act("count", () -> later[0] = TestValues.asked);
+        s.pause(20);
+        s.act("once", () -> s.same("the tooltip is not worked out in every frame", TestValues.asked, later[0]));
+        shot("names_seen");
+        clickAt(line(kind, 230), 0);
+        s.act("list", () -> s.same("everything of the same kind, out of the language file", ((List<?>) Mods.call(open(), "options")).stream().map(option -> ((Component) Mods.call(option, "name")).getString()).toList().toString(), "[Burning, Frozen]"));
+        shot("names_list");
+        clickAt(option("tradescope_tests:ice", 0), 0);
+        s.act("written", () -> s.check("the value itself is written: " + json(), json().contains("'tradescope_tests:kinds':'tradescope_tests:ice'")));
+        s.act("escape", () -> key(GLFW.GLFW_KEY_ESCAPE));
+        clickAt(line(kind, 118), 0);
+        clickAt(line(level, 118), 0);
+        see("only the one", ConditionClientTests::fitting, "[9]");
+        Supplier<int[]> pencil = () -> new int[] {(int) Mods.call(page(), "pencil", find(level)) + 3, line(level, 0).get()[1]};
+        hovered("the pencil", pencil, "Give it a name");
+        clickAt(pencil, 0);
+        s.act("asks", () -> s.check("asks for a name", naming() != null));
+        shot("names_pencil");
+        s.act("type", () -> type("Power"));
+        s.act("enter", () -> key(GLFW.GLFW_KEY_ENTER));
+        waitFor("named", () -> match().rows().stream().anyMatch(row -> row.where().equals("power")));
+        s.act("goes on", () -> s.check("the tick goes on under the new name: " + json(), find("power").isOn() && find("power").title().getString().equals("Power") && json().contains("'with':{'power':7}") && fitting().equals("[9]")));
+        shot("names_named");
+        s.act("file", () -> s.check("written: " + Files.all().keySet(), Files.all().containsKey("properties/power.json")));
+        untouched("own names");
+        clearFolder("properties");
+    }
+
     // ---------------------------------------------------------------- properties of mods, lists, pictures
 
     /** A component of another mod, written like in a file. */
@@ -326,6 +584,7 @@ final class ConditionClientTests {
         style("hudscope");
         veiled();
         rawData();
+        unknown();
         hidden();
         if (Mods.loaded("apotheosis")) affixes();
         if (Mods.loaded("ftbfiltersystem")) filter();

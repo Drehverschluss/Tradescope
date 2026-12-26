@@ -2,12 +2,15 @@ package com.drehverschluss.tradescope.wanted;
 
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.value.Rarity;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import javax.annotation.Nullable;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
@@ -15,7 +18,7 @@ import net.minecraft.world.item.ItemStack;
  * The rarity an item has right now. With RarityCore it is exactly the one RarityCore shows for this very item, it decides itself what comes first. A netherite sword that got
  * the lowest rarity of Apotheosis is common then and not legendary any more. This is not the rule of the question before selling something special, there the higher one counts.
  */
-final class Rarities {
+public final class Rarities {
     private static final List<String> NAMES = List.of("common", "uncommon", "rare", "epic", "legendary", "mythical", "unique");
     private static final ResourceLocation APOTHEOSIS = ResourceLocation.fromNamespaceAndPath("apotheosis", "rarity");
 
@@ -58,5 +61,15 @@ final class Rarities {
         int level = NAMES.indexOf(name) + 1;
         if (hasRarityCore() && level > 0) return Component.translatableWithFallback("rarity.core." + level, Property.readable(name)).withColor(Rarity.color(level));
         return Component.translatableWithFallback("rarity.apotheosis:" + (name.equals("legendary") ? "mythic" : name), Property.readable(name));
+    }
+
+    /** RarityCore writes "[Epic]" on its items. In a sentence or a list the name does without the brackets, everything else about the text stays. */
+    public static Component withoutBrackets(Component text) {
+        MutableComponent plain = !(text.getContents() instanceof TranslatableContents said) ? text.plainCopy()
+            : said.getKey().startsWith("rarity.core.") ? Component.literal(text.plainCopy().getString().replaceAll("^\\[|]$", ""))
+            : Component.translatableWithFallback(said.getKey(), said.getFallback(), Arrays.stream(said.getArgs()).map(one -> one instanceof Component part ? withoutBrackets(part) : one).toArray());
+        plain.setStyle(text.getStyle());
+        text.getSiblings().forEach(part -> plain.append(withoutBrackets(part)));
+        return plain;
     }
 }

@@ -243,6 +243,23 @@ final class Bot {
         return editorAnswer();
     }
 
+    /** Why it was refused, empty if it was done. */
+    String template(com.drehverschluss.tradescope.network.TemplateRequest.Action action, String name, String with) {
+        return shared(encoded(com.drehverschluss.tradescope.network.TemplateRequest.STREAM_CODEC, new com.drehverschluss.tradescope.network.TemplateRequest(containerId(), action, name, with.replace('\'', '"'))));
+    }
+
+    String property(String component, List<String> path, String name, String text, boolean several) {
+        return shared(encoded(com.drehverschluss.tradescope.network.PropertyRequest.STREAM_CODEC, new com.drehverschluss.tradescope.network.PropertyRequest(containerId(), net.minecraft.resources.ResourceLocation.parse(component), path, name, java.util.Optional.ofNullable(text), several)));
+    }
+
+    private String shared(net.minecraft.network.protocol.common.custom.CustomPacketPayload request) {
+        read();
+        client.editor.clear();
+        listener.handleCustomPayload(new ServerboundCustomPayloadPacket(request));
+        read();
+        return client.editor.isEmpty() ? "" : ((net.minecraft.network.chat.contents.TranslatableContents) client.editor.getFirst().message().orElseThrow().getContents()).getKey().replace("tradescope.editor.answer.", "").replace("tradescope.", "");
+    }
+
     /** Once over the wire, like the requests. */
     private EditorFiles.Result editorAnswer() {
         if (client.editor.size() != 1) throw new IllegalStateException("expected one answer, got " + client.editor);

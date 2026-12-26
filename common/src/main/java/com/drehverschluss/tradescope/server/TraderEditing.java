@@ -2,14 +2,20 @@ package com.drehverschluss.tradescope.server;
 
 import com.drehverschluss.tradescope.network.EditorDraft;
 import com.drehverschluss.tradescope.network.EditorRequest;
+import com.drehverschluss.tradescope.network.PropertyRequest;
+import com.drehverschluss.tradescope.network.TemplateRequest;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import com.drehverschluss.tradescope.trader.EditorFile;
 import com.drehverschluss.tradescope.trader.EditorFiles;
 import com.drehverschluss.tradescope.trader.EditorFiles.Kind;
 import com.drehverschluss.tradescope.trader.EditorFiles.Result;
+import com.drehverschluss.tradescope.trader.RollOrders;
 import com.drehverschluss.tradescope.trader.Traders;
+import com.drehverschluss.tradescope.wanted.PropertyFiles;
+import com.drehverschluss.tradescope.wanted.TemplateFiles;
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Optional;
 import java.util.WeakHashMap;
@@ -52,6 +58,10 @@ public final class TraderEditing {
         return refusal(player, ((MerchantMenu) player.containerMenu).trader);
     }
 
+    private static Result rolled(Optional<Component> news) {
+        return new Result(Kind.ROLLED, news, Optional.empty(), false);
+    }
+
     public static Result execute(ServerPlayer player, EditorRequest request) {
         Component refusal = refusal(player, request.containerId());
         if (refusal != null) return Result.refused(refusal);
@@ -61,9 +71,40 @@ public final class TraderEditing {
             case RESTORE -> EditorFiles.restore(player, menu.trader, Traders.idOf(menu.trader), request.base());
             case ROLL -> {
                 Reroll.everything(player, menu);
-                yield new Result(Kind.ROLLED, Optional.empty(), Optional.empty(), false);
+                yield rolled(Optional.empty());
+            }
+            case ROLL_CHANGED -> {
+                Reroll.changed(player, menu);
+                yield rolled(Optional.empty());
+            }
+            case ROLL_EVERYBODY -> {
+                if (!EditorFiles.mayRollEverybody(player)) yield Result.refused(Component.translatable("tradescope.editor.answer.not_everybody"));
+                RollOrders.Done done = RollOrders.give(player, Traders.idOf(menu.trader));
+                Component news = Component.translatable("tradescope.editor.answer.everybody", done.rolled());
+                yield rolled(Optional.of(done.unclear() == 0 ? news : Component.empty().append(news).append("\n").append(Component.translatable("tradescope.editor.answer.unclear", done.unclear()))));
             }
         };
+    }
+
+    /** Has this player a merchant in front of them whose editor they may use? */
+    public static boolean isPossible(ServerPlayer player) {
+        return player.containerMenu instanceof MerchantMenu menu && player.isCreative() && refusal(player, menu.trader) == null;
+    }
+
+    /** Templates belong to everybody, so the same rule counts as for a trader. Null if it was done. */
+    @Nullable
+    public static Component template(ServerPlayer player, TemplateRequest request) {
+        Component refusal = refusal(player, request.containerId());
+        if (refusal != null) return refusal;
+        return request.action() == TemplateRequest.Action.DELETE ? TemplateFiles.delete(request.name())
+            : TemplateFiles.save(request.name(), EditorFiles.parse(request.with().getBytes(StandardCharsets.UTF_8)), request.action() == TemplateRequest.Action.OVERWRITE);
+    }
+
+    /** A name for a value of a mod. Null if it was done. */
+    @Nullable
+    public static Component property(ServerPlayer player, PropertyRequest request) {
+        Component refusal = refusal(player, request.containerId());
+        return refusal != null ? refusal : PropertyFiles.write(player.server, request.component(), request.path(), request.name(), request.text().orElse(null), request.several());
     }
 
     /** Empty as long as parts are missing. */

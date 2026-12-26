@@ -89,6 +89,8 @@ public final class TestList {
         UsualDataTests.register();
         FoundTests.register();
         WantedTests.register();
+        RollTests.register();
+        TemplateTests.register();
         StallStaffTests.register();
         CopyTests.register();
         BoxTests.register();

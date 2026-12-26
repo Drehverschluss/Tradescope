@@ -1,5 +1,7 @@
 package com.drehverschluss.tradescope;
 
+import com.drehverschluss.tradescope.client.editor.ClientEyes;
+import com.drehverschluss.tradescope.client.editor.MatchDraft;
 import com.drehverschluss.tradescope.client.ClientLooks;
 import com.drehverschluss.tradescope.client.ClientMarkets;
 import com.drehverschluss.tradescope.client.ClientPackets;
@@ -134,6 +136,7 @@ public class TradescopeNeoForgeClient {
         Stalls.burningLamp = StallLooks::burningLamp;
         Stalls.isBeingBuilt = StallLooks::isHidden;
         NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, event -> StallBuilding.frame(event.getPartialTick().getGameTimeDeltaPartialTick(false)));
+        MatchDraft.eyes = ClientEyes::new;
         MarketRules.onClient = () -> ClientMarkets.known(Minecraft.getInstance().level == null ? null : Minecraft.getInstance().level.dimension());
         NeoForgeStalls.isMarking = () -> ClientMarkets.view().marking().isPresent();
         NeoForge.EVENT_BUS.addListener(LevelEvent.Unload.class, event -> {

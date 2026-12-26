@@ -19,7 +19,11 @@ public record EditorRequest(int containerId, Action action, String base) impleme
         /** Takes the file away, the normal offers count again. */
         RESTORE,
         /** New offers for this merchant. */
-        ROLL
+        ROLL,
+        /** The same, but only for what has changed. */
+        ROLL_CHANGED,
+        /** New offers for what has changed, for all merchants of this kind. Only for operators. */
+        ROLL_EVERYBODY
     }
 
     static final int MAX_BASE = 64;

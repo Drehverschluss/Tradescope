@@ -29,6 +29,7 @@
     "WanderingTraderMixin"
   ],
   "client": [
+    "client.ClientLanguageAccessor",
     "client.RenderSectionMixin"
   ],
   "injectors": {

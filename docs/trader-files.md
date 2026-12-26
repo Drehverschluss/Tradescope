@@ -40,7 +40,9 @@ Without any JSON: in creative mode a merchant shows a small pencil at the top ri
 - **Pools:** merchants without levels have pools instead, for goblins from common to legendary. Their page also shows the chance that a merchant has offers from this pool at all, this is `group_chance` in the file.
 - **Your own pools:** the "+" behind the pools of the wandering trader and the goblins makes a new one. Click its name to change it, only the editor shows it. "Delete" on the page of a pool deletes all of it, one always has to stay. An empty pool can be saved, it just does not count.
 - **What another mod changes:** offers of packs for Villager API come along with their weights, villager types, groups and limits. The editor shows what it cannot change (more groups of a level, a limit, offers only for some villagers) and keeps it. If another mod makes its offers in a way that cannot be read, the editor says so before you save.
+- **Templates:** the list above the conditions keeps them under a name for other merchants, see [properties.md](properties.md#templates).
 - **Saving:** nothing counts until you press Save. Then the file is written and used at once, no `/reload` needed. A red dot marks everything that is not saved yet.
+- **New offers:** if other goods come out of a level now, the editor asks who gets new offers: only this merchant, or all of its kind (operators only). See [below](#new-offers-for-all-merchants-of-a-kind).
 
 The editor writes the file that is in use. Without one it writes `config/tradescope/traders/<mod>_<trader>.json`, for example `minecraft_farmer.json`. For a profession only the levels you have changed are in it, for a trader without levels everything. A file from a data pack is copied to the config folder first. Before a file is replaced, a copy goes to `config/tradescope/backup/<trader>/`, the last 10 are kept. If someone else has changed the file in the meantime, the editor asks. Everything it does not show, like locks, own texts and settings of other versions, stays in the file.
 
@@ -189,10 +191,21 @@ Without a trader file Tradescope never touches what other mods offer, and change
 - Offers from before there was a file for the trader know nothing about it. They stay as they are until the villager rolls new ones.
 - If someone is trading, the window shows the new state, and a trade with the old price is refused.
 - An entry you remove from the file stays with villagers that have it until they roll again. It is not locked any more.
+- If the whole file is gone, what was locked stays locked until the villager rolls again.
+
+### New offers for all merchants of a kind
+
+After saving or restoring the default, operators can choose "All farmers". Players may have waited a long time for one of these offers, so there is a second question that says what gets lost, and it cannot be undone.
+
+- Only levels whose goods have changed since the last time are rolled again, and offers that do not come from the file any more. All other levels, the level and the experience stay. Merchants without levels get all of their offers again.
+- Merchants that are loaded follow at once, all others as soon as they are loaded, no matter how long that takes. Each of them follows only once. That includes villagers at market stalls, in blocks and items of Easy Villagers, and zombies that are healed later.
+- An open trade window shows the new offers, and what was on the table goes back.
+- If another mod has changed the order of the offers of a villager, nobody can tell which ones belong to which level. It keeps all of them, and the editor says how many did. Roll those one by one.
+- The server log says who has done it, when and for which levels.
 
 ## Mistakes
 
-A mistake never stops the game. The entry is left out, the rest counts. If a level has no usable entry left, it keeps its normal offers. What was locked stays locked while its file has a mistake. Entries of mods that are not installed are skipped without a warning. Settings Tradescope does not know are reported and kept in the file.
+A mistake never stops the game. The entry is left out, the rest counts. If a level has no usable entry left, it keeps its normal offers. What was locked stays locked while its file has a mistake or is gone. Entries of mods that are not installed are skipped without a warning. Settings Tradescope does not know are reported and kept in the file.
 
 ## A complete example
 

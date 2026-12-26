@@ -55,6 +55,9 @@ public final class NeoForgeNetwork {
         toServer(registrar, RerollRequest.TYPE, RerollRequest.STREAM_CODEC, TradeNetwork::onReroll);
         toServer(registrar, EditorRequest.TYPE, EditorRequest.STREAM_CODEC, TradeNetwork::onEditor);
         toServer(registrar, EditorDraft.TYPE, EditorDraft.STREAM_CODEC, TradeNetwork::onDraft);
+        toServer(registrar, TemplateRequest.TYPE, TemplateRequest.STREAM_CODEC, TradeNetwork::onTemplate);
+        toServer(registrar, PropertyRequest.TYPE, PropertyRequest.STREAM_CODEC, TradeNetwork::onProperty);
+        toClient(registrar, TemplateList.TYPE, TemplateList.STREAM_CODEC);
         toClient(registrar, TraderState.TYPE, TraderState.STREAM_CODEC);
         toClient(registrar, EditorAnswer.TYPE, EditorAnswer.STREAM_CODEC);
         toClient(registrar, SomebodyWaits.TYPE, SomebodyWaits.STREAM_CODEC);

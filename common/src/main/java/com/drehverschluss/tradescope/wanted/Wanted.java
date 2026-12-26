@@ -81,6 +81,17 @@ public final class Wanted {
         return new Wanted(own, set, groups, List.copyOf(asked));
     }
 
+    /** Can a single condition be used? */
+    public static void check(String key, JsonElement value, PropertySet set) throws WantedException {
+        Condition.read(value, key, property(key, set), set);
+    }
+
+    /** "Rarity Epic" for a single condition. */
+    public static Component line(String key, JsonElement value, PropertySet set) throws WantedException {
+        Property property = property(key, set);
+        return Component.empty().append(property.title()).append(" ").append(WantedText.of(Condition.read(value, key, property, set), property));
+    }
+
     private static boolean leavesOutAnything(Asked one) {
         return !(one.property.isDurability() && one.condition instanceof Condition.Exactly exactly && exactly.range().min() <= 0 && (exactly.range().max() == null || exactly.range().max() >= 100));
     }

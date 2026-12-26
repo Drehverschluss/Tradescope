@@ -5,6 +5,7 @@ import static com.drehverschluss.tradescope.client.screen.Hints.muted;
 import static com.drehverschluss.tradescope.client.screen.Hints.text;
 
 import com.drehverschluss.tradescope.client.editor.MatchDraft;
+import com.drehverschluss.tradescope.client.editor.TemplateStore;
 import com.drehverschluss.tradescope.client.editor.MatchDraft.Filter;
 import com.drehverschluss.tradescope.client.editor.MatchDraft.Group;
 import com.drehverschluss.tradescope.client.editor.MatchDraft.Mark;
@@ -21,11 +22,15 @@ import com.drehverschluss.tradescope.trade.WantedIcon;
 import com.drehverschluss.tradescope.wanted.Property;
 import com.drehverschluss.tradescope.wanted.Wanted;
 import com.google.gson.JsonObject;
+import com.drehverschluss.tradescope.wanted.Rarities;
+import com.drehverschluss.tradescope.wanted.Template;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
@@ -43,7 +48,7 @@ import org.lwjgl.glfw.GLFW;
 final class ConditionPage {
     static final int X = 110, Y = 31, WIDTH = 162, HEIGHT = 85;
     private static final int LEFT = X + 3, RIGHT = X + WIDTH - 4, SAMPLE_Y = Y + 1, GROUP_X = 176, GROUP_Y = Y + 3, LINE_Y = Y + 19, ROWS_Y = Y + 21, ROWS_HEIGHT = 51, ROW = 13, FILTER_ROW = 19;
-    private static final int DONE_Y = Y + HEIGHT - 13, DONE_HEIGHT = 12, NAMES_WIDTH = 68, LIST_WIDTH = 116;
+    private static final int DONE_Y = Y + HEIGHT - 13, DONE_HEIGHT = 12, NAMES_WIDTH = 68, LIST_WIDTH = 116, TEMPLATES_WIDTH = 64, TEMPLATE_LIST = 128, PENCIL = 7, DONE_SHORT = 50;
     private static final int PICKER_X = X + 2, PICKER_Y = Y + 20, PICKER_WIDTH = 106, PICKER_ROW = 19, PICKER_HEIGHT = 13 + 3 * PICKER_ROW + 3;
     private static final String ANY = "\u0000any", NONE = "\u0000none", MORE_TAGS = "\u0000tags";
 
@@ -60,6 +65,15 @@ final class ConditionPage {
     private Dropdown open;
     /** The small window for the picture of the row. */
     private boolean picker;
+    /** Asks for the name of a template or a property. */
+    @Nullable
+    private NameBox naming;
+    private final TemplateStore templates;
+    /** Gives a row a name, for everybody. */
+    private final BiConsumer<Row, String> rename;
+    /** What became of the last template, until somebody changes something. */
+    @Nullable
+    private MatchDraft.Taken taken;
     private boolean showsRaw, dragging;
     private int scroll;
     /** Open while a number is typed in. */
@@ -68,13 +82,15 @@ final class ConditionPage {
     private Row numberRow;
     private boolean numberEnd;
 
-    ConditionPage(ItemWindow<?> window, java.util.function.Supplier<Style> style, MatchDraft draft, Runnable changed, Runnable done) {
+    ConditionPage(ItemWindow<?> window, java.util.function.Supplier<Style> style, MatchDraft draft, TemplateStore templates, BiConsumer<Row, String> rename, Runnable changed, Runnable done) {
         this.window = window;
         this.style = style;
         this.draft = draft;
+        this.templates = templates;
+        this.rename = rename;
         this.changed = changed;
         this.done = done;
-        showsRaw = draft.rows().stream().anyMatch(row -> row.isRaw() && row.isOn());
+        showsRaw = draft.rows().stream().anyMatch(row -> row.isAside() && row.isOn());
     }
 
     // ---------------------------------------------------------------- the inventory
@@ -105,6 +121,7 @@ final class ConditionPage {
     }
 
     private void change(Runnable change) {
+        taken = null;
         change.run();
         changed.run();
         window.play(SoundEvents.UI_BUTTON_CLICK.value());
@@ -115,9 +132,9 @@ final class ConditionPage {
     private List<Line> lines() {
         List<Line> lines = new ArrayList<>();
         int y = 0;
-        long raw = draft.rows().stream().filter(Row::isRaw).count();
+        long raw = draft.rows().stream().filter(Row::isAside).count();
         for (Row row : draft.rows()) {
-            if (row.isRaw()) continue;
+            if (row.isAside()) continue;
             int height = row.asked instanceof Filter ? FILTER_ROW : ROW;
             lines.add(new Line(row, false, y, height));
             y += height;
@@ -130,7 +147,7 @@ final class ConditionPage {
             lines.add(new Line(null, false, y, ROW));
             y += ROW;
         }
-        if (showsRaw) for (Row row : draft.rows()) if (row.isRaw()) {
+        if (showsRaw) for (Row row : draft.rows()) if (row.isAside()) {
             lines.add(new Line(row, false, y, ROW));
             y += ROW;
         }
@@ -186,6 +203,99 @@ final class ConditionPage {
     }
 
     // ---------------------------------------------------------------- choosing
+
+    private Choice templates() {
+        return new Choice() {
+            @Override
+            public List<Option> options() {
+                return templates.all().stream().map(one -> new Option(one.id(), Component.literal(one.name()), "", MatchDraft.lines(one.with(), draft.properties()).stream().<Component>map(line -> muted(line)).toList(), false)).toList();
+            }
+
+            @Override
+            public boolean isOn(String id) {
+                return false;
+            }
+
+            @Override
+            public void click(String id) {
+                find(id).ifPresent(template -> {
+                    MatchDraft.Taken[] now = new MatchDraft.Taken[1];
+                    change(() -> now[0] = draft.use(template.with()));
+                    taken = now[0];
+                    showsRaw |= draft.rows().stream().anyMatch(row -> row.isAside() && row.isOn());
+                    scroll = 0;
+                });
+            }
+
+            private Optional<Template> find(String id) {
+                return templates.all().stream().filter(one -> one.id().equals(id)).findFirst();
+            }
+
+            @Override
+            public boolean canRemove(String id) {
+                return true;
+            }
+
+            @Override
+            public void remove(String id) {
+                find(id).ifPresent(templates::delete);
+                window.play(SoundEvents.UI_BUTTON_CLICK.value());
+            }
+
+            @Override
+            public Component more() {
+                return text("editor.match.template.save");
+            }
+
+            @Override
+            public boolean canDoMore() {
+                return draft.canKeep();
+            }
+
+            @Override
+            public void doMore() {
+                com.google.gson.JsonObject with = draft.with();
+                naming = new NameBox(text("editor.match.template.name"), "", MatchDraft.lines(with, draft.properties()), style, X, Y, WIDTH,
+                    name -> templates.all().stream().anyMatch(one -> one.name().equalsIgnoreCase(name)), (name, overwrite) -> templates.save(name, with, overwrite));
+            }
+
+            @Override
+            public List<Component> moreHint() {
+                return List.of(muted(text(canDoMore() ? "editor.match.template.save.hint" : "editor.match.template.nothing_ticked")));
+            }
+
+            @Override
+            public Component nothing() {
+                return text("editor.match.template.none");
+            }
+        };
+    }
+
+    private int templatesY() {
+        return TradeScreen.HEADING_Y + window.offsets.headings() - 2;
+    }
+
+    /** Room for the heading. */
+    static int headingWidth() {
+        return WIDTH - TEMPLATES_WIDTH - 4;
+    }
+
+    private boolean isOnTemplates(double x, double y) {
+        return ItemWindow.inside(x, y, X + WIDTH - TEMPLATES_WIDTH, templatesY(), TEMPLATES_WIDTH, 12);
+    }
+
+    /** Left edge of the pencil of a row nobody has a file for. */
+    private int pencil(Row row) {
+        return (row.asked instanceof Numbers numbers ? places(row, numbers).first : end() - NAMES_WIDTH) - PENCIL - 2;
+    }
+
+    private boolean isOnPencil(Row row, double x) {
+        return row.isRaw() && x >= pencil(row) - 1 && x < pencil(row) + PENCIL + 1;
+    }
+
+    private void name(Row row) {
+        naming = new NameBox(text("editor.match.name"), row.title().getString(), List.of(Component.literal(row.where()), text("editor.match.name.where")), style, X, Y, WIDTH, name -> false, (name, again) -> rename.accept(row, name));
+    }
 
     private Choice groups() {
         return new Choice() {
@@ -306,7 +416,7 @@ final class ConditionPage {
                     } else names.toggle(id, onItem.get(id));
                     draft.changed(row);
                 });
-                if (property.known().isEmpty() && all.stream().noneMatch(option -> option.id().equals(id))) all.add(new Option(id, Component.literal(id)));
+                if (takesAnything() && all.stream().noneMatch(option -> option.id().equals(id))) all.add(new Option(id, Component.literal(id)));
             }
 
             @Nullable
@@ -336,7 +446,7 @@ final class ConditionPage {
 
             @Override
             public boolean takesAnything() {
-                return property.known().isEmpty();
+                return property.known().isEmpty() || property.isRaw();
             }
         };
     }
@@ -348,17 +458,17 @@ final class ConditionPage {
         if (names.chosen.size() > 1) return names.several && names.min < names.chosen.size() ? text("editor.match.some_of", names.min, names.chosen.size()).getString() : text("editor.match.chosen", names.chosen.size()).getString();
         String id = names.chosen.keySet().iterator().next();
         Double number = names.numbers ? names.number(id) : null;
-        return nameOf(property, id).replace("[", "").replace("]", "") + (number != null && number > 1 ? " " + MatchDraft.text(number) + "+" : "");
+        return nameOf(property, id) + (number != null && number > 1 ? " " + MatchDraft.text(number) + "+" : "");
     }
 
     private static String nameOf(Property property, String id) {
-        return property.nameOf(property.entries().getOrDefault(id, List.of(id)).getFirst()).getString();
+        return Rarities.withoutBrackets(property.nameOf(property.entries().getOrDefault(id, List.of(id)).getFirst())).getString();
     }
 
     // ---------------------------------------------------------------- items
 
     List<ItemTarget> targets(int left, int top) {
-        if (open != null || number != null) return List.of();
+        if (open != null || number != null || naming != null) return List.of();
         if (picker) return List.of(new ItemTarget(left + PICKER_X, top + PICKER_Y, PICKER_WIDTH, PICKER_HEIGHT, true, (stack, amount) -> change(() -> draft.setPicture(stack))));
         List<ItemTarget> targets = new ArrayList<>(List.of(new ItemTarget(left + LEFT, top + SAMPLE_Y, 18, 18, !draft.sample().isEmpty(), (stack, amount) -> sample(stack))));
         for (Line line : lines()) if (line.row != null && line.row.asked instanceof Filter filter && top(line) >= ROWS_Y - 1 && top(line) + 18 <= ROWS_Y + ROWS_HEIGHT + 1) {
@@ -394,6 +504,11 @@ final class ConditionPage {
 
     /** False if the click was for something else in the window. */
     boolean click(double x, double y, int button) {
+        if (naming != null) {
+            NameBox before = naming;
+            if (!before.click(x, y) && naming == before) naming = null;
+            return true;
+        }
         if (number != null && number.isMouseOver(x, y)) {
             number.onClick(x, y);
             return true;
@@ -416,11 +531,15 @@ final class ConditionPage {
             picker = inside && row < 0;
             if (inside || ItemWindow.inside(x, y, LEFT, SAMPLE_Y, 18, 18)) return true;
         }
+        if (isOnTemplates(x, y)) {
+            if (button == 0) open = new Dropdown(templates(), style, X + WIDTH - TEMPLATES_WIDTH, templatesY(), TEMPLATES_WIDTH, TEMPLATE_LIST);
+            return true;
+        }
         if (!ItemWindow.inside(x, y, X, Y - 1, WIDTH, HEIGHT + 1)) return false;
         if (button != 0) return true;
         if (ItemWindow.inside(x, y, LEFT, SAMPLE_Y, 18, 18)) picker = true;
         else if (ItemWindow.inside(x, y, GROUP_X, GROUP_Y, RIGHT - GROUP_X, 12)) open = new Dropdown(groups(), style, GROUP_X, GROUP_Y, RIGHT - GROUP_X, LIST_WIDTH);
-        else if (ItemWindow.inside(x, y, LEFT, DONE_Y, RIGHT - LEFT, DONE_HEIGHT)) {
+        else if (ItemWindow.inside(x, y, doneX(), DONE_Y, RIGHT - doneX(), DONE_HEIGHT)) {
             if (draft.problem() != null) refuse(draft.problem());
             else {
                 window.play(SoundEvents.UI_BUTTON_CLICK.value());
@@ -441,6 +560,10 @@ final class ConditionPage {
                 showsRaw = !showsRaw;
                 window.play(SoundEvents.UI_BUTTON_CLICK.value());
             }
+            return;
+        }
+        if (isOnPencil(row, x)) {
+            name(row);
             return;
         }
         switch (row.asked) {
@@ -469,6 +592,7 @@ final class ConditionPage {
 
     /** False if there is nothing to scroll or to change here. */
     boolean wheel(double x, double y, int by) {
+        if (naming != null) return true;
         if (open != null) {
             open.wheel(x, y, by, net.minecraft.client.gui.screens.Screen.hasShiftDown());
             return true;
@@ -535,18 +659,23 @@ final class ConditionPage {
     void closeOpen() {
         closeNumber(true);
         open = null;
+        naming = null;
     }
 
     boolean isWriting() {
-        return number != null || open != null && open.isWriting();
+        return number != null || naming != null || open != null && open.isWriting();
     }
 
     /** False if the key is for the window: with nothing open, Escape leaves the page. */
     boolean key(int keyCode, int scanCode, int modifiers) {
         boolean escape = keyCode == GLFW.GLFW_KEY_ESCAPE;
+        if (naming != null) {
+            if (!naming.key(keyCode, scanCode, modifiers)) naming = null;
+            return true;
+        }
         if (open != null) {
-            if (escape) open = null;
-            else open.key(keyCode, scanCode, modifiers);
+            Dropdown before = open;
+            if ((escape || !before.key(keyCode, scanCode, modifiers)) && open == before) open = null;
             return true;
         }
         if (number != null) {
@@ -561,7 +690,8 @@ final class ConditionPage {
     }
 
     boolean type(char letter, int modifiers) {
-        if (open != null) open.type(letter, modifiers);
+        if (naming != null) naming.type(letter, modifiers);
+        else if (open != null) open.type(letter, modifiers);
         else if (number != null) number.charTyped(letter, modifiers);
         else return false;
         return true;
@@ -573,6 +703,9 @@ final class ConditionPage {
         Style style = this.style.get();
         boolean covered = open != null && open.contains(mouseX, mouseY) || picker && ItemWindow.inside(mouseX, mouseY, PICKER_X, PICKER_Y, PICKER_WIDTH, PICKER_HEIGHT);
         int x = covered ? ItemWindow.HIDDEN : mouseX, y = covered ? ItemWindow.HIDDEN : mouseY;
+        if (naming != null) x = y = ItemWindow.HIDDEN;
+        String keep = font().plainSubstrByWidth(text("editor.match.templates").getString(), FieldParts.room(TEMPLATES_WIDTH));
+        FieldParts.closed(graphics, style, keep, X + WIDTH - TEMPLATES_WIDTH, templatesY(), TEMPLATES_WIDTH, isOnTemplates(x, y), true);
         ItemWindow.slots(graphics, style, StyleSprite.SLOT_LIST, LEFT, SAMPLE_Y, 1, 1);
         WantedIcon shown = shownPicture();
         if (shown.now().isEmpty()) EditorList.plus(graphics, style, LEFT, SAMPLE_Y);
@@ -590,7 +723,17 @@ final class ConditionPage {
         if (number != null) number.render(graphics, x, y, 0);
         graphics.disableScissor();
         FieldParts.scroller(graphics, style, RIGHT - 4, ROWS_Y, ROWS_HEIGHT, scroll, mostScroll());
-        FieldParts.button(graphics, style, text("editor.match.done").getString(), LEFT, DONE_Y, RIGHT - LEFT, DONE_HEIGHT, ItemWindow.inside(x, y, LEFT, DONE_Y, RIGHT - LEFT, DONE_HEIGHT), draft.problem() == null);
+        if (taken != null) graphics.drawString(font(), window.fit(takenText(), LEFT, DONE_Y + 2, doneX() - LEFT - 3), LEFT, DONE_Y + 2, style.color(taken.taken() < taken.all() ? StyleColor.FIELD_PROBLEM : StyleColor.FIELD_GAIN));
+        FieldParts.button(graphics, style, text("editor.match.done").getString(), doneX(), DONE_Y, RIGHT - doneX(), DONE_HEIGHT, ItemWindow.inside(x, y, doneX(), DONE_Y, RIGHT - doneX(), DONE_HEIGHT), draft.problem() == null);
+    }
+
+    /** The button makes room for what became of a template. */
+    private int doneX() {
+        return taken == null ? LEFT : RIGHT - DONE_SHORT;
+    }
+
+    private Component takenText() {
+        return text("editor.match.template.taken", taken.taken(), taken.all());
     }
 
     /** With items that change nobody would see which one the conditions come from. */
@@ -603,12 +746,12 @@ final class ConditionPage {
         int y = top(line), textY = y + 2;
         Row row = line.row;
         if (row == null) {
-            Component label = line.adds ? text("editor.match.add") : text(showsRaw ? "editor.match.less" : "editor.match.more", draft.rows().stream().filter(Row::isRaw).count());
+            Component label = line.adds ? text("editor.match.add") : text(showsRaw ? "editor.match.less" : "editor.match.more", draft.rows().stream().filter(Row::isAside).count());
             graphics.drawString(font(), window.fit(label, LEFT + 12, textY, end() - LEFT - 12), LEFT + 12, textY, style.color(hovered ? StyleColor.FIELD_TEXT : StyleColor.FIELD_MUTED));
             return;
         }
         if (row.asked instanceof Filter) textY = (y += 3) + 2;
-        FieldParts.check(graphics, style, LEFT, y + 1, row.isOn(), hovered && mouseX < end() - NAMES_WIDTH);
+        FieldParts.check(graphics, style, LEFT, y + 1, row.isOn(), hovered && mouseX < end() - NAMES_WIDTH && !isOnPencil(row, mouseX));
         int color = style.color(row.isOn() ? StyleColor.FIELD_TEXT : StyleColor.FIELD_MUTED), right = end() - NAMES_WIDTH;
         switch (row.asked) {
             case Numbers numbers -> {
@@ -643,6 +786,10 @@ final class ConditionPage {
                 if (TinyFont.canWrite(same)) TinyFont.draw(graphics, same, right + 3, textY + 1, color);
             }
         }
+        if (row.isRaw()) {
+            FieldParts.icon(graphics, style, StyleSprite.ICON_EDIT, pencil(row), y + 2, PENCIL, hovered && isOnPencil(row, mouseX) ? StyleColor.FIELD_TEXT : StyleColor.FIELD_MUTED);
+            right = Math.min(right, pencil(row));
+        }
         graphics.drawString(font(), window.fit(row.title(), LEFT + 12, textY, right - LEFT - 14), LEFT + 12, textY, color);
     }
 
@@ -654,6 +801,7 @@ final class ConditionPage {
     /** Lists and the choice of the picture, in front of everything else in the window. */
     void drawOpen(GuiGraphics graphics, int mouseX, int mouseY) {
         if (open != null) open.draw(graphics, mouseX, mouseY, window.left, window.top);
+        if (naming != null) naming.draw(graphics, mouseX, mouseY);
         if (!picker) return;
         Style style = this.style.get();
         graphics.pose().pushPose();
@@ -676,26 +824,35 @@ final class ConditionPage {
     /** The example, for its own tooltip. Null if something else is under the mouse. */
     @Nullable
     ItemWindow.ShownItem itemAt(int x, int y) {
-        if (open != null || picker || !ItemWindow.inside(x, y, LEFT, SAMPLE_Y, 18, 18)) return null; // its tooltip would cover what has just been opened
+        if (open != null || picker || naming != null || !ItemWindow.inside(x, y, LEFT, SAMPLE_Y, 18, 18)) return null; // its tooltip would cover what has just been opened
         ItemStack stack = shownPicture().now();
         return stack.isEmpty() ? null : new ItemWindow.ShownItem(stack, window.margin + LEFT + 1, window.margin + SAMPLE_Y + 1);
     }
 
+    /** A question covers all of the window. */
     boolean covers(int x, int y) {
-        return open != null && open.contains(x, y) || picker && ItemWindow.inside(x, y, PICKER_X, PICKER_Y, PICKER_WIDTH, PICKER_HEIGHT);
+        return naming != null || open != null && open.contains(x, y) || picker && ItemWindow.inside(x, y, PICKER_X, PICKER_Y, PICKER_WIDTH, PICKER_HEIGHT);
     }
 
     @Nullable
     List<Component> hint(int x, int y) {
+        if (naming != null) return naming.hint(x, y);
         if (open != null) return open.contains(x, y) ? open.hint(x, y) : null; // nothing may cover the list
         if (picker && covers(x, y)) {
             int row = (int) Math.floor((y - PICKER_Y - 13) / (double) PICKER_ROW);
             return row < 0 || row > 2 ? List.of(text("editor.match.picture.hint"), muted(text("editor.match.picture.put"))) : List.of(text("editor.match.picture." + WantedIcon.Style.values()[row].key()), muted(text("editor.match.picture." + WantedIcon.Style.values()[row].key() + ".hint")));
         }
+        if (isOnTemplates(x, y)) return List.of(text("editor.match.templates"), muted(text("editor.match.templates.hint")), muted(text("editor.match.templates.copy")));
         if (!ItemWindow.inside(x, y, X, Y - 1, WIDTH, HEIGHT + 1)) return null;
         if (picker) return List.of();
         if (ItemWindow.inside(x, y, LEFT, SAMPLE_Y, 18, 18)) return List.of(text("editor.match.sample"), muted(text("editor.match.sample.put")));
         if (y < LINE_Y) return x < GROUP_X ? List.of(text("editor.match.for.hint"), muted(text("editor.match.sample.click"))) : groupHint();
+        if (taken != null && ItemWindow.inside(x, y, LEFT, DONE_Y, doneX() - LEFT, DONE_HEIGHT)) {
+            List<Component> lines = new ArrayList<>(List.of(takenText()));
+            if (!taken.left().isEmpty()) lines.add(muted(text("editor.match.template.left")));
+            taken.left().forEach(line -> lines.add(bad(line)));
+            return lines;
+        }
         if (ItemWindow.inside(x, y, LEFT, DONE_Y, RIGHT - LEFT, DONE_HEIGHT)) return draft.problem() == null ? null : List.of(bad(draft.problem()));
         Line line = lineAt(x, y);
         if (line == null) return null;
@@ -712,6 +869,7 @@ final class ConditionPage {
     }
 
     private List<Component> hint(Row row, int x) {
+        if (isOnPencil(row, x)) return List.of(text("editor.match.name.hint"), muted(Component.literal(row.where())), muted(text("editor.match.name.file")));
         if (row.asked instanceof Numbers numbers && x >= places(row, numbers).first) return isOpen(row, numbers) ? List.of(muted(text("editor.hint.steps"))) : List.of(muted(text("editor.hint.steps")), muted(text("editor.match.open.hint")));
         List<Component> lines = new ArrayList<>(List.of(row.title()));
         if (row.property.hint() != null) lines.add(muted(Component.translatable(row.property.hint())));

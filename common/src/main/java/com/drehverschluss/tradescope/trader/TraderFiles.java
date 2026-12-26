@@ -41,6 +41,8 @@ public final class TraderFiles {
     private static volatile boolean unreadable;
     /** Changes whenever other files apply. Every merchant remembers the one its offers were checked with. */
     private static volatile int revision = 1;
+    /** The files of this world were read before, so there is something to compare them with. */
+    private static boolean running;
 
     private TraderFiles() {}
 
@@ -65,7 +67,11 @@ public final class TraderFiles {
             report.entries += used.entries().size();
             checkOriginals(server, used, report);
         }
+        Map<ResourceLocation, Active> before = active;
         active = Map.copyOf(next);
+        if (running) for (ResourceLocation trader : Stream.concat(before.keySet().stream(), next.keySet().stream()).distinct().toList())
+            RollOrders.note(server, trader, before.containsKey(trader) ? before.get(trader).file() : null, file(trader));
+        running = true;
         unreadable = broken[0];
         revision++;
         log(report);
@@ -76,6 +82,7 @@ public final class TraderFiles {
     /** After the server has stopped: the next world may have other data packs. */
     public static void clear() {
         active = Map.of();
+        running = false;
         unreadable = false;
         revision++;
         OriginalOffers.forget();
@@ -209,9 +216,14 @@ public final class TraderFiles {
         return found == null ? null : found.entries().get(mark.entry());
     }
 
-    /** May an entry be missing only because its file has a mistake? */
-    static boolean isDamaged(Merchant merchant) {
+    /** Is an entry missing for another reason than that somebody has taken it out? Its file has a mistake, or is gone as a whole. */
+    static boolean isUnknown(Merchant merchant) {
         TraderFile file = file(Traders.idOf(merchant));
-        return file == null ? unreadable : file.damaged();
+        return file == null || file.damaged();
+    }
+
+    /** Nobody has a file for this merchant, and none was left out because of a mistake. */
+    static boolean isGone(Merchant merchant) {
+        return file(Traders.idOf(merchant)) == null && !unreadable;
     }
 }

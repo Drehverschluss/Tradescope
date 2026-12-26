@@ -8,6 +8,7 @@ import com.drehverschluss.tradescope.wanted.FtbFilter;
 import com.drehverschluss.tradescope.wanted.ItemReading;
 import com.drehverschluss.tradescope.wanted.Property;
 import com.drehverschluss.tradescope.wanted.PropertySet;
+import com.drehverschluss.tradescope.wanted.Rarities;
 import com.drehverschluss.tradescope.wanted.Value;
 import com.drehverschluss.tradescope.wanted.Wanted;
 import com.drehverschluss.tradescope.wanted.WantedException;
@@ -23,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
@@ -45,6 +47,14 @@ public final class MatchDraft {
     /** Tags in the same folder that are no groups. */
     private static final Set<String> NO_GROUPS = Set.of("found/never", "found/ask_first", "found/ask_never");
     private static final String NONE = "none";
+    /** They change the tooltip because they are texts of it, nobody asks a merchant for them. */
+    private static final Set<String> TEXTS = Set.of("minecraft:item_name", "minecraft:custom_name", "minecraft:lore", "minecraft:hide_additional_tooltip", "minecraft:hide_tooltip");
+    /** More entries than this make a list nobody can use, like all items there are. */
+    private static final int MOST_ENTRIES = 1500;
+
+    /** For an example item. Null without a client, then nothing is known about what a player sees. */
+    @Nullable
+    public static Function<ItemStack, ValueEyes> eyes;
 
     // ---------------------------------------------------------------- rows
 
@@ -196,7 +206,7 @@ public final class MatchDraft {
      * @see #path
      */
     public static final class Row {
-        public final Property property;
+        public Property property;
         /** Where the value stands inside of a component nobody has a file for. */
         final List<String> path;
         public Asked asked;
@@ -204,6 +214,10 @@ public final class MatchDraft {
         /** As it stood in the file, null for something new or changed. */
         @Nullable
         private JsonElement written;
+        /** Only without a file: does a player ever see the value, and what stands beside it in the tooltip? */
+        private boolean seen;
+        @Nullable
+        private String label;
 
         private Row(Property property, List<String> path, Asked asked) {
             this.property = property;
@@ -220,8 +234,18 @@ public final class MatchDraft {
             return property.isRaw();
         }
 
+        /** Nobody has written a file for it, and no player ever sees it. */
+        public boolean isAside() {
+            return isRaw() && !seen;
+        }
+
         public Component title() {
-            return isRaw() ? Component.literal(path.isEmpty() ? Property.shortName(property.key()) : path.getLast()) : property.title();
+            return isRaw() ? Component.literal(label != null ? label : Property.shortName(path.isEmpty() ? property.key() : path.getLast())) : property.title();
+        }
+
+        /** Where the value stands inside of its component. */
+        public List<String> place() {
+            return isRaw() ? path : property.path();
         }
 
         /** The whole name, for the hint. */
@@ -237,7 +261,7 @@ public final class MatchDraft {
     // ---------------------------------------------------------------- the draft
 
     private final HolderLookup.Provider registries;
-    private final PropertySet properties = ClientProperties.current();
+    private PropertySet properties = ClientProperties.current();
     /** The item the rows come from. Empty if there is none: then only what is written has a row. */
     private ItemStack sample;
     private JsonElement match;
@@ -335,13 +359,32 @@ public final class MatchDraft {
             all.add(new Row(property, List.of(), fresh(property, value)));
         }
         for (Row row : raw()) if (all.stream().noneMatch(other -> other.where().equals(row.where()))) all.add(row);
+        if (eyes != null) lookAt(all, eyes.apply(sample));
         all.sort(order());
         rows = all;
     }
 
     /** An empty place for a filter is only in the way, so it comes last. Where it stands is decided once: no row ever moves while somebody has the mouse on it. */
     private Comparator<Row> order() {
-        return Comparator.comparing(Row::isRaw).thenComparing(row -> row.property.isFilter() && !filterFirst).thenComparing(row -> row.property.order()).thenComparing(row -> row.isRaw() ? row.where() : row.property.key());
+        return Comparator.comparing(Row::isAside).thenComparing(Row::isRaw).thenComparing(row -> row.property.isFilter() && !filterFirst).thenComparing(row -> row.property.order()).thenComparing(row -> row.isRaw() ? row.where() : row.property.key());
+    }
+
+    /** Only changes what is shown: the names of the entries, the name of the row, and whether it stands with the others. */
+    private void lookAt(List<Row> all, ValueEyes eyes) {
+        for (Row row : all) {
+            Property property = row.property;
+            if (property.builtIn() != null || property.components().isEmpty()) continue;
+            String meaning = null;
+            if (property.known().isEmpty() && property.names().isEmpty() && row.asked instanceof Names names && !names.numbers && !names.chosen.isEmpty()) {
+                LanguageNames.Found found = eyes.names(property.components().getFirst(), row.place(), names.chosen.keySet().iterator().next());
+                if (found != null) row.property = property.withNames(found.entries().size() > MOST_ENTRIES ? List.of() : found.entries(), property.text() != null ? property.text() : found.text(), found.names());
+                if (found != null && names.chosen.size() == 1) meaning = row.property.nameOf(names.chosen.keySet().iterator().next()).getString();
+            }
+            if (!row.isRaw() || sample.isEmpty() || TEXTS.contains(property.key())) continue;
+            TooltipProbe.Look look = eyes.look(BuiltInRegistries.DATA_COMPONENT_TYPE.get(property.components().getFirst()), row.path, meaning);
+            row.seen = look.seen();
+            row.label = look.name();
+        }
     }
 
     private void readWritten(List<Row> all, Property property, List<String> path, JsonElement written) {
@@ -509,12 +552,14 @@ public final class MatchDraft {
 
     /** The files somebody could still ask about. */
     public List<Property> addable() {
-        return properties.sorted().stream().filter(property -> rows.stream().noneMatch(row -> row.property.key().equals(property.key()))).filter(property -> property.kinds().isEmpty() || sample.isEmpty() || property.kinds().stream().anyMatch(this::isKind)).toList();
+        return properties.sorted().stream().filter(property -> rows.stream().noneMatch(row -> row.property.key().equals(property.key()))).filter(property -> sample.isEmpty() || isKind(property, sample)).toList();
     }
 
-    private boolean isKind(String kind) {
-        ResourceLocation id = ResourceLocation.tryParse(kind.startsWith("#") ? kind.substring(1) : kind);
-        return id != null && (kind.startsWith("#") ? sample.is(TagKey.create(Registries.ITEM, id)) : BuiltInRegistries.ITEM.getKey(sample.getItem()).equals(id));
+    private static boolean isKind(Property property, ItemStack stack) {
+        return property.kinds().isEmpty() || property.kinds().stream().anyMatch(kind -> {
+            ResourceLocation id = ResourceLocation.tryParse(kind.startsWith("#") ? kind.substring(1) : kind);
+            return id != null && (kind.startsWith("#") ? stack.is(TagKey.create(Registries.ITEM, id)) : BuiltInRegistries.ITEM.getKey(stack.getItem()).equals(id));
+        });
     }
 
     // ---------------------------------------------------------------- groups
@@ -615,10 +660,99 @@ public final class MatchDraft {
 
     /** What is ticked stays, everything else comes from the example. */
     private void readAgain() {
+        read(with());
+        update();
+    }
+
+    /** Everything that is ticked, as it is written in a file. */
+    public JsonObject with() {
         JsonObject with = new JsonObject();
         for (Row row : rows) if (row.on) put(with, row);
-        read(with);
+        return with;
+    }
+
+    /** The server knows other properties now, somebody has given one a name: what was ticked under the name of the component goes on under the new one. */
+    public void propertiesChanged() {
+        properties = ClientProperties.current();
+        List<Row> all = new ArrayList<>();
+        for (Row row : rows) {
+            Property named = !row.isRaw() ? null : properties.sorted().stream().filter(property -> property.components().equals(row.property.components()) && property.path().equals(row.path)).findFirst().orElse(null);
+            if (named == null) all.add(row);
+            else {
+                Row now = new Row(named, List.of(), row.asked);
+                now.on = row.on;
+                now.written = row.written;
+                all.add(now);
+            }
+        }
+        rows = all;
+        readAgain();
+    }
+
+    // ---------------------------------------------------------------- templates
+
+    /** @param left what could not be used, with the reason */
+    public record Taken(int all, int taken, List<Component> left) {}
+
+    /** Can what is ticked be kept for another merchant? */
+    public boolean canKeep() {
+        return rows.stream().anyMatch(Row::isOn) && rows.stream().noneMatch(row -> row.on && row.asked instanceof Filter filter && filter.text.isEmpty());
+    }
+
+    /** Ticks what a template says and nothing else. It is only copied. What these items can never have is left out. */
+    public Taken use(JsonObject template) {
+        JsonObject kept = new JsonObject();
+        int all = 0, taken = 0;
+        List<Component> left = new ArrayList<>();
+        for (Map.Entry<String, JsonElement> one : template.entrySet()) {
+            Property property = properties.find(one.getKey());
+            List<Row> here = new ArrayList<>();
+            if (property != null) readWritten(here, property, List.of(), one.getValue());
+            int count = Math.max(1, here.size());
+            all += count;
+            Component line = line(one.getKey(), one.getValue(), properties);
+            if (property != null && canBeUsed(one.getKey(), one.getValue()) && fitsItems(property)) {
+                kept.add(one.getKey(), one.getValue().deepCopy());
+                taken += count;
+            } else left.add(property == null || !canBeUsed(one.getKey(), one.getValue()) ? line : Component.translatable("tradescope.editor.match.template.not_here", line));
+        }
+        read(kept);
         update();
+        return new Taken(all, taken, left);
+    }
+
+    private boolean canBeUsed(String key, JsonElement value) {
+        try {
+            Wanted.check(key, value, properties);
+            return true;
+        } catch (WantedException e) {
+            return false;
+        }
+    }
+
+    /** Can any of the chosen items have it at all? Bread has no affixes. */
+    private boolean fitsItems(Property property) {
+        if (property.kinds().isEmpty() && !property.isDurability()) return true;
+        JsonObject json = new JsonObject();
+        json.add("match", match);
+        try {
+            return Wanted.read(json, properties).items().map(ItemStack::new).anyMatch(stack -> property.isDurability() ? stack.isDamageableItem() : isKind(property, stack));
+        } catch (WantedException e) {
+            return true; // all items
+        }
+    }
+
+    /** What a template says, one line for each condition. */
+    public static List<Component> lines(JsonObject with, PropertySet properties) {
+        return with.entrySet().stream().map(one -> line(one.getKey(), one.getValue(), properties)).toList();
+    }
+
+    private static Component line(String key, JsonElement value, PropertySet properties) {
+        try {
+            return Rarities.withoutBrackets(Wanted.line(key, value, properties));
+        } catch (WantedException e) {
+            return e.missing() != null ? Component.translatable("tradescope.editor.match.template.missing", key, e.missing()) : Component.translatable("tradescope.editor.match.template.broken", key);
+        }
     }
 
     /** False if it is empty or broken: it would fit everything, or nothing. */

@@ -4,7 +4,10 @@ import com.drehverschluss.tradescope.mixin.AbstractVillagerAccessor;
 import com.drehverschluss.tradescope.network.RerollRequest;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.trade.TradeReason;
+import com.drehverschluss.tradescope.network.TradeNetwork;
+import com.drehverschluss.tradescope.trader.OfferLocks;
 import com.drehverschluss.tradescope.trader.Rerollable;
+import com.drehverschluss.tradescope.trader.RollOrders;
 import java.util.List;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
@@ -14,6 +17,7 @@ import net.minecraft.world.entity.npc.VillagerData;
 import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.trading.Merchant;
+import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
 
 /** Rolls new offers: for players only as long as nobody has traded with a villager, for the editor always. */
@@ -87,5 +91,26 @@ public final class Reroll {
         } else {
             access.tradescope$updateTrades();
         }
+        RollOrders.isNew(merchant);
+    }
+
+    /** New offers only for what has changed in the file. If nobody can tell which ones that are, the merchant in front of the player gets all of them. */
+    static void changed(ServerPlayer player, MerchantMenu menu) {
+        if (RollOrders.renew(player, menu.trader)) shown(player, menu);
+        else everything(player, menu);
+    }
+
+    /** Some offers of the merchant are others now while somebody trades with it: a request from before does not count any more, and the prices are worked out again. */
+    public static void shown(ServerPlayer player, MerchantMenu menu) {
+        MerchantSession session = MerchantSession.of(player, menu);
+        session.advance();
+        if (menu.trader instanceof Villager villager) {
+            villager.getOffers().forEach(MerchantOffer::resetSpecialPriceDiff);
+            villager.updateSpecialPrices(player);
+        }
+        session.pricesCalculated(player, menu);
+        session.merchantChanged();
+        OfferLocks.refresh(player, menu);
+        TradeNetwork.sendUpdate(player);
     }
 }

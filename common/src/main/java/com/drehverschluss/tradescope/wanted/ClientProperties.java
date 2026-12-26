@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.wanted;
 
 import com.drehverschluss.tradescope.network.PropertyList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import javax.annotation.Nullable;
 import net.minecraft.core.HolderLookup;
@@ -10,6 +11,7 @@ import net.minecraft.core.HolderLookup;
 public final class ClientProperties {
     @Nullable
     private static PropertySet told;
+    private static List<Template> templates = List.of();
 
     private ClientProperties() {}
 
@@ -19,8 +21,18 @@ public final class ClientProperties {
         told = PropertySet.of(all, list.missing(), list.hidden(), registries);
     }
 
+    /** The templates of the server, by name. */
+    public static List<Template> templates() {
+        return templates;
+    }
+
+    public static void receive(List<Template> list) {
+        templates = List.copyOf(list);
+    }
+
     public static void clear() {
         told = null;
+        templates = List.of();
     }
 
     /** Before the server has said anything: those of a server on this computer, if there is one. */

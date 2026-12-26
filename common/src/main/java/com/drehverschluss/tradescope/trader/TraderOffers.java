@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
@@ -18,7 +19,21 @@ import net.minecraft.world.item.trading.MerchantOffers;
 
 /** Rolls the offers of a trader from its file, and keeps offers rolled earlier up to date. */
 public final class TraderOffers {
+    /** Merchants that are only made to be looked at are asked for what they offer without a file. Only in this thread: villagers of new villages roll their offers in others. */
+    @Nullable
+    private static volatile Thread plain;
+
     private TraderOffers() {}
+
+    /** What the game and other mods do on their own. */
+    static void withoutFiles(Runnable run) {
+        plain = Thread.currentThread();
+        try {
+            run.run();
+        } finally {
+            plain = null;
+        }
+    }
 
     /**
      * Called instead of the method in which a merchant gets its offers (for a villager: those of its present level).
@@ -27,13 +42,13 @@ public final class TraderOffers {
      */
     public static void roll(Merchant merchant, Runnable normal) {
         ResourceLocation trader = Traders.idOf(merchant);
-        TraderFile file = TraderFiles.file(trader);
-        List<Pool> pools = file == null ? List.of() : file.poolsFor(merchant);
+        TraderFile file = plain == Thread.currentThread() ? null : TraderFiles.file(trader);
+        Map<String, Pool> pools = file == null ? Map.of() : file.poolsFor(merchant);
         if (pools.isEmpty() || file.add()) normal.run();
         if (pools.isEmpty()) return;
         RandomSource random = ((LivingEntity) merchant).getRandom();
         MerchantOffers offers = merchant.getOffers();
-        for (Pool pool : pools) {
+        pools.forEach((name, pool) -> {
             List<Drawn> drawn = new ArrayList<>();
             for (Pool part : pool.parts()) {
                 if (part.chance() < 1 && random.nextDouble() >= part.chance()) continue;
@@ -45,8 +60,12 @@ public final class TraderOffers {
                 }
             }
             if (pool.most() != null && drawn.size() > pool.most()) drawn = keep(drawn, pool.most(), random);
-            for (Drawn one : drawn) offers.add(one.offer);
-        }
+            for (Drawn one : drawn) {
+                OfferMark mark = OfferMark.of(one.offer);
+                OfferMark.set(one.offer, new OfferMark(mark.entry(), mark.gated(), name));
+                offers.add(one.offer);
+            }
+        });
     }
 
     /** @param weight the one of its entry */
@@ -92,7 +111,7 @@ public final class TraderOffers {
         for (int i = 0; i < offers.size(); i++) {
             OfferMark mark = OfferMark.of(offers.get(i));
             TraderEntry entry = mark == null ? null : TraderFiles.entry(merchant, mark);
-            if (mark != null && entry == null && mark.gated() && !TraderFiles.isDamaged(merchant)) OfferMark.set(offers.get(i), new OfferMark(mark.entry(), false)); // taken out of the file on purpose
+            if (mark != null && entry == null && mark.gated() && !TraderFiles.isUnknown(merchant)) OfferMark.set(offers.get(i), new OfferMark(mark.entry(), false, mark.pool())); // taken out of the file on purpose
             MerchantOffer renewed = entry == null ? null : entry.renewed(offers.get(i), merchant);
             if (renewed != null) offers.set(i, renewed); // no change of the size: someone may be walking through the list
         }

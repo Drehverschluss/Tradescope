@@ -30,13 +30,13 @@ abstract class VillagerMixin implements KeepsProfession, Handed {
 
     /** Here and not beside the other data: mods that carry villagers in an item (Easy Villagers) only take along what is written here. */
     @Inject(method = "addAdditionalSaveData", at = @At("TAIL"))
-    private void tradescope$save(CompoundTag tag, CallbackInfo info) {
+    private void tradescope$saveVillager(CompoundTag tag, CallbackInfo info) {
         if (tradescope$keepsProfession) tag.putBoolean(tradescope$KEEPS, true);
         Mark.save(tradescope$handed, tag);
     }
 
     @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
-    private void tradescope$load(CompoundTag tag, CallbackInfo info) {
+    private void tradescope$loadVillager(CompoundTag tag, CallbackInfo info) {
         tradescope$keepsProfession = tag.getBoolean(tradescope$KEEPS);
         tradescope$handed = Mark.load(tag);
     }

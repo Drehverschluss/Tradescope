@@ -38,6 +38,11 @@ public class NeoForgePlatformHelper implements IPlatformHelper {
     }
 
     @Override
+    public net.minecraft.nbt.CompoundTag persistentData(net.minecraft.world.entity.Entity entity) {
+        return entity.getPersistentData();
+    }
+
+    @Override
     public boolean isMachine(Player player) {
         return player instanceof FakePlayer;
     }

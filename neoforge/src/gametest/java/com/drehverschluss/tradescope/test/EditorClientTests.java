@@ -68,6 +68,9 @@ final class EditorClientTests {
         parts.put("groups", () -> { manyGroups(); groupChance(); newPool(); if (Mods.loaded("goblintraders")) goblin(); if (Mods.loaded("morevillagers")) hunter(); if (Mods.loaded("easy_villagers")) traderBlock(); });
         parts.put("conditions", () -> ConditionClientTests.editor(s));
         parts.put("properties", () -> ConditionClientTests.properties(s));
+        parts.put("templates", () -> ConditionClientTests.templates(s));
+        parts.put("everybody", () -> ConditionClientTests.everybody(s));
+        parts.put("texts", () -> TextFitTests.script(s));
         for (String hand : List.of("empty", "full")) parts.put("clicks_" + hand, () -> everythingAnywhere(hand.equals("full")));
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
         parts.forEach((name, part) -> { if (only.stream().anyMatch(name::startsWith)) part.run(); });
@@ -188,12 +191,12 @@ final class EditorClientTests {
         return text.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents contents ? contents.getKey().replace("tradescope.editor.", "") : text.getString();
     }
 
-    /** Presses the button of the open question with this number. */
+    /** Presses the button of the open question with this number, -1 for the last one: that is always the harmless answer. */
     static void answer(String question, int button) {
         waitFor("question " + question, () -> dialog().equals(question));
         s.pause(2);
         clickAt(() -> {
-            AbstractWidget widget = (AbstractWidget) ((List<?>) Mods.call(dialogs().getFirst(), "buttons")).get(button);
+            AbstractWidget widget = (AbstractWidget) ((List<?>) Mods.call(dialogs().getFirst(), "buttons")).get(button < 0 ? ((List<?>) Mods.call(dialogs().getFirst(), "buttons")).size() - 1 : button);
             return new int[] {widget.getX() + widget.getWidth() / 2 - (int) Mods.get(MC.screen, "left"), widget.getY() + widget.getHeight() / 2 - (int) Mods.get(MC.screen, "top")};
         }, 0);
         s.pause(2);
@@ -215,7 +218,7 @@ final class EditorClientTests {
         s.pause(3);
         s.act(what, () -> {
             s.same(what + ": inventory", owned() + slots(), before);
-            s.check(what + ": only packets of the editor, " + sent(), sent().stream().allMatch(packet -> packet.startsWith("tradescope:editor")));
+            s.check(what + ": only packets of the editor, " + sent(), sent().stream().allMatch(packet -> packet.startsWith("tradescope:editor") || packet.equals("tradescope:template") || packet.equals("tradescope:property")));
             s.check(what + ": client and server agree", ghosts() == null);
             s.check(what + ": nothing at the real cursor", MC.player.containerMenu.getCarried().isEmpty() && server(player -> player.containerMenu.getCarried().isEmpty()));
         });
@@ -662,7 +665,7 @@ final class EditorClientTests {
         see("nothing was written", () -> file("farmer"), broken);
         clickAt(SAVE, 0);
         answer("ask.replace_broken", 0);
-        answer("answer.saved", 1);
+        answer("answer.saved", -1);
         s.act("file", () -> s.check("replaced, with a copy", !file("farmer").equals(broken) && Files.all().keySet().stream().anyMatch(name -> name.startsWith("backup/"))));
         trade(1, "farmer", FARMER.replace("'minecraft:cake'", "'minecraft:caek'"));
         edit();
@@ -947,7 +950,7 @@ final class EditorClientTests {
         see("the grey button jumps to the right page", () -> shownGroups() + " " + pool().name() + " " + ((DraftEntry) Mods.get(MC.screen, "selected")).stack(), "9 10 [11] + > g11 5 minecraft:diamond");
         clickAt(plus(1), 0);
         clickAt(SAVE, 0);
-        answer("answer.saved", 1);
+        answer("answer.saved", -1);
         see("still there after saving", () -> shownGroups() + " " + saveButton(), "9 10 [11] + > " + GREEN);
         clickAt(level(4), 0);
         see("one more", () -> shownGroups() + " " + pool().name(), "9 10 11 [12] > pool_12");
@@ -1021,7 +1024,7 @@ final class EditorClientTests {
         see("escape changes nothing", () -> pool().title().getString(), "Even 1e");
         type(1, "20", GLFW.GLFW_KEY_ENTER);
         clickAt(SAVE, 0);
-        answer("answer.saved", 1); // the first file of this merchant
+        answer("answer.saved", -1); // the first file of this merchant
         see("still there", () -> shownGroups() + " " + pool().title().getString(), "1 2 [3] + Even 1e");
         clickAt(() -> slot(9), 0);
         clickAt(row(0), 0);
@@ -1034,7 +1037,7 @@ final class EditorClientTests {
         answer("ask.delete_pool", 0);
         see("deleted", () -> shownGroups() + " " + saveButton().equals(GREEN), "1 [2] + false");
         clickAt(SAVE, 0);
-        answer("answer.saved", 1);
+        answer("answer.saved", -1);
         s.act("file", () -> s.check("not in the file any more: " + file("minecraft_wandering_trader").contains("pool_3"), !file("minecraft_wandering_trader").contains("pool_3")));
         untouched("a new pool");
         trade(1);
@@ -1063,7 +1066,7 @@ final class EditorClientTests {
         });
         clickAt(minus(1), 0);
         clickAt(SAVE, 0);
-        answer("answer.saved", 1);
+        answer("answer.saved", -1);
         s.act("file", () -> s.check("saved with every group", file("goblintraders_goblin_trader").contains("'legendary'") && file("goblintraders_goblin_trader").contains("'group_chance': 0.74")));
         untouched("goblin");
     }
@@ -1203,7 +1206,7 @@ final class EditorClientTests {
         clickAt(plus(1), 0);
         clickAt(SAVE, 0);
         waitFor("saved", () -> dialog().equals("answer.saved"));
-        answer("answer.saved", 1);
+        answer("answer.saved", -1);
         s.act("file", () -> s.check("saved after coming back", file("farmer").contains("minecraft:diamond'") && file("farmer").contains("minecraft:diamond_sword")));
         untouched("leaving the world");
         s.act("end", () -> { server(player -> { Files.use(player.server); player.setGameMode(GameType.SURVIVAL); return null; }); MC.player.closeContainer(); });

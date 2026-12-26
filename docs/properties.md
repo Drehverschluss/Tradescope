@@ -56,9 +56,15 @@ A property without a file works too, with the name of its data component. This a
 "with": { "minecraft:custom_data": { "some_mod.level": "3+" } }
 ```
 
+## Values nobody has a file for
+
+The editor also shows what other mods store on the example item, without any file. Whatever changes the tooltip of the item stands with the other conditions, because players can see it. Everything else (counters, cooldowns) is folded away under "More ...". Names come from the tooltip and from the language file of the game if it is clear what is meant, otherwise you see the name the mod uses. Only what you see is made nicer: conditions are always about the value itself.
+
+The small pencil beside such a value gives it a name for everybody. The editor writes the file from the next section to `config/tradescope/properties/<name>.json` and uses it at once. Pass that file on, or put it into a data pack.
+
 ## Your own property
 
-Put a file into `data/<namespace>/tradescope/properties/<name>.json` of a data pack, with KubeJS into `kubejs/data/<namespace>/tradescope/properties/<name>.json`. The name of the file is the name in `with`. Mods can have the same file in their own jar. `/reload` reads all of them again.
+Put a file into `data/<namespace>/tradescope/properties/<name>.json` of a data pack, with KubeJS into `kubejs/data/<namespace>/tradescope/properties/<name>.json`. The name of the file is the name in `with`. Mods can have the same file in their own jar. For a single server or pack it can also be `config/tradescope/properties/<name>.json`, that one counts before all others with the same name. `/reload` reads all of them again.
 
 Say a mod called "Fancy Swords" writes this on its items: `fancyswords:blessing={kind:"fancyswords:holy",tier:3}`. Two files are enough:
 
@@ -95,8 +101,8 @@ Now a trader can want `{ "match": "#minecraft:swords", "with": { "blessing": "ho
 |---|---|---|
 | `component` | The data component it stands in, or a list of them. Everything that is there counts together. | required, except with `built_in` |
 | `path` | The way to the value inside of the component, as a list of names. A dot in a name is fine: `["dd.rsf"]`. Lists on the way are searched completely. | the whole component |
-| `list` | Every name there is, so that the editor can show a list and wrong names are reported. Either a registry of the game (`"minecraft:enchantment"`) or a folder of data packs (`"affixes"` reads `data/<any mod>/affixes/**.json`). Files whose conditions are not met are not in it. | any text is possible |
-| `text` | Pattern for the translation key of a name: `%s` is the whole name, `%n` the mod, `%p` the rest with dots | the name itself, made readable |
+| `list` | Every name there is, so that the editor can show a list and wrong names are reported. Either a registry of the game (`"minecraft:enchantment"`) or a folder of data packs (`"affixes"` reads `data/<any mod>/affixes/**.json`). Files whose conditions are not met are not in it. | any text is possible, the editor offers what it finds in the language file |
+| `text` | Pattern for the translation key of a name: `%s` is the whole name, `%n` the mod, `%p` the rest with dots | the name from the language file if it is clear, otherwise the name itself, made readable |
 | `names` | Names of your own for single entries: `{ "fancyswords:holy": "Holy" }`, text or translation key | |
 | `numbers` | `false` if the numbers behind the names do not mean anything to a player | `true` |
 | `several` | `true` if an item can have more than one of them. Then the editor offers "any", "none" and "at least". | `false` |
@@ -108,6 +114,24 @@ Now a trader can want `{ "match": "#minecraft:swords", "with": { "blessing": "ho
 | `built_in` | Instead of `component`: `"durability"`, `"rarity"`, `"attributes"` or `"ftb_filter"`. These cannot be read from a component. | |
 
 What is wrong with a file is in the log, and operators see how many problems there are after `/reload`.
+
+## Templates
+
+In the editor "Templates" above the conditions keeps what you have ticked under a name, so you can use it at the next merchant. A template is only copied: changing or deleting it later changes no merchant. Item, price, count and picture are not part of it. If the chosen items cannot have something (bread has no affixes) or a mod is missing, that part is left out and the editor says so.
+
+Each template is a small file on the server, `config/tradescope/templates/<name>.json`:
+
+```json
+{
+  "name": "Good loot",
+  "with": {
+    "power_level": "4-7",
+    "rarity": "epic"
+  }
+}
+```
+
+Everybody who may use the editor sees the same ones. To pass one on, copy the file and type `/reload`. A replaced or deleted template goes to `config/tradescope/backup/templates/`. A file that cannot be read is skipped, with a line in the log, and never overwritten.
 
 ## Shorter lists
 

@@ -65,8 +65,8 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
         record Matching(Wanted wanted) implements Goods {}
     }
 
-    OfferMark mark() {
-        return new OfferMark(id, requires != null);
+    OfferMark mark(@Nullable String pool) {
+        return new OfferMark(id, requires != null, pool);
     }
 
     static ItemCost cost(Holder<Item> item, int count, DataComponentPatch data) {
@@ -100,7 +100,7 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
             }
             case Goods.Matching matching -> offers.add(offer(matching, 0));
         }
-        for (MerchantOffer offer : offers) OfferMark.set(offer, mark());
+        for (MerchantOffer offer : offers) OfferMark.set(offer, mark(null));
         return offers;
     }
 
@@ -158,6 +158,7 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
      */
     @Nullable
     MerchantOffer renewed(MerchantOffer old, Merchant merchant) {
+        OfferMark before = OfferMark.of(old), mark = mark(before == null ? null : before.pool());
         int demand = merchant instanceof Villager ? old.getDemand() : 0; // nobody else has one, Goblin Traders mixes it up with the experience when it loads
         MerchantOffer now = switch (goods) {
             case Goods.Single single when same(old, single.item(), single.data()) -> offer(single.item(), single.data(), old.getUses(), demand);
@@ -169,11 +170,11 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
             default -> old;
         };
         if (now == old || sameTerms(now, old)) {
-            if (!mark().equals(OfferMark.of(old))) OfferMark.set(old, mark());
+            if (!mark.equals(before)) OfferMark.set(old, mark);
             return null;
         }
         now.setSpecialPriceDiff(Math.round((float) old.getSpecialPriceDiff() * now.getBaseCostA().getCount() / old.getBaseCostA().getCount()));
-        OfferMark.set(now, mark());
+        OfferMark.set(now, mark);
         return now;
     }
 

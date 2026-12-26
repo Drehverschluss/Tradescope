@@ -19,15 +19,19 @@ import com.drehverschluss.tradescope.stall.StallStaff;
 import com.drehverschluss.tradescope.swap.Swaps;
 import com.drehverschluss.tradescope.trader.OfferLocks;
 import com.drehverschluss.tradescope.trader.TraderBlocks;
+import com.drehverschluss.tradescope.trader.RollOrders;
 import com.drehverschluss.tradescope.trader.TraderFiles;
 import com.drehverschluss.tradescope.value.Values;
 import com.drehverschluss.tradescope.wanted.PropertyFiles;
+import com.drehverschluss.tradescope.wanted.TemplateFiles;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.trading.Merchant;
+import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -38,10 +42,12 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.AdvancementEvent;
+import net.neoforged.neoforge.event.entity.living.LivingConversionEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -65,12 +71,16 @@ public class TradescopeNeoForge {
         // Trader files: before the first merchant of the world loads, and again when /reload is done.
         NeoForge.EVENT_BUS.addListener(ServerAboutToStartEvent.class, event -> {
             PropertyFiles.apply(event.getServer());
+            TemplateFiles.apply();
             TraderFiles.apply(event.getServer());
             Looks.apply(event.getServer());
         });
+        NeoForge.EVENT_BUS.addListener(LevelEvent.Load.class, event -> { if (event.getLevel() instanceof ServerLevel level && level.dimension() == Level.OVERWORLD) RollOrders.ready(level.getServer()); });
         NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> {
             TraderFiles.clear();
+            RollOrders.stopped();
             PropertyFiles.clear();
+            TemplateFiles.clear();
             BusyMerchants.clear();
             ChatNotes.clear();
             Swaps.clear();
@@ -84,6 +94,7 @@ public class TradescopeNeoForge {
             MinecraftServer server = event.getPlayerList().getServer();
             if (event.getPlayer() != null) return;
             PropertyFiles.tell(server, PropertyFiles.apply(server));
+            TemplateFiles.apply();
             TraderFiles.tell(server, TraderFiles.apply(server));
             Looks.apply(server);
             LookUnlocks.applied(server);
@@ -103,6 +114,7 @@ public class TradescopeNeoForge {
             MarketWatch.tick(event.getServer());
             LookUnlocks.tick(event.getServer());
         });
+        NeoForge.EVENT_BUS.addListener(LivingConversionEvent.Post.class, event -> { if (!event.getEntity().level().isClientSide) RollOrders.converted(event.getEntity(), event.getOutcome()); });
         NeoForge.EVENT_BUS.addListener(AdvancementEvent.AdvancementProgressEvent.class, event -> {
             if (!(event.getEntity() instanceof ServerPlayer player)) return;
             OfferLocks.advancementChanged(player);

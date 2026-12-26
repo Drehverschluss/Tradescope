@@ -501,7 +501,8 @@ final class FileTests {
         check(bot.client.updates > updates && bot.client.state.infos().get(1).isLocked(), "the client knows about the lock");
         same(scene.trade("locked meanwhile", bot, cake), TradeReason.LOCKED, "lock");
         Files.use(scene);
-        scene.trade("without files the rolled offers stay", bot, TradeReason.OK, Deals.line(bot, 1, 1));
+        scene.trade("without files the rolled offers stay", bot, TradeReason.OK, Deals.line(bot, 2, 1, Deals.use(bot, 9, 10)));
+        scene.trade("and what was locked stays locked", bot, TradeReason.LOCKED, Deals.line(bot, 1, 1));
     }
 
     /** The payment lies in the vanilla slots and the result next to it when the price goes up. */
@@ -842,7 +843,7 @@ final class FileTests {
         good(scene, "farmer", farmer(LOCKED));
         Villager villager = scene.villager("minecraft:farmer", 1, null);
         List<OfferMark> marks = villager.getOffers().stream().map(OfferMark::of).toList();
-        same(marks, List.of(new OfferMark("locked_cake", true), new OfferMark("1/sells/minecraft:bread", false), new OfferMark("locked_wheat", true)), "marks");
+        same(marks, List.of(new OfferMark("locked_cake", true, "1"), new OfferMark("1/sells/minecraft:bread", false, "1"), new OfferMark("locked_wheat", true, "1")), "marks");
         CompoundTag saved = new CompoundTag();
         villager.addAdditionalSaveData(saved);
         good(scene, "farmer", farmer(LOCKED.replace("'price': 2", "'price': 9")));

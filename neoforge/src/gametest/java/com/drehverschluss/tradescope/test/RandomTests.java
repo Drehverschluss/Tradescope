@@ -49,7 +49,7 @@ final class RandomTests {
     private BlockEntity block;
     /** One of the merchants stands at this stall, null: without a stall. */
     private net.minecraft.core.BlockPos stall;
-    private int steps;
+    private int steps, orders, ordered;
     /** What happened in the sequence before: the first step can still suffer from it. */
     private List<String> before = List.of();
 
@@ -163,7 +163,7 @@ final class RandomTests {
             if ((i + 1) % 10_000 == 0) TestMod.LOG.info("[INFO] {} random sequences, {} s", i + 1, (System.nanoTime() - start) / 1_000_000_000);
         }
         if (block != null) scene.level.setBlock(block.getBlockPos(), Blocks.AIR.defaultBlockState(), 2);
-        TestMod.LOG.info("[INFO] {} random sequences with {} steps, first seed {}, {} trades for properties, answers {}", SEQUENCES, steps, SEED, TestMod.matched, answers);
+        TestMod.LOG.info("[INFO] {} random sequences with {} steps, first seed {}, {} trades for properties, {} orders for everybody with {} merchants, answers {}", SEQUENCES, steps, SEED, TestMod.matched, orders, ordered, answers);
     }
 
     // ---------------------------------------------------------------- setting up
@@ -202,12 +202,13 @@ final class RandomTests {
         }
         scene.removeMerchants();
         scene.clearGround();
-        if (stall == null && random.nextInt(50) == 0) Files.random(scene, random);
+        if (random.nextInt(stall == null ? 50 : 20) == 0) Files.random(scene, random);
         for (Bot bot : bots) Files.unlock(bot, random.nextBoolean());
         scene.villager();
-        String[] jobs = {"farmer", "fletcher", "mason", "librarian", "toolsmith", "shepherd", "weaponsmith", "weaponsmith", "toolsmith"};
+        String[] jobs = {"farmer", "fletcher", "mason", "librarian", "toolsmith", "shepherd", "weaponsmith", "weaponsmith", "toolsmith", "farmer", "farmer", "farmer", "fletcher", "fletcher", "fletcher", "fletcher"};
         scene.villager("minecraft:" + jobs[random.nextInt(jobs.length)], 1, null);
         if (random.nextInt(4) == 0) scene.mob(random.nextBoolean() ? "goblintraders:goblin_trader" : "minecraft:wandering_trader");
+        if (stall != null && random.nextBoolean()) java.util.Collections.swap(scene.merchants, 0, 1); // the other one has the usual offers of the game
         if (stall != null) staff();
         else if (Mods.loaded("easy_villagers") && random.nextInt(4) == 0) block = Mods.traderBlock(scene, scene.origin.offset(0, 0, 3), scene.villager());
         for (Merchant merchant : scene.merchants) if (merchant instanceof Entity entity) entity.getRandom().setSeed(random.nextLong()); // their offers
@@ -243,6 +244,10 @@ final class RandomTests {
         }
         if (stall != null && random.nextInt(12) == 0) {
             atStall(bots[0]);
+            return;
+        }
+        if (random.nextInt(60) == 0) {
+            everybody(bot);
             return;
         }
         int choice = random.nextInt(1000);
@@ -506,6 +511,23 @@ final class RandomTests {
     }
 
     /** Other trader files apply while the window is open, or a player gets or loses the advancement that opens the locked offers. */
+    /** An operator changes a file and orders new offers for all merchants of a kind, whoever trades with them right now. */
+    private void everybody(Bot bot) {
+        TradeRequest request = request(bot);
+        Merchant merchant = scene.merchants.get(random.nextInt(4) > 0 ? random.nextInt(2) : random.nextInt(scene.merchants.size())); // the first two are usually farmers and fletchers, for them there are files
+        net.minecraft.resources.ResourceLocation trader = com.drehverschluss.tradescope.trader.Traders.idOf(merchant);
+        int what = random.nextInt(3);
+        if (what == 0) Files.random(scene, random);
+        if (what == 1) Files.use(scene);
+        scene.step("everybody", () -> {
+            var done = com.drehverschluss.tradescope.trader.RollOrders.give(bots[random.nextInt(2)].player(), trader);
+            log.add("new offers for all " + trader.getPath() + " after " + new String[] {"other files", "no files", "nothing"}[what] + ": " + done);
+            orders++;
+            ordered += done.rolled();
+        });
+        scene.trade("trade with the offers from before", bot, request);
+    }
+
     private void files(Bot bot) {
         TradeRequest request = request(bot);
         if (random.nextBoolean()) {

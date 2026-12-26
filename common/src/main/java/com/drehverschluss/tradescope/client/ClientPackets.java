@@ -5,6 +5,7 @@ import com.drehverschluss.tradescope.network.EditorAnswer;
 import com.drehverschluss.tradescope.network.FoundValues;
 import com.drehverschluss.tradescope.network.LockedSlots;
 import com.drehverschluss.tradescope.network.PropertyList;
+import com.drehverschluss.tradescope.network.TemplateList;
 import com.drehverschluss.tradescope.network.SomebodyWaits;
 import com.drehverschluss.tradescope.network.TraderState;
 import com.drehverschluss.tradescope.network.WantedItems;
@@ -40,7 +41,11 @@ public final class ClientPackets {
             case ControlMoved moved -> StallMotions.receive(moved);
             case LockedSlots locked -> ClientBoxes.receive(locked);
             case FoundValues values -> ClientFound.receive(values);
-            case PropertyList list -> ClientProperties.receive(list, net.minecraft.client.Minecraft.getInstance().level.registryAccess());
+            case PropertyList list -> {
+                ClientProperties.receive(list, net.minecraft.client.Minecraft.getInstance().level.registryAccess());
+                ClientEditing.propertiesChanged();
+            }
+            case TemplateList list -> ClientProperties.receive(list.templates());
             case WantedItems items -> ClientWanted.receive(items);
             case MarketView view -> ClientMarkets.receive(view);
             case PlaceAnswer answer -> ClientMarkets.receive(answer);

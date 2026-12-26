@@ -15,6 +15,7 @@ import com.drehverschluss.tradescope.trade.TradeLine;
 import com.drehverschluss.tradescope.trade.TradePlan;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import com.drehverschluss.tradescope.trade.WantedInfo;
+import com.drehverschluss.tradescope.wanted.Rarities;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -124,7 +125,7 @@ final class Hints {
     static List<Component> conditions(List<WantedInfo.Line> conditions) {
         List<Component> lines = new ArrayList<>();
         for (WantedInfo.Line line : conditions) {
-            lines.add(Component.empty().append(line.name()).append(": ").append(line.value()).withStyle(ChatFormatting.YELLOW));
+            lines.add(Component.empty().append(line.name()).append(": ").append(Rarities.withoutBrackets(line.value())).withStyle(ChatFormatting.YELLOW));
             line.more().stream().limit(MAX_LINES).forEach(more -> lines.add(muted(more)));
         }
         return lines;

@@ -23,7 +23,7 @@ import org.lwjgl.glfw.GLFW;
  * everything else, places are relative to the window. For every window of Tradescope.
  */
 final class Dropdown {
-    private static final int LINE = 12, SHOWN = 5, SEARCH = 14, FOOTER = 16, PADDING = 3, SEARCH_FROM = 8, DEPTH = 380, STEPPER = 40;
+    private static final int CROSS = 11, LINE = 12, SHOWN = 5, SEARCH = 14, FOOTER = 16, PADDING = 3, SEARCH_FROM = 8, DEPTH = 380, STEPPER = 40;
 
     /**
      * @param id     never seen
@@ -65,6 +65,35 @@ final class Dropdown {
 
         default void stepLeast(int by) {}
 
+        /** Has this option a cross to throw it away? Only the second click counts. */
+        default boolean canRemove(String id) {
+            return false;
+        }
+
+        default void remove(String id) {}
+
+        /** One more thing to do, below a line at the end. Null for nothing. */
+        @Nullable
+        default Component more() {
+            return null;
+        }
+
+        default boolean canDoMore() {
+            return true;
+        }
+
+        default void doMore() {}
+
+        /** Why it cannot be done, or what it does. */
+        default List<Component> moreHint() {
+            return List.of();
+        }
+
+        /** Stands there if there is no option. */
+        default Component nothing() {
+            return text("editor.match.nothing");
+        }
+
         /** Something typed that is in no list, false if only what is there can be chosen. */
         default boolean takesAnything() {
             return false;
@@ -79,6 +108,9 @@ final class Dropdown {
     @Nullable
     private SearchBox search;
     private boolean scrolling;
+    /** The cross of this one was clicked once. */
+    @Nullable
+    private String removing;
 
     /** @param x the closed list it belongs to, it opens below it or above it */
     Dropdown(Choice choice, Supplier<Style> style, int x, int y, int anchorWidth, int width) {
@@ -125,7 +157,7 @@ final class Dropdown {
     }
 
     private int height() {
-        return 2 * PADDING + (search == null ? 0 : SEARCH) + shown() * LINE + (choice.least() > 0 ? FOOTER : 0);
+        return 2 * PADDING + (search == null ? 0 : SEARCH) + shown() * LINE + (choice.least() > 0 || choice.more() != null ? FOOTER : 0);
     }
 
     private int mostScroll(int options) {
@@ -174,8 +206,18 @@ final class Dropdown {
             if (mouseX >= x + width - STEPPER) choice.stepLeast(mouseX < x + width - STEPPER + FieldParts.SMALL + 4 ? -1 : mouseX >= x + width - FieldParts.SMALL - 6 ? 1 : 0);
             return true;
         }
+        if (choice.more() != null && mouseY >= footer) {
+            if (!choice.canDoMore()) return true;
+            choice.doMore();
+            return false;
+        }
         Option option = at(mouseX, mouseY);
         if (option == null) return true;
+        if (choice.canRemove(option.id) && (option.id.equals(removing) || mouseX >= end() - CROSS)) {
+            if (option.id.equals(removing)) choice.remove(option.id);
+            removing = option.id.equals(removing) ? null : option.id;
+            return true;
+        }
         int right = x + width - 9;
         if (choice.ticks() && choice.isOn(option.id) && choice.number(option.id) != null && mouseX >= right - STEPPER) {
             choice.step(option.id, (mouseX < right - STEPPER + FieldParts.SMALL + 4 ? -1 : mouseX >= right - FieldParts.SMALL - 4 ? 1 : 0) * (large ? 10 : 1));
@@ -183,6 +225,15 @@ final class Dropdown {
         }
         choice.click(option.id);
         return choice.ticks();
+    }
+
+    /** Right edge of the options. */
+    private int end() {
+        return x + width - (mostScroll(options().size()) > 0 ? 9 : 4);
+    }
+
+    private boolean isOnMore(double mouseX, double mouseY) {
+        return choice.more() != null && contains(mouseX, mouseY) && mouseY >= rowsTop() + shown() * LINE + 2;
     }
 
     void drag(double mouseY) {
@@ -205,12 +256,16 @@ final class Dropdown {
         return search != null;
     }
 
-    void key(int keyCode, int scanCode, int modifiers) {
+    /** False: the list closes. */
+    boolean key(int keyCode, int scanCode, int modifiers) {
         List<Option> options = options();
         if ((keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) && !typed().isEmpty() && !options.isEmpty()) {
             choice.click(options.getFirst().id);
             search.setValue("");
-        } else if (search != null) search.keyPressed(keyCode, scanCode, modifiers);
+            return choice.ticks();
+        }
+        if (search != null) search.keyPressed(keyCode, scanCode, modifiers);
+        return true;
     }
 
     void type(char letter, int modifiers) {
@@ -235,6 +290,7 @@ final class Dropdown {
         List<Option> options = options();
         scroll = Math.clamp(scroll, 0, mostScroll(options.size()));
         Option hovered = at(mouseX, mouseY);
+        if (hovered == null || !hovered.id.equals(removing)) removing = null;
         for (int row = 0; row < shown() && row + scroll < options.size(); row++) {
             Option option = options.get(row + scroll);
             int rowY = rowsTop() + row * LINE, textX = x + (choice.ticks() ? 16 : 5), end = x + width - (mostScroll(options.size()) > 0 ? 9 : 4);
@@ -255,12 +311,20 @@ final class Dropdown {
                 end -= TinyFont.width(option.small) + 3;
                 TinyFont.draw(graphics, option.small, end + 1, rowY + 4, style.color(option.first ? StyleColor.MORE : StyleColor.FIELD_MUTED));
             }
-            String name = option.name.getString().replace("[", "").replace("]", "");
+            boolean goes = option.id.equals(removing);
+            if (option == hovered && choice.canRemove(option.id)) cross(graphics, end -= CROSS, rowY + 3, style.color(goes || mouseX >= end ? StyleColor.FIELD_PROBLEM : StyleColor.FIELD_MUTED));
+            String name = goes ? text("editor.match.template.delete").getString() : option.name.getString().replace("[", "").replace("]", "");
             if (font.width(name) > end - textX - 1) name = font.plainSubstrByWidth(name, end - textX - 1 - font.width("...")) + "...";
-            graphics.drawString(font, name, textX, rowY + 2, style.color(StyleColor.FIELD_TEXT));
+            graphics.drawString(font, name, textX, rowY + 2, style.color(goes ? StyleColor.FIELD_PROBLEM : StyleColor.FIELD_TEXT));
         }
-        if (options.isEmpty()) graphics.drawString(font, font.plainSubstrByWidth(text("editor.match.nothing").getString(), width - 10), x + 5, rowsTop() + 2, style.color(StyleColor.FIELD_MUTED));
+        if (options.isEmpty()) graphics.drawString(font, font.plainSubstrByWidth((typed().isEmpty() ? choice.nothing() : text("editor.match.nothing")).getString(), width - 10), x + 5, rowsTop() + 2, style.color(StyleColor.FIELD_MUTED));
         FieldParts.scroller(graphics, style, x + width - 7, rowsTop(), shown() * LINE, scroll, mostScroll(options.size()));
+        if (choice.more() != null) {
+            int footer = rowsTop() + shown() * LINE + 2;
+            graphics.fill(x + 3, footer, x + width - 3, footer + 1, style.color(StyleColor.FIELD_MUTED));
+            if (isOnMore(mouseX, mouseY) && choice.canDoMore()) graphics.fill(x + 2, footer + 2, x + width - 4, footer + 2 + LINE, style.color(StyleColor.FIELD_ROW));
+            graphics.drawString(font, font.plainSubstrByWidth(choice.more().getString(), width - 10), x + 5, footer + 4, style.color(choice.canDoMore() ? StyleColor.FIELD_TEXT : StyleColor.BUTTON_TEXT_DISABLED));
+        }
         if (choice.least() > 0) {
             int footer = rowsTop() + shown() * LINE + 2;
             graphics.fill(x + 3, footer, x + width - 3, footer + 1, style.color(StyleColor.FIELD_MUTED));
@@ -272,6 +336,13 @@ final class Dropdown {
         graphics.pose().popPose();
     }
 
+    private static void cross(GuiGraphics graphics, int x, int y, int color) {
+        for (int i = 0; i < 5; i++) {
+            graphics.fill(x + 3 + i, y + i, x + 4 + i, y + i + 1, color);
+            if (i != 2) graphics.fill(x + 7 - i, y + i, x + 8 - i, y + i + 1, color);
+        }
+    }
+
     private static void number(GuiGraphics graphics, Style style, String number, int middle, int y) {
         if (font().width(number) <= 17) graphics.drawString(font(), number, middle - font().width(number) / 2, y, style.color(StyleColor.FIELD_TEXT));
         else TinyFont.draw(graphics, number, middle - TinyFont.width(number) / 2, y + 1, style.color(StyleColor.FIELD_TEXT));
@@ -279,7 +350,9 @@ final class Dropdown {
 
     @Nullable
     List<Component> hint(double mouseX, double mouseY) {
+        if (isOnMore(mouseX, mouseY)) return choice.moreHint().isEmpty() ? null : choice.moreHint();
         Option option = at(mouseX, mouseY);
+        if (option != null && choice.canRemove(option.id) && (option.id.equals(removing) || mouseX >= end() - CROSS)) return null; // the question has to be seen
         if (option == null || option.hint.isEmpty() && font().width(option.name.getString()) < width - (choice.ticks() ? 30 : 16)) return null; // it would only cover the list
         List<Component> lines = new ArrayList<>(List.of(option.name));
         lines.addAll(option.hint);

@@ -73,6 +73,11 @@ public record Property(String key, List<ResourceLocation> components, List<Strin
         return new Property(component.toString(), List.of(component), List.of(), null, List.of(), null, Map.of(), true, false, false, null, null, List.of(), USUAL_ORDER, 1);
     }
 
+    /** The same with everything that can be chosen, for a window. */
+    public Property withNames(List<String> known, @Nullable String text, Map<String, String> names) {
+        return new Property(key, components, path, builtIn, known, text, names, numbers, several, false, name, hint, kinds, order, stallLevel);
+    }
+
     public boolean isDurability() {
         return builtIn == BuiltIn.DURABILITY;
     }

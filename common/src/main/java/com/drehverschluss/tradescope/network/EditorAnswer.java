@@ -18,7 +18,7 @@ public record EditorAnswer(int containerId, Result result) implements CustomPack
     private static final StreamCodec<RegistryFriendlyByteBuf, Result> RESULT = StreamCodec.composite(
         ByteBufCodecs.idMapper(i -> Kind.values()[Math.floorMod(i, Kind.values().length)], Kind::ordinal), EditorFiles.Result::kind,
         ComponentSerialization.OPTIONAL_STREAM_CODEC, EditorFiles.Result::message, ByteBufCodecs.optional(EditorFile.STREAM_CODEC), EditorFiles.Result::file,
-        ByteBufCodecs.BOOL, EditorFiles.Result::rollNeeded, Result::new);
+        ByteBufCodecs.BOOL, EditorFiles.Result::rollNeeded, ByteBufCodecs.optional(ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list())), EditorFiles.Result::others, Result::new);
     public static final StreamCodec<RegistryFriendlyByteBuf, EditorAnswer> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, EditorAnswer::containerId, RESULT, EditorAnswer::result, EditorAnswer::new);
 
     @Override

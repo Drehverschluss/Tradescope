@@ -57,6 +57,9 @@ final class Mirror {
     int updates;
     /** Answers of the editor, oldest first. */
     final List<EditorFiles.Result> editor = new ArrayList<>();
+    /** Lists the editors share. */
+    List<com.drehverschluss.tradescope.wanted.Template> templates = List.of();
+    com.drehverschluss.tradescope.network.PropertyList properties;
     /** What the vanilla window shows. */
     MerchantOffers vanilla = new MerchantOffers();
     final List<String> chat = new ArrayList<>();
@@ -149,13 +152,15 @@ final class Mirror {
                 else if (slot.getContainerId() == 0 || slot.getContainerId() == menu) set(slot.getContainerId(), slot.getSlot(), slot.getItem());
             }
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof TraderState now -> {
-                state = now;
+                if (state == null || now.containerId() == menu || state.containerId() != menu) state = now; // like the client: a message about another menu changes nothing
                 if (now.update()) updates++;
                 else answers.add(now);
             }
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.FoundValues now -> found.add(now);
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.WantedItems now -> wanted.add(now);
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof EditorAnswer answer -> editor.add(answer.result());
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.TemplateList list -> templates = list.templates();
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.PropertyList list -> properties = list;
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof StallItem now -> stallItems.put(now.mark(), now.item());
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof StallGoods now -> {
                 if (now.containerId() == menu) goods = now;

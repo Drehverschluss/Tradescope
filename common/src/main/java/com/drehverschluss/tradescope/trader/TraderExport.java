@@ -97,12 +97,40 @@ public final class TraderExport {
         private final Map<String, List<Known>> known = new HashMap<>();
     }
 
-    /** @param fixed always the same offer, @param open nobody can say what it offers */
-    private record Known(List<MerchantOffer> samples, boolean fixed, boolean open) {
+    /** @param fixed always the same offer, @param open nobody can say what it offers, @param map to a structure */
+    record Known(List<MerchantOffer> samples, boolean fixed, boolean open, boolean map) {
         boolean makes(MerchantOffer offer) {
+            if (map) return offer.getResult().is(Items.FILLED_MAP); // nobody tries one out, but what it is about is clear
             return open || samples.stream().anyMatch(sample -> fixed ? TraderEntry.sameTerms(sample, offer)
                 : sample.getResult().is(offer.getResult().getItem()) && sample.getBaseCostA().is(offer.getBaseCostA().getItem()) && sample.getCostB().is(offer.getCostB().getItem()));
         }
+    }
+
+    /** @param most so many offers of a level can be there at most */
+    record Usual(int most, List<Known> known) {}
+
+    /** What the levels of a villager offer without a file. Null if another mod changes that in a way nobody can read. */
+    @Nullable
+    static Map<Integer, Usual> usual(ServerPlayer player, ResourceLocation trader) {
+        Seen seen = new Seen();
+        JsonObject file = create(player, trader, seen);
+        if (file == null || seen.warning != null || !(file.get("levels") instanceof JsonObject levels)) return null;
+        Map<Integer, Usual> usual = new HashMap<>();
+        for (String level : levels.keySet()) {
+            JsonObject json = levels.getAsJsonObject(level);
+            int most = most(json);
+            if (json.get("groups") instanceof JsonObject groups) for (String group : groups.keySet()) most += most(groups.getAsJsonObject(group));
+            if (json.has("max_offers")) most = Math.min(most, json.get("max_offers").getAsInt());
+            usual.put(Integer.parseInt(level), new Usual(most, seen.known.getOrDefault(level, List.of())));
+        }
+        return usual;
+    }
+
+    /** How many offers come out of one group. */
+    private static int most(JsonObject group) {
+        int all = 0;
+        for (String list : List.of("sells", "buys")) if (group.get(list) instanceof JsonArray entries) all += entries.size();
+        return Math.min(all, group.get("pick") instanceof JsonArray range ? range.get(1).getAsInt() : group.get("pick").getAsInt());
     }
 
     /** Null if nothing is known about the normal offers of this trader. */
@@ -177,7 +205,7 @@ public final class TraderExport {
         AbstractVillagerAccessor access = (AbstractVillagerAccessor) merchant;
         access.tradescope$offers(new MerchantOffers());
         try {
-            access.tradescope$updateTrades();
+            TraderOffers.withoutFiles(access::tradescope$updateTrades);
         } catch (RuntimeException | LinkageError e) {
             Constants.LOG.warn("New offers of {} cannot be tried out: {}", trader, e.toString());
             return null;
@@ -202,7 +230,7 @@ public final class TraderExport {
                 line.addProperty("original", original.key());
                 seen.originals++;
             }
-            seen.known.computeIfAbsent(name, n -> new ArrayList<>()).add(new Known(samples, !line.has("original"), samples.isEmpty() || original.depends()));
+            seen.known.computeIfAbsent(name, n -> new ArrayList<>()).add(new Known(samples, !line.has("original"), samples.isEmpty() || original.depends(), MapSearch.isMap(original)));
             write(line, pool.terms(i));
             (wanted ? buys : sells).add(line);
             seen.entries++;
@@ -279,6 +307,7 @@ public final class TraderExport {
             entity = BuiltInRegistries.ENTITY_TYPE.get(trader).create(world);
         }
         if (entity != null) entity.setPos(place);
+        if (entity instanceof Rolled rolled) rolled.tradescope$rolled(Long.MAX_VALUE); // no order is for this one
         return entity instanceof Merchant merchant ? merchant : null;
     }
 

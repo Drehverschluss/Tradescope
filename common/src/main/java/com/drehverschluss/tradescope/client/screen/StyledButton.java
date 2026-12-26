@@ -25,6 +25,8 @@ final class StyledButton extends AbstractButton {
     /** Color of the name, null for the usual one. */
     @Nullable
     StyleColor color;
+    /** Something that cannot be taken back. */
+    boolean danger;
     /** Lies over the whole button, null for nothing. */
     @Nullable
     StyleColor tint;
@@ -45,11 +47,12 @@ final class StyledButton extends AbstractButton {
     protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         Style style = this.style.get();
         graphics.blitSprite(style.sprite(!active ? StyleSprite.BUTTON_DISABLED : selected || isHoveredOrFocused() ? StyleSprite.BUTTON_HOVER : StyleSprite.BUTTON), getX(), getY(), width, height);
+        if (danger) graphics.fill(getX() + 1, getY() + 1, getX() + width - 1, getY() + height - 1, active ? isHoveredOrFocused() ? 0xFFC03A32 : 0xFF9C2A24 : 0xFF4E2624);
         if (active && tint != null) graphics.fill(getX(), getY(), getX() + width, getY() + height, style.color(tint));
         if (icon == null) {
             var font = Minecraft.getInstance().font;
             String label = font.plainSubstrByWidth(getMessage().getString(), width - 6);
-            graphics.drawString(font, label, getX() + (width - font.width(label) + 1) / 2, getY() + (height - 8) / 2, style.color(active ? color != null ? color : StyleColor.BUTTON_TEXT : StyleColor.BUTTON_TEXT_DISABLED));
+            graphics.drawString(font, label, getX() + (width - font.width(label) + 1) / 2, getY() + (height - 8) / 2, danger ? active ? 0xFFFFFFFF : 0xFFB8A09E : style.color(active ? color != null ? color : StyleColor.BUTTON_TEXT : StyleColor.BUTTON_TEXT_DISABLED));
             return;
         }
         int color = style.color(active ? StyleColor.ICON : StyleColor.ICON_DISABLED);

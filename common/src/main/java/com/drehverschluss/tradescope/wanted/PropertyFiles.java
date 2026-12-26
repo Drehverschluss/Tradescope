@@ -2,7 +2,9 @@ package com.drehverschluss.tradescope.wanted;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.look.Requires;
+import com.drehverschluss.tradescope.platform.SafeFiles;
 import com.drehverschluss.tradescope.platform.Services;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -11,6 +13,8 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import java.io.IOException;
 import java.io.Reader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -20,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.BiConsumer;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.Registry;
@@ -33,7 +38,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.resources.Resource;
 
 /**
- * Reads what items can be asked about out of {@code data/<namespace>/tradescope/properties}. A file only says where something stands and what it is called: a new mod never
+ * Reads what items can be asked about out of {@code data/<namespace>/tradescope/properties} and {@code config/tradescope/properties}. A file only says where something stands and what it is called: a new mod never
  * needs a new version of Tradescope. Changed on the server thread only.
  */
 public final class PropertyFiles {
@@ -74,25 +79,98 @@ public final class PropertyFiles {
         // What comes with Tradescope is first, so everybody else can replace it by the same name.
         files.listMatchingResources(server.getResourceManager()).entrySet().stream()
             .sorted(Map.Entry.comparingByKey(Comparator.<ResourceLocation, Boolean>comparing(id -> !id.getNamespace().equals(Constants.MOD_ID)).thenComparing(Comparator.naturalOrder()))).forEach(file -> {
-                String name = "data/" + file.getKey().getNamespace() + "/" + file.getKey().getPath(), key = files.fileToId(file.getKey()).getPath();
-                try (Reader reader = file.getValue().openAsReader()) {
-                    if (!(JsonParser.parseReader(reader) instanceof JsonObject json)) throw new JsonParseException("expected { ... }");
-                    String mod = missingMod(json);
-                    Property property = mod != null ? null : read(server, key, json, (place, problem) -> problems.add(name + ", " + place + ": " + problem));
-                    if (mod != null) missing.put(key, mod);
-                    if (property == null) return;
-                    missing.remove(key);
-                    all.put(key, property);
-                } catch (IOException | JsonParseException | IllegalStateException | UnsupportedOperationException e) {
-                    problems.add(name + ": cannot be read, the file is left out: " + (e.getCause() == null ? e : e.getCause()).getMessage());
-                }
+                read(server, files.fileToId(file.getKey()).getPath(), "data/" + file.getKey().getNamespace() + "/" + file.getKey().getPath(), file.getValue()::openAsReader, all, missing, problems);
             });
+        // Whoever runs this server has the last word.
+        for (Path file : own(problems)) read(server, key(file), shown(file), () -> Files.newBufferedReader(file), all, missing, problems);
         all.keySet().forEach(missing::remove);
         current = PropertySet.of(all, missing, ListFiles.read(all.values(), problems), server.registryAccess());
         version++;
         problems.forEach(problem -> Constants.LOG.warn("Property {}", problem));
         Constants.LOG.debug("Properties: {}, not there: {}", new TreeSet<>(all.keySet()), missing);
         return problems;
+    }
+
+    private interface Opener {
+        Reader open() throws IOException;
+    }
+
+    private static void read(MinecraftServer server, String key, String name, Opener opener, Map<String, Property> all, Map<String, String> missing, List<String> problems) {
+        try (Reader reader = opener.open()) {
+            reader.mark(1);
+            if (reader.read() != '\uFEFF') reader.reset(); // some editors put an invisible sign at the start
+            if (!(JsonParser.parseReader(reader) instanceof JsonObject json)) throw new JsonParseException("expected { ... }");
+            String mod = missingMod(json);
+            Property property = mod != null ? null : read(server, key, json, (place, problem) -> problems.add(name + ", " + place + ": " + problem));
+            if (mod != null) missing.put(key, mod);
+            if (property == null) return;
+            missing.remove(key);
+            all.put(key, property);
+        } catch (IOException | JsonParseException | IllegalStateException | UnsupportedOperationException e) {
+            problems.add(name + ": cannot be read, the file is left out: " + (e.getCause() == null ? e : e.getCause()).getMessage());
+        }
+    }
+
+    // ---------------------------------------------------------------- the ones of this server
+
+    private static Path folder() {
+        return Services.PLATFORM.configFolder().resolve(FOLDER);
+    }
+
+    private static String shown(Path file) {
+        return "config/" + FOLDER + "/" + file.getFileName();
+    }
+
+    private static String key(Path file) {
+        return file.getFileName().toString().replaceFirst("\\.json$", "");
+    }
+
+    private static List<Path> own(List<String> problems) {
+        if (!Files.isDirectory(folder())) return List.of();
+        try (Stream<Path> files = Files.list(folder())) {
+            return files.filter(file -> file.toString().endsWith(".json")).sorted().toList();
+        } catch (IOException e) {
+            problems.add("config/" + FOLDER + ": cannot be read: " + e);
+            return List.of();
+        }
+    }
+
+    /**
+     * Gives a value nobody has a file for a name, and uses it at once. Whoever calls this has checked that the player may do it.
+     *
+     * @param path    where it stands inside of the component
+     * @param text    pattern for the names of its entries, null if there is none
+     * @param several an item can have more than one of them
+     * @return why nothing was written, null if it was
+     */
+    @Nullable
+    public static Component write(MinecraftServer server, ResourceLocation component, List<String> path, String typed, @Nullable String text, boolean several) {
+        String name = SafeFiles.shownName(typed);
+        if (name == null) return Component.translatable("tradescope.editor.answer.name");
+        if (!BuiltInRegistries.DATA_COMPONENT_TYPE.containsKey(component)) return Component.translatable("tradescope.editor.answer.no_component", component.toString());
+        JsonObject json = new JsonObject();
+        json.addProperty("component", component.toString());
+        if (path.size() == 1) json.addProperty("path", path.getFirst());
+        else if (!path.isEmpty()) {
+            JsonArray steps = new JsonArray();
+            path.forEach(steps::add);
+            json.add("path", steps);
+        }
+        json.addProperty("name", name);
+        if (text != null && text.contains("%")) json.addProperty("text", text);
+        if (several) json.addProperty("several", true);
+        PropertySet now = current();
+        String usual = SafeFiles.fileName(name, "property"), key = usual;
+        // Never over a file that is there, and never in the place of another property.
+        for (int n = 2; now.all().containsKey(key) || now.missing().containsKey(key) || Files.exists(folder().resolve(key + ".json")); n++) key = usual + "_" + n;
+        try {
+            SafeFiles.write(folder().resolve(key + ".json"), new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(json) + "\n");
+        } catch (IOException e) {
+            Constants.LOG.error("Cannot write {}", shown(folder().resolve(key + ".json")), e);
+            return Component.translatable("tradescope.editor.answer.failed");
+        }
+        apply(server);
+        return null;
     }
 
     /** For everyone who may change something about it. */

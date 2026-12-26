@@ -21,8 +21,10 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
@@ -43,7 +45,7 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
     /** Keys that open a box out of any inventory window. All others in the pack only work without a window. */
     private static final Set<String> BOX_KEYS = Set.of("key.sophisticatedbackpacks.open_backpack");
     /** How long the notice above the window stays. */
-    private static final int NOTICE_TICKS = 80;
+    private static final int NOTICE_TICKS = 80, NOTICE_LINE = 10;
 
     /** The upper left corner of the window inside the frame, on the screen. */
     int left, top;
@@ -92,9 +94,9 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
         showNotice(text, ChatFormatting.RED);
     }
 
-    final void showNotice(Component text, ChatFormatting color) {
+    public final void showNotice(Component text, ChatFormatting color) {
         notice = text.copy().withStyle(color);
-        noticeTicks = NOTICE_TICKS;
+        noticeTicks = width > 0 && noticeLines().size() > 1 ? 2 * NOTICE_TICKS : NOTICE_TICKS; // twice as much to read
     }
 
     @Override
@@ -103,8 +105,19 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
         if (noticeTicks > 0 && --noticeTicks == 0) notice = null;
     }
 
+    /** As wide as the screen, two at most. */
+    private List<FormattedCharSequence> noticeLines() {
+        List<FormattedText> lines = font.getSplitter().splitLines(notice, width - 8, net.minecraft.network.chat.Style.EMPTY);
+        if (lines.size() > 2) lines = List.of(lines.get(0), FormattedText.composite(font.substrByWidth(lines.get(1), width - 8 - font.width("...")), FormattedText.of("...", notice.getStyle())));
+        return net.minecraft.locale.Language.getInstance().getVisualOrder(lines);
+    }
+
     final void notice(GuiGraphics graphics) {
-        if (notice != null) graphics.drawCenteredString(font, notice, width / 2, Math.max(1, topPos - 12), 0xFFFFFFFF);
+        if (notice == null) return;
+        List<FormattedCharSequence> lines = noticeLines();
+        // On a small screen there is only room for one line above the window: then one after the other.
+        if (lines.size() == 2 && topPos < 2 * NOTICE_LINE + 1) lines = List.of(lines.get(noticeTicks > NOTICE_TICKS ? 0 : 1));
+        for (int i = 0; i < lines.size(); i++) graphics.drawCenteredString(font, lines.get(i), width / 2, Math.max(1, topPos - 2 - (lines.size() - i) * NOTICE_LINE), 0xFFFFFFFF);
     }
 
     static boolean inside(double x, double y, int left, int top, int width, int height) {

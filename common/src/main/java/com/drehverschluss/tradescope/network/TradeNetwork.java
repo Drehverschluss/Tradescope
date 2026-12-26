@@ -8,15 +8,21 @@ import com.drehverschluss.tradescope.server.TraderEditing;
 import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import com.drehverschluss.tradescope.trader.EditorFiles.Kind;
+import com.drehverschluss.tradescope.trader.EditorFiles.Result;
 import com.drehverschluss.tradescope.value.Values;
 import com.drehverschluss.tradescope.wanted.PropertyFiles;
+import com.drehverschluss.tradescope.wanted.TemplateFiles;
+import java.util.List;
+import javax.annotation.Nullable;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.MerchantMenu;
 
 /** Requests of the clients, handled on the server thread one after the other. Every request gets an answer. */
 public final class TradeNetwork {
     /** Raise it when a packet changes. */
-    public static final String VERSION = "17";
+    public static final String VERSION = "18";
 
     private TradeNetwork() {}
 
@@ -29,7 +35,10 @@ public final class TradeNetwork {
     }
 
     public static void onEditor(ServerPlayer player, EditorRequest request) {
-        if (request.action() == EditorRequest.Action.OPEN) sendProperties(player);
+        if (request.action() == EditorRequest.Action.OPEN) {
+            sendProperties(player);
+            Services.NETWORK.sendToPlayer(player, new TemplateList(TraderEditing.isPossible(player) ? TemplateFiles.all() : List.of()));
+        }
         EditorAnswer answer = new EditorAnswer(request.containerId(), TraderEditing.execute(player, request));
         if (answer.result().kind() == Kind.ROLLED) sendUpdate(player);
         Services.NETWORK.sendToPlayer(player, answer);
@@ -38,6 +47,20 @@ public final class TradeNetwork {
     /** Before a window in which this player can choose properties of items. */
     static void sendProperties(ServerPlayer player) {
         Services.NETWORK.sendToPlayer(player, PropertyList.of(PropertyFiles.current()));
+    }
+
+    public static void onTemplate(ServerPlayer player, TemplateRequest request) {
+        changed(player, request.containerId(), TraderEditing.template(player, request), new TemplateList(TemplateFiles.all()));
+    }
+
+    public static void onProperty(ServerPlayer player, PropertyRequest request) {
+        changed(player, request.containerId(), TraderEditing.property(player, request), PropertyList.of(PropertyFiles.current()));
+    }
+
+    /** Something all editors share: everybody who has one open sees it at once. */
+    private static void changed(ServerPlayer player, int containerId, @Nullable Component refusal, CustomPacketPayload news) {
+        if (refusal != null) Services.NETWORK.sendToPlayer(player, new EditorAnswer(containerId, Result.refused(refusal)));
+        else for (ServerPlayer one : player.server.getPlayerList().getPlayers()) if (TraderEditing.isPossible(one)) Services.NETWORK.sendToPlayer(one, news);
     }
 
     /** Large drafts come in parts, only the last one is answered. */
