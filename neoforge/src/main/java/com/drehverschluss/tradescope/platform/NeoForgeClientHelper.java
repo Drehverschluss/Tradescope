@@ -9,6 +9,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.core.Direction;
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.compat.gearscope.GearscopeStyle;
 import com.drehverschluss.tradescope.config.ClientConfig;
 import com.drehverschluss.tradescope.platform.services.IClientHelper;
 import net.minecraft.client.gui.screens.Screen;
@@ -104,6 +105,11 @@ public class NeoForgeClientHelper implements IClientHelper {
     public void setStyle(String id) {
         ClientConfig.STYLE.set(id);
         ClientConfig.SPEC.save();
+    }
+
+    @Override
+    public String gearscopeStyle() {
+        return GearscopeStyle.chosen();
     }
 
     @Override

@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.client.ClientServices;
 import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.Styles;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
@@ -73,12 +74,13 @@ public final class SettingsScreen extends Screen {
         minecraft.setScreen(parent);
     }
 
-    /** One card that follows the resource packs and one for each style, the active one is selected. */
+    /** One card that follows Gearscope and the resource packs, and one for each style, the active one is selected. */
     private final class StyleList extends ObjectSelectionList<StyleList.Card> {
         StyleList() {
             super(SettingsScreen.this.minecraft, SettingsScreen.this.width, SettingsScreen.this.height - LIST_TOP - FOOTER_HEIGHT, LIST_TOP, CARD_HEIGHT);
-            addEntry(new Card(Styles.automatic(), true));
-            for (Style style : styles) addEntry(new Card(style, false));
+            Styles.Automatic automatic = Styles.automatic();
+            addEntry(new Card(automatic.style(), automatic.origin()));
+            for (Style style : styles) addEntry(new Card(style, null));
             children().stream().filter(Card::isActive).findFirst().ifPresent(super::setSelected);
             if (getSelected() != null) centerScrollOn(getSelected());
         }
@@ -102,29 +104,31 @@ public final class SettingsScreen extends Screen {
 
         private final class Card extends ObjectSelectionList.Entry<Card> {
             private final Style style;
-            private final boolean automatic;
+            /** Only for the card that chooses by itself. */
+            @Nullable
+            private final Styles.Origin origin;
 
-            Card(Style style, boolean automatic) {
+            Card(Style style, @Nullable Styles.Origin origin) {
                 this.style = style;
-                this.automatic = automatic;
+                this.origin = origin;
             }
 
             private boolean isActive() {
-                return automatic == Styles.isAutomatic() && style.equals(Styles.active());
+                return (origin != null) == Styles.isAutomatic() && style.equals(Styles.active());
             }
 
             private void choose() {
-                if (automatic) Styles.selectAutomatic();
+                if (origin != null) Styles.selectAutomatic();
                 else Styles.select(style);
             }
 
             private Component name() {
-                return automatic ? Component.translatable("tradescope.style.automatic", style.name()) : style.name();
+                return origin != null ? Component.translatable("tradescope.style.automatic", style.name()) : style.name();
             }
 
             @Nullable
             private Component description() {
-                return automatic ? Component.translatable("tradescope.style.automatic.desc") : style.description();
+                return origin != null ? Component.translatable("tradescope.style.automatic." + origin.name().toLowerCase(Locale.ROOT)) : style.description();
             }
 
             @Override

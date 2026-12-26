@@ -532,13 +532,29 @@ final class ClientTests {
         s.act("style " + name, () -> ClientConfig.STYLE.set("tradescope:" + name));
     }
 
-    /** As long as nobody has chosen a style, it follows the resource pack that draws the slots of the game. */
+    /** An own choice always counts. Without one the style follows Gearscope, then the resource pack that draws the slots of the game, then it is the vanilla one. */
     private static void automaticStyle() {
         s.act("automatic", () -> {
             String before = ClientConfig.STYLE.get(), pack = (String) Mods.get(Styles.class, "guiPack");
             try {
                 s.same("nothing chosen yet", ClientConfig.STYLE.getDefault(), "automatic");
-                for (String[] one : new String[][] {{"vanilla", "automatic", "vanilla"}, {"file/ashen_16x.zip", "automatic", "ashen"}, {"file/something_else.zip", "automatic", "vanilla"}, {"file/ashen_16x.zip", "tradescope:hudscope", "hudscope"}, {"file/ashen_16x.zip", "tradescope:vanilla", "vanilla"}}) {
+                // {chosen in Gearscope, slots from, the style, why}
+                for (String[] one : new String[][] {
+                    {null, "vanilla", "vanilla", "NOTHING"}, {null, "file/ashen_16x.zip", "ashen", "RESOURCE_PACK"}, {"gearscope:hudscope", "file/ashen_16x.zip", "hudscope", "GEARSCOPE"}, {"gearscope:hudscope", "vanilla", "hudscope", "GEARSCOPE"},
+                    {"gearscope:ashen", "vanilla", "ashen", "GEARSCOPE"}, {"gearscope:vanilla", "file/ashen_16x.zip", "vanilla", "GEARSCOPE"}, {"gearscope:original", "file/ashen_16x.zip", "ashen", "RESOURCE_PACK"},
+                    {"gearscope:original", "vanilla", "vanilla", "NOTHING"}, {"mypack:unknown", "file/ashen_16x.zip", "ashen", "RESOURCE_PACK"}, {"mypack:hudscope", "vanilla", "hudscope", "GEARSCOPE"}, {"", "file/ashen_16x.zip", "ashen", "RESOURCE_PACK"},
+                    {"not an id !", "vanilla", "vanilla", "NOTHING"}}) {
+                    Styles.Automatic now = (Styles.Automatic) Mods.call(Styles.class, "automatic", Styles.all(), one[0], one[1]);
+                    s.same("Gearscope " + one[0] + ", slots from " + one[1], now.style().id().getPath() + " " + now.origin(), one[2] + " " + one[3]);
+                }
+                // Styles of resource packs: the very same id wins over an own one of that name
+                Style hudscope = Styles.all().stream().filter(style -> style.id().getPath().equals("hudscope")).findFirst().orElseThrow();
+                List<Style> more = new java.util.ArrayList<>(Styles.all());
+                for (String id : new String[] {"mypack:hudscope", "mypack:night"}) more.add(new Style(net.minecraft.resources.ResourceLocation.parse(id), hudscope.name(), null, 1, null, hudscope.background(), false, hudscope.offsets(), hudscope.sprites(), hudscope.colors()));
+                for (String[] one : new String[][] {{"mypack:hudscope", "mypack:hudscope"}, {"gearscope:hudscope", "tradescope:hudscope"}, {"mypack:night", "mypack:night"}, {"gearscope:night", "mypack:night"}})
+                    s.same("Gearscope " + one[0] + " with styles of a resource pack", ((Styles.Automatic) Mods.call(Styles.class, "automatic", more, one[0], "vanilla")).style().id().toString(), one[1]);
+                if (Mods.loaded("gearscope")) gearscope();
+                for (String[] one : Mods.loaded("gearscope") ? new String[0][] : new String[][] {{"vanilla", "automatic", "vanilla"}, {"file/ashen_16x.zip", "automatic", "ashen"}, {"file/something_else.zip", "automatic", "vanilla"}, {"file/ashen_16x.zip", "tradescope:hudscope", "hudscope"}, {"file/ashen_16x.zip", "tradescope:vanilla", "vanilla"}}) {
                     ClientConfig.STYLE.set(one[1]);
                     Mods.set(null, Styles.class, "guiPack", one[0]);
                     s.same("slots from " + one[0] + ", chosen " + one[1], Styles.active().id().getPath(), one[2]);
@@ -548,6 +564,22 @@ final class ClientTests {
                 Mods.set(null, Styles.class, "guiPack", pack);
             }
         });
+    }
+
+    /** The real mod: whatever is chosen there counts at once, and nothing is ever written there. */
+    private static void gearscope() {
+        var setting = (net.neoforged.neoforge.common.ModConfigSpec.ConfigValue<String>) Mods.get(Mods.type("com.drehverschluss.gearscope.client.GearscopeClientConfig"), "STYLE");
+        String there = setting.get();
+        ClientConfig.STYLE.set("automatic");
+        for (String[] one : new String[][] {{"gearscope:hudscope", "hudscope"}, {"gearscope:ashen", "ashen"}, {"gearscope:vanilla", "vanilla"}, {"gearscope:original", "vanilla"}}) {
+            setting.set(one[0]);
+            s.same("chosen in the window of Gearscope: " + one[0], Styles.active().id().getPath(), one[1]);
+            ClientConfig.STYLE.set("tradescope:ashen");
+            s.same("an own choice counts more than " + one[0], Styles.active().id().getPath(), "ashen");
+            ClientConfig.STYLE.set("automatic");
+            s.same("nothing is changed in Gearscope", setting.get(), one[0]);
+        }
+        setting.set(there);
     }
 
     /** The frame belongs to the window: a click on it with an item at the cursor throws nothing away. */

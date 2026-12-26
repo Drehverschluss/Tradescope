@@ -48,6 +48,10 @@ final class UsualDataTests {
         stall("r16_wanted_and_paid_with_usual_data", UsualDataTests::wanted);
         stall("r16_a_stall_hands_out_what_lies_there", UsualDataTests::realItems);
         stall("r16_the_list_changes_meanwhile", UsualDataTests::listChanges);
+        stall("r17_two_rings_of_a_kind_are_two_goods", market -> rings(market, ring(5, 0.7878, 11), ring(5, -0.3127, 9), ring(1, 0.7878, 0), ring(1, -0.3127, 0)));
+        if (Mods.loaded("apotheosis")) stall("r17_goods_with_affixes", market -> rings(market, affixes(market, "sockets=1,apotheosis:rarity=\"apotheosis:mythic\"", 5), affixes(market, "sockets=1,apotheosis:rarity=\"apotheosis:epic\"", 5),
+            affixes(market, "affixes={\"apotheosis:sword/attribute/violent\":0.5f}", 5), affixes(market, "affixes={\"apotheosis:sword/attribute/violent\":0.6f}", 5)));
+        else TestMod.LOG.warn("[SKIPPED] r17_goods_with_affixes: apotheosis is not there");
         if (Mods.loaded("quark")) stall("r16_a_carried_compass_for_a_pattern_from_a_list", UsualDataTests::wantedCompass);
         else TestMod.LOG.warn("[SKIPPED] r16_a_carried_compass_for_a_pattern_from_a_list: quark is not there");
     }
@@ -305,6 +309,49 @@ final class UsualDataTests {
             market.owner.stall(Action.FILL, wheat.id(), -1, 0);
             Market.compare(market.total(), before, "filled with " + list);
         }
+    }
+
+    /** Jewelry as Dungeon Difficulty makes it: the level, a hidden roll, and other values on the item. */
+    private static ItemStack ring(int level, double roll, int points) {
+        ItemStack ring = level(new ItemStack(Mods.loaded("jewelry") ? Mods.item("jewelry:ruby_ring") : Items.TOTEM_OF_UNDYING), level);
+        CustomData.update(DataComponents.CUSTOM_DATA, ring, tag -> { tag.putDouble("dungeon_difficulty_addition.curios_roll", roll); tag.putInt("dungeon_difficulty_addition.manual_level", level); });
+        if (points > 0) ring.set(DataComponents.ATTRIBUTE_MODIFIERS, armor(points));
+        return ring;
+    }
+
+    private static ItemStack affixes(Market market, String data, int level) {
+        Bot bot = market.owner;
+        bot.player().getServer().getCommands().performPrefixedCommand(bot.player().createCommandSourceStack().withPermission(4), "item replace entity @s inventory.20 with diamond_sword[apotheosis:" + data + "]");
+        ItemStack stack = bot.item(29).copy();
+        bot.set(29, ItemStack.EMPTY);
+        check(!stack.getComponentsPatch().isEmpty(), "no sword with " + data);
+        return level(stack, level);
+    }
+
+    /** Everything can be sold. Things of the same kind with other data lie in places of their own, the customer sees which is which and gets exactly that one. */
+    private static void rings(Market market, ItemStack... goods) {
+        java.util.List<Row> rows = new java.util.ArrayList<>();
+        for (int i = 0; i < goods.length; i++) rows.add(market.sell(goods[i].copy(), 1, new ItemStack(Items.EMERALD, i + 1)));
+        same(market.shop().rows().size(), goods.length, "places");
+        // None of them fills up the place of another one
+        market.owner.player().getInventory().clearContent();
+        for (int i = 0; i < goods.length; i++) market.owner.set(9 + i, goods[i].copy());
+        for (Row row : rows) market.owner.stall(Action.FILL, row.id(), -1, 0);
+        for (int i = 0; i < goods.length; i++) check(ItemStack.matches(market.owner.item(9 + i), goods[i]), "it was laid on the pile of another one: " + goods[i].getComponentsPatch());
+        // Also after the world was saved and opened
+        CompoundTag saved = (CompoundTag) Mods.call(market.shop(), "save", market.scene.level.registryAccess());
+        Mods.call(market.shop(), "load", saved, market.scene.level.registryAccess());
+        rows = market.shop().rows();
+        Bot bot = customer(market);
+        bot.set(9, new ItemStack(Items.EMERALD, 64));
+        for (int i = goods.length - 1; i >= 0; i--) {
+            Row row = rows.get(i);
+            check(ItemStack.isSameItemSameComponents(bot.client.stallItems.get(row.mark()), goods[i]), "the window shows another one: " + bot.client.stallItems.get(row.mark()).getComponentsPatch());
+            same(market.trade(bot, line(row, 1)), TradeReason.OK, "buying " + goods[i]);
+            check(has(bot.player().getInventory().items, goods[i], 1), "not exactly this one has arrived: " + goods[i].getComponentsPatch());
+            for (int other = 0; other < i; other++) check(has(bot.player().getInventory().items, goods[other], 0), "another one has arrived as well");
+        }
+        same(bot.player().getInventory().countItem(Items.EMERALD), 64 - goods.length * (goods.length + 1) / 2, "paid");
     }
 
     private static void wantedCompass(Market market) {

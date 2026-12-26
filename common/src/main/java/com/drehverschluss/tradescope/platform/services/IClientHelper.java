@@ -3,6 +3,7 @@ package com.drehverschluss.tradescope.platform.services;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallForm;
 import java.util.List;
+import javax.annotation.Nullable;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
@@ -75,4 +76,8 @@ public interface IClientHelper {
 
     /** Saves it as well. */
     void setStyle(String id);
+
+    /** Id of the style chosen in Gearscope, null without that mod. */
+    @Nullable
+    String gearscopeStyle();
 }
