@@ -983,6 +983,7 @@
   "tradescope.hint.gem": "There is still a gem in it: %s",
   "tradescope.hint.gems": "There is still a gem in it, it would be gone too:",
   "tradescope.hint.ask_again": "Something special. Click once more to really sell it:",
+  "tradescope.hint.and_more": "... and %s more",
   "tradescope.configuration.extras": "Extras",
   "tradescope.configuration.extras.tooltip": "How much Tradescope changes about trading with merchants",
   "tradescope.configuration.extras.button": "Open",

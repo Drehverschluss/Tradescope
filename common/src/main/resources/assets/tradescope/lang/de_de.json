@@ -983,6 +983,7 @@
   "tradescope.hint.gem": "Darin steckt noch ein Edelstein: %s",
   "tradescope.hint.gems": "Darin steckt noch ein Edelstein, er wäre mit weg:",
   "tradescope.hint.ask_again": "Etwas Besonderes. Klick noch einmal, um es wirklich zu verkaufen:",
+  "tradescope.hint.and_more": "... und %s weitere",
   "tradescope.configuration.extras": "Extras",
   "tradescope.configuration.extras.tooltip": "Wie viel Tradescope am Handel mit Händlern ändert",
   "tradescope.configuration.extras.button": "Öffnen",

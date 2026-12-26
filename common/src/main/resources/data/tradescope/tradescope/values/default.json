@@ -18,6 +18,7 @@
       "apotheosis:mythic": 20
     }
   },
+  "ask_first_level": 5,
   "ask_first_values": {
     "apotheosis:rarity": ["apotheosis:mythic"]
   },

@@ -8,7 +8,7 @@ import java.lang.invoke.MethodType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
-/** The level RarityCore gives an item, 1 to 7 (6: mythical, 7: unique). Only by reflection, so it stays optional. */
+/** The level RarityCore gives an item, 1 to 7 (5: legendary, 6: mythical, 7: unique). Only by reflection, so it stays optional. */
 final class Rarity {
     private static MethodHandle method;
     private static boolean broken;
@@ -20,9 +20,9 @@ final class Rarity {
         return level(new ItemStack(item));
     }
 
-    /** What the player sees: the level of the item itself or the one it got from its affixes, whatever is higher. */
+    /** What the player sees at this very item. With affixes RarityCore shows their rarity and nothing else: a unique weapon with common ones looks common. */
     static int shown(ItemStack stack) {
-        return Math.max(level(stack), of(stack.getItem()));
+        return level(stack);
     }
 
     private static int level(ItemStack stack) {

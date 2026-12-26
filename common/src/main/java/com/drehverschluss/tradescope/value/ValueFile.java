@@ -5,6 +5,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.mojang.serialization.DynamicOps;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -33,14 +34,13 @@ import net.minecraft.world.item.ItemStack;
  * @param buyers     which kinds of found items a merchant buys
  * @param levels     what gear without any other value is worth at least, by its level of RarityCore
  * @param crafted    the same for gear with a recipe, only where it differs
- * @param special    data components of gear that players are asked about before they sell it, like the parts of a set
- * @param asked      single values of data components players are asked about as well, like the highest rarity of a mod
+ * @param ask        which items players are asked about before they sell them
  * @param gems       data components with gems in them, which go away with the item
  * @param offered    goods seen at merchants whose offers cannot be read in advance and the least they can cost, only in the generated file
  */
 record ValueFile(String name, Map<Item, Entry> items, Map<TagKey<Item>, Entry> tags, Map<ResourceLocation, Map<String, Fraction>> surcharges, List<ResourceLocation> marks,
-                 Map<ResourceLocation, List<TagKey<Item>>> buyers, Map<Integer, Fraction> levels, Map<Integer, Fraction> crafted, List<ResourceLocation> special,
-                 Map<ResourceLocation, List<String>> asked, List<ResourceLocation> gems, Map<Goods, Fraction> offered) {
+                 Map<ResourceLocation, List<TagKey<Item>>> buyers, Map<Integer, Fraction> levels, Map<Integer, Fraction> crafted, AskRules ask,
+                 List<ResourceLocation> gems, Map<Goods, Fraction> offered) {
     /** Highest value anybody can write, so no sum ever gets too large. */
     private static final BigDecimal MOST = BigDecimal.valueOf(1_000_000);
 
@@ -63,16 +63,17 @@ record ValueFile(String name, Map<Item, Entry> items, Map<TagKey<Item>, Entry> t
     record Goods(Item item, Fraction surcharge) {}
 
     ValueFile(String name) {
-        this(name, new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>(), new ArrayList<>(), new LinkedHashMap<>(), new TreeMap<>(), new TreeMap<>(), new ArrayList<>(),
-            new LinkedHashMap<>(), new ArrayList<>(), new LinkedHashMap<>());
+        this(name, new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>(), new ArrayList<>(), new LinkedHashMap<>(), new TreeMap<>(), new TreeMap<>(), new AskRules(),
+            new ArrayList<>(), new LinkedHashMap<>());
     }
 
     /**
      * Reads what can be read, everything else is reported with its place and left out.
      *
+     * @param ops       for data that belongs to a world, like tags
      * @param isMissing is this the name of a mod that is not there? Its items are left out without a message
      */
-    static ValueFile read(String name, JsonElement json, Predicate<String> isMissing, BiConsumer<String, String> problems) {
+    static ValueFile read(String name, JsonElement json, DynamicOps<JsonElement> ops, Predicate<String> isMissing, BiConsumer<String, String> problems) {
         ValueFile file = new ValueFile(name);
         if (!(json instanceof JsonObject root)) {
             problems.accept("", "expected an object { ... }");
@@ -103,12 +104,7 @@ record ValueFile(String name, Map<Item, Entry> items, Map<TagKey<Item>, Entry> t
             file.surcharges.put(id, read);
         });
         components(root, "from_merchants", file.marks, problems);
-        components(root, "ask_first", file.special, problems);
-        section(root, "ask_first_values", problems).forEach((key, values) -> {
-            ResourceLocation id = ResourceLocation.tryParse(key);
-            if (id != null && values instanceof JsonArray array && isTexts(array)) file.asked.put(id, texts(array));
-            else problems.accept("ask_first_values, " + key, "expected the name of a data component and a list of its values like [\"apotheosis:mythic\"]");
-        });
+        file.ask.read(root, ops, isMissing, problems);
         components(root, "gems", file.gems, problems);
         levels(root, "raritycore_levels", file.levels, problems);
         levels(root, "raritycore_levels_with_recipe", file.crafted, problems);
@@ -134,7 +130,7 @@ record ValueFile(String name, Map<Item, Entry> items, Map<TagKey<Item>, Entry> t
         return file;
     }
 
-    private static void components(JsonObject root, String key, List<ResourceLocation> to, BiConsumer<String, String> problems) {
+    static void components(JsonObject root, String key, List<ResourceLocation> to, BiConsumer<String, String> problems) {
         list(root, key, problems).forEach(value -> {
             ResourceLocation id = ResourceLocation.tryParse(value);
             if (id == null) problems.accept(key + ", " + value, "is no valid name of a data component");
@@ -153,7 +149,7 @@ record ValueFile(String name, Map<Item, Entry> items, Map<TagKey<Item>, Entry> t
         });
     }
 
-    private static Map<String, JsonElement> section(JsonObject root, String key, BiConsumer<String, String> problems) {
+    static Map<String, JsonElement> section(JsonObject root, String key, BiConsumer<String, String> problems) {
         JsonElement found = root.get(key);
         if (found instanceof JsonObject object) return object.asMap();
         if (found != null) problems.accept(key, "expected an object { ... }");
@@ -168,11 +164,11 @@ record ValueFile(String name, Map<Item, Entry> items, Map<TagKey<Item>, Entry> t
         return List.of();
     }
 
-    private static boolean isTexts(JsonArray array) {
+    static boolean isTexts(JsonArray array) {
         return array.asList().stream().allMatch(value -> value instanceof JsonPrimitive text && text.isString());
     }
 
-    private static List<String> texts(JsonArray array) {
+    static List<String> texts(JsonArray array) {
         return array.asList().stream().map(JsonElement::getAsString).toList();
     }
 
@@ -216,8 +212,7 @@ record ValueFile(String name, Map<Item, Entry> items, Map<TagKey<Item>, Entry> t
         buyers.putAll(other.buyers);
         levels.putAll(other.levels);
         crafted.putAll(other.crafted);
-        special.addAll(other.special);
-        asked.putAll(other.asked);
+        ask.add(other.ask);
         gems.addAll(other.gems);
     }
 

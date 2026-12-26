@@ -106,6 +106,7 @@ final class Hints {
         if (items.isEmpty()) return List.of();
         List<Component> lines = new ArrayList<>(List.of(text(key).withStyle(ChatFormatting.YELLOW)));
         items.stream().limit(MAX_LINES).forEach(stack -> lines.add(Component.literal("- ").append(Component.empty().append(stack.getHoverName()).withStyle(stack.getRarity().color()))));
+        if (items.size() > MAX_LINES) lines.add(text("hint.and_more", items.size() - MAX_LINES).withStyle(ChatFormatting.GRAY));
         return lines;
     }
 

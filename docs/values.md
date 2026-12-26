@@ -94,19 +94,70 @@ Entries with `"check": true` are guesses. Have a look at them before you publish
 | `buyers` | Which item tags a merchant buys, for example `"minecraft:mason": ["#mypack:stone_tools"]`. An empty list turns a merchant off. |
 | `raritycore_levels` | What gear is worth at least by its level of RarityCore, if there is no other value: 1 for level 4, 4 for level 5, 6 for level 6 (mythical) and 20 for level 7 (unique). |
 | `raritycore_levels_with_recipe` | The same for gear with a recipe, where it differs: 10 for level 7. |
-| `ask_first` | Data components of gear the window asks about before it is sold, like the parts of a set of Spell Engine. |
-| `ask_first_values` | Single values of a data component the window asks about too: the component, then a list of its values. By default this is `"apotheosis:rarity": ["apotheosis:mythic"]`. |
+| `ask_first_level`, `ask_first`, `ask_first_values`, `ask_first_items`, `ask_never_items` | Which items the window asks about before they are sold, see [below](#are-you-sure). |
 | `gems` | Data components with gems in them. The window warns about them. |
 
-All settings are optional. A setting in `custom.json` replaces the one of a data pack with the same name: a whole list for `surcharges` and `ask_first_values` of one component and for `buyers` of one merchant, single levels for `raritycore_levels`. The lists `from_merchants`, `ask_first` and `gems` are added up. The levels of RarityCore are only used when the list is made, so type `/tradescope values generate` after changing them.
+All settings are optional. A setting in `custom.json` replaces the one of a data pack with the same name: a whole list for `surcharges` and `ask_first_values` of one component and for `buyers` of one merchant, single levels for `raritycore_levels`. The lists `from_merchants`, `ask_first`, `ask_first_items`, `ask_never_items` and `gems` are added up. The values in `raritycore_levels` are only used when the list is made, so type `/tradescope values generate` after changing them.
 
 `/reload` reads your file and all data packs again. If something is wrong, operators see it in the chat, and the log has the file, the place and what was expected. The rest of the file still counts.
+
+## Are you sure?
+
+Before something special is sold, the button asks once more. It asks once for each trade, not once for each item, and names the items. This is only a protection against mistakes: it never changes a price.
+
+By default it asks about everything from "Legendary" on, mythic items of Apotheosis (also without RarityCore) and parts of a set. This is the order, the first rule that fits counts:
+
+1. An item with a data component in `ask_first` always asks. By default these are the parts of a set of Spell Engine.
+2. Anything in the item tag `tradescope:found/ask_never` or in `ask_never_items` never asks.
+3. Anything in the item tag `tradescope:found/ask_first`, in `ask_first_items` or in `ask_first_values` asks.
+4. Anything with at least the level in `ask_first_level` asks.
+
+| Setting | Meaning |
+|---|---|
+| `ask_first_level` | The level of RarityCore from which on the window asks: 5 (legendary) by default, 6 is mythical, 7 is unique, 0 turns it off. It is the level players see on the item. If Apotheosis gave it a rarity, RarityCore shows that one instead of the level of the item, so a netherite sword that is epic does not ask. |
+| `ask_first` | Data components, it is enough if the item has one of them. |
+| `ask_first_values` | Single values of a data component: the component, then a list of its values. By default this is `"apotheosis:rarity": ["apotheosis:mythic"]`. |
+| `ask_first_items`, `ask_never_items` | Conditions for items in the format of the game, the same as in advancements and loot tables ("item predicates"). |
+
+### With item tags
+
+A tag always counts for every item of a kind. It cannot tell a diamond sword with a rarity from one without, that is what the level and the conditions are for.
+
+Ask about every elytra, `data/tradescope/tags/item/found/ask_first.json`:
+
+```json
+{ "values": ["minecraft:elytra"] }
+```
+
+Never ask about netherite tools, `data/tradescope/tags/item/found/ask_never.json`:
+
+```json
+{ "values": ["minecraft:netherite_pickaxe", "minecraft:netherite_shovel", "minecraft:netherite_hoe"] }
+```
+
+### With conditions
+
+The first one asks about epic jewelry but not about epic swords, the second one about everything with power level 5 of Dungeon Difficulty:
+
+```json
+{
+  "ask_first_items": [
+    { "items": "#tradescope:found/jewelry", "components": { "apotheosis:rarity": "apotheosis:epic" } },
+    { "predicates": { "minecraft:custom_data": { "dd.rsf": 5 } } }
+  ]
+}
+```
+
+- An entry has `items`, `count`, `components` and `predicates`, and everything in it has to fit.
+- `components` compares the whole component, `minecraft:custom_data` in `predicates` only looks at the keys you write down.
+- A whole number in `minecraft:custom_data` fits an int, which is what mods usually write. For other kinds of numbers write the data as text: `"minecraft:custom_data": "{some_key: 5L}"`.
+- An entry with something from a mod that is not there is left out without a message.
 
 ## What players see
 
 - A row "Found items" at the top of what the merchant wants. With the mouse on it, every item the merchant buys shows its value, a click keeps the values in sight.
 - The line "Merchant value" in the tooltip, only inside the trade window and only if this merchant buys the item. With Statscope it stands in the footer.
-- Found items never go on the table by themselves. Before mythical and unique items of RarityCore, mythic items of Apotheosis and parts of a set are sold, the button asks once more. Mythic counts without RarityCore too, the other rarities of Apotheosis do not. Change the rarities with `ask_first_values` and add more items with the item tag `tradescope:found/ask_first`.
+- Found items never go on the table by themselves. Before something special is sold, the button asks once more, see [above](#are-you-sure).
 
 The list never leaves the server. A player only gets the values of the items in their own inventory, and only while the window is open.
 

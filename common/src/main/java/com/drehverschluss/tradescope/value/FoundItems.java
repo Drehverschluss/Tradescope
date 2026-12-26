@@ -22,9 +22,7 @@ import net.minecraft.world.item.Items;
  * level of the item, no discount. The server works it out for every trade, clients never send a value.
  */
 public final class FoundItems {
-    private static final TagKey<Item> NEVER = tag("never"), SPECIAL = tag("ask_first");
-    /** Mythical and unique items of RarityCore. */
-    private static final int SPECIAL_LEVEL = 6;
+    private static final TagKey<Item> NEVER = tag("never");
     /** Stands for everything a merchant buys, the first one that fits. */
     private static final List<Item> PICTURES = List.of(Items.IRON_SWORD, Items.IRON_CHESTPLATE, Items.IRON_PICKAXE, Items.BOW);
     /** What anybody can buy brings less than it can ever cost. */
@@ -64,9 +62,9 @@ public final class FoundItems {
         });
     }
 
-    /** Would the player regret selling it by mistake? Mythical and unique items, rarities a pack names, parts of a set, and what a pack says. */
+    /** Would the player regret selling it by mistake? Legendary items and better ones, parts of a set, and what a pack says. */
     public static boolean isSpecial(ItemStack stack) {
-        return stack.is(SPECIAL) || Rarity.shown(stack) >= SPECIAL_LEVEL || Values.isPartOfSet(stack) || Values.isAskedAbout(stack);
+        return Values.asksAbout(stack);
     }
 
     /** The same for every merchant, null if none of them buys it. */

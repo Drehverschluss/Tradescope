@@ -82,6 +82,9 @@ final class FoundTests {
         add("found14_levels_of_raritycore", FoundTests::levels);
         add("found14_silent_gear", FoundTests::silentGear);
         add("found15_gems_and_special_items", FoundTests::special);
+        add("found17_who_is_asked", FoundTests::asked);
+        add("found17_conditions_for_items", FoundTests::conditions);
+        add("found18_asked_with_other_mods", FoundTests::askedWithMods);
         if (Mods.loaded("easy_villagers")) add("found16_trader_block", FoundTests::traderBlock);
         else TestMod.LOG.warn("[SKIPPED] found16_trader_block: easy_villagers is not there");
         if (Mods.loaded("apotheosis")) add("found12_apotheosis", FoundTests::apotheosis);
@@ -607,6 +610,128 @@ final class FoundTests {
         scene.expect("the question is only for the window", bot, request(bot, List.of(), use(bot, 12, 1)), TradeReason.OK);
     }
 
+    private static void asks(String what, ItemStack stack, boolean expected) {
+        same(FoundItems.isSpecial(stack), expected, "asks about " + what);
+    }
+
+    private static ItemStack named(Item item) {
+        ItemStack stack = new ItemStack(item);
+        stack.set(DataComponents.CUSTOM_NAME, Component.literal("Fork"));
+        return stack;
+    }
+
+    private static ItemStack data(Item item, String nbt) {
+        ItemStack stack = new ItemStack(item);
+        try {
+            stack.set(DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(net.minecraft.nbt.TagParser.parseTag(nbt)));
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
+            throw new IllegalStateException(e);
+        }
+        return stack;
+    }
+
+    /** Parts of a set, then the tag that says never, then the tag that says always and the level. The tags of these tests have some hoes in them. */
+    private static void asked(Scene scene) {
+        boolean levels = Mods.loaded("raritycore");
+        on(scene, "{}");
+        asks("a sword", new ItemStack(Items.IRON_SWORD), false);
+        asks("an item in the tag", new ItemStack(Items.WOODEN_HOE), true);
+        asks("an item in both tags", new ItemStack(Items.STONE_HOE), false);
+        asks("a legendary item", new ItemStack(Items.NETHERITE_SWORD), levels);
+        asks("a legendary item in ask_never", new ItemStack(Items.NETHERITE_HOE), false);
+        on(scene, "{'ask_first': ['minecraft:custom_name'], 'ask_never_items': [{'items': 'minecraft:bow'}]}");
+        asks("a part of a set in ask_never", named(Items.STONE_HOE), true);
+        asks("a part of a set in the list", named(Items.BOW), true);
+        on(scene, "{'ask_first_level': 6}");
+        asks("a legendary item, from mythical on", new ItemStack(Items.NETHERITE_SWORD), false);
+        asks("a mythical item", new ItemStack(Items.MACE), levels);
+        on(scene, "{'ask_first_level': 0}");
+        asks("a mythical item without the level", new ItemStack(Items.MACE), false);
+        asks("the tag without the level", new ItemStack(Items.WOODEN_HOE), true);
+        for (String wrong : new String[] {"10", "-1", "4.5", "'5'"}) {
+            List<String> problems = on(scene, "{'ask_first_level': " + wrong + "}");
+            check(problems.size() == 1 && problems.getFirst().contains("custom.json, ask_first_level:"), wrong + ": " + problems);
+            asks("a mythical item, the level is " + wrong, new ItemStack(Items.MACE), levels);
+        }
+    }
+
+    private static void conditions(Scene scene) {
+        String rules = "'ask_first_level': 0, 'ask_first_items': [{'items': ['minecraft:bow', 'minecraft:iron_axe'], 'components': {'minecraft:repair_cost': 3}}, {'predicates': {'minecraft:custom_data': {'some.level': 5}}},"
+            + "{'items': '#minecraft:shovels', 'predicates': {'minecraft:custom_data': '{exact: 7L}'}}]";
+        same(on(scene, "{" + rules + "}"), List.of(), "problems");
+        asks("item and component", rare(Items.BOW, 3), true);
+        asks("the same item without it", new ItemStack(Items.BOW), false);
+        asks("another item with it", rare(Items.IRON_SWORD, 3), false);
+        asks("an int", data(Items.IRON_SWORD, "{'some.level': 5, other: 1}"), true);
+        asks("a byte", data(Items.IRON_SWORD, "{'some.level': 5b}"), true);
+        asks("another number", data(Items.IRON_SWORD, "{'some.level': 4}"), false);
+        asks("data as text", data(Items.IRON_SHOVEL, "{exact: 7L}"), true);
+        asks("data as text, another kind of number", data(Items.IRON_SHOVEL, "{exact: 7}"), false);
+        asks("another item with this data", data(Items.IRON_SWORD, "{exact: 7L}"), false);
+
+        on(scene, "{" + rules + ", 'ask_first_values': {'minecraft:repair_cost': ['3']}, 'ask_never_items': [{'items': 'minecraft:bow'}, {'items': 'minecraft:wooden_hoe'}, {'predicates': {'minecraft:custom_data': {'calm': 1}}}]}");
+        asks("never beats the lists", rare(Items.BOW, 3), false);
+        asks("never beats the tag", new ItemStack(Items.WOODEN_HOE), false);
+        asks("never by its data", data(Items.IRON_SWORD, "{'some.level': 5, calm: 1}"), false);
+        asks("everything else stays", rare(Items.IRON_SWORD, 3), true);
+
+        // Mods that are not there make no noise, everything else says where it is wrong, and the rest still counts.
+        List<String> problems = on(scene, "{'ask_first_level': 0, 'ask_first_items': [{'items': 'not_there:sword'}, {'items': '#not_there:swords'}, {'components': {'not_there:rarity': 'not_there:epic'}}, {'items': 'minecraft:bow'}]}");
+        same(problems, List.of(), "problems with mods that are not there");
+        asks("the entry after them", new ItemStack(Items.BOW), true);
+        asks("something else", new ItemStack(Items.IRON_SWORD), false);
+        problems = on(scene, "{'ask_first_level': 0, 'ask_first_items': [{'items': 'minecraft:bowl_of_nothing'}, {'item': 'minecraft:bow'}, {}, 'minecraft:bow', {'components': {'minecraft:repair_cost': 'much'}}, {'items': 'minecraft:bow'}], 'ask_never_items': {}}");
+        same(problems.size(), 6, "problems " + problems);
+        for (String place : new String[] {"items, entry 1", "items, entry 2", "items, entry 3", "items, entry 4", "items, entry 5"}) check(problems.stream().anyMatch(problem -> problem.contains("custom.json, ask_first_" + place + ":")), "no message about " + place + ": " + problems);
+        check(problems.stream().anyMatch(problem -> problem.contains("custom.json, ask_never_items:")), "no message about the list: " + problems);
+        TestMod.LOG.info("[INFO] {}", problems);
+        asks("the entry after them", new ItemStack(Items.BOW), true);
+        asks("something else", new ItemStack(Items.IRON_SWORD), false);
+    }
+
+    /** The two examples of docs/values.md, with everything that is there. In the whole pack all of it is. */
+    private static void askedWithMods(Scene scene) {
+        String examples = "'ask_first_items': [{'items': '#tradescope:found/jewelry', 'components': {'apotheosis:rarity': 'apotheosis:epic'}}, {'predicates': {'minecraft:custom_data': {'dd.rsf': 5}}}]";
+        same(on(scene, "{" + examples + "}"), List.of(), "problems with the examples");
+        boolean levels = Mods.loaded("raritycore"), rarities = Mods.loaded("apotheosis");
+        List<String> done = new java.util.ArrayList<>();
+        if (rarities) {
+            ItemStack sword = new ItemStack(Items.DIAMOND_SWORD), netherite = new ItemStack(Items.NETHERITE_SWORD);
+            for (String name : new String[] {"common", "epic", "mythic"}) {
+                asks("a diamond sword, " + name, with(scene, sword.copy(), "apotheosis:rarity", "\"apotheosis:" + name + "\""), name.equals("mythic"));
+                asks("a netherite sword that looks " + name, with(scene, netherite.copy(), "apotheosis:rarity", "\"apotheosis:" + name + "\""), name.equals("mythic"));
+            }
+            done.add("apotheosis");
+            var jewelry = BuiltInRegistries.ITEM.getOrCreateTag(net.minecraft.tags.TagKey.create(Registries.ITEM, ResourceLocation.parse("tradescope:found/jewelry"))).stream()
+                .map(holder -> new ItemStack(holder.value())).filter(stack -> !FoundItems.isSpecial(stack)).findFirst();
+            if (jewelry.isPresent()) {
+                asks("epic jewelry, " + jewelry.get(), with(scene, jewelry.get().copy(), "apotheosis:rarity", "\"apotheosis:epic\""), true);
+                asks("rare jewelry, " + jewelry.get(), with(scene, jewelry.get().copy(), "apotheosis:rarity", "\"apotheosis:rare\""), false);
+                done.add("jewelry " + jewelry.get().getItem());
+            }
+        }
+        if (Mods.loaded("dungeon_difficulty")) {
+            for (int level : new int[] {1, 4, 5, 6}) {
+                ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
+                Mods.call(Mods.type("net.dungeon_difficulty.logic.ItemScaling"), "markAsScaled", sword, level);
+                asks("power level " + level + ", " + sword.get(DataComponents.CUSTOM_DATA), sword, level == 5);
+            }
+            done.add("dungeon_difficulty");
+        }
+        if (levels) {
+            asks("netherite", new ItemStack(Items.NETHERITE_SWORD), true);
+            done.add("raritycore");
+        }
+        DataComponentType<?> set = BuiltInRegistries.DATA_COMPONENT_TYPE.get(ResourceLocation.parse("spell_engine:equipment_set"));
+        Item part = set == null ? null : BuiltInRegistries.ITEM.stream().filter(item -> new ItemStack(item).has(set)).findFirst().orElse(null);
+        if (part != null) {
+            on(scene, "{'ask_first_level': 0, 'ask_never_items': [{'items': '" + BuiltInRegistries.ITEM.getKey(part) + "'}]}");
+            asks("a part of a set, " + part, new ItemStack(part), true);
+            done.add("set " + part);
+        }
+        TestMod.LOG.info("[INFO] asked with {}", done);
+    }
+
     /** A villager that is not in the world but in a block of Easy Villagers. */
     private static void traderBlock(Scene scene) {
         on(scene, RULES);
@@ -724,9 +849,9 @@ final class FoundTests {
         check(!Values.hasGems(sword) && !Values.hasGems(with(scene, sword.copy(), "apotheosis:socketed_gems", "[]")), "no gem in it");
         check(Values.hasGems(with(scene, sword.copy(), "apotheosis:socketed_gems", "[{'slot': 0, 'item': {'id': 'minecraft:diamond', 'count': 1}}]".replace('\'', '"'))), "a gem in it");
         ItemStack epic = with(scene, sword.copy(), "apotheosis:rarity", "\"apotheosis:epic\""), mythic = with(scene, sword.copy(), "apotheosis:rarity", "\"apotheosis:mythic\"");
-        on(scene, "{'ask_first_values': {'apotheosis:rarity': ['apotheosis:epic']}}");
+        on(scene, "{'ask_first_level': 0, 'ask_first_values': {'apotheosis:rarity': ['apotheosis:epic']}}");
         check(FoundItems.isSpecial(epic) && !FoundItems.isSpecial(mythic), "the own file replaces the rarities");
-        on(scene, "{'ask_first_values': {'apotheosis:rarity': []}}");
+        on(scene, "{'ask_first_level': 0, 'ask_first_values': {'apotheosis:rarity': []}}");
         check(!FoundItems.isSpecial(epic) && !FoundItems.isSpecial(mythic), "the own file turns it off");
     }
 }

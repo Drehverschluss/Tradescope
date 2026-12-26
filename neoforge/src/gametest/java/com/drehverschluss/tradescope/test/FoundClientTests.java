@@ -330,6 +330,30 @@ final class FoundClientTests {
         trade();
         money("a usual one needs one click", 24);
         close();
+
+        // Several of them, a usual one and goods in one trade: one question that names each of them.
+        open(VillagerProfession.WEAPONSMITH, player -> {
+            ItemStack spoon = new ItemStack(Items.MACE);
+            spoon.set(DataComponents.CUSTOM_NAME, Component.literal("Spoon"));
+            player.getInventory().setItem(9, with(new ItemStack(Items.DRAGON_EGG), true, false));
+            player.getInventory().setItem(10, spoon);
+            player.getInventory().setItem(11, new ItemStack(Items.HEAVY_CORE));
+        });
+        for (int slot = 9; slot <= 11; slot++) { int at = slot; clickAt(() -> slot(at), 0); }
+        clickAt(() -> offer(Deals.BUY_CAKE), 0);
+        at(TRADE);
+        s.act("first click", () -> { watch(); click(0); });
+        s.pause(2);
+        s.act("one question", () -> s.check("it names both, and only them: " + hint(TRADE.get()) + " " + sent(), sent().isEmpty() && button().getMessage().getString().equals("Sure?") && hint(TRADE.get()).contains("Fork")
+            && hint(TRADE.get()).contains("Spoon") && !hint(TRADE.get()).contains("Heavy Core")));
+        shot("found_ask_several");
+        s.step("think", () -> end[0] = System.currentTimeMillis() + 600, () -> System.currentTimeMillis() > end[0]);
+        s.act("second click", () -> click(0));
+        s.act("sent once", () -> s.same("one more click sells everything", "" + sent().stream().filter("tradescope:trade"::equals).count(), "1"));
+        waitFor("answer", ClientTests::ready);
+        agree("after the mixed trade");
+        money("12 + 1.5 + 7 - 4", 16);
+        close();
     }
 
     // ---------------------------------------------------------------- changes from outside

@@ -25,7 +25,7 @@ NeoForge 1.21.1 · client & server
 - Weaponsmiths, armorers, toolsmiths, fletchers and clerics buy the gear you find: weapons, armor, tools, bows, jewelry and relics. What they pay depends on the material, the rarity and the durability.
 - A row "Found items" in the trade window shows what each item in your inventory is worth. Only the merchant tells you, so you will not see it anywhere else.
 - Pay for goods with what you have found, the rest comes in emeralds.
-- Nothing is sold by mistake: found items only go on the table when you click them, the window warns you if there is still a gem in one, and mythical and unique items, also mythic ones of Apotheosis, and parts of a set need a second click.
+- Nothing is sold by mistake: found items only go on the table when you click them, the window warns you if there is still a gem in one, and legendary, mythical and unique items, parts of a set and whatever a pack adds to a tag need a second click.
 
 **Trading with other players**
 
@@ -66,7 +66,7 @@ NeoForge 1.21.1 · client & server
 
 **For modpacks and servers**
 
-- Let merchants buy found items with one setting: `preset = "rpg"` or `buyFoundItems` in the server settings. Tradescope works out the values itself from merchants, recipes and stats, so nobody can buy something and sell it for more. Change every value, surcharge and buyer with a small file. See [docs/values.md](docs/values.md).
+- Let merchants buy found items with one setting: `preset = "rpg"` or `buyFoundItems` in the server settings. Tradescope works out the values itself from merchants, recipes and stats, so nobody can buy something and sell it for more. Change every value, surcharge and buyer with a small file, and choose which items need a second click. See [docs/values.md](docs/values.md).
 - `/tradescope values show` tells you what the item in your hand is worth and why. `/tradescope check` finds goods in your pack that cost less at one merchant than another one pays.
 - Edit merchants in the game: in creative mode a pencil in the trade window opens the editor. It shows the whole list a kind of merchant draws its offers from, not only what this one has right now. Change goods, prices, stock and chances, press Save, and it counts for this kind of merchant in all your worlds, for example for all farmers. Merchants that are there already keep the goods they have. A changed price, count or stock reaches them too, but only in offers they have rolled from your saved list. The last 10 versions are kept as a backup, and servers can allow the editor only for operators.
 - Merchants without levels, like the wandering trader and the goblins of Goblin Traders, draw their offers from pools. Add your own pools with a click, each with its own name, goods and chance.
