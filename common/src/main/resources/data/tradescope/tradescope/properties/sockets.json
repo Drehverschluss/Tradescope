@@ -1,0 +1,13 @@
+{
+  "component": "apotheosis:sockets",
+  "name": "tradescope.property.sockets",
+  "for": [
+    "#tradescope:found/weapons",
+    "#tradescope:found/armor",
+    "#tradescope:found/tools",
+    "#tradescope:found/ranged",
+    "#tradescope:found/jewelry"
+  ],
+  "order": 70,
+  "stall_level": 4
+}

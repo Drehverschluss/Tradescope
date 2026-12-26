@@ -20,11 +20,17 @@ import net.minecraft.world.item.trading.MerchantOffers;
  *
  * @param lock  why this player cannot trade it yet, empty if it is open
  * @param lines own lines below the item tooltip in the trade window
+ * @param wanted the offer is for everything with certain properties
  */
-public record OfferInfo(Optional<Component> lock, List<Component> lines) {
+public record OfferInfo(Optional<Component> lock, List<Component> lines, Optional<WantedInfo> wanted) {
     public static final OfferInfo NONE = new OfferInfo(Optional.empty(), List.of());
     public static final StreamCodec<RegistryFriendlyByteBuf, OfferInfo> STREAM_CODEC = StreamCodec.composite(
-        ByteBufCodecs.optional(ComponentSerialization.STREAM_CODEC), OfferInfo::lock, ComponentSerialization.STREAM_CODEC.apply(ByteBufCodecs.list()), OfferInfo::lines, OfferInfo::new);
+        ByteBufCodecs.optional(ComponentSerialization.STREAM_CODEC), OfferInfo::lock, ComponentSerialization.STREAM_CODEC.apply(ByteBufCodecs.list()), OfferInfo::lines,
+        ByteBufCodecs.optional(WantedInfo.STREAM_CODEC), OfferInfo::wanted, OfferInfo::new);
+
+    public OfferInfo(Optional<Component> lock, List<Component> lines) {
+        this(lock, lines, Optional.empty());
+    }
 
     public boolean isLocked() {
         return lock.isPresent();

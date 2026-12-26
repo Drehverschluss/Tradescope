@@ -1,0 +1,12 @@
+{
+  "values": [
+    {
+      "id": "#curios:ring",
+      "required": false
+    },
+    {
+      "id": "#accessories:ring",
+      "required": false
+    }
+  ]
+}

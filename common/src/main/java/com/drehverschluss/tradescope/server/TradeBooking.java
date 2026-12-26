@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.server;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.trade.TradePlan.Booking;
+import com.drehverschluss.tradescope.trade.WantedOffer;
 import java.util.List;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
@@ -24,13 +25,15 @@ final class TradeBooking {
         int failed = 0;
         Throwable first = null;
         for (Booking booking : bookings) {
+            MerchantOffer offer = booking.offer() instanceof WantedOffer wanted ? wanted.source() : booking.offer();
             for (int i = 0; i < booking.bundles(); i++) {
-                int uses = booking.offer().getUses();
+                int uses = offer.getUses();
                 try {
-                    bookBundle(player, trader, booking);
+                    if (offer == booking.offer()) bookBundle(player, trader, booking);
+                    else bookWithoutSlot(player, trader, offer);
                 } catch (Exception | LinkageError e) {
                     // A listener of another mod failed. The player has paid and has the goods, so the trade stands.
-                    if (booking.offer().getUses() == uses) booking.offer().increaseUses();
+                    if (offer.getUses() == uses) offer.increaseUses();
                     if (failed++ == 0) first = e;
                 }
             }
@@ -51,11 +54,16 @@ final class TradeBooking {
         if (index >= 0 && container.getActiveOffer() == offer && slot.hasItem()) {
             slot.onTake(player, slot.remove(slot.getItem().getCount()));
         } else { // the offer is gone or was blocked in the middle of the trade: book it without the slot
-            ItemStack result = offer.assemble();
-            result.onCraftedBy(player.level(), player, result.getCount());
-            trader.notifyTrade(offer);
-            player.awardStat(Stats.TRADED_WITH_VILLAGER);
+            bookWithoutSlot(player, trader, offer);
         }
+    }
+
+    /** Everything the slot does, for offers it would never accept: those for everything with certain properties have no stock in the eyes of the game. */
+    private static void bookWithoutSlot(ServerPlayer player, Merchant trader, MerchantOffer offer) {
+        ItemStack result = offer.assemble();
+        result.onCraftedBy(player.level(), player, result.getCount());
+        trader.notifyTrade(offer);
+        player.awardStat(Stats.TRADED_WITH_VILLAGER);
     }
 
     private static int indexOf(MerchantOffers offers, MerchantOffer offer) {

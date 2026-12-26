@@ -74,6 +74,8 @@ final class Mirror {
     int inventoryPackets;
     /** What the merchant of the open window pays for the own items, every message about it. */
     final List<com.drehverschluss.tradescope.network.FoundValues> found = new ArrayList<>();
+    /** Which own items fit the offers for everything with certain properties, every message about it. */
+    final List<com.drehverschluss.tradescope.network.WantedItems> wanted = new ArrayList<>();
     /** The window of a stall: the items by their mark, what a customer sees, and what the owner sees. */
     final Map<Long, ItemStack> stallItems = new HashMap<>();
     StallGoods goods;
@@ -152,6 +154,7 @@ final class Mirror {
                 else answers.add(now);
             }
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.FoundValues now -> found.add(now);
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.WantedItems now -> wanted.add(now);
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof EditorAnswer answer -> editor.add(answer.result());
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof StallItem now -> stallItems.put(now.mark(), now.item());
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof StallGoods now -> {

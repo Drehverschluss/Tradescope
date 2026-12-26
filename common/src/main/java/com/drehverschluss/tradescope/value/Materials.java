@@ -195,8 +195,16 @@ final class Materials {
         return best >= TOO_MUCH ? -1 : best;
     }
 
+    /** Something with data on it that a recipe makes. The usual list only knows that there is some. */
+    record Made(ItemStack stack, Way way) {}
+
     /** All recipes of the game's own kinds. What the machines of other mods do is not known: they have fluids and luck in them. */
     static List<Way> recipes(MinecraftServer server) {
+        return recipes(server, new ArrayList<>());
+    }
+
+    /** @param made gets what has data on it */
+    static List<Way> recipes(MinecraftServer server, List<Made> made) {
         List<Way> recipes = new ArrayList<>();
         for (RecipeHolder<?> holder : server.getRecipeManager().getRecipes()) {
             Recipe<?> recipe = holder.value();
@@ -208,7 +216,9 @@ final class Materials {
                 used.filter(ingredient -> !ingredient.isEmpty()).forEach(ingredient -> counts.merge(items(ingredient), 1, Integer::sum));
                 ItemStack out = recipe.getResultItem(server.registryAccess());
                 if (counts.isEmpty() || out.isEmpty()) continue;
-                recipes.add(new Way(holder.id().toString(), counts.entrySet().stream().map(entry -> new Need(entry.getKey(), entry.getValue())).toList(), out.getItem(), out.getCount(), out.getComponentsPatch().isEmpty(), false));
+                Way way = new Way(holder.id().toString(), counts.entrySet().stream().map(entry -> new Need(entry.getKey(), entry.getValue())).toList(), out.getItem(), out.getCount(), out.getComponentsPatch().isEmpty(), false);
+                recipes.add(way);
+                if (!way.plain) made.add(new Made(out.copyWithCount(1), way));
             } catch (RuntimeException | LinkageError e) {
                 Constants.LOG.debug("The recipe {} cannot be read: {}", holder.id(), e.toString());
             }

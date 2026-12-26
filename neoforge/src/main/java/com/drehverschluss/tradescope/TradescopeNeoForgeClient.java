@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.client.ClientLooks;
 import com.drehverschluss.tradescope.client.ClientMarkets;
 import com.drehverschluss.tradescope.client.ClientPackets;
 import com.drehverschluss.tradescope.client.ClientSwap;
+import com.drehverschluss.tradescope.client.TagNames;
 import com.drehverschluss.tradescope.client.TradeScreens;
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.screen.EditorScreen;
@@ -12,6 +13,7 @@ import com.drehverschluss.tradescope.client.screen.SettingsScreen;
 import com.drehverschluss.tradescope.client.screen.StallScreen;
 import com.drehverschluss.tradescope.client.screen.SwapScreen;
 import com.drehverschluss.tradescope.client.screen.TradeScreen;
+import com.drehverschluss.tradescope.client.screen.Veil;
 import com.drehverschluss.tradescope.client.stall.GamePicture;
 import com.drehverschluss.tradescope.client.stall.LookPictures;
 import com.drehverschluss.tradescope.client.stall.MovingLayers;
@@ -34,9 +36,11 @@ import com.drehverschluss.tradescope.stall.NeoForgeStalls;
 import com.drehverschluss.tradescope.stall.OwnStallMenu;
 import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.stall.Stalls;
+import com.drehverschluss.tradescope.wanted.ClientProperties;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.neoforged.api.distmarker.Dist;
@@ -70,7 +74,11 @@ public class TradescopeNeoForgeClient {
         NeoForgeNetwork.setClientReceiver(ClientPackets::receive);
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> ClientSwap.tick());
         stalls(modEventBus);
-        modEventBus.addListener(RegisterClientReloadListenersEvent.class, event -> event.registerReloadListener(new StyleLoader()));
+        modEventBus.addListener(RegisterClientReloadListenersEvent.class, event -> {
+            event.registerReloadListener(new StyleLoader());
+            event.registerReloadListener(new TagNames());
+            event.registerReloadListener((ResourceManagerReloadListener) manager -> Veil.clear());
+        });
         // Low priority: another mod may swap or cancel the window first.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOW, ScreenEvent.Opening.class, event -> {
             var screen = TradeScreens.replace(event.getNewScreen());
@@ -134,6 +142,7 @@ public class TradescopeNeoForgeClient {
             VillagerFigures.clear();
             ClientMarkets.forget();
             ClientLooks.forget();
+            ClientProperties.clear();
         });
         modEventBus.addListener(RegisterMenuScreensEvent.class, TradescopeNeoForgeClient::stallWindows);
         modEventBus.addListener(StallModel::bake);

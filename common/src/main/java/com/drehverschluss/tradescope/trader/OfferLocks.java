@@ -1,6 +1,9 @@
 package com.drehverschluss.tradescope.trader;
 
 import com.drehverschluss.tradescope.trade.OfferInfo;
+import com.drehverschluss.tradescope.trade.WantedInfo;
+import com.drehverschluss.tradescope.wanted.Wanted;
+import com.drehverschluss.tradescope.wanted.WantedOffers;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -18,6 +21,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.trading.Merchant;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
@@ -38,10 +42,10 @@ public final class OfferLocks {
         return OfferMark.of(offer) != null && merchant.getTradingPlayer() instanceof ServerPlayer player && lock(player, merchant, offer) != null;
     }
 
-    /** Does an offer need an advancement at all? For blocks that trade without a player: nobody is there who could have it. */
+    /** Can an offer only be used by a player? For blocks that trade without one: nobody is there who could have the advancement, or who chooses the items. */
     public static boolean needsPlayer(MerchantOffer offer) {
         OfferMark mark = OfferMark.of(offer);
-        return mark != null && mark.gated();
+        return mark != null && mark.gated() || WantedOffers.data(offer) != null;
     }
 
     /** The reason, or null if the offer is open. */
@@ -71,7 +75,11 @@ public final class OfferLocks {
             OfferMark mark = OfferMark.of(offers.get(i));
             if (mark == null) continue;
             TraderEntry entry = TraderFiles.entry(merchant, mark);
-            OfferInfo info = new OfferInfo(Optional.ofNullable(lock(player, merchant, offers.get(i))), entry == null ? List.of() : lines(entry));
+            Component lock = lock(player, merchant, offers.get(i));
+            WantedOffers.Data data = WantedOffers.data(offers.get(i));
+            Wanted wanted = data == null ? null : WantedOffers.wanted(data);
+            if (data != null && wanted == null && lock == null) lock = TraderFiles.message("lock.unreadable", "Cannot be used at the moment, a mod or a setting is missing.");
+            OfferInfo info = new OfferInfo(Optional.ofNullable(lock), entry == null ? List.of() : lines(entry), wanted == null ? Optional.empty() : Optional.of(new WantedInfo(Math.max(0, data.limit() - offers.get(i).getUses()), wanted.group(), wanted.conditions(), wanted.icon(entry == null ? ItemStack.EMPTY : entry.icon().item(), entry == null ? null : entry.icon().style()))));
             if (!info.equals(OfferInfo.NONE)) infos.put(i, info);
         }
         return infos;

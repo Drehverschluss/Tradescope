@@ -1,0 +1,13 @@
+{
+  "values": [
+    "#minecraft:swords",
+    {
+      "id": "#rpg_series:weapon_type/sword",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:weapon_type/claymore",
+      "required": false
+    }
+  ]
+}

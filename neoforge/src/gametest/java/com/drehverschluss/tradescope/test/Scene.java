@@ -170,7 +170,9 @@ final class Scene implements AutoCloseable {
             return offer.getUses() - (offers.containsKey(offer) ? offers.get(offer).uses : 0);
         }
 
+        /** Nobody ever pays with the sign that stands for everything with certain properties, see {@link #matched}. */
         ItemStack price(MerchantOffer offer) {
+            if (Deals.matching(offer) >= 0) return ItemStack.EMPTY;
             return offers.containsKey(offer) ? offers.get(offer).price : offer.getCostA();
         }
     }
@@ -197,7 +199,8 @@ final class Scene implements AutoCloseable {
                 int bundles = before.bundles(offer);
                 if (bundles == 0) continue;
                 check(!before.offers.containsKey(offer) || !before.offers.get(offer).locked, what + ": traded a locked offer: " + Deals.text(offer));
-                check(bundles > 0 && offer.getUses() <= offer.getMaxUses(), what + ": stock " + offer.getUses() + " of " + offer.getMaxUses());
+                int most = Deals.matching(offer) >= 0 ? Deals.matching(offer) : offer.getMaxUses();
+                check(bundles > 0 && offer.getUses() <= most, what + ": stock " + offer.getUses() + " of " + most);
                 ItemStack goods = vanilla ? offer.getResult().copyWithCount(Math.min(offer.getResult().getCount(), offer.getResult().getMaxStackSize())) : offer.getResult();
                 booked.add(new Ledger.Booked(before.price(offer), offer.getCostB(), goods, bundles));
                 gained += offer.getXp() * bundles;
@@ -256,6 +259,21 @@ final class Scene implements AutoCloseable {
         return found;
     }
 
+    /** Items that go because of their properties: exactly the ones the request names. */
+    private static List<Ledger.Booked> matched(List<MerchantOffer> offers, TradeRequest request) {
+        List<Ledger.Booked> gone = new ArrayList<>();
+        for (TradeLine line : request.lines()) {
+            if (line.offer() < 0 || line.offer() >= offers.size() || Deals.matching(offers.get(line.offer())) < 0) continue;
+            int open = line.pieces();
+            for (SlotUse use : line.slots()) { // what comes after them is for the second price, that one is counted as always
+                int count = Math.min(open, use.count());
+                open -= count;
+                if (count > 0) gone.add(new Ledger.Booked(ItemStack.EMPTY, ItemStack.EMPTY, use.item().copyWithCount(1), -count));
+            }
+        }
+        return gone;
+    }
+
     /** Sends a request and checks: carried out exactly as asked and with exactly the named items, or nothing happened at all. */
     TradeReason trade(String what, Bot bot, TradeRequest request) {
         MerchantOffers offers = bot.player().containerMenu instanceof net.minecraft.world.inventory.MerchantMenu menu ? menu.trader.getOffers() : new MerchantOffers();
@@ -263,17 +281,30 @@ final class Scene implements AutoCloseable {
         int revision = bot.revision();
         Ledger named = new Ledger(), nothing = new Ledger();
         for (TradeLine line : request.lines()) for (SlotUse use : line.slots()) named.add(use.item().copyWithCount(1), use.count());
-        List<Ledger.Booked> found = found(bot, request);
+        for (Ledger.Booked one : matched(list, request)) named.add(one.result(), one.bundles()); // they are booked one by one
+        List<Ledger.Booked> found = found(bot, request), matched = matched(list, request);
         TradeReason[] reason = new TradeReason[1];
         Before before = before();
         step(what, null, () -> {
             reason[0] = bot.answer(request);
             if (reason[0].ok()) foreign.addAll(found);
+            if (reason[0].ok()) foreign.addAll(matched);
             return reason[0];
         });
+        if (reason[0].ok()) for (TradeLine line : request.lines()) {
+            MerchantOffer offer = list.get(line.offer());
+            if (Deals.matching(offer) < 0) continue;
+            int open = line.pieces();
+            for (SlotUse use : line.slots()) if (open > 0) {
+                open -= use.count();
+                check(Files.fitsRandom(offer, use.item()), what + ": sold for its properties, but it does not have them: " + use);
+            }
+            TestMod.matched++;
+        }
         Map<MerchantOffer, Integer> expected = new IdentityHashMap<>();
         if (reason[0].ok()) for (TradeLine line : request.lines()) expected.merge(list.get(line.offer()), line.pieces() / Deals.bundle(list.get(line.offer())), Integer::sum);
         List<Ledger.Booked> booked = new ArrayList<>(reason[0].ok() ? found : List.of());
+        if (reason[0].ok()) booked.addAll(matched);
         for (Merchant merchant : merchants) for (MerchantOffer offer : merchant.getOffers()) {
             int bundles = before.bundles(offer);
             if (bundles != 0) booked.add(new Ledger.Booked(before.price(offer), offer.getCostB(), offer.getResult(), bundles));
@@ -294,6 +325,7 @@ final class Scene implements AutoCloseable {
         var session = com.drehverschluss.tradescope.server.MerchantSession.of(bot.player(), menu);
         int before = session.revision();
         List<Ledger.Booked> found = found(bot, request);
+        found.addAll(matched(List.copyOf(menu.trader.getOffers()), request));
         bot.send(request);
         if (session.revision() > before) foreign.addAll(found);
     }

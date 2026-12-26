@@ -9,13 +9,14 @@ import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import com.drehverschluss.tradescope.trader.EditorFiles.Kind;
 import com.drehverschluss.tradescope.value.Values;
+import com.drehverschluss.tradescope.wanted.PropertyFiles;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.MerchantMenu;
 
 /** Requests of the clients, handled on the server thread one after the other. Every request gets an answer. */
 public final class TradeNetwork {
     /** Raise it when a packet changes. */
-    public static final String VERSION = "16";
+    public static final String VERSION = "17";
 
     private TradeNetwork() {}
 
@@ -28,9 +29,15 @@ public final class TradeNetwork {
     }
 
     public static void onEditor(ServerPlayer player, EditorRequest request) {
+        if (request.action() == EditorRequest.Action.OPEN) sendProperties(player);
         EditorAnswer answer = new EditorAnswer(request.containerId(), TraderEditing.execute(player, request));
         if (answer.result().kind() == Kind.ROLLED) sendUpdate(player);
         Services.NETWORK.sendToPlayer(player, answer);
+    }
+
+    /** Before a window in which this player can choose properties of items. */
+    static void sendProperties(ServerPlayer player) {
+        Services.NETWORK.sendToPlayer(player, PropertyList.of(PropertyFiles.current()));
     }
 
     /** Large drafts come in parts, only the last one is answered. */
@@ -43,7 +50,7 @@ public final class TradeNetwork {
         if (menu instanceof StallMenu) return; // it sends its own goods
         MerchantSession.opened(player, menu);
         answer(player, menu.containerId, TradeReason.OK);
-        MerchantSession.of(player, menu).showFound(player, menu); // right now, or the row would appear a moment later than the others
+        MerchantSession.of(player, menu).showItems(player, menu); // right now, or the row would appear a moment later than the others
     }
 
     /**

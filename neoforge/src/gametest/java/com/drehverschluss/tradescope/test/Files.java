@@ -84,6 +84,7 @@ final class Files {
     static void delete() {
         delete(TraderFiles.folder());
         delete(folder().resolve("backup"));
+        folder().resolve("check.txt").toFile().delete(); // a test that failed can leave it behind, and tests of the editor count all files
     }
 
     private static void delete(Path folder) {
@@ -93,6 +94,10 @@ final class Files {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    static void deleteLists() {
+        delete(folder().resolve("lists"));
     }
 
     static void clear(Scene scene) {
@@ -139,15 +144,24 @@ final class Files {
               { 'item': 'minecraft:golden_apple', 'price': %d, 'extra': 'minecraft:book', 'chance': 'rare' } ],
               'buys': [
               { 'id': 'locked_wheat', 'item': 'minecraft:wheat', 'count': %d, 'price': 1, 'requires': '%s' },
+              { 'match': '#tradescope:found/weapons', 'with': { 'durability': '50+' }, 'count': %d, 'price': %d, 'limit': %d },
+              { 'id': 'locked_match', 'match': '*', 'with': { 'minecraft:repair_cost': '1+' }, 'price': %d, 'extra': { 'item': 'minecraft:cobblestone', 'count': %d }, 'requires': '%s' },
               { 'tag': 'minecraft:coals', 'count': %d, 'price': 2, 'limit': %d } ] } } }""";
         String[] texts = new String[4];
         for (int i = 0; i < 2; i++) {
             texts[i * 2] = "random" + i;
             texts[i * 2 + 1] = String.format(file, i == 0 ? "farmer" : "fletcher", random.nextBoolean() ? "add" : "replace", 1 + random.nextInt(4), 1 + random.nextInt(16), ADVANCEMENT,
-                1 + random.nextInt(9), 1 + random.nextInt(12), ADVANCEMENT, 1 + random.nextInt(64), 1 + random.nextInt(30), ADVANCEMENT, 1 + random.nextInt(20), 1 + random.nextInt(9));
+                1 + random.nextInt(9), 1 + random.nextInt(12), ADVANCEMENT, 1 + random.nextInt(64), 1 + random.nextInt(30), ADVANCEMENT, 1 + random.nextInt(3), 1 + random.nextInt(9), 1 + random.nextInt(4), 1 + random.nextInt(9), 1 + random.nextInt(8), ADVANCEMENT, 1 + random.nextInt(20), 1 + random.nextInt(9));
         }
         Report report = use(scene, texts);
         Scene.check(report.problems().isEmpty(), "random files: " + report.problems());
+    }
+
+    /** The two offers above for everything with certain properties, worked out again without anything of Tradescope. */
+    static boolean fitsRandom(net.minecraft.world.item.trading.MerchantOffer offer, net.minecraft.world.item.ItemStack stack) {
+        String wants = String.valueOf(offer.getItemCostA().itemStack().get(net.minecraft.core.component.DataComponents.CUSTOM_DATA));
+        if (wants.contains("repair_cost")) return stack.getOrDefault(net.minecraft.core.component.DataComponents.REPAIR_COST, 0) >= 1 && stack.getDamageValue() < Math.max(1, stack.getMaxDamage());
+        return !wants.contains("found/weapons") || stack.is(net.minecraft.world.item.Items.DIAMOND_SWORD) && 2 * stack.getDamageValue() <= stack.getMaxDamage();
     }
 
     /** Written and read again like a region file does it. */

@@ -1,0 +1,1 @@
+{ "component": ["not_there:tags", "minecraft:custom_data"], "path": ["some.mod", "tags"], "list": "test_tags", "names": { "test:one": "First" } }

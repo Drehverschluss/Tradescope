@@ -9,8 +9,8 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 /** The level RarityCore gives an item, 1 to 7 (5: legendary, 6: mythical, 7: unique). Only by reflection, so it stays optional. */
-final class Rarity {
-    private static MethodHandle method;
+public final class Rarity {
+    private static MethodHandle method, color;
     private static boolean broken;
 
     private Rarity() {}
@@ -25,14 +25,35 @@ final class Rarity {
         return Math.max(level(stack), of(stack.getItem()));
     }
 
+    /** Exactly the level RarityCore shows for this very item: an item with a low rarity of Apotheosis has a low one. 0 without RarityCore. */
+    public static int shown(ItemStack stack) {
+        return level(stack);
+    }
+
+    /** The color of a level in RarityCore, white if nobody knows. */
+    public static int color(int level) {
+        if (broken || !Services.PLATFORM.isModLoaded("raritycore")) return 0xFFFFFF;
+        try {
+            if (color == null) color = MethodHandles.publicLookup().findStatic(Class.forName("org.yanbwe.raritycore.api.RarityCoreAPI"), "getRarityColor", MethodType.methodType(int.class, int.class));
+            return (int) color.invokeExact(level) & 0xFFFFFF;
+        } catch (Throwable e) {
+            return 0xFFFFFF;
+        }
+    }
+
     private static int level(ItemStack stack) {
         if (broken || !Services.PLATFORM.isModLoaded("raritycore")) return 0;
         try {
             if (method == null) method = MethodHandles.publicLookup().findStatic(Class.forName("org.yanbwe.raritycore.api.RarityCoreAPI"), "getRarity", MethodType.methodType(int.class, ItemStack.class));
-            return (int) method.invokeExact(stack);
-        } catch (Throwable e) {
+        } catch (ReflectiveOperationException | LinkageError e) {
             broken = true;
-            Constants.LOG.warn("This version of RarityCore is not known, its levels do not count for the values of items: {}", e.toString());
+            Constants.LOG.warn("This version of RarityCore is not known, its levels do not count: {}", e.toString());
+            return 0;
+        }
+        try {
+            return (int) method.invokeExact(stack);
+        } catch (Throwable e) { // only this item has none
+            Constants.LOG.debug("RarityCore cannot say anything about {}: {}", stack, e.toString());
             return 0;
         }
     }

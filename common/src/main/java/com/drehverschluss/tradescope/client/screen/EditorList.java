@@ -133,7 +133,8 @@ final class EditorList {
         DraftEntry entry = row.entry();
         int x = ROW_X + 1, y = row.y() + 1;
         ItemStack stack = shown(entry);
-        window.item(graphics, stack, stack.getCount(), null, x, y);
+        if (entry.icon() != null) window.icon(graphics, entry.icon(), entry.count(), x, y);
+        else window.item(graphics, stack, stack.getCount(), null, x, y);
         if (entry.isLocked()) TradeScreen.lock(graphics, style, x, y);
         int left = ROW_X + TEXT_X;
         String status;
@@ -155,7 +156,8 @@ final class EditorList {
                 default -> "editor.tiny.stock";
             };
         }
-        String text = Hints.text(status, TradeScreen.number(entry.limit())).getString();
+        String text = entry.wanted() == null ? "" : OfferRow.brief(entry.wanted().conditions(), DOT_X - TEXT_X - 2);
+        if (text.isEmpty()) text = Hints.text(status, TradeScreen.number(entry.limit())).getString();
         if (TinyFont.canWrite(text)) TinyFont.draw(graphics, text, ROW_X + TEXT_X, y + 11, style.color(entry.kind() == DraftEntry.Kind.BROKEN ? StyleColor.PRICE_WORSE : StyleColor.STOCK));
         if (pool.isChanged(entry)) dot(graphics, style, ROW_X + DOT_X, row.y() + 7);
     }

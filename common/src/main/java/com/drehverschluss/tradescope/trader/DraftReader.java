@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.trader;
 
 import com.drehverschluss.tradescope.trader.TraderFileReader.Rejected;
+import com.drehverschluss.tradescope.wanted.ClientProperties;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -28,7 +29,7 @@ public final class DraftReader {
     public record Reading(Map<JsonElement, TraderEntry> entries, Map<JsonElement, Component> rejected) {}
 
     public static Reading read(HolderLookup.Provider registries, JsonObject file) {
-        TraderFileReader reader = new TraderFileReader("", registries, id -> true, new Report());
+        TraderFileReader reader = new TraderFileReader("", registries, ClientProperties.current(), id -> true, new Report());
         TraderFile read = reader.read(file);
         Map<JsonElement, TraderEntry> entries = new IdentityHashMap<>();
         if (read != null) read.entries().values().forEach(entry -> entries.put(entry.raw(), entry));

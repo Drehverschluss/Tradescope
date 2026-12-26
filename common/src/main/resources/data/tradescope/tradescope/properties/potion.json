@@ -1,0 +1,14 @@
+{
+  "component": "minecraft:potion_contents",
+  "path": [
+    "potion"
+  ],
+  "list": "minecraft:potion",
+  "text": "item.minecraft.potion.effect.%p",
+  "name": "tradescope.property.potion",
+  "for": [
+    "#tradescope:groups/potions",
+    "minecraft:tipped_arrow"
+  ],
+  "order": 45
+}

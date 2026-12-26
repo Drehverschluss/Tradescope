@@ -2,9 +2,11 @@ package com.drehverschluss.tradescope.client.screen;
 
 import com.drehverschluss.tradescope.client.TradeTable.Attempt;
 import com.drehverschluss.tradescope.client.TradeTable.Entry;
+import com.drehverschluss.tradescope.client.TagNames;
 import com.drehverschluss.tradescope.client.TradeTable;
 import com.drehverschluss.tradescope.client.style.Styles;
 import com.drehverschluss.tradescope.network.FoundValues;
+import com.drehverschluss.tradescope.network.WantedItems;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trade.OfferTerms;
 import com.drehverschluss.tradescope.trade.PriceComparison;
@@ -12,6 +14,7 @@ import com.drehverschluss.tradescope.trade.PriceReason;
 import com.drehverschluss.tradescope.trade.TradeLine;
 import com.drehverschluss.tradescope.trade.TradePlan;
 import com.drehverschluss.tradescope.trade.TradeReason;
+import com.drehverschluss.tradescope.trade.WantedInfo;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -92,12 +95,12 @@ final class Hints {
 
     /** Found items on the table with gems in them. */
     static List<Component> gems(TradeTable table) {
-        return named("hint.gems", table.foundWith(FoundValues.Worth::gems));
+        return named("hint.gems", table.chosenWith(FoundValues.Worth::gems, WantedItems.Fitting::gems));
     }
 
     /** Between the first and the second click on the button. */
     static List<Component> askAgain(TradeTable table) {
-        List<Component> lines = new ArrayList<>(named("hint.ask_again", table.foundWith(FoundValues.Worth::special)));
+        List<Component> lines = new ArrayList<>(named("hint.ask_again", table.chosenWith(FoundValues.Worth::special, WantedItems.Fitting::special)));
         lines.addAll(gems(table));
         return lines;
     }
@@ -107,6 +110,23 @@ final class Hints {
         List<Component> lines = new ArrayList<>(List.of(text(key).withStyle(ChatFormatting.YELLOW)));
         items.stream().limit(MAX_LINES).forEach(stack -> lines.add(Component.literal("- ").append(Component.empty().append(stack.getHoverName()).withStyle(stack.getRarity().color()))));
         if (items.size() > MAX_LINES) lines.add(text("hint.and_more", items.size() - MAX_LINES).withStyle(ChatFormatting.GRAY));
+        return lines;
+    }
+
+    /** Everything about an offer for items with certain properties. The picture in the row is only an example, this is what counts. */
+    static List<Component> wanted(WantedInfo wanted, int count) {
+        List<Component> lines = new ArrayList<>(List.of(text("hint.wanted", TagNames.of(wanted.group()))));
+        lines.addAll(conditions(wanted.conditions()));
+        if (count > 1) lines.add(text("hint.wanted.count", count));
+        return lines;
+    }
+
+    static List<Component> conditions(List<WantedInfo.Line> conditions) {
+        List<Component> lines = new ArrayList<>();
+        for (WantedInfo.Line line : conditions) {
+            lines.add(Component.empty().append(line.name()).append(": ").append(line.value()).withStyle(ChatFormatting.YELLOW));
+            line.more().stream().limit(MAX_LINES).forEach(more -> lines.add(muted(more)));
+        }
         return lines;
     }
 
@@ -169,7 +189,12 @@ final class Hints {
         }
         if (plan.culprit() >= 0) {
             OfferTerms terms = table.terms(table.lines().get(plan.culprit()).offer());
-            lines.add((terms.kind() != OfferTerms.Kind.SELL ? terms.offer().getResult() : terms.itemsA() > 0 ? terms.offer().getCostA() : terms.offer().getCostB()).getHoverName());
+            WantedInfo wanted = table.info(table.lines().get(plan.culprit()).offer()).wanted().orElse(null);
+            lines.add(wanted != null ? TagNames.of(wanted.group()) : (terms.kind() != OfferTerms.Kind.SELL ? terms.offer().getResult() : terms.itemsA() > 0 ? terms.offer().getCostA() : terms.offer().getCostB()).getHoverName());
+        }
+        if (plan.reason() == TradeReason.WHOLE_BUNDLES && plan.culprit() >= 0 && table.missingPieces(table.lines().get(plan.culprit()).offer()) > 0) {
+            lines.add(bad(text("hint.missing_pieces", table.missingPieces(table.lines().get(plan.culprit()).offer()))));
+            return lines;
         }
         lines.add(bad(plan.reason() == TradeReason.LOCKED ? table.info(table.lines().get(plan.culprit()).offer()).lock().orElse(message(table, plan.reason())) : message(table, plan.reason())));
         return lines;

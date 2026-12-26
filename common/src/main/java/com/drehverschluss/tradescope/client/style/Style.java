@@ -17,13 +17,12 @@ import net.minecraft.resources.ResourceLocation;
  * @param name        shown name (translation key or plain text)
  * @param description shown below the name, or null
  * @param order       position in a selection, lower first
- * @param resourcePack belongs to resource packs with this in their name (lower case) and is chosen by itself with them, or null
  * @param background  the whole window with everything that never changes
  * @param textShadow  shadows for the texts on the background and in the list
  * @param offsets     moves a few parts up or down
  * @param sprites     without an entry for a part that is not drawn at all
  */
-public record Style(ResourceLocation id, Component name, @Nullable Component description, int order, @Nullable String resourcePack, Picture background, boolean textShadow,
+public record Style(ResourceLocation id, Component name, @Nullable Component description, int order, Picture background, boolean textShadow,
                     Offsets offsets, Map<StyleSprite, ResourceLocation> sprites, Map<StyleColor, Integer> colors) {
     /**
      * A picture in any resolution.
@@ -31,12 +30,15 @@ public record Style(ResourceLocation id, Component name, @Nullable Component des
      * @param editor the same window for the editor, null if the style has none: then the editor uses the vanilla style
      * @param hotbar the higher window that shows the hotbar as well, null if the style has none: then the hotbar is not shown
      * @param editorHotbar the same for the editor
+     * @param match  the editor with the page for the properties of items, null if the style has none: then a panel lies over the usual one
+     * @param matchHotbar the same with the hotbar
      * @param players the window for trading with another player, with eight rows for the chat; null if the style has none: then the vanilla style is used
      * @param stalls the pages of the window for the own market stall, by the names in {@link #STALL_PAGES}; without all of them the vanilla style is used
      * @param linear smooth it when it is scaled (paintings), or keep hard pixels (pixel art)
      * @param margin how far the picture extends beyond the window on every side
      */
     public record Picture(ResourceLocation texture, @Nullable ResourceLocation editor, @Nullable ResourceLocation hotbar, @Nullable ResourceLocation editorHotbar,
+                          @Nullable ResourceLocation match, @Nullable ResourceLocation matchHotbar,
                           @Nullable ResourceLocation players, Map<String, ResourceLocation> stalls, boolean linear, int margin) {
         public boolean hasStalls() {
             return stalls.keySet().containsAll(STALL_PAGES);
@@ -52,8 +54,8 @@ public record Style(ResourceLocation id, Component name, @Nullable Component des
     }
 
     /** Used if not even the file of the vanilla style can be read. Its values also fill the gaps in other style files. */
-    static final Style VANILLA = new Style(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "vanilla"), Component.translatable("tradescope.style.vanilla"), null, 10, null,
-        new Picture(own("background"), own("editor"), own("hotbar"), own("editor_hotbar"), own("players"), STALL_PAGES.stream().collect(Collectors.toMap(page -> page, Style::own)), false, 0), false, Offsets.NONE, StyleSprite.withDefaults(Map.of()), Map.of());
+    static final Style VANILLA = new Style(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "vanilla"), Component.translatable("tradescope.style.vanilla"), null, 10,
+        new Picture(own("background"), own("editor"), own("hotbar"), own("editor_hotbar"), own("editor_match"), own("editor_match_hotbar"), own("players"), STALL_PAGES.stream().collect(Collectors.toMap(page -> page, Style::own)), false, 0), false, Offsets.NONE, StyleSprite.withDefaults(Map.of()), Map.of());
 
     public Style {
         Map<StyleColor, Integer> allColors = new EnumMap<>(StyleColor.class);

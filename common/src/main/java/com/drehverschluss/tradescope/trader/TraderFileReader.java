@@ -4,6 +4,11 @@ import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.trader.TraderEntry.Goods;
 import com.drehverschluss.tradescope.trader.TraderFile.Pick;
 import com.drehverschluss.tradescope.trader.TraderFile.Pool;
+import com.drehverschluss.tradescope.trade.WantedIcon;
+import com.drehverschluss.tradescope.wanted.PropertyFiles;
+import com.drehverschluss.tradescope.wanted.PropertySet;
+import com.drehverschluss.tradescope.wanted.Wanted;
+import com.drehverschluss.tradescope.wanted.WantedException;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -51,7 +56,7 @@ final class TraderFileReader {
     private static final Set<String> FILE_KEYS = Set.of("trader", "mode", "levels", "groups"),
         POOL_KEYS = Set.of("name", "group_chance", "pick", "pick_sells", "pick_buys", "sells", "buys"),
         LEVEL_KEYS = Set.of("name", "group_chance", "pick", "pick_sells", "pick_buys", "sells", "buys", "groups", "max_offers"),
-        ENTRY_KEYS = Set.of("id", "item", "tag", "original", "count", "components", "price", "extra", "limit", "xp", "price_multiplier", "chance", "types", "except_types", "name", "tooltip", "requires", "requires_text"),
+        ENTRY_KEYS = Set.of("id", "item", "tag", "original", "match", "with", "count", "components", "price", "extra", "limit", "xp", "price_multiplier", "chance", "types", "except_types", "name", "tooltip", "requires", "requires_text", "icon"),
         COST_KEYS = Set.of("item", "count", "components");
     static final Map<String, Integer> CHANCES = Map.of("rare", 1, "normal", 4, "often", 12);
     /** Instead of a word. */
@@ -91,10 +96,17 @@ final class TraderFileReader {
         }
     }
 
-    /** The entry belongs to a mod that is not there. */
+    /** The entry belongs to a mod that is not there, or to a group nothing is in. */
     private static final class MissingMod extends Exception {
+        private final Message message;
+
         MissingMod(String namespace) {
-            super(namespace, null, false, false);
+            this(namespace, new Message("missing_mod", "belongs to the mod %s, which is not there", namespace));
+        }
+
+        MissingMod(String what, Message message) {
+            super(what, null, false, false);
+            this.message = message;
         }
     }
 
@@ -102,11 +114,17 @@ final class TraderFileReader {
     private final Predicate<ResourceLocation> advancements;
     private final Report report;
     private final String source;
+    private final PropertySet properties;
     private final List<Rejected> rejected = new ArrayList<>();
     private boolean damaged;
 
     TraderFileReader(String source, HolderLookup.Provider registries, Predicate<ResourceLocation> advancements, Report report) {
+        this(source, registries, PropertyFiles.current(), advancements, report);
+    }
+
+    TraderFileReader(String source, HolderLookup.Provider registries, PropertySet properties, Predicate<ResourceLocation> advancements, Report report) {
         this.source = source;
+        this.properties = properties;
         this.registries = registries;
         this.advancements = advancements;
         this.report = report;
@@ -135,7 +153,7 @@ final class TraderFileReader {
 
     private void skip(JsonElement json, String place, MissingMod missing) {
         report.skipped(source, missing.getMessage());
-        rejected.add(new Rejected(json, place, new Message("missing_mod", "belongs to the mod %s, which is not there", missing.getMessage())));
+        rejected.add(new Rejected(json, place, missing.message));
     }
 
     /** Null if the file is of no use, for example because it is for a mod that is not there. */
@@ -317,16 +335,20 @@ final class TraderFileReader {
                 for (int n = 2; !ids.add(id); n++) id = base + "#" + n;
             }
             entries.add(new TraderEntry(id, entry.buys(), entry.goods(), entry.count(), entry.price(), entry.extra(), entry.limit(), entry.xp(), entry.priceMultiplier(), entry.weight(), entry.kinds(),
-                entry.name(), entry.tooltip(), entry.requires(), entry.requiresText(), entry.raw()));
+                entry.name(), entry.tooltip(), entry.requires(), entry.requiresText(), entry.icon(), entry.raw()));
         }
         return entries;
     }
 
     private Draft entry(JsonObject json, boolean buys, String place, String idBase, Defaults defaults, boolean drawn) throws Wrong, MissingMod {
-        int kinds = (json.has("item") ? 1 : 0) + (json.has("tag") ? 1 : 0) + (json.has("original") ? 1 : 0);
-        if (kinds != 1) throw new Wrong("one_kind", "expected exactly one of \"item\", \"tag\" or \"original\"");
-        boolean original = json.has("original");
-        unknown(json, ENTRY_KEYS, place + ".", original ? Set.of("count", "components", "extra") : Set.of(), new Message("not_with_original", "not possible together with \"original\""));
+        int kinds = (json.has("item") ? 1 : 0) + (json.has("tag") ? 1 : 0) + (json.has("original") ? 1 : 0) + (json.has("match") ? 1 : 0);
+        if (kinds != 1) throw new Wrong("one_kind", "expected exactly one of \"item\", \"tag\", \"original\" or \"match\"");
+        boolean original = json.has("original"), matching = json.has("match");
+        if (json.has("with") && !matching) throw new Wrong("with_needs_match", "\"with\" only works together with \"match\": { \"match\": \"minecraft:bow\", \"with\": { ... } }");
+        if (matching && !buys) throw new Wrong("match_sells", "\"match\" is only possible in \"buys\"");
+        if (json.has("icon") && !matching) problem(place + ".icon", "icon_without_match", "has no effect without \"match\", the item itself is shown");
+        unknown(json, ENTRY_KEYS, place + ".", original ? Set.of("count", "components", "extra") : matching ? Set.of("components", "price_multiplier") : Set.of(),
+            original ? new Message("not_with_original", "not possible together with \"original\"") : new Message("not_with_match", "not possible together with \"match\", conditions stand in \"with\" and the price is always the same"));
 
         Goods goods;
         String what;
@@ -338,8 +360,12 @@ final class TraderFileReader {
             goods = new Goods.Original(key);
             what = "original:" + key;
         } else {
-            count = json.has("count") ? whole(json, "count", 1, 99) : 1;
-            if (json.has("tag")) {
+            count = json.has("count") ? whole(json, "count", 1, matching ? 64 : 99) : 1;
+            if (matching) {
+                Wanted wanted = wanted(json);
+                goods = new Goods.Matching(wanted);
+                what = "match~" + sum(wanted.text());
+            } else if (json.has("tag")) {
                 TagKey<Item> tag = tag(json, place, count, buys);
                 DataComponentPatch data = components(json);
                 goods = new Goods.Tag(tag, data);
@@ -390,7 +416,7 @@ final class TraderFileReader {
             json.has("limit") ? (Integer) whole(json, "limit", 1, MAX_NUMBER) : original ? null : (Integer) Defaults.limit(buys),
             json.has("xp") ? (Integer) whole(json, "xp", 0, MAX_NUMBER) : original ? null : (Integer) defaults.xp(buys),
             json.has("price_multiplier") ? (Float) decimal(json, "price_multiplier") : original ? null : (Float) defaults.priceMultiplier(),
-            weight, new VillagerKinds(types(json, "types", place), types(json, "except_types", place)), name, List.copyOf(lines), requires, requiresText, json);
+            weight, new VillagerKinds(types(json, "types", place), types(json, "except_types", place)), name, List.copyOf(lines), requires, requiresText, matching && json.has("icon") ? icon(json.get("icon")) : TraderEntry.Icon.USUAL, json);
         return new Draft(entry, place, id != null, "" + sorted(json.get("count")) + sorted(json.get("price")) + sorted(json.get("extra")));
     }
 
@@ -418,6 +444,24 @@ final class TraderFileReader {
     }
 
     // ---------------------------------------------------------------- items
+
+    private TraderEntry.Icon icon(JsonElement json) throws Wrong, MissingMod {
+        if (!(json instanceof JsonObject icon) || !Set.of("item", "components", "style").containsAll(icon.keySet())) throw new Wrong("icon", "\"icon\": expected { \"item\": \"minecraft:bow\", \"style\": \"cycling\", \"fixed\" or \"veiled\" }, found %s", json);
+        String word = text(icon, "style");
+        WantedIcon.Style style = word == null ? null : java.util.Arrays.stream(WantedIcon.Style.values()).filter(one -> one.key().equals(word)).findFirst().orElseThrow(() -> new Wrong("icon", "\"icon\": expected { \"item\": \"minecraft:bow\", \"style\": \"cycling\", \"fixed\" or \"veiled\" }, found %s", json));
+        if (!icon.has("item")) return new TraderEntry.Icon(ItemStack.EMPTY, style);
+        Goods.Single single = item(icon);
+        return new TraderEntry.Icon(new ItemStack(single.item(), 1, single.data()), style);
+    }
+
+    private Wanted wanted(JsonObject json) throws Wrong, MissingMod {
+        try {
+            return Wanted.read(json, properties);
+        } catch (WantedException e) {
+            if (e.missing() != null) throw new MissingMod(e.missing(), new Message(e.key(), e.english(), e.args()));
+            throw new Wrong(e.key(), e.english(), e.args());
+        }
+    }
 
     private Goods.Single item(JsonObject json) throws Wrong, MissingMod {
         String text = text(json, "item");
@@ -495,6 +539,7 @@ final class TraderFileReader {
                 cost = new JsonObject();
                 cost.add("item", name);
             } else throw new Wrong("extra", "\"extra\": expected { \"item\": \"minecraft:gold_ingot\", \"count\": 2 }, found %s", one);
+            if (cost.has("match")) throw new Wrong("extra_match", "\"extra\": conditions are only possible for what a trader buys, here it has to be a single item");
             for (String key : cost.keySet()) if (!COST_KEYS.contains(key)) throw new Wrong("extra_key", "\"extra\": only \"item\", \"count\" and \"components\" are possible, found \"%s\"", key);
             Goods.Single single = item(cost);
             int count = cost.has("count") ? whole(cost, "count", 1, 99) : 1;
@@ -574,18 +619,9 @@ final class TraderFileReader {
         return "~" + DataComponentPatch.CODEC.encodeStart(registries.createSerializationContext(JsonOps.INSTANCE), data).result().map(json -> sum("" + sorted(json))).orElse("?");
     }
 
-    /** The same content always gives the same text, no matter in which order it was written. */
     @Nullable
     private static JsonElement sorted(@Nullable JsonElement json) {
-        if (json instanceof JsonArray array) {
-            JsonArray sorted = new JsonArray();
-            array.forEach(value -> sorted.add(sorted(value)));
-            return sorted;
-        }
-        if (!(json instanceof JsonObject object)) return json;
-        JsonObject sorted = new JsonObject();
-        for (String key : new TreeSet<>(object.keySet())) sorted.add(key, sorted(object.get(key)));
-        return sorted;
+        return json == null ? null : Wanted.sorted(json);
     }
 
     static String sum(String text) {

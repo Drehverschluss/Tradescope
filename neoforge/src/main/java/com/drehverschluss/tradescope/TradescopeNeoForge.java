@@ -21,6 +21,7 @@ import com.drehverschluss.tradescope.trader.OfferLocks;
 import com.drehverschluss.tradescope.trader.TraderBlocks;
 import com.drehverschluss.tradescope.trader.TraderFiles;
 import com.drehverschluss.tradescope.value.Values;
+import com.drehverschluss.tradescope.wanted.PropertyFiles;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -63,11 +64,13 @@ public class TradescopeNeoForge {
         addPlayers();
         // Trader files: before the first merchant of the world loads, and again when /reload is done.
         NeoForge.EVENT_BUS.addListener(ServerAboutToStartEvent.class, event -> {
+            PropertyFiles.apply(event.getServer());
             TraderFiles.apply(event.getServer());
             Looks.apply(event.getServer());
         });
         NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> {
             TraderFiles.clear();
+            PropertyFiles.clear();
             BusyMerchants.clear();
             ChatNotes.clear();
             Swaps.clear();
@@ -80,6 +83,7 @@ public class TradescopeNeoForge {
         NeoForge.EVENT_BUS.addListener(OnDatapackSyncEvent.class, event -> {
             MinecraftServer server = event.getPlayerList().getServer();
             if (event.getPlayer() != null) return;
+            PropertyFiles.tell(server, PropertyFiles.apply(server));
             TraderFiles.tell(server, TraderFiles.apply(server));
             Looks.apply(server);
             LookUnlocks.applied(server);

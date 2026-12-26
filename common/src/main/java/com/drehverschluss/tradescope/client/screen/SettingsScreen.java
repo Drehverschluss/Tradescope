@@ -4,9 +4,7 @@ import com.drehverschluss.tradescope.client.ClientServices;
 import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.Styles;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Consumer;
-import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -74,13 +72,11 @@ public final class SettingsScreen extends Screen {
         minecraft.setScreen(parent);
     }
 
-    /** One card that follows Gearscope and the resource packs, and one for each style, the active one is selected. */
+    /** One card for each style, the active one is selected. */
     private final class StyleList extends ObjectSelectionList<StyleList.Card> {
         StyleList() {
             super(SettingsScreen.this.minecraft, SettingsScreen.this.width, SettingsScreen.this.height - LIST_TOP - FOOTER_HEIGHT, LIST_TOP, CARD_HEIGHT);
-            Styles.Automatic automatic = Styles.automatic();
-            addEntry(new Card(automatic.style(), automatic.origin()));
-            for (Style style : styles) addEntry(new Card(style, null));
+            for (Style style : styles) addEntry(new Card(style));
             children().stream().filter(Card::isActive).findFirst().ifPresent(super::setSelected);
             if (getSelected() != null) centerScrollOn(getSelected());
         }
@@ -104,40 +100,26 @@ public final class SettingsScreen extends Screen {
 
         private final class Card extends ObjectSelectionList.Entry<Card> {
             private final Style style;
-            /** Only for the card that chooses by itself. */
-            @Nullable
-            private final Styles.Origin origin;
 
-            Card(Style style, @Nullable Styles.Origin origin) {
+            Card(Style style) {
                 this.style = style;
-                this.origin = origin;
             }
 
             private boolean isActive() {
-                return (origin != null) == Styles.isAutomatic() && style.equals(Styles.active());
+                return style.equals(Styles.active());
             }
 
             private void choose() {
-                if (origin != null) Styles.selectAutomatic();
-                else Styles.select(style);
-            }
-
-            private Component name() {
-                return origin != null ? Component.translatable("tradescope.style.automatic", style.name()) : style.name();
-            }
-
-            @Nullable
-            private Component description() {
-                return origin != null ? Component.translatable("tradescope.style.automatic." + origin.name().toLowerCase(Locale.ROOT)) : style.description();
+                Styles.select(style);
             }
 
             @Override
             public void render(GuiGraphics graphics, int index, int top, int left, int width, int height, int mouseX, int mouseY, boolean hovering, float partialTick) {
                 StylePreview.draw(graphics, style, left + 2, top + (height - StylePreview.height(style, PREVIEW_WIDTH)) / 2, PREVIEW_WIDTH);
                 int x = left + PREVIEW_WIDTH + 10, y = top + 5;
-                graphics.drawString(font, name(), x, y, 0xFFFFFFFF);
-                if (description() == null) return;
-                List<FormattedCharSequence> lines = font.split(description(), left + width - 6 - x);
+                graphics.drawString(font, style.name(), x, y, 0xFFFFFFFF);
+                if (style.description() == null) return;
+                List<FormattedCharSequence> lines = font.split(style.description(), left + width - 6 - x);
                 for (FormattedCharSequence line : lines.subList(0, Math.min(MAX_LINES, lines.size()))) graphics.drawString(font, line, x, y += y == top + 5 ? 13 : 10, 0xFFA0A0A0);
             }
 
@@ -149,7 +131,7 @@ public final class SettingsScreen extends Screen {
 
             @Override
             public Component getNarration() {
-                return Component.translatable("narrator.select", name());
+                return Component.translatable("narrator.select", style.name());
             }
         }
     }

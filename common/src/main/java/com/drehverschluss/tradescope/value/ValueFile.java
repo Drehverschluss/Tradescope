@@ -5,7 +5,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import com.mojang.serialization.DynamicOps;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -70,10 +69,9 @@ record ValueFile(String name, Map<Item, Entry> items, Map<TagKey<Item>, Entry> t
     /**
      * Reads what can be read, everything else is reported with its place and left out.
      *
-     * @param ops       for data that belongs to a world, like tags
      * @param isMissing is this the name of a mod that is not there? Its items are left out without a message
      */
-    static ValueFile read(String name, JsonElement json, DynamicOps<JsonElement> ops, Predicate<String> isMissing, BiConsumer<String, String> problems) {
+    static ValueFile read(String name, JsonElement json, Predicate<String> isMissing, BiConsumer<String, String> problems) {
         ValueFile file = new ValueFile(name);
         if (!(json instanceof JsonObject root)) {
             problems.accept("", "expected an object { ... }");
@@ -104,7 +102,7 @@ record ValueFile(String name, Map<Item, Entry> items, Map<TagKey<Item>, Entry> t
             file.surcharges.put(id, read);
         });
         components(root, "from_merchants", file.marks, problems);
-        file.ask.read(root, ops, isMissing, problems);
+        file.ask.read(root, problems);
         components(root, "gems", file.gems, problems);
         levels(root, "raritycore_levels", file.levels, problems);
         levels(root, "raritycore_levels_with_recipe", file.crafted, problems);

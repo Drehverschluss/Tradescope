@@ -1,0 +1,725 @@
+package com.drehverschluss.tradescope.client.editor;
+
+import com.drehverschluss.tradescope.client.TagNames;
+import com.drehverschluss.tradescope.trade.WantedIcon;
+import com.drehverschluss.tradescope.trader.DraftReader;
+import com.drehverschluss.tradescope.wanted.ClientProperties;
+import com.drehverschluss.tradescope.wanted.FtbFilter;
+import com.drehverschluss.tradescope.wanted.ItemReading;
+import com.drehverschluss.tradescope.wanted.Property;
+import com.drehverschluss.tradescope.wanted.PropertySet;
+import com.drehverschluss.tradescope.wanted.Value;
+import com.drehverschluss.tradescope.wanted.Wanted;
+import com.drehverschluss.tradescope.wanted.WantedException;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import javax.annotation.Nullable;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+
+/**
+ * "What does it have to have?" for one kind of items: "match", "with" and "icon" while somebody is changing them. It reads an example item and makes a row out of everything
+ * it finds there, with the values of the item already filled in and nothing ticked. A condition nobody touches is written exactly as it was.
+ */
+public final class MatchDraft {
+    private static final String GROUPS = "groups/", FOUND = "found/";
+    /** Tags in the same folder that are no groups. */
+    private static final Set<String> NO_GROUPS = Set.of("found/never", "found/ask_first", "found/ask_never");
+    private static final String NONE = "none";
+
+    // ---------------------------------------------------------------- rows
+
+    /** What is asked about one property. The kind of its value decides which one it is. */
+    public abstract static sealed class Asked {
+        abstract JsonElement write();
+    }
+
+    /** From, to. */
+    public static final class Numbers extends Asked {
+        public double from;
+        /** Null: no end. */
+        @Nullable
+        public Double to;
+
+        Numbers(double from, @Nullable Double to) {
+            this.from = from;
+            this.to = to;
+        }
+
+        @Override
+        JsonElement write() {
+            if (to != null && to == from) return from == Math.rint(from) ? new JsonPrimitive((long) from) : new JsonPrimitive(from);
+            return new JsonPrimitive(to == null ? text(from) + "+" : text(from) + "-" + text(to));
+        }
+
+        /** Whole numbers go up by one, others by a tenth. */
+        public double step() {
+            return from != Math.rint(from) || to != null && to != Math.rint(to) ? 0.1 : 1;
+        }
+    }
+
+    /** One or several names. */
+    public static final class Names extends Asked {
+        /** An item can have more than one of them. */
+        public final boolean several;
+        /** With a number behind every name. */
+        public final boolean numbers;
+        /** The item must not have any. */
+        public boolean none;
+        /** By name, with the number as it is written, null if there is none. Empty: any of them. */
+        public final Map<String, JsonElement> chosen = new LinkedHashMap<>();
+        public int min = 1;
+
+        Names(boolean several, boolean numbers) {
+            this.several = several;
+            this.numbers = numbers;
+        }
+
+        @Override
+        JsonElement write() {
+            if (none) return new JsonPrimitive(NONE);
+            JsonObject out = new JsonObject();
+            if (chosen.isEmpty()) {
+                out.addProperty("min", Math.max(1, min));
+                return out;
+            }
+            JsonArray all = new JsonArray();
+            chosen.forEach((name, number) -> all.add(element(name, number)));
+            if (all.size() == 1) return all.get(0);
+            if (!several || min == 1) out.add("any", all);
+            else if (min >= all.size()) out.add("all", all);
+            else {
+                out.addProperty("min", min);
+                out.add("of", all);
+            }
+            return out;
+        }
+
+        private static JsonElement element(String name, @Nullable JsonElement number) {
+            if (number == null) return new JsonPrimitive(name);
+            JsonObject one = new JsonObject();
+            one.add(name, number);
+            return one;
+        }
+
+        /** Ticks or unticks a name. Afterwards all of the ticked ones are asked for, as long as nobody has chosen another number. */
+        public void toggle(String name, @Nullable Double number) {
+            none = false;
+            boolean every = min >= chosen.size();
+            if (chosen.containsKey(name)) chosen.remove(name);
+            else chosen.put(name, numbers && number != null ? new JsonPrimitive(text(number) + "+") : null);
+            min = every ? Math.max(1, chosen.size()) : Math.clamp(min, 1, Math.max(1, chosen.size()));
+        }
+
+        /** The least number behind a name, null if there is none or something else is written there. */
+        @Nullable
+        public Double number(String name) {
+            return chosen.get(name) instanceof JsonPrimitive written && written.getAsString().matches("-?[\\d.]+\\+?") ? (Double) Double.parseDouble(written.getAsString().replace("+", "")) : null;
+        }
+
+        public void setNumber(String name, double number) {
+            chosen.put(name, new JsonPrimitive(text(number) + "+"));
+        }
+
+        public int mostMin() {
+            return chosen.isEmpty() ? 9 : chosen.size();
+        }
+    }
+
+    /** It is there, or it is not. */
+    public static final class Mark extends Asked {
+        public boolean there;
+
+        Mark(boolean there) {
+            this.there = there;
+        }
+
+        @Override
+        JsonElement write() {
+            return new JsonPrimitive(there);
+        }
+    }
+
+    /** A smart filter of FTB Filter System. */
+    public static final class Filter extends Asked {
+        /** Empty: nobody has put one in yet. */
+        public String text = "";
+        @Nullable
+        public String name;
+
+        @Override
+        JsonElement write() {
+            if (name == null) return new JsonPrimitive(text);
+            JsonObject out = new JsonObject();
+            out.addProperty("filter", text);
+            out.addProperty("name", name);
+            return out;
+        }
+    }
+
+    /** Written by somebody in a way this window cannot show. It stays as it is. */
+    public static final class Other extends Asked {
+        public final JsonElement json;
+
+        Other(JsonElement json) {
+            this.json = json;
+        }
+
+        @Override
+        JsonElement write() {
+            return json;
+        }
+    }
+
+    /**
+     * One property.
+     *
+     * @see #path
+     */
+    public static final class Row {
+        public final Property property;
+        /** Where the value stands inside of a component nobody has a file for. */
+        final List<String> path;
+        public Asked asked;
+        private boolean on;
+        /** As it stood in the file, null for something new or changed. */
+        @Nullable
+        private JsonElement written;
+
+        private Row(Property property, List<String> path, Asked asked) {
+            this.property = property;
+            this.path = path;
+            this.asked = asked;
+        }
+
+        public boolean isOn() {
+            return on;
+        }
+
+        /** Nobody has written a file for it. */
+        public boolean isRaw() {
+            return property.isRaw();
+        }
+
+        public Component title() {
+            return isRaw() ? Component.literal(path.isEmpty() ? Property.shortName(property.key()) : path.getLast()) : property.title();
+        }
+
+        /** The whole name, for the hint. */
+        public String where() {
+            return property.key() + (path.isEmpty() ? "" : " > " + String.join(" > ", path));
+        }
+
+        private JsonElement write() {
+            return written != null ? written : asked.write();
+        }
+    }
+
+    // ---------------------------------------------------------------- the draft
+
+    private final HolderLookup.Provider registries;
+    private final PropertySet properties = ClientProperties.current();
+    /** The item the rows come from. Empty if there is none: then only what is written has a row. */
+    private ItemStack sample;
+    private JsonElement match;
+    /** There was a filter already when the page was opened. */
+    private final boolean filterFirst;
+    private List<Row> rows = new ArrayList<>();
+    /** Properties somebody has added although the example does not have them. */
+    private final Set<String> added = new HashSet<>();
+    @Nullable
+    private WantedIcon.Style style;
+    /** What is shown instead of the items that fit, empty if nobody has chosen anything. */
+    private ItemStack picture;
+    private JsonObject json;
+    @Nullable
+    private Wanted wanted;
+    @Nullable
+    private Component problem;
+    /** The last filter whose text was asked for. */
+    @Nullable
+    private String readFilter;
+    @Nullable
+    private Wanted filter;
+
+    /**
+     * @param entry   with "match" and maybe "with" and "icon", or something else: then it begins with this one item and no conditions
+     * @param sample  empty if nobody knows
+     * @param picture the item in "icon"
+     */
+    public MatchDraft(HolderLookup.Provider registries, JsonObject entry, ItemStack sample, ItemStack picture, @Nullable WantedIcon.Style style) {
+        this.registries = registries;
+        this.sample = sample.isEmpty() ? ItemStack.EMPTY : sample.copyWithCount(1);
+        this.picture = picture.copy();
+        this.style = style;
+        boolean known = entry.has("match");
+        match = known ? entry.get("match").deepCopy() : new JsonPrimitive(name(sample));
+        filterFirst = known && entry.get("with") instanceof JsonObject written && written.has("ftb_filter");
+        read(known && entry.get("with") instanceof JsonObject with ? with : new JsonObject());
+        update();
+    }
+
+    private static String name(ItemStack stack) {
+        return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+    }
+
+    /** Without needless zeros. */
+    public static String text(double number) {
+        return number == Math.rint(number) ? Long.toString((long) number) : java.math.BigDecimal.valueOf(number).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+    }
+
+    /** Works out everything that depends on what is chosen. */
+    private void update() {
+        JsonObject out = new JsonObject(), with = new JsonObject();
+        out.add("match", match);
+        for (Row row : rows) if (row.on) put(with, row);
+        if (!with.isEmpty()) out.add("with", with);
+        json = out;
+        wanted = null;
+        problem = null;
+        if (rows.stream().anyMatch(row -> row.on && row.asked instanceof Filter filter && filter.text.isEmpty())) {
+            problem = Component.translatable("tradescope.editor.match.no_filter");
+            return;
+        }
+        try {
+            wanted = Wanted.read(out, properties);
+        } catch (WantedException e) {
+            problem = e.key().equals("match_everything") ? Component.translatable("tradescope.editor.match.everything") : Component.translatableWithFallback("tradescope.file." + e.key(), e.english(), Arrays.stream(e.args()).map(String::valueOf).toArray());
+        }
+    }
+
+    private static void put(JsonObject with, Row row) {
+        if (row.path.isEmpty()) {
+            with.add(row.property.key(), row.write());
+            return;
+        }
+        JsonObject into = with;
+        List<String> way = Stream.concat(Stream.of(row.property.key()), row.path.stream()).toList();
+        for (String step : way.subList(0, way.size() - 1)) {
+            if (!(into.get(step) instanceof JsonObject)) into.add(step, new JsonObject());
+            into = into.getAsJsonObject(step);
+        }
+        into.add(way.getLast(), row.write());
+    }
+
+    /** The rows for what is written and for what the example has. */
+    private void read(JsonObject with) {
+        List<Row> all = new ArrayList<>();
+        with.asMap().forEach((key, written) -> {
+            Property property = properties.find(key);
+            if (property != null) readWritten(all, property, List.of(), written);
+        });
+        for (Property property : properties.sorted()) {
+            if (all.stream().anyMatch(row -> row.property.key().equals(property.key()))) continue;
+            Value value = value(property);
+            if (value == null && !property.isFilter() && !added.contains(property.key())) continue;
+            all.add(new Row(property, List.of(), fresh(property, value)));
+        }
+        for (Row row : raw()) if (all.stream().noneMatch(other -> other.where().equals(row.where()))) all.add(row);
+        all.sort(order());
+        rows = all;
+    }
+
+    /** An empty place for a filter is only in the way, so it comes last. Where it stands is decided once: no row ever moves while somebody has the mouse on it. */
+    private Comparator<Row> order() {
+        return Comparator.comparing(Row::isRaw).thenComparing(row -> row.property.isFilter() && !filterFirst).thenComparing(row -> row.property.order()).thenComparing(row -> row.isRaw() ? row.where() : row.property.key());
+    }
+
+    private void readWritten(List<Row> all, Property property, List<String> path, JsonElement written) {
+        if (property.isRaw() && written instanceof JsonObject parts && Stream.of("any", "all", "min", "of").noneMatch(parts::has)) {
+            parts.asMap().forEach((name, part) -> readWritten(all, property, Stream.concat(path.stream(), Stream.of(name)).toList(), part));
+            return;
+        }
+        Row row = new Row(property, path, understood(property, path, written));
+        row.on = true;
+        row.written = written;
+        all.add(row);
+    }
+
+    /** What the example says about a property, null if nothing worth a row. */
+    @Nullable
+    private Value value(Property property) {
+        if (sample.isEmpty() || property.isDurability() && !sample.isDamageableItem()) return null;
+        Value value = property.read(sample, properties);
+        return Value.isNothing(value) ? null : value;
+    }
+
+    /** With the values of the example. */
+    private Asked fresh(Property property, @Nullable Value value) {
+        if (property.isFilter()) return new Filter();
+        if (property.isDurability()) return new Numbers(value instanceof Value.Num left ? left.number() : 100, null);
+        if (!property.known().isEmpty()) {
+            Names names = new Names(property.several(), property.numbers() && property.several());
+            onItem(property).forEach((name, number) -> names.chosen.put(name, names.numbers && number != null ? new JsonPrimitive(text(number) + "+") : null));
+            names.min = Math.max(1, names.chosen.size());
+            return names;
+        }
+        return value == null ? new Numbers(1, null) : fresh(value);
+    }
+
+    private static Asked fresh(Value value) {
+        return switch (value) {
+            case Value.Num number -> new Numbers(number.number(), number.number());
+            case Value.Mark mark -> new Mark(true);
+            case Value.Names all -> {
+                Names names = new Names(all.all().size() != 1 || all.all().getFirst().number() != null, all.all().stream().anyMatch(one -> one.number() != null));
+                all.all().forEach(one -> names.chosen.put(one.text(), one.number() == null ? null : new JsonPrimitive(text(one.number()) + "+")));
+                names.min = Math.max(1, names.chosen.size());
+                yield names;
+            }
+            case Value.Group group -> new Mark(true);
+        };
+    }
+
+    /** What the example has of a property with a list, by the names in the list, with the number behind it if that means anything. */
+    public Map<String, Double> onItem(Property property) {
+        Map<String, Double> there = new LinkedHashMap<>();
+        if (value(property) instanceof Value.Names names) for (Value.Name one : names.all()) there.putIfAbsent(property.shortNames() ? Property.shortName(one.text()) : one.text(), one.number());
+        return there;
+    }
+
+    /** Everything on this very item that no file knows, one row for every single value. */
+    private List<Row> raw() {
+        List<Row> all = new ArrayList<>();
+        if (sample.isEmpty()) return all;
+        sample.getComponentsPatch().entrySet().forEach(entry -> {
+            ResourceLocation id = BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(entry.getKey());
+            if (id == null || entry.getValue().isEmpty() || entry.getKey() == net.minecraft.core.component.DataComponents.DAMAGE) return;
+            Property property = properties.find(id.toString());
+            if (property == null || !property.isRaw()) return;
+            Value value = property.read(sample, properties);
+            if (value != null) leaves(all, property, List.of(), value);
+        });
+        return all;
+    }
+
+    private void leaves(List<Row> all, Property property, List<String> path, Value value) {
+        if (properties.all().values().stream().anyMatch(known -> known.components().contains(property.components().getFirst()) && (path.equals(known.path()) || known.path().isEmpty()))) return; // a file knows it better
+        boolean isMap = value instanceof Value.Names names && !names.all().isEmpty() && names.all().stream().allMatch(one -> one.number() != null);
+        if (value instanceof Value.Group group) group.parts().forEach((name, part) -> leaves(all, property, Stream.concat(path.stream(), Stream.of(name)).toList(), part));
+        else if (isMap && property.key().equals("minecraft:custom_data")) ((Value.Names) value).all().forEach(one -> leaves(all, property, Stream.concat(path.stream(), Stream.of(one.text())).toList(), new Value.Num(one.number())));
+        else if (!Value.isNothing(value)) all.add(new Row(property, path, fresh(value)));
+    }
+
+    /** What is written, as this window can show it. */
+    private Asked understood(Property property, List<String> path, JsonElement written) {
+        if (property.isFilter()) {
+            Filter filter = new Filter();
+            filter.text = written instanceof JsonObject object && object.has("filter") ? object.get("filter").getAsString() : written.isJsonPrimitive() ? written.getAsString() : "";
+            filter.name = written instanceof JsonObject object && object.has("name") ? object.get("name").getAsString() : null;
+            return filter;
+        }
+        boolean list = !property.known().isEmpty();
+        if (written instanceof JsonPrimitive one) {
+            if (one.isBoolean()) return new Mark(one.getAsBoolean());
+            String text = one.getAsString();
+            java.util.regex.Matcher range = java.util.regex.Pattern.compile("\\s*(\\d+(?:\\.\\d+)?)\\s*(?:(\\+)|-\\s*(\\d+(?:\\.\\d+)?))?\\s*").matcher(text);
+            if (!list && range.matches()) {
+                double from = Double.parseDouble(range.group(1));
+                return new Numbers(from, range.group(2) != null ? null : range.group(3) == null ? (Double) from : (Double) Double.parseDouble(range.group(3)));
+            }
+        }
+        Names names = new Names(property.several() || written instanceof JsonObject object && !object.has("any"), property.numbers() && property.several() || !list && written instanceof JsonObject);
+        if (written instanceof JsonPrimitive one) {
+            if (one.getAsString().equals(NONE)) names.none = true;
+            else names.chosen.put(listed(property, one.getAsString()), null);
+            return names;
+        }
+        if (!(written instanceof JsonObject object)) return new Other(written);
+        JsonElement of = object.has("any") ? object.get("any") : object.has("all") ? object.get("all") : object.get("of");
+        if (of instanceof JsonArray array) {
+            for (JsonElement one : array) {
+                if (one instanceof JsonPrimitive name) names.chosen.put(listed(property, name.getAsString()), null);
+                else if (one instanceof JsonObject numbered && numbered.size() == 1) numbered.asMap().forEach((name, number) -> names.chosen.put(listed(property, name), number));
+                else return new Other(written);
+            }
+            names.min = object.has("any") ? 1 : object.has("all") ? names.chosen.size() : object.get("min").getAsInt();
+        } else if (object.has("min")) names.min = object.get("min").getAsInt();
+        else {
+            for (Map.Entry<String, JsonElement> one : object.entrySet()) {
+                if (!one.getValue().isJsonPrimitive()) return new Other(written);
+                names.chosen.put(listed(property, one.getKey()), one.getValue());
+            }
+            names.min = Math.max(1, names.chosen.size());
+        }
+        return names;
+    }
+
+    /** The name in the list for one that is written: another way of writing means the same. */
+    private static String listed(Property property, String written) {
+        Map<String, List<String>> entries = property.entries();
+        if (entries.isEmpty() || entries.containsKey(written)) return written;
+        if (entries.containsKey("minecraft:" + written)) return "minecraft:" + written;
+        List<String> meant = entries.get(Property.shortName(written));
+        return meant != null && meant.equals(List.of(written)) ? Property.shortName(written) : written;
+    }
+
+    // ---------------------------------------------------------------- reading
+
+    public ItemStack sample() {
+        return sample;
+    }
+
+    public List<Row> rows() {
+        return rows;
+    }
+
+    public PropertySet properties() {
+        return properties;
+    }
+
+    /** Null as long as something is missing. */
+    @Nullable
+    public Component problem() {
+        return problem;
+    }
+
+    /** Every item without a condition: nothing is wrong, only something missing. */
+    public boolean isUnfinished() {
+        return problem != null && matchText().equals(Wanted.EVERYTHING) && rows.stream().noneMatch(Row::isOn);
+    }
+
+    @Nullable
+    public Wanted wanted() {
+        return wanted;
+    }
+
+    public boolean fits(ItemStack stack) {
+        return wanted != null && !stack.isEmpty() && wanted.isBought(new ItemReading(stack));
+    }
+
+    /** The files somebody could still ask about. */
+    public List<Property> addable() {
+        return properties.sorted().stream().filter(property -> rows.stream().noneMatch(row -> row.property.key().equals(property.key()))).filter(property -> property.kinds().isEmpty() || sample.isEmpty() || property.kinds().stream().anyMatch(this::isKind)).toList();
+    }
+
+    private boolean isKind(String kind) {
+        ResourceLocation id = ResourceLocation.tryParse(kind.startsWith("#") ? kind.substring(1) : kind);
+        return id != null && (kind.startsWith("#") ? sample.is(TagKey.create(Registries.ITEM, id)) : BuiltInRegistries.ITEM.getKey(sample.getItem()).equals(id));
+    }
+
+    // ---------------------------------------------------------------- groups
+
+    /**
+     * What the conditions can be for.
+     *
+     * @param match as it is written, @param size how many items there are, 0 for all
+     */
+    public record Group(String match, Component name, int size) {}
+
+    private static Group group(TagKey<Item> tag) {
+        return new Group("#" + tag.location(), TagNames.of(Wanted.name(tag)), items(tag).size());
+    }
+
+    private static Set<Item> items(TagKey<Item> tag) {
+        return BuiltInRegistries.ITEM.getTag(tag).stream().flatMap(HolderSet::stream).map(net.minecraft.core.Holder::value).collect(Collectors.toSet());
+    }
+
+    private static boolean isGroup(TagKey<Item> tag) {
+        String path = tag.location().getPath();
+        return tag.location().getNamespace().equals("tradescope") && (path.startsWith(GROUPS) || path.startsWith(FOUND)) && !NO_GROUPS.contains(path);
+    }
+
+    /** From only this item to all items. Of two groups with the same items there is only the first. */
+    public List<Group> groups() {
+        List<Group> all = new ArrayList<>();
+        if (!sample.isEmpty()) {
+            all.add(new Group(name(sample), Component.translatable("tradescope.editor.match.only", sample.getItem().getDescription()), 1));
+            Set<Set<Item>> seen = new HashSet<>(Set.of(Set.of(sample.getItem())));
+            sample.getTags().filter(MatchDraft::isGroup).sorted(Comparator.<TagKey<Item>>comparingInt(tag -> items(tag).size()).thenComparing(tag -> tag.location().toString())).forEach(tag -> { if (seen.add(items(tag))) all.add(group(tag)); });
+        }
+        all.add(new Group(Wanted.EVERYTHING, Component.translatable("tradescope.wanted.everything"), 0));
+        if (all.stream().noneMatch(one -> one.match.equals(matchText()))) all.addFirst(chosen());
+        return all;
+    }
+
+    /** All tags of the example. */
+    public List<Group> tags() {
+        return sample.getTags().map(tag -> new Group("#" + tag.location(), Component.literal("#" + tag.location()), items(tag).size())).sorted(Comparator.comparing(Group::match)).toList();
+    }
+
+    private String matchText() {
+        return match instanceof JsonPrimitive one ? one.getAsString() : match.toString();
+    }
+
+    /** What is chosen right now. */
+    public Group chosen() {
+        String text = matchText();
+        if (text.equals(Wanted.EVERYTHING)) return new Group(text, Component.translatable("tradescope.wanted.everything"), 0);
+        ResourceLocation id = match.isJsonPrimitive() ? ResourceLocation.tryParse(text.startsWith("#") ? text.substring(1) : text) : null;
+        if (id != null && text.startsWith("#")) return group(TagKey.create(Registries.ITEM, id));
+        if (id != null) return new Group(text, Component.translatable("tradescope.editor.match.only", BuiltInRegistries.ITEM.get(id).getDescription()), 1);
+        return new Group(text, wanted == null ? Component.literal(text) : TagNames.of(wanted.group()), 1);
+    }
+
+    public void choose(Group group) {
+        match = new JsonPrimitive(group.match);
+        update();
+    }
+
+    // ---------------------------------------------------------------- changing
+
+    /** Call after every change of {@link Row#asked}. Whatever somebody changes, they want to use. */
+    public void changed(Row row) {
+        row.written = null;
+        row.on = true;
+        update();
+    }
+
+    public void toggle(Row row) {
+        row.on = !row.on;
+        update();
+    }
+
+    public void add(Property property) {
+        added.add(property.key());
+        Row row = new Row(property, List.of(), fresh(property, null));
+        if (row.asked instanceof Names names) names.min = 1; // any of them to begin with
+        rows.add(row);
+        rows.sort(order());
+        changed(row);
+    }
+
+    /** Another example. What is ticked stays, the rest is read from the new one. A filter goes where filters go. */
+    public void setSample(ItemStack stack) {
+        if (FtbFilter.isFilter(stack) && setFilter(stack)) {
+            if (match instanceof JsonPrimitive one && one.getAsString().equals(name(sample.isEmpty() ? stack : sample))) match = new JsonPrimitive(Wanted.EVERYTHING);
+            sample = ItemStack.EMPTY;
+            readAgain();
+            return;
+        }
+        boolean single = match instanceof JsonPrimitive one && !one.getAsString().startsWith("#") && !one.getAsString().equals(Wanted.EVERYTHING);
+        sample = stack.copyWithCount(1);
+        if (single || wanted != null && !wanted.isEverything() && wanted.items().noneMatch(stack::is)) match = new JsonPrimitive(name(stack));
+        readAgain();
+    }
+
+    /** What is ticked stays, everything else comes from the example. */
+    private void readAgain() {
+        JsonObject with = new JsonObject();
+        for (Row row : rows) if (row.on) put(with, row);
+        read(with);
+        update();
+    }
+
+    /** False if it is empty or broken: it would fit everything, or nothing. */
+    public boolean setFilter(ItemStack filter) {
+        Row row = rows.stream().filter(one -> one.asked instanceof Filter).findFirst().orElse(null);
+        String text = FtbFilter.textOf(filter);
+        if (row == null || !FtbFilter.isFilter(filter) || filterProblem(text) != null) return false;
+        Filter now = new Filter();
+        now.text = text;
+        now.name = FtbFilter.nameOf(filter) == null ? null : FtbFilter.nameOf(filter).getString();
+        row.asked = now;
+        changed(row);
+        return true;
+    }
+
+    /** Its text is thrown away, somebody can put another one in. */
+    public void clearFilter(Row row) {
+        row.asked = new Filter();
+        row.written = null;
+        row.on = false;
+        update();
+    }
+
+    /** What stands for the filter in its place. Only its text is known, so it is an empty one with its name. */
+    public ItemStack filterItem() {
+        return new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(FtbFilter.MOD, "smart_filter")));
+    }
+
+    /** What a filter says, one line for each of its parts. */
+    public List<Component> filterLines(String text) {
+        if (filterWanted(text) instanceof Wanted read) return read.conditions().getFirst().more();
+        return List.of();
+    }
+
+    @Nullable
+    private Wanted filterWanted(String text) {
+        JsonObject one = new JsonObject(), with = new JsonObject();
+        one.addProperty("match", Wanted.EVERYTHING);
+        with.addProperty("ftb_filter", text);
+        one.add("with", with);
+        if (!text.equals(readFilter)) try {
+            readFilter = text;
+            filter = Wanted.read(one, properties);
+        } catch (WantedException e) {
+            filter = null;
+        }
+        return filter;
+    }
+
+    @Nullable
+    public Component filterProblem(String text) {
+        JsonObject one = new JsonObject(), with = new JsonObject();
+        one.addProperty("match", Wanted.EVERYTHING);
+        with.addProperty("ftb_filter", text);
+        one.add("with", with);
+        try {
+            Wanted.read(one, properties);
+            return null;
+        } catch (WantedException e) {
+            return Component.translatable("tradescope.editor.match." + (e.key().equals("with_filter_empty") ? "filter_empty" : "filter_broken"));
+        }
+    }
+
+    // ---------------------------------------------------------------- the picture
+
+    /** Has somebody chosen an item for it, or is there an example? */
+    public boolean hasPicture() {
+        return !picture.isEmpty() || !sample.isEmpty();
+    }
+
+    public WantedIcon.Style style() {
+        return style != null ? style : wanted == null ? WantedIcon.Style.FIXED : wanted.usualStyle();
+    }
+
+    /** Null: the usual one. */
+    public void setStyle(@Nullable WantedIcon.Style style) {
+        this.style = style;
+        if (picture.isEmpty() && style != null && style != WantedIcon.Style.CYCLING) picture = sample.copy();
+    }
+
+    /** Only what is seen, never what is asked for. */
+    public void setPicture(ItemStack stack) {
+        picture = stack.copyWithCount(1);
+        if (style() == WantedIcon.Style.CYCLING) style = WantedIcon.Style.FIXED;
+    }
+
+    public WantedIcon icon(WantedIcon.Style style) {
+        ItemStack item = picture.isEmpty() ? sample : picture;
+        return wanted != null ? wanted.icon(item, style) : new WantedIcon(style, item.isEmpty() ? List.of() : List.of(item));
+    }
+
+    // ---------------------------------------------------------------- writing
+
+    /** Puts everything into an entry of a trader file, in the place of a single item. */
+    public void write(JsonObject entry) {
+        for (String key : List.of("item", "components", "tag", "match", "with", "icon")) entry.remove(key);
+        json.deepCopy().asMap().forEach(entry::add);
+        JsonObject icon = new JsonObject();
+        ItemStack shown = !picture.isEmpty() ? picture : style() == WantedIcon.Style.VEILED ? sample : ItemStack.EMPTY; // the server does not know the example
+        if (!shown.isEmpty()) DraftReader.writeItem(registries, shown, icon);
+        if (style != null) icon.addProperty("style", style.key());
+        if (!icon.isEmpty()) entry.add("icon", icon);
+    }
+}

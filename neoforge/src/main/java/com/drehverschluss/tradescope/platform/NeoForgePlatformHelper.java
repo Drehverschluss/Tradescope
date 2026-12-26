@@ -75,4 +75,15 @@ public class NeoForgePlatformHelper implements IPlatformHelper {
     public boolean isDevelopmentEnvironment() {
         return !FMLLoader.isProduction();
     }
+
+    @Override
+    public boolean isLoaded(net.minecraft.server.MinecraftServer server, com.google.gson.JsonObject file) {
+        if (!file.has(net.neoforged.neoforge.common.conditions.ConditionalOps.DEFAULT_CONDITIONS_KEY)) return true;
+        try {
+            var ops = new net.neoforged.neoforge.common.conditions.ConditionalOps<>(net.minecraft.resources.RegistryOps.create(com.mojang.serialization.JsonOps.INSTANCE, server.registryAccess()), server.getServerResources().managers().getConditionContext());
+            return net.neoforged.neoforge.common.conditions.ICondition.conditionsMatched(ops, file);
+        } catch (RuntimeException e) { // a kind of condition that belongs to a mod that is not there: the game leaves the file out as well
+            return false;
+        }
+    }
 }

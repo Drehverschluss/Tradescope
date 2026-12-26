@@ -1,0 +1,10 @@
+{
+  "component": "minecraft:instrument",
+  "list": "minecraft:instrument",
+  "text": "instrument.%n.%p",
+  "name": "tradescope.property.goat_horn",
+  "for": [
+    "minecraft:goat_horn"
+  ],
+  "order": 82
+}

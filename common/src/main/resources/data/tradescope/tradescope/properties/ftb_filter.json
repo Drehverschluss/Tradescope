@@ -1,0 +1,8 @@
+{
+  "requires": "ftbfiltersystem",
+  "built_in": "ftb_filter",
+  "name": "tradescope.property.ftb_filter",
+  "hint": "tradescope.property.ftb_filter.hint",
+  "order": 5,
+  "stall_level": 5
+}

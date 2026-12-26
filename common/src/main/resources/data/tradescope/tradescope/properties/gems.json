@@ -1,0 +1,21 @@
+{
+  "component": "apotheosis:socketed_gems",
+  "path": [
+    "item",
+    "components",
+    "apotheosis:gem"
+  ],
+  "list": "gems",
+  "text": "item.apotheosis.gem.%s",
+  "name": "tradescope.property.gems",
+  "several": true,
+  "for": [
+    "#tradescope:found/weapons",
+    "#tradescope:found/armor",
+    "#tradescope:found/tools",
+    "#tradescope:found/ranged",
+    "#tradescope:found/jewelry"
+  ],
+  "order": 75,
+  "stall_level": 5
+}

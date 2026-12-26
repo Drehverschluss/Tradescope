@@ -2,10 +2,13 @@ package com.drehverschluss.tradescope.value;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.server.Boxes;
 import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trader.AllOffers;
+import com.drehverschluss.tradescope.trader.AllOffers.Asked;
 import com.drehverschluss.tradescope.trader.AllOffers.Known;
+import com.drehverschluss.tradescope.value.Materials.Made;
 import com.drehverschluss.tradescope.value.Materials.Need;
 import com.drehverschluss.tradescope.value.Materials.Way;
 import java.io.IOException;
@@ -19,10 +22,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import javax.annotation.Nullable;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.trading.ItemCost;
 import net.minecraft.world.item.trading.MerchantOffer;
 
 /** Looks for ways to make money out of nothing: goods that cost less at one merchant than another one pays, bought directly or made out of what is bought. It only tells, it never changes anything. */
@@ -52,12 +57,20 @@ public final class PriceCheck {
 
     public static Result run(MinecraftServer server) {
         List<Known> offers = AllOffers.collect(server).stream().filter(known -> !known.replaced()).toList();
-        List<Way> recipes = Materials.recipes(server);
+        List<Made> made = new ArrayList<>();
+        List<Way> recipes = Materials.recipes(server, made);
         Materials worth = ValueList.create(offers, recipes, new ValueFile("none"), item -> false).materials();
         Materials usual = materials(offers, recipes, worth, false), least = materials(offers, recipes, worth, true);
-        List<Finding> normal = resold(offers, usual, false), known = new ArrayList<>(normal);
-        Set<String> seen = known.stream().map(finding -> finding.item + finding.buyer).collect(Collectors.toSet());
-        List<Finding> discounted = resold(offers, least, true).stream().filter(finding -> !seen.contains(finding.item + finding.buyer)).toList();
+        List<Finding> normal = new ArrayList<>(resold(offers, usual, false));
+        Set<String> seen = normal.stream().map(finding -> finding.item + finding.buyer).collect(Collectors.toSet());
+        List<Finding> discounted = new ArrayList<>(resold(offers, least, true).stream().filter(finding -> !seen.contains(finding.item + finding.buyer)).toList());
+        for (Asked asked : AllOffers.asked()) {
+            Finding one = wanted(asked, offers, made, usual, false);
+            if (one != null) normal.add(one);
+            else if ((one = wanted(asked, offers, made, least, true)) != null) discounted.add(one);
+        }
+        normal = sorted(normal);
+        discounted = sorted(discounted);
         List<Finding> found = Values.isReady() ? found(offers, least) : List.of();
         return new Result(normal, discounted, found, write(normal, discounted, found));
     }
@@ -96,6 +109,50 @@ public final class PriceCheck {
             best.merge(finding.item + finding.buyer, finding, (a, b) -> a.gain().compareTo(b.gain()) >= 0 ? a : b);
         }
         return sorted(best.values().stream().toList());
+    }
+
+    /**
+     * The cheapest thing that fits what a merchant buys because of its properties: what is sold or made just like that, and what is sold or made with data on it. What a
+     * player adds on their own, like an enchantment, nobody can know. Null if it does not pay off.
+     */
+    @Nullable
+    private static Finding wanted(Asked asked, List<Known> offers, List<Made> made, Materials materials, boolean discount) {
+        ItemStack best = ItemStack.EMPTY;
+        long least = Long.MAX_VALUE;
+        String how = "";
+        boolean crafted = false;
+        for (Item item : asked.wanted().items().toList()) {
+            Long cost = materials.bought(item);
+            if (cost == null || cost >= least || !asked.wanted().isBought(new ItemStack(item)) || needsItself(materials, item)) continue;
+            best = new ItemStack(item);
+            least = cost;
+            how = how(materials, item, 4);
+            crafted = !materials.boughtWay(item).trade();
+        }
+        for (Known known : offers) {
+            ItemStack goods = known.offer().getResult();
+            Way way = goods.getComponentsPatch().isEmpty() || !asked.wanted().isBought(goods) || Boxes.isLocked(goods) ? null : ValueList.way(known, discount);
+            long cost = way == null ? -1 : Math.ceilDiv(materials.cost(way), way.count());
+            if (cost < 0 || cost >= least) continue;
+            best = goods;
+            least = cost;
+            how = "from " + known.trader();
+            crafted = false;
+        }
+        for (Made one : made) {
+            long all = asked.wanted().isBought(one.stack()) && !Boxes.isLocked(one.stack()) ? materials.cost(one.way()) : -1, bought = all < 0 ? -1 : materials.costBought(one.way(), all);
+            if (bought < 0 || Math.ceilDiv(bought, one.way().count()) >= least) continue;
+            best = one.stack();
+            least = Math.ceilDiv(bought, one.way().count());
+            how = "made with " + one.way().name();
+            crafted = true;
+        }
+        if (best.isEmpty()) return null;
+        long all = least * asked.count();
+        for (ItemCost extra : asked.extra()) if (materials.cost(extra.item().value()) instanceof Long cost) all += cost * extra.count();
+        Fraction costs = new Fraction(all, Materials.EMERALD), pays = Fraction.of(asked.price());
+        if (costs.compareTo(pays) >= 0) return null;
+        return new Finding(ValueFile.id(best.getItem()) + (best.getComponentsPatch().isEmpty() ? "" : " (with data)"), asked.count(), costs, pays, how, asked.trader() + " " + asked.wanted().text(), crafted);
     }
 
     private static List<Finding> found(List<Known> offers, Materials materials) {
@@ -158,7 +215,7 @@ public final class PriceCheck {
     }
 
     private static boolean write(List<Finding> usual, List<Finding> discounted, List<Finding> found) {
-        StringBuilder out = new StringBuilder("What merchants sell for less than others pay, written by /tradescope check. Nothing was changed.\nTreasure maps, machines of other mods and offers a script makes on a click are not looked at.\n");
+        StringBuilder out = new StringBuilder("What merchants sell for less than others pay, written by /tradescope check. Nothing was changed.\nTreasure maps, machines of other mods and offers a script makes on a click are not looked at, and neither is what players put on an item themselves, like an enchantment.\n");
         section(out, "Normal prices, bought and sold as it is", usual.stream().filter(finding -> !finding.crafted).toList());
         section(out, "Normal prices, with a recipe in between", usual.stream().filter(finding -> finding.crafted).toList());
         section(out, "Only with the largest discount, bought and sold as it is (a single piece as the first price of villagers, a quarter at everybody else, on both sides)", discounted.stream().filter(finding -> !finding.crafted).toList());

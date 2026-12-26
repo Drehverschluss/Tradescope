@@ -1,10 +1,13 @@
 package com.drehverschluss.tradescope.client.editor;
 
+import com.drehverschluss.tradescope.client.TagNames;
 import com.drehverschluss.tradescope.trader.DraftReader;
 import com.drehverschluss.tradescope.trader.EditorFile.Sample;
 import com.drehverschluss.tradescope.trader.TraderEntry;
 import com.drehverschluss.tradescope.trader.TraderEntry.Goods;
+import com.drehverschluss.tradescope.trade.WantedIcon;
 import com.drehverschluss.tradescope.trader.VillagerKinds;
+import com.drehverschluss.tradescope.wanted.Wanted;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -32,6 +35,8 @@ public final class DraftEntry {
         TAG,
         /** A random offer of the game. The item stays. */
         ORIGINAL,
+        /** Everything with certain properties. */
+        MATCHING,
         /** Cannot be read. It stays in the file as it is, or goes as a whole. */
         BROKEN
     }
@@ -59,6 +64,10 @@ public final class DraftEntry {
     private TraderEntry read;
     @Nullable
     private Component problem;
+    /** Every item without any condition: that is only unfinished. */
+    private boolean everything;
+    /** The example the conditions were made with. No file has it, it is only there as long as the window is open. */
+    private ItemStack sample = ItemStack.EMPTY;
 
     DraftEntry(Draft draft, boolean buys, JsonElement json, boolean inFile, @Nullable String savedId, @Nullable Component rejected) {
         this.draft = draft;
@@ -83,6 +92,7 @@ public final class DraftEntry {
     void refresh() {
         read = null;
         problem = null;
+        everything = false;
         kind = Kind.BROKEN;
         JsonElement check = json;
         // Without a price it is unfinished, not wrong.
@@ -90,13 +100,60 @@ public final class DraftEntry {
         DraftReader.Reading reading = DraftReader.readEntry(draft.registries, draft.file.trader(), check, buys);
         if (reading.entries().isEmpty() && check != json) reading = DraftReader.readEntry(draft.registries, draft.file.trader(), check = json, buys); // two things to give and no price
         read = reading.entries().get(check);
+        if (read == null && check instanceof JsonObject object && object.has("match") && object.get("match").equals(new JsonPrimitive(Wanted.EVERYTHING))) {
+            JsonObject other = object.deepCopy(), with = other.get("with") instanceof JsonObject before ? before : new JsonObject();
+            with.add("minecraft:custom_data", new JsonPrimitive(true));
+            other.add("with", with);
+            if (!other.has("price")) other.addProperty("price", 1);
+            read = DraftReader.readEntry(draft.registries, draft.file.trader(), other, buys).entries().get(other);
+            everything = read != null;
+        }
         if (read == null) problem = reading.rejected().get(check);
         else if (rejected != null && check == json && json.equals(saved)) problem = rejected;
         else kind = switch (read.goods()) {
             case Goods.Single single -> Kind.ITEM;
             case Goods.Tag tag -> Kind.TAG;
             case Goods.Original original -> Kind.ORIGINAL;
+            case Goods.Matching matching -> Kind.MATCHING;
         };
+    }
+
+    /** What it looks like in the list, null if it is a usual item. */
+    @Nullable
+    public WantedIcon icon() {
+        return read != null && read.goods() instanceof Goods.Matching matching ? matching.wanted().icon(read.icon().item(), read.icon().style()) : null;
+    }
+
+    /** The conditions, null if there are none. */
+    @Nullable
+    public Wanted wanted() {
+        return read != null && read.goods() instanceof Goods.Matching matching && !everything ? matching.wanted() : null;
+    }
+
+    /** Can it be bought because of its properties? */
+    public boolean canMatch() {
+        return buys && (kind == Kind.ITEM || kind == Kind.MATCHING);
+    }
+
+    /** The conditions to change. A usual item begins with itself and nothing else. */
+    public MatchDraft match() {
+        if (kind != Kind.MATCHING) return new MatchDraft(draft.registries, new JsonObject(), stack(), ItemStack.EMPTY, null);
+        ItemStack picture = read.icon().item();
+        ItemStack sample = !this.sample.isEmpty() ? this.sample : !picture.isEmpty() && read.goods() instanceof Goods.Matching matching && matching.wanted().items().anyMatch(picture::is) ? picture : matching(read).filter(stack -> !everything).orElse(ItemStack.EMPTY);
+        return new MatchDraft(draft.registries, object(), sample, picture, read.icon().style());
+    }
+
+    private static java.util.Optional<ItemStack> matching(TraderEntry read) {
+        return ((Goods.Matching) read.goods()).wanted().isEverything() ? java.util.Optional.empty() : ((Goods.Matching) read.goods()).wanted().items().findFirst().map(ItemStack::new);
+    }
+
+    /** Takes over what was chosen; count, price and stock stay. */
+    public void setMatch(MatchDraft match) {
+        JsonObject changed = object().deepCopy();
+        match.write(changed);
+        sample = match.sample();
+        json = saved != null && changed.equals(saved) ? saved.deepCopy() : changed;
+        refresh();
     }
 
     public Kind kind() {
@@ -134,6 +191,7 @@ public final class DraftEntry {
                 yield items.isEmpty() ? ItemStack.EMPTY : new ItemStack(items.get((int) (Util.getMillis() / TAG_MILLIS % items.size())), read.count(), tag.data());
             }
             case Goods.Original original -> sample() == null ? ItemStack.EMPTY : sample().item();
+            case Goods.Matching matching -> matching.wanted().icon(read.icon().item(), read.icon().style()).now().copyWithCount(read.count());
         };
     }
 
@@ -149,6 +207,7 @@ public final class DraftEntry {
 
     public Component name() {
         if (kind == Kind.TAG) return Component.literal("#" + tag());
+        if (read != null && read.goods() instanceof Goods.Matching matching) return TagNames.of(matching.wanted().group());
         if (read != null && read.goods() instanceof Goods.Original original && stack().isEmpty()) return Component.literal(original.key()); // nothing to show, but it is still there
         ItemStack stack = stack();
         return stack.isEmpty() ? Component.translatable("tradescope.editor.entry") : stack.getHoverName();
@@ -171,11 +230,11 @@ public final class DraftEntry {
     }
 
     public int maxCount() {
-        return kind == Kind.ITEM ? stack().getMaxStackSize() : count();
+        return kind == Kind.ITEM ? stack().getMaxStackSize() : kind == Kind.MATCHING ? 64 : count();
     }
 
     public void setCount(int count) {
-        if (kind != Kind.ITEM) return;
+        if (kind != Kind.ITEM && kind != Kind.MATCHING) return;
         set("count", Math.clamp(count, 1, maxCount()), 1);
     }
 
@@ -360,6 +419,7 @@ public final class DraftEntry {
     @Nullable
     public Component missing() {
         if (kind == Kind.BROKEN || kind == Kind.ORIGINAL || json.equals(saved)) return null;
+        if (everything) return Component.translatable("tradescope.editor.match.everything");
         if (price() == null) return Component.translatable("tradescope.editor.missing.price", name());
         if (price() == 0 && extras().isEmpty()) return Component.translatable("tradescope.editor.missing.extra", name());
         return null;

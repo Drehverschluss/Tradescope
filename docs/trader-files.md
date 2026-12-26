@@ -34,6 +34,7 @@ Without any JSON: in creative mode a merchant shows a small pencil at the top ri
 
 - **Goods:** take an item from your inventory and put it into the empty place with the "+". Its count is used too. A left click puts in everything, a right click one, dragging works as well, and Shift and a click makes new goods at once. The item is only a pattern, your inventory never changes. Potions, books, names and other data are kept.
 - **From JEI, REI or EMI:** drag an item from the list or the bookmarks into any place that takes one. The places light up. A single item from a list only means the item: if it replaces something, the old count stays. Fluids are not taken. In the cheat mode of these mods a click that would give you an item puts a pattern at the mouse pointer instead, so no real item appears while the editor is open. The recipe keys work on every item in the editor, and afterwards you are back at the same place.
+- **Conditions:** "Conditions ..." below a purchase opens a page for everything with certain properties. Put in an example item, choose what it stands for (only this item, swords, weapons, all items) and tick what matters: its values are filled in already. Your inventory shows at once what fits. An item with data of its own, like an enchanted sword, opens the page by itself. A click on the example chooses the picture of the row. With FTB Filter System there is a place for a Smart Filter, only its text is copied.
 - **Numbers:** count, price, stock and chance are in the middle. Hold Shift for steps of 10, or click a number to type it in. The price 0 is a swap: the player gives the items at "Extra" and no emeralds.
 - **Levels:** click the number of a level to set how many offers are drawn, or to restore the default for the whole merchant.
 - **Pools:** merchants without levels have pools instead, for goblins from common to legendary. Their page also shows the chance that a merchant has offers from this pool at all, this is `group_chance` in the file.
@@ -108,7 +109,7 @@ This level has two of its usual offers, and one of two rare finds:
 
 ## An entry
 
-Every entry has exactly one of `item`, `tag` or `original`.
+Every entry has exactly one of `item`, `tag`, `original` or `match`.
 
 | Setting | Meaning | If it is missing |
 |---|---|---|
@@ -116,6 +117,7 @@ Every entry has exactly one of `item`, `tag` or `original`.
 | `components` | The same data as JSON, instead of the brackets | no data |
 | `tag` | An item tag like `"c:crops"`. In `buys` the trader wants every item of the tag, each in its own line, at most 16. In `sells` one of the items is drawn. | |
 | `original` | A normal offer of this trader that stays random, for example enchanted books and treasure maps. The export writes these names. | |
+| `match`, `with`, `icon` | Only in `buys`: everything with certain properties, see [below](#purchases-with-conditions) | |
 | `count` | Pieces per trade | 1 |
 | `price` | Always in emeralds. In `sells` what the player pays, in `buys` what the trader pays. 1 to 64, in `sells` without `extra` up to 128. | required, except for a swap |
 | `extra` | Something the player also has to give: `"minecraft:book"` or `{ "item": "minecraft:gold_ingot", "count": 2 }` | nothing |
@@ -139,6 +141,28 @@ Leave out `price` and use `extra`. This sells 2 gold ingots for 3 iron ingots:
 ```
 
 Two items are possible with a list: `"extra": [ "minecraft:apple", { "item": "minecraft:stick", "count": 4 } ]`. An offer of the game only has room for two things to give, so it is either emeralds and one extra, or two extras.
+
+### Purchases with conditions
+
+In `buys` a trader can want everything with certain properties. This weaponsmith pays 10 emeralds for any weapon with power level 4 to 7:
+
+```json
+{ "match": "#tradescope:found/weapons", "with": { "power_level": "4-7" }, "price": 10, "limit": 3 }
+```
+
+| Setting | Meaning |
+|---|---|
+| `match` | An item, an item tag with a `#`, a list of them, or `"*"` for every item. `"*"` needs at least one condition. |
+| `with` | What each item has to have, everything in it has to fit. All properties and every way to write a condition are in [properties.md](properties.md). |
+| `icon` | The picture of the row: `{ "item": "minecraft:diamond_sword", "style": "veiled" }`. The style is `"cycling"` (the items that fit, one after the other), `"fixed"` (always the same item) or `"veiled"` (in violet with a question mark). Without it several items cycle, a single one is fixed and a filter is veiled. The picture never changes what is wanted. |
+
+- Players see one row. With the mouse on it, everything in their inventory that fits is framed and the hint lists all conditions. Nothing goes on the table by itself: they click every single piece.
+- With a `count` above 1 the pieces can all be different. `extra` can be one usual item besides them, without conditions.
+- The price is always the same, no discount and no demand changes it. `price_multiplier` is not possible.
+- What is completely broken does not count unless `durability` says so.
+- These offers only work in the window of Tradescope. In the vanilla window and for machines like the Auto Trader they are sold out, and without Tradescope as well.
+- More examples: `{ "match": "minecraft:enchanted_book", "with": { "enchantments": "mending" }, "price": 12 }`, or old pickaxes without enchantments: `{ "match": "#minecraft:pickaxes", "with": { "durability": "0-25", "enchantments": "none" }, "price": 1 }`.
+- To see where buying like this costs you emeralds, use `/tradescope check`.
 
 ### Original offers
 

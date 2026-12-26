@@ -193,10 +193,11 @@ final class StallClientTests {
             place(1, null);
             onServer("in the hand", player -> { player.getInventory().selected = 0; player.getInventory().setItem(0, stall ? Stalls.toItem(StallData.NEW) : new ItemStack(Items.STICK)); });
             s.step("it has arrived", () -> {}, () -> MC.player.getInventory().items.getFirst().is(stall ? Stalls.item : Items.STICK));
-            s.pause(20);
+            int[] since = new int[1];
+            s.step("the preview knows about it", () -> since[0] = MC.player.tickCount, () -> MC.player.tickCount > since[0] + 6); // ticks, frames can be much faster
             Object[] before = new Object[1];
             s.act("R", () -> { MC.player.getInventory().selected = 0; before[0] = Mods.get(com.drehverschluss.tradescope.client.stall.StallPreview.class, "turns"); heard[0] = 0; key(GLFW.GLFW_KEY_R); while (other.consumeClick()) heard[0]++; });
-            s.pause(20);
+            s.step("the next ticks", () -> since[0] = MC.player.tickCount, () -> MC.player.tickCount > since[0] + 3);
             s.act("what happened", () -> {
                 s.same("with " + (stall ? "a stall" : "a stick") + " in the hand another mod hears R so often", heard[0], stall ? 0 : 1);
                 s.same("turned", Mods.get(com.drehverschluss.tradescope.client.stall.StallPreview.class, "turns").equals(before[0]), !stall);
@@ -521,6 +522,8 @@ final class StallClientTests {
             stall(player).setData(stall(player).look().data().withKeeper(StallData.Keeper.OWNER));
             goods(player);
         });
+        // Trading only works at the keeper: with many frames per second twenty of them are over before the client knows about him.
+        s.step("the client sees the keeper", () -> {}, () -> MC.level.getBlockEntity(main) instanceof StallEntity now && now.look().data().keeper() == StallData.Keeper.OWNER);
         s.pause(20);
         open();
         String[] before = new String[1];

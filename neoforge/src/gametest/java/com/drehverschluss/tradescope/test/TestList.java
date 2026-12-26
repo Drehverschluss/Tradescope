@@ -88,6 +88,7 @@ public final class TestList {
         StallTradeTests.register();
         UsualDataTests.register();
         FoundTests.register();
+        WantedTests.register();
         StallStaffTests.register();
         CopyTests.register();
         BoxTests.register();
@@ -107,6 +108,9 @@ public final class TestList {
         RandomSwaps.register();
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
         TESTS.removeIf(test -> only.stream().noneMatch(test.testName()::startsWith));
+        // For a test that fails only sometimes: TIMES=20 in the environment runs everything that often, one after the other.
+        List<TestFunction> once = List.copyOf(TESTS);
+        for (int i = 1; i < Integer.parseInt(java.util.Objects.requireNonNullElse(System.getenv("TIMES"), "1")); i++) TESTS.addAll(once);
         return TESTS;
     }
 }

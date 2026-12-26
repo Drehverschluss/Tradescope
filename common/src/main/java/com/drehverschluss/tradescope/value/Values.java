@@ -12,7 +12,6 @@ import com.drehverschluss.tradescope.value.ValueFile.Goods;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
-import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 import java.io.IOException;
 import java.io.Reader;
@@ -56,11 +55,17 @@ public final class Values {
      * @param surcharged the same for goods with a rarity a merchant sells without a mark on them
      * @param pictures   see {@link FoundItems#picture}, by merchant
      */
-    private record State(MinecraftServer server, ValueFile custom, ValueFile packs, ValueFile generated, AskRules ask, Materials cheapest, Map<Goods, Fraction> surcharged, Map<ResourceLocation, ItemStack> pictures) {}
+    private record State(ValueFile generated, Materials cheapest, Map<Goods, Fraction> surcharged, Map<ResourceLocation, ItemStack> pictures) {}
+
+    /** What the files of the pack say, without the list Tradescope writes. */
+    private record Rules(MinecraftServer server, ValueFile custom, ValueFile packs, AskRules ask) {}
 
     /** Null as long as nobody buys found items. */
     @Nullable
     private static State state;
+    /** Null as long as nobody buys anything that needs them. */
+    @Nullable
+    private static Rules rules;
     private static int version;
 
     private Values() {}
@@ -78,6 +83,30 @@ public final class Values {
 
     public static void clear() {
         state = null;
+        rules = null;
+        version++;
+    }
+
+    /** What players are asked about counts for everything a merchant buys because of its properties as well, also if nobody buys found items. Reads the files if nobody has done so. */
+    public static void prepare(MinecraftServer server) {
+        if (rules != null) return;
+        List<String> problems = new ArrayList<>();
+        rules = rules(server, problems);
+        version++;
+        problems.forEach(problem -> Constants.LOG.warn("Values: {}", problem));
+    }
+
+    private static Rules rules(MinecraftServer server, List<String> problems) {
+        ValueFile custom = new ValueFile("custom.json"), packs = new ValueFile("data pack"), all = new ValueFile("all");
+        Path own = folder().resolve("custom.json");
+        if (Files.exists(own)) custom = read(shown(own), () -> Files.newBufferedReader(own), problems);
+        List<Map.Entry<ResourceLocation, net.minecraft.server.packs.resources.Resource>> found = new ArrayList<>(FileToIdConverter.json(FOLDER).listMatchingResources(server.getResourceManager()).entrySet());
+        // What comes with Tradescope is first, so everybody else can replace it.
+        found.sort(Map.Entry.comparingByKey(java.util.Comparator.<ResourceLocation, Boolean>comparing(id -> !id.getNamespace().equals(Constants.MOD_ID)).thenComparing(java.util.Comparator.naturalOrder())));
+        for (var pack : found) packs.add(read("data/" + pack.getKey().getNamespace() + "/" + pack.getKey().getPath(), pack.getValue()::openAsReader, problems));
+        all.add(packs);
+        all.add(custom);
+        return new Rules(server, custom, packs, all.ask());
     }
 
     public static boolean isReady() {
@@ -99,30 +128,25 @@ public final class Values {
     public static List<String> apply(MinecraftServer server, boolean anew) {
         long start = System.nanoTime();
         List<String> problems = new ArrayList<>();
-        DynamicOps<JsonElement> ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
-        ValueFile custom = new ValueFile("custom.json"), packs = new ValueFile("data pack"), generated = new ValueFile("generated.json");
-        Path own = folder().resolve("custom.json"), made = folder().resolve("generated.json");
-        if (Files.exists(own)) custom = read(shown(own), () -> Files.newBufferedReader(own), ops, problems);
-        List<Map.Entry<ResourceLocation, net.minecraft.server.packs.resources.Resource>> found = new ArrayList<>(FileToIdConverter.json(FOLDER).listMatchingResources(server.getResourceManager()).entrySet());
-        // What comes with Tradescope is first, so everybody else can replace it.
-        found.sort(Map.Entry.comparingByKey(java.util.Comparator.<ResourceLocation, Boolean>comparing(id -> !id.getNamespace().equals(Constants.MOD_ID)).thenComparing(java.util.Comparator.naturalOrder())));
-        for (var pack : found) packs.add(read("data/" + pack.getKey().getNamespace() + "/" + pack.getKey().getPath(), pack.getValue()::openAsReader, ops, problems));
+        Rules now = rules(server, problems);
+        ValueFile custom = now.custom, packs = now.packs, generated = new ValueFile("generated.json");
+        Path made = folder().resolve("generated.json");
         boolean broken = false;
         if (Files.exists(made)) {
             List<String> wrong = new ArrayList<>();
-            generated = read(shown(made), () -> Files.newBufferedReader(made), ops, wrong);
+            generated = read(shown(made), () -> Files.newBufferedReader(made), wrong);
             broken = !wrong.isEmpty(); // nobody should have changed it: it is made again
             wrong.forEach(problem -> Constants.LOG.warn("Values: {}, the list is made again", problem));
         }
-        ValueFile rules = new ValueFile("all");
-        rules.add(packs);
-        rules.add(custom);
+        ValueFile both = new ValueFile("all");
+        both.add(packs);
+        both.add(custom);
 
         List<Known> offers = AllOffers.collect(server);
         long read = System.nanoTime();
         List<Way> recipes = Materials.recipes(server);
-        Predicate<Item> wanted = item -> FoundItems.isWanted(rules, new ItemStack(item));
-        ValueList list = ValueList.create(offers, recipes, rules, wanted);
+        Predicate<Item> wanted = item -> FoundItems.isWanted(both, new ItemStack(item));
+        ValueList list = ValueList.create(offers, recipes, both, wanted);
         if (anew || broken) generated.items().clear();
         int before = generated.items().size();
         list.entries().forEach(generated.items()::putIfAbsent); // what is there stays, new mods are added
@@ -140,7 +164,8 @@ public final class Values {
         cheapest.settle(ways);
         generated.offered().forEach((goods, cost) -> { if (goods.surcharge().signum() == 0) cheapest.offer(goods.item(), Materials.of(cost)); });
         cheapest.settle(ways); // and what is made of it
-        state = new State(server, custom, packs, generated, rules.ask(), cheapest, new HashMap<>(), new HashMap<>());
+        rules = now;
+        state = new State(generated, cheapest, new HashMap<>(), new HashMap<>());
         version++;
         for (Known known : offers) note(known.offer(), false);
         generated.offered().forEach((goods, cost) -> { if (goods.surcharge().signum() > 0) state.surcharged.merge(goods, cost, Values::less); });
@@ -170,12 +195,12 @@ public final class Values {
         Reader open() throws IOException;
     }
 
-    private static ValueFile read(String name, Opener opener, DynamicOps<JsonElement> ops, List<String> problems) {
+    private static ValueFile read(String name, Opener opener, List<String> problems) {
         try (Reader reader = opener.open()) {
             reader.mark(1);
             if (reader.read() != '\uFEFF') reader.reset(); // some editors put an invisible sign at the start
             JsonElement json = JsonParser.parseReader(reader);
-            return ValueFile.read(name, json, ops, mod -> !Services.PLATFORM.isModLoaded(mod), (place, problem) -> problems.add(name + (place.isEmpty() ? "" : ", " + place) + ": " + problem));
+            return ValueFile.read(name, json, mod -> !Services.PLATFORM.isModLoaded(mod), (place, problem) -> problems.add(name + (place.isEmpty() ? "" : ", " + place) + ": " + problem));
         } catch (IOException | JsonParseException | IllegalStateException e) {
             problems.add(name + ": is no valid JSON, the whole file is left out: " + (e.getCause() == null ? e : e.getCause()).getMessage());
             return new ValueFile(name);
@@ -215,7 +240,7 @@ public final class Values {
     /** The entry that counts for an item, null if there is none. */
     @Nullable
     static Entry entry(Item item) {
-        for (ValueFile file : List.of(state.custom, state.packs, state.generated)) {
+        for (ValueFile file : List.of(rules.custom, rules.packs, state.generated)) {
             Entry entry = file.entry(item);
             if (entry != null) return entry;
         }
@@ -226,9 +251,9 @@ public final class Values {
     static Fraction surcharge(ItemStack stack) {
         Fraction best = Fraction.ZERO;
         if (stack.getComponentsPatch().isEmpty()) return best;
-        for (ValueFile file : List.of(state.custom, state.packs)) {
+        for (ValueFile file : List.of(rules.custom, rules.packs)) {
             for (Map.Entry<ResourceLocation, Map<String, Fraction>> rule : file.surcharges().entrySet()) {
-                if (file != state.custom && state.custom.surcharges().containsKey(rule.getKey())) continue;
+                if (file != rules.custom && rules.custom.surcharges().containsKey(rule.getKey())) continue;
                 String value = component(stack, rule.getKey());
                 Fraction worth = value == null ? null : rule.getValue().get(value);
                 if (worth != null && worth.compareTo(best) > 0) best = worth;
@@ -244,12 +269,12 @@ public final class Values {
     }
 
     static boolean asksAbout(ItemStack stack) {
-        return state != null && state.ask.asksAbout(stack);
+        return rules != null && rules.ask.asksAbout(stack);
     }
 
     /** Are there gems in it that the player loses with the item? */
     public static boolean hasGems(ItemStack stack) {
-        return state != null && components(ValueFile::gems).anyMatch(id -> {
+        return rules != null && components(ValueFile::gems).anyMatch(id -> {
             DataComponentType<?> type = BuiltInRegistries.DATA_COMPONENT_TYPE.get(id);
             return isThere(type, stack) && !List.of("", "[]", "{}").contains(text(stack, type));
         });
@@ -261,7 +286,7 @@ public final class Values {
     }
 
     private static Stream<ResourceLocation> components(Function<ValueFile, List<ResourceLocation>> which) {
-        return Stream.concat(which.apply(state.custom).stream(), which.apply(state.packs).stream());
+        return Stream.concat(which.apply(rules.custom).stream(), which.apply(rules.packs).stream());
     }
 
     static boolean isFromMerchant(ItemStack stack) {
@@ -281,19 +306,19 @@ public final class Values {
 
     private static <T> String text(ItemStack stack, DataComponentType<T> type) {
         if (type.codec() == null) return "";
-        return type.codec().encodeStart(state.server.registryAccess().createSerializationContext(JsonOps.INSTANCE), stack.get(type)).result()
+        return type.codec().encodeStart(rules.server.registryAccess().createSerializationContext(JsonOps.INSTANCE), stack.get(type)).result()
             .map(json -> json.isJsonPrimitive() ? json.getAsString() : json.toString()).orElse("");
     }
 
     static List<TagKey<Item>> kinds(ResourceLocation trader) {
-        List<TagKey<Item>> own = state.custom.buyers().get(trader);
-        return own != null ? own : state.packs.buyers().getOrDefault(trader, List.of());
+        List<TagKey<Item>> own = rules.custom.buyers().get(trader);
+        return own != null ? own : rules.packs.buyers().getOrDefault(trader, List.of());
     }
 
     /** Everybody who buys anything. */
     static List<ResourceLocation> buyers() {
-        TreeSet<ResourceLocation> buyers = new TreeSet<>(state.packs.buyers().keySet());
-        buyers.addAll(state.custom.buyers().keySet());
+        TreeSet<ResourceLocation> buyers = new TreeSet<>(rules.packs.buyers().keySet());
+        buyers.addAll(rules.custom.buyers().keySet());
         return List.copyOf(buyers);
     }
 

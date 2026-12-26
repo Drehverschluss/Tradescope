@@ -1,0 +1,17 @@
+{
+  "requires": "dungeon_difficulty",
+  "component": "minecraft:custom_data",
+  "path": [
+    "dd.rsf"
+  ],
+  "name": "tradescope.property.power_level",
+  "for": [
+    "#tradescope:found/weapons",
+    "#tradescope:found/armor",
+    "#tradescope:found/tools",
+    "#tradescope:found/ranged",
+    "#tradescope:found/jewelry"
+  ],
+  "order": 10,
+  "stall_level": 4
+}

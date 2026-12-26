@@ -56,6 +56,7 @@ final class ItemListTests {
         parts.put("between", () -> { ready(true); keysBetween(); s.act("off", () -> cheat(false)); });
         parts.put("keys", () -> { ready(false); typing(); recipes(); recipesInTheTradeWindow(); answerBehindRecipes(); });
         parts.put("leaving", () -> { ready(false); interrupted(); });
+        parts.put("conditions", () -> { ready(false); conditions(); });
         parts.put("stall", ItemListTests::stall);
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
         parts.forEach((name, part) -> { if (only.stream().anyMatch(name::startsWith)) part.run(); });
@@ -294,6 +295,23 @@ final class ItemListTests {
         at(to);
         s.act("let go", () -> button(0, false));
         s.pause(3);
+    }
+
+    /** The page of the editor for purchases with conditions: an example, and another picture. */
+    private static void conditions() {
+        clickAt(row(3), 0);
+        clickAt(() -> new int[] {157, 110}, 0);
+        search("diamond sword");
+        drag(inList(Items.DIAMOND_SWORD), ConditionClientTests.SAMPLE);
+        s.act("example", () -> s.check("another example: " + ConditionClientTests.json(), ConditionClientTests.json().contains("'match':'minecraft:diamond_sword'") && !ConditionClientTests.json().contains("icon")));
+        shot("list_conditions_" + mod);
+        clickAt(ConditionClientTests.SAMPLE, 0);
+        search("diamond");
+        drag(inList(Items.DIAMOND), () -> new int[] {150, 70});
+        s.act("picture", () -> s.check("only the picture: " + ConditionClientTests.json(), ConditionClientTests.json().contains("'match':'minecraft:diamond_sword'") && ConditionClientTests.json().contains("'icon':{'item':'minecraft:diamond'")));
+        drag(inList(Items.DIAMOND), () -> new int[] {200, 90});
+        clickAt(() -> new int[] {190, 109}, 0);
+        untouched("conditions from the list");
     }
 
     private static void dragging() {

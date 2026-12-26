@@ -1,0 +1,13 @@
+{
+  "component": "minecraft:trim",
+  "path": [
+    "pattern"
+  ],
+  "list": "minecraft:trim_pattern",
+  "text": "trim_pattern.%n.%p",
+  "name": "tradescope.property.trim_pattern",
+  "for": [
+    "#minecraft:trimmable_armor"
+  ],
+  "order": 80
+}

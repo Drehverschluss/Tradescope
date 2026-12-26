@@ -207,6 +207,8 @@ final class Bot {
             case com.drehverschluss.tradescope.network.stall.LookProgress progress -> encoded(com.drehverschluss.tradescope.network.stall.LookProgress.STREAM_CODEC.cast(), progress);
             case com.drehverschluss.tradescope.network.stall.ControlMoved moved -> encoded(com.drehverschluss.tradescope.network.stall.ControlMoved.STREAM_CODEC.cast(), moved);
             case PlaceAnswer answer -> encoded(PlaceAnswer.STREAM_CODEC, answer);
+            case com.drehverschluss.tradescope.network.WantedItems items -> encoded(com.drehverschluss.tradescope.network.WantedItems.STREAM_CODEC, items);
+            case TraderState state -> encoded(TraderState.STREAM_CODEC, state);
             default -> packet;
         };
     }

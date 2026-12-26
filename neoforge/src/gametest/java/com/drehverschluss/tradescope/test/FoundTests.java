@@ -639,7 +639,7 @@ final class FoundTests {
         asks("an item in both tags", new ItemStack(Items.STONE_HOE), false);
         asks("a legendary item", new ItemStack(Items.NETHERITE_SWORD), levels);
         asks("a legendary item in ask_never", new ItemStack(Items.NETHERITE_HOE), false);
-        on(scene, "{'ask_first': ['minecraft:custom_name'], 'ask_never_items': [{'items': 'minecraft:bow'}]}");
+        on(scene, "{'ask_first': ['minecraft:custom_name'], 'ask_never_items': [{'match': 'minecraft:bow'}]}");
         asks("a part of a set in ask_never", named(Items.STONE_HOE), true);
         asks("a part of a set in the list", named(Items.BOW), true);
         on(scene, "{'ask_first_level': 6}");
@@ -656,8 +656,8 @@ final class FoundTests {
     }
 
     private static void conditions(Scene scene) {
-        String rules = "'ask_first_level': 0, 'ask_first_items': [{'items': ['minecraft:bow', 'minecraft:iron_axe'], 'components': {'minecraft:repair_cost': 3}}, {'predicates': {'minecraft:custom_data': {'some.level': 5}}},"
-            + "{'items': '#minecraft:shovels', 'predicates': {'minecraft:custom_data': '{exact: 7L}'}}]";
+        String rules = "'ask_first_level': 0, 'ask_first_items': [{'match': ['minecraft:bow', 'minecraft:iron_axe'], 'with': {'minecraft:repair_cost': 3}}, {'match': '*', 'with': {'minecraft:custom_data': {'some.level': 5}}},"
+            + "{'match': '#minecraft:shovels', 'with': {'minecraft:custom_data': {'exact': '7+'}}}]";
         same(on(scene, "{" + rules + "}"), List.of(), "problems");
         asks("item and component", rare(Items.BOW, 3), true);
         asks("the same item without it", new ItemStack(Items.BOW), false);
@@ -665,22 +665,24 @@ final class FoundTests {
         asks("an int", data(Items.IRON_SWORD, "{'some.level': 5, other: 1}"), true);
         asks("a byte", data(Items.IRON_SWORD, "{'some.level': 5b}"), true);
         asks("another number", data(Items.IRON_SWORD, "{'some.level': 4}"), false);
-        asks("data as text", data(Items.IRON_SHOVEL, "{exact: 7L}"), true);
-        asks("data as text, another kind of number", data(Items.IRON_SHOVEL, "{exact: 7}"), false);
+        asks("a range", data(Items.IRON_SHOVEL, "{exact: 8L}"), true);
         asks("another item with this data", data(Items.IRON_SWORD, "{exact: 7L}"), false);
+        ItemStack broken = rare(Items.BOW, 3);
+        broken.setDamageValue(broken.getMaxDamage());
+        asks("something broken", broken, true);
 
-        on(scene, "{" + rules + ", 'ask_first_values': {'minecraft:repair_cost': ['3']}, 'ask_never_items': [{'items': 'minecraft:bow'}, {'items': 'minecraft:wooden_hoe'}, {'predicates': {'minecraft:custom_data': {'calm': 1}}}]}");
+        on(scene, "{" + rules + ", 'ask_first_values': {'minecraft:repair_cost': ['3']}, 'ask_never_items': [{'match': 'minecraft:bow'}, {'match': 'minecraft:wooden_hoe'}, {'match': '*', 'with': {'minecraft:custom_data': {'calm': 1}}}]}");
         asks("never beats the lists", rare(Items.BOW, 3), false);
         asks("never beats the tag", new ItemStack(Items.WOODEN_HOE), false);
         asks("never by its data", data(Items.IRON_SWORD, "{'some.level': 5, calm: 1}"), false);
         asks("everything else stays", rare(Items.IRON_SWORD, 3), true);
 
         // Mods that are not there make no noise, everything else says where it is wrong, and the rest still counts.
-        List<String> problems = on(scene, "{'ask_first_level': 0, 'ask_first_items': [{'items': 'not_there:sword'}, {'items': '#not_there:swords'}, {'components': {'not_there:rarity': 'not_there:epic'}}, {'items': 'minecraft:bow'}]}");
+        List<String> problems = on(scene, "{'ask_first_level': 0, 'ask_first_items': [{'match': 'not_there:sword'}, {'match': '#not_there:swords'}, {'match': '*', 'with': {'not_there:rarity': 'epic'}}, {'match': 'minecraft:bow'}]}");
         same(problems, List.of(), "problems with mods that are not there");
         asks("the entry after them", new ItemStack(Items.BOW), true);
         asks("something else", new ItemStack(Items.IRON_SWORD), false);
-        problems = on(scene, "{'ask_first_level': 0, 'ask_first_items': [{'items': 'minecraft:bowl_of_nothing'}, {'item': 'minecraft:bow'}, {}, 'minecraft:bow', {'components': {'minecraft:repair_cost': 'much'}}, {'items': 'minecraft:bow'}], 'ask_never_items': {}}");
+        problems = on(scene, "{'ask_first_level': 0, 'ask_first_items': [{'match': 'minecraft:bowl_of_nothing'}, {'items': 'minecraft:bow'}, {}, 'minecraft:bow', {'match': '*'}, {'match': 'minecraft:bow'}], 'ask_never_items': {}}");
         same(problems.size(), 6, "problems " + problems);
         for (String place : new String[] {"items, entry 1", "items, entry 2", "items, entry 3", "items, entry 4", "items, entry 5"}) check(problems.stream().anyMatch(problem -> problem.contains("custom.json, ask_first_" + place + ":")), "no message about " + place + ": " + problems);
         check(problems.stream().anyMatch(problem -> problem.contains("custom.json, ask_never_items:")), "no message about the list: " + problems);
@@ -691,7 +693,7 @@ final class FoundTests {
 
     /** The two examples of docs/values.md, with everything that is there. In the whole pack all of it is. */
     private static void askedWithMods(Scene scene) {
-        String examples = "'ask_first_items': [{'items': '#tradescope:found/jewelry', 'components': {'apotheosis:rarity': 'apotheosis:epic'}}, {'predicates': {'minecraft:custom_data': {'dd.rsf': 5}}}]";
+        String examples = "'ask_first_items': [{'match': '#tradescope:found/jewelry', 'with': {'rarity': 'epic'}}, {'match': '*', 'with': {'power_level': 5}}]";
         same(on(scene, "{" + examples + "}"), List.of(), "problems with the examples");
         boolean levels = Mods.loaded("raritycore"), rarities = Mods.loaded("apotheosis");
         List<String> done = new java.util.ArrayList<>();
@@ -732,7 +734,7 @@ final class FoundTests {
         DataComponentType<?> set = BuiltInRegistries.DATA_COMPONENT_TYPE.get(ResourceLocation.parse("spell_engine:equipment_set"));
         Item part = set == null ? null : BuiltInRegistries.ITEM.stream().filter(item -> new ItemStack(item).has(set)).findFirst().orElse(null);
         if (part != null) {
-            on(scene, "{'ask_first_level': 0, 'ask_never_items': [{'items': '" + BuiltInRegistries.ITEM.getKey(part) + "'}]}");
+            on(scene, "{'ask_first_level': 0, 'ask_never_items': [{'match': '" + BuiltInRegistries.ITEM.getKey(part) + "'}]}");
             asks("a part of a set, " + part, new ItemStack(part), true);
             done.add("set " + part);
         }
@@ -817,7 +819,8 @@ final class FoundTests {
                 bot.set(0, new ItemStack(item));
                 TestMod.LOG.info("[INFO] show {}: {}", item, run(bot, "tradescope values show"));
             }
-            check(run(bot, "tradescope values generate").getFirst().contains("generated.json"), "generate");
+            List<String> made = run(bot, "tradescope values generate");
+            check(made.getFirst().contains("generated.json"), "generate: " + made);
             List<String> found = run(bot, "tradescope check");
             check(found.getLast().contains("config/tradescope/check.txt"), "check: " + found);
             off();

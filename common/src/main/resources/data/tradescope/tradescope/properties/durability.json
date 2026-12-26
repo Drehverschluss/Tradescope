@@ -1,0 +1,6 @@
+{
+  "built_in": "durability",
+  "name": "tradescope.property.durability",
+  "hint": "tradescope.property.durability.hint",
+  "order": 50
+}

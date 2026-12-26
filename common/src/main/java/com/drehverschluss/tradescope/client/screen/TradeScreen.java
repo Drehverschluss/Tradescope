@@ -9,6 +9,7 @@ import com.drehverschluss.tradescope.client.ClientEditing;
 import com.drehverschluss.tradescope.client.ClientFound;
 import com.drehverschluss.tradescope.client.ClientStall;
 import com.drehverschluss.tradescope.client.ClientTrading;
+import com.drehverschluss.tradescope.client.ClientWanted;
 import com.drehverschluss.tradescope.client.TradeTable.Amount;
 import com.drehverschluss.tradescope.client.TradeTable.Attempt;
 import com.drehverschluss.tradescope.client.TradeTable.Demand;
@@ -20,6 +21,7 @@ import com.drehverschluss.tradescope.client.style.StyleSprite;
 import com.drehverschluss.tradescope.client.style.Styles;
 import com.drehverschluss.tradescope.network.FoundValues.Worth;
 import com.drehverschluss.tradescope.network.TraderState;
+import com.drehverschluss.tradescope.network.WantedItems.Fitting;
 import com.drehverschluss.tradescope.server.Boxes;
 import com.drehverschluss.tradescope.look.Look;
 import com.drehverschluss.tradescope.look.Looks;
@@ -111,6 +113,8 @@ public class TradeScreen extends MerchantWindow {
     private int missingTicks;
     /** The values of the found items stay in sight after a click on their row. */
     private boolean foundPinned;
+    /** What fits an offer for everything with certain properties stays in sight in the same way, -1 for none. */
+    private int wantedPinned = -1;
     /** The table for which the button has asked whether to really sell it, -1 if it has not. */
     private int askedVersion = -1, askedTicks;
 
@@ -229,7 +233,7 @@ public class TradeScreen extends MerchantWindow {
 
     private void trade() {
         if (!table.isComplete() || !table.plan().reason().ok() || ClientTrading.isWaiting(menu)) return;
-        if (!isAsked() && !table.foundWith(Worth::special).isEmpty()) {
+        if (!isAsked() && !table.chosenWith(Worth::special, Fitting::special).isEmpty()) {
             askedVersion = table.version();
             askedTicks = 0;
             return;
@@ -246,7 +250,13 @@ public class TradeScreen extends MerchantWindow {
 
     /** Does the inventory show what every found item is worth? */
     private boolean showsFound() {
-        return foundPinned || hoverTarget instanceof Target.Found;
+        return hoverTarget instanceof Target.Found || foundPinned && !(hoverTarget instanceof Target.Offer offer && table.isWanted(offer.index()));
+    }
+
+    /** The offer whose items the inventory shows, -1 if there is none. */
+    private int shownWanted() {
+        if (hoverTarget instanceof Target.Offer offer && table.isWanted(offer.index())) return offer.index();
+        return hoverTarget instanceof Target.Found ? -1 : wantedPinned;
     }
 
     /** Takes over what the server sent and what changed in the inventory. Must run before anything uses an offer. */
@@ -261,10 +271,11 @@ public class TradeScreen extends MerchantWindow {
         }
         MerchantOffers before = table.offers();
         boolean boughtFound = !table.foundPicture().isEmpty();
-        if (!table.update(menu.getOffers(), state == null ? Map.of() : state.infos(), ClientFound.of(menu), minecraft.player.getInventory().items, minecraft.player.registryAccess()) && refusal == null) refuse(TradeReason.OFFERS_CHANGED);
+        if (!table.update(menu.getOffers(), state == null ? Map.of() : state.infos(), ClientFound.of(menu), ClientWanted.of(menu), minecraft.player.getInventory().items, minecraft.player.registryAccess()) && refusal == null) refuse(TradeReason.OFFERS_CHANGED);
         if (table.offers() != before || boughtFound == table.foundPicture().isEmpty()) {
             if (refusal != null && table.isEmpty()) refusalVersion = -1; // the new offers can come twice, the reason has to stay
             hoverTarget = null; // the same place may be another offer now
+            wantedPinned = -1;
             list.offersChanged(search.getValue());
             showNothingFound();
         }
@@ -275,6 +286,7 @@ public class TradeScreen extends MerchantWindow {
         if (refusal != null && refusalVersion < 0) refusalVersion = table.version();
         if (refusalVersion != table.version()) refusal = null;
         if (list.rows().stream().noneMatch(row -> row.offer() == TradeTable.FOUND)) foundPinned = false; // or nobody could turn it off
+        if (list.rows().stream().noneMatch(row -> row.offer() == wantedPinned)) wantedPinned = -1;
 
         boolean waiting = ClientTrading.isWaiting(menu);
         trade.active = !waiting && table.isComplete() && table.plan().reason().ok();
@@ -342,13 +354,14 @@ public class TradeScreen extends MerchantWindow {
     private Clicked pickedFor(int offer) {
         if (picked != null && !ItemStack.isSameItemSameComponents(table.left(picked.slot()), picked.like())) picked = null; // moved or used up
         Demand demand = picked == null ? null : demands[picked.slot()];
-        return demand != null && (offer == TradeTable.FOUND ? demand.found() : demand.swaps().contains(offer)) ? picked : null;
+        return demand != null && (offer == TradeTable.FOUND ? demand.found() : demand.swaps().contains(offer) || demand.buys().contains(offer)) ? picked : null;
     }
 
     private Attempt attempt(Target target, Amount amount) {
         return switch (target) {
+            case Target.Offer offer when table.isWanted(offer.index()) -> pickedFor(offer.index()) instanceof Clicked item ? table.piece(item.slot(), offer.index(), amount) : null;
             case Target.Offer offer -> amount == Amount.MOST ? table.most(offer.index(), pickedFor(offer.index())) : table.one(offer.index(), pickedFor(offer.index()));
-            case Target.Stack stack -> table.use(stack.slot().getContainerSlot(), demands[stack.slot().getContainerSlot()], amount, showsFound());
+            case Target.Stack stack -> table.use(stack.slot().getContainerSlot(), demands[stack.slot().getContainerSlot()], amount, showsFound(), shownWanted());
             default -> null;
         };
     }
@@ -380,8 +393,15 @@ public class TradeScreen extends MerchantWindow {
             case Target.More more -> page[more.given() ? 0 : 1]++;
             case Target.Found found -> {
                 Clicked item = pickedFor(TradeTable.FOUND);
-                if (item == null) foundPinned = !foundPinned;
-                else put(table.foundItem(item.slot(), amount));
+                if (item == null) {
+                    foundPinned = !foundPinned;
+                    wantedPinned = -1;
+                } else put(table.foundItem(item.slot(), amount));
+                picked = null;
+            }
+            case Target.Offer offer when table.isWanted(offer.index()) && pickedFor(offer.index()) == null -> {
+                wantedPinned = wantedPinned == offer.index() ? -1 : offer.index();
+                foundPinned = false;
                 picked = null;
             }
             default -> {
@@ -403,14 +423,17 @@ public class TradeScreen extends MerchantWindow {
 
     private void put(Attempt attempt) {
         table.put(attempt);
-        if (attempt.offer() != TradeTable.FOUND) return;
+        boolean wanted = table.isWanted(attempt.offer());
+        if (attempt.offer() != TradeTable.FOUND && !wanted) return;
         ItemStack stack = attempt.clicked().like();
-        if (table.worth(stack).gems()) showNotice(text("hint.gem", stack.getHoverName()), ChatFormatting.YELLOW);
+        if (wanted ? table.fitting(stack) instanceof Fitting one && one.gems() : table.worth(stack).gems()) showNotice(text("hint.gem", stack.getHoverName()), ChatFormatting.YELLOW);
     }
 
     /** Merchants take full boxes, other players do not. */
     private boolean isLockedBox(int slot) {
-        return table.isStall() && ClientBoxes.isLocked(slot);
+        if (table.isStall()) return ClientBoxes.isLocked(slot);
+        // It would fit, only what is in it stands in the way.
+        return demands[slot] != null && demands[slot].isEmpty() && table.fitting(table.left(slot)) instanceof Fitting one && one.box();
     }
 
     /** Why a click on this item of the inventory has nothing to do. */
@@ -480,7 +503,7 @@ public class TradeScreen extends MerchantWindow {
             clickProblem = null;
             pointingTicks = 0;
             displaySlot = switch (target) {
-                case Target.Offer offer -> new DisplaySlot(OfferRow.of(table, offer.index()).item(), HIDDEN, HIDDEN);
+                case Target.Offer offer when !table.isWanted(offer.index()) -> new DisplaySlot(OfferRow.of(table, offer.index()).item(), HIDDEN, HIDDEN);
                 case Target.OnTable onTable -> new DisplaySlot(onTable.entry().stack(), HIDDEN, HIDDEN);
                 case null, default -> null;
             };
@@ -496,7 +519,7 @@ public class TradeScreen extends MerchantWindow {
     public Optional<ShownItem> shownItemAt(double mouseX, double mouseY) {
         double x = mouseX - left, y = mouseY - top;
         return switch (targetAt(x, y)) {
-            case Target.Offer offer when onItem(x) -> list.rowAt(x, y).map(row -> new ShownItem(OfferRow.of(table, offer.index()).item(), margin + OfferList.ROW_X + 1, margin + row.y() + 1 - list.scroll()));
+            case Target.Offer offer when onItem(x) && !table.isWanted(offer.index()) -> list.rowAt(x, y).map(row -> new ShownItem(OfferRow.of(table, offer.index()).item(), margin + OfferList.ROW_X + 1, margin + row.y() + 1 - list.scroll()));
             case Target.OnTable onTable -> {
                 boolean given = onTable.entry().given();
                 int place = shown(entries(given), given).indexOf(onTable.entry());
@@ -575,7 +598,7 @@ public class TradeScreen extends MerchantWindow {
                 continue;
             }
             boolean hovered = hoverTarget instanceof Target.Offer offer && offer.index() == row.offer();
-            OfferRow.of(table, row.offer()).draw(this, graphics, style, OfferList.ROW_X, row.y(), pointedOffers.contains(row.offer()), hovered);
+            OfferRow.of(table, row.offer()).draw(this, graphics, style, OfferList.ROW_X, row.y(), pointedOffers.contains(row.offer()) || row.offer() == shownWanted(), hovered);
         }
         if (list.divider() >= 0) {
             graphics.fill(8, list.divider(), 94, list.divider() + 1, style.color(StyleColor.LINE_DARK));
@@ -656,7 +679,10 @@ public class TradeScreen extends MerchantWindow {
         if (left.getCount() == slot.getItem().getCount()) super.renderSlot(graphics, slot);
         else item(graphics, left, left.getCount(), null, slot.x, slot.y);
         if (isLockedBox(slot.getContainerSlot())) locked(graphics, Styles.active(), slot.x, slot.y);
-        else if (showsFound() && demand.found()) worth(graphics, Styles.active(), table.worth(left).value(), slot.x, slot.y);
+        else if (shownWanted() >= 0) {
+            if (demand.offers().contains(shownWanted())) frame(graphics, Styles.active(), slot.x, slot.y);
+            else dim(graphics, Styles.active(), slot.x, slot.y);
+        } else if (showsFound() && demand.found()) worth(graphics, Styles.active(), table.worth(left).value(), slot.x, slot.y);
         else if (showsFound() || demand.isEmpty()) dim(graphics, Styles.active(), slot.x, slot.y);
         if (picked != null && picked.slot() == slot.getContainerSlot()) highlight(graphics, slot.x, slot.y);
     }
@@ -686,6 +712,7 @@ public class TradeScreen extends MerchantWindow {
         }
         switch (hoverTarget) {
             case Target.Stack stack -> renderTooltip(graphics, mouseX, mouseY); // the one of the game
+            case Target.Offer offer when table.isWanted(offer.index()) -> wantedHint(graphics, offer.index(), mouseX, mouseY);
             case Target.Offer offer when !onItem(x) -> hint(graphics, Hints.offer(table, hoverAttempt, priceReasons()), mouseX, mouseY);
             case Target.Offer offer -> itemTooltip(graphics, displaySlot, shownItemAt(mouseX, mouseY).orElse(null), mouseX, mouseY);
             case Target.OnTable onTable -> itemTooltip(graphics, displaySlot, shownItemAt(mouseX, mouseY).orElse(null), mouseX, mouseY);
@@ -695,9 +722,27 @@ public class TradeScreen extends MerchantWindow {
         }
     }
 
-    /** Above the row and the inventory: the values there are what the player wants to see. */
+    private void wantedHint(GuiGraphics graphics, int offer, int mouseX, int mouseY) {
+        List<Component> lines = new ArrayList<>(Hints.wanted(table.info(offer).wanted().get(), table.terms(offer).itemsA()));
+        lines.addAll(table.info(offer).lines());
+        Attempt attempt = hoverAttempt;
+        long left = table.terms(offer).stock();
+        if (table.info(offer).isLocked()) lines.add(bad(table.info(offer).lock().get()));
+        else if (left == 0) lines.add(bad(TradeReason.SOLD_OUT.message()));
+        else {
+            lines.add(muted(text("screen.stock", number(left))));
+            lines.add(attempt != null && !attempt.reason().ok() ? bad(Hints.refused(table, attempt)) : muted(text(attempt != null ? "hint.click" : wantedPinned == offer ? "hint.wanted.hide" : "hint.wanted.show")));
+        }
+        aboveInventory(graphics, lines, mouseX, mouseY);
+    }
+
     private void foundHint(GuiGraphics graphics, int mouseX, int mouseY) {
-        List<Component> lines = Hints.wrap(List.of(text("screen.found"), muted(text("hint.found")), muted(text(pickedFor(TradeTable.FOUND) != null ? "hint.click" : foundPinned ? "hint.found.hide" : "hint.found.show"))), mouseX, width);
+        aboveInventory(graphics, List.of(text("screen.found"), muted(text("hint.found")), muted(text(pickedFor(TradeTable.FOUND) != null ? "hint.click" : foundPinned ? "hint.found.hide" : "hint.found.show"))), mouseX, mouseY);
+    }
+
+    /** Above the row and the inventory: the items there are what the player wants to see. */
+    private void aboveInventory(GuiGraphics graphics, List<Component> text, int mouseX, int mouseY) {
+        List<Component> lines = Hints.wrap(text, mouseX, width);
         int bottom = top + INVENTORY_Y - 14, height = lines.size() * 10 + 2;
         graphics.renderComponentTooltip(font, lines, mouseX, Math.min(mouseY - 12, bottom) - height + 12);
     }

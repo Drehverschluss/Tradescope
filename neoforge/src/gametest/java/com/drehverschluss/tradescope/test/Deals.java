@@ -65,6 +65,12 @@ final class Deals {
         return list;
     }
 
+    /** Trades until an offer for everything with certain properties is used up, -1 for all others. Written down once more for the check: nobody else can use such an offer. */
+    static int matching(MerchantOffer offer) {
+        var data = offer.getItemCostA().itemStack().get(DataComponents.CUSTOM_DATA);
+        return data == null || !data.contains("tradescope_wanted") ? -1 : data.copyTag().getCompound("tradescope_wanted").getInt("limit");
+    }
+
     private static boolean money(ItemStack stack) {
         return Ledger.worth(stack) > 0;
     }
@@ -77,7 +83,7 @@ final class Deals {
     /** Pieces of one bundle: handed over items if the merchant pays, otherwise goods. */
     static int bundle(MerchantOffer offer) {
         if (!money(offer.getResult()) || change(offer)) return offer.getResult().getCount();
-        return money(offer.getCostA()) ? offer.getCostB().getCount() : offer.getCostA().getCount();
+        return money(offer.getCostA()) ? offer.getCostB().getCount() : matching(offer) >= 0 ? offer.getBaseCostA().getCount() : offer.getCostA().getCount();
     }
 
     static SlotUse use(Bot bot, int slot, int count) {
@@ -86,7 +92,7 @@ final class Deals {
 
     static TradeLine line(Bot bot, int index, int bundles, SlotUse... slots) {
         MerchantOffer offer = bot.offers().get(index);
-        return new TradeLine(index, bundles * bundle(offer), offer.getCostA(), offer.getCostB().copy(), offer.getResult().copy(), List.of(slots));
+        return new TradeLine(index, bundles * bundle(offer), matching(offer) >= 0 ? offer.getBaseCostA() : offer.getCostA(), offer.getCostB().copy(), offer.getResult().copy(), List.of(slots));
     }
 
     /** Takes the items from the first slots that have them; null if there are not enough. */

@@ -1,0 +1,7 @@
+{
+  "built_in": "attributes",
+  "name": "tradescope.property.values",
+  "hint": "tradescope.property.values.hint",
+  "order": 60,
+  "stall_level": 3
+}

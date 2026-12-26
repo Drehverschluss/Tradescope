@@ -1,0 +1,288 @@
+package com.drehverschluss.tradescope.client.screen;
+
+import static com.drehverschluss.tradescope.client.screen.Hints.text;
+
+import com.drehverschluss.tradescope.client.style.Style;
+import com.drehverschluss.tradescope.client.style.StyleColor;
+import com.drehverschluss.tradescope.client.style.StyleSprite;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Supplier;
+import javax.annotation.Nullable;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
+
+/**
+ * An open list to choose from: with a search as soon as it is long, a scroll bar, one or several ticks, a number behind each of them, and "at least so many" below. It lies over
+ * everything else, places are relative to the window. For every window of Tradescope.
+ */
+final class Dropdown {
+    private static final int LINE = 12, SHOWN = 5, SEARCH = 14, FOOTER = 16, PADDING = 3, SEARCH_FROM = 8, DEPTH = 380, STEPPER = 40;
+
+    /**
+     * @param id     never seen
+     * @param small  in tiny letters behind the name, empty for nothing
+     * @param hint   more about it, for the mouse
+     * @param first  stands above all others
+     */
+    record Option(String id, Component name, String small, List<Component> hint, boolean first) {
+        Option(String id, Component name) {
+            this(id, name, "", List.of(), false);
+        }
+    }
+
+    /** What the list is about. Everything is asked again in every frame. */
+    interface Choice {
+        List<Option> options();
+
+        boolean isOn(String id);
+
+        void click(String id);
+
+        /** Is there a box for a tick before every option? Without one a click closes the list. */
+        default boolean ticks() {
+            return false;
+        }
+
+        /** The number behind an option that is on, null for none. */
+        @Nullable
+        default String number(String id) {
+            return null;
+        }
+
+        default void step(String id, int by) {}
+
+        /** "At least" so many of them, 0 for no such line. */
+        default int least() {
+            return 0;
+        }
+
+        default void stepLeast(int by) {}
+
+        /** Something typed that is in no list, false if only what is there can be chosen. */
+        default boolean takesAnything() {
+            return false;
+        }
+    }
+
+    private final Choice choice;
+    private final Supplier<Style> style;
+    private final int anchorX, anchorY, anchorWidth;
+    private final int width;
+    private int x, y, scroll;
+    @Nullable
+    private SearchBox search;
+    private boolean scrolling;
+
+    /** @param x the closed list it belongs to, it opens below it or above it */
+    Dropdown(Choice choice, Supplier<Style> style, int x, int y, int anchorWidth, int width) {
+        this.choice = choice;
+        this.style = style;
+        anchorX = x;
+        anchorY = y;
+        this.anchorWidth = anchorWidth;
+        this.width = width;
+        if (choice.options().size() < SEARCH_FROM && !choice.takesAnything()) return;
+        search = new SearchBox(font(), 0, 0, width - 2 * PADDING, LINE, null);
+        search.style = style;
+        search.hintWhileFocused = true;
+        search.setMaxLength(64);
+        search.setFocused(true);
+    }
+
+    private static Font font() {
+        return Minecraft.getInstance().font;
+    }
+
+    private String typed() {
+        return search == null ? "" : search.getValue().trim();
+    }
+
+    /** What the search leaves over: the first ones, then all others by their names. Two with the same name have the end of their own names behind them. */
+    private List<Option> options() {
+        String wanted = typed().toLowerCase(Locale.ROOT);
+        List<Option> all = new ArrayList<>(choice.options());
+        Map<String, Integer> names = new HashMap<>();
+        all.forEach(option -> names.merge(option.name.getString(), 1, Integer::sum));
+        all.replaceAll(option -> names.get(option.name.getString()) > 1 && option.small.isEmpty() ? new Option(option.id, option.name, option.id.substring(option.id.lastIndexOf(':') + 1).replace('_', ' '), option.hint, option.first) : option);
+        all.removeIf(option -> !(option.name.getString() + " " + option.id).toLowerCase(Locale.ROOT).contains(wanted));
+        if (choice.takesAnything() && !wanted.isEmpty() && all.stream().noneMatch(option -> option.id.equals(typed()))) all.addFirst(new Option(typed(), Component.literal("\"" + typed() + "\"")));
+        return all;
+    }
+
+    private int rowsTop() {
+        return y + PADDING + (search == null ? 0 : SEARCH);
+    }
+
+    private int shown() {
+        return Math.min(SHOWN, Math.max(1, choice.options().size() + (choice.takesAnything() ? 1 : 0)));
+    }
+
+    private int height() {
+        return 2 * PADDING + (search == null ? 0 : SEARCH) + shown() * LINE + (choice.least() > 0 ? FOOTER : 0);
+    }
+
+    private int mostScroll(int options) {
+        return Math.max(0, options - shown());
+    }
+
+    /** @param bottom the lower edge of the screen, relative to the window, @param top the upper one */
+    private void place(int top, int bottom, int right) {
+        x = Math.min(anchorX + anchorWidth - width, right - width);
+        x = Math.max(x, 2);
+        y = anchorY + LINE;
+        if (y + height() > bottom) y = Math.max(top, anchorY - height() >= top ? anchorY - height() : bottom - height());
+    }
+
+    boolean contains(double mouseX, double mouseY) {
+        return ItemWindow.inside(mouseX, mouseY, x, y, width, height());
+    }
+
+    boolean isOnAnchor(double mouseX, double mouseY) {
+        return ItemWindow.inside(mouseX, mouseY, anchorX, anchorY, anchorWidth, LINE);
+    }
+
+    @Nullable
+    private Option at(double mouseX, double mouseY) {
+        int row = (int) Math.floor((mouseY - rowsTop()) / LINE);
+        if (row < 0 || row >= shown() || mouseX < x + 1 || mouseX >= x + width - 7) return null;
+        List<Option> options = options();
+        int index = row + Math.clamp(scroll, 0, mostScroll(options.size()));
+        return index < options.size() ? options.get(index) : null;
+    }
+
+    // ---------------------------------------------------------------- mouse and keys
+
+    /** False: the list closes. */
+    boolean click(double mouseX, double mouseY, boolean large) {
+        if (!contains(mouseX, mouseY)) return false;
+        if (search != null && mouseY < rowsTop()) return true;
+        List<Option> options = options();
+        if (mouseX >= x + width - 7 && mouseY < rowsTop() + shown() * LINE) {
+            scrolling = mostScroll(options.size()) > 0;
+            drag(mouseY);
+            return true;
+        }
+        int footer = rowsTop() + shown() * LINE + 2;
+        if (choice.least() > 0 && mouseY >= footer) {
+            if (mouseX >= x + width - STEPPER) choice.stepLeast(mouseX < x + width - STEPPER + FieldParts.SMALL + 4 ? -1 : mouseX >= x + width - FieldParts.SMALL - 6 ? 1 : 0);
+            return true;
+        }
+        Option option = at(mouseX, mouseY);
+        if (option == null) return true;
+        int right = x + width - 9;
+        if (choice.ticks() && choice.isOn(option.id) && choice.number(option.id) != null && mouseX >= right - STEPPER) {
+            choice.step(option.id, (mouseX < right - STEPPER + FieldParts.SMALL + 4 ? -1 : mouseX >= right - FieldParts.SMALL - 4 ? 1 : 0) * (large ? 10 : 1));
+            return true;
+        }
+        choice.click(option.id);
+        return choice.ticks();
+    }
+
+    void drag(double mouseY) {
+        if (!scrolling) return;
+        int most = mostScroll(options().size());
+        scroll = Math.clamp(Math.round((mouseY - rowsTop() - 5) / (shown() * LINE - 10) * most), 0, most);
+    }
+
+    void release() {
+        scrolling = false;
+    }
+
+    void wheel(double mouseX, double mouseY, int by, boolean large) {
+        Option option = at(mouseX, mouseY);
+        if (option != null && choice.ticks() && choice.isOn(option.id) && choice.number(option.id) != null && mouseX >= x + width - 9 - STEPPER) choice.step(option.id, large ? 10 * by : by);
+        else scroll = Math.clamp(scroll - by, 0, mostScroll(options().size()));
+    }
+
+    boolean isWriting() {
+        return search != null;
+    }
+
+    void key(int keyCode, int scanCode, int modifiers) {
+        List<Option> options = options();
+        if ((keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) && !typed().isEmpty() && !options.isEmpty()) {
+            choice.click(options.getFirst().id);
+            search.setValue("");
+        } else if (search != null) search.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    void type(char letter, int modifiers) {
+        if (search == null) return;
+        search.charTyped(letter, modifiers);
+        scroll = 0;
+    }
+
+    // ---------------------------------------------------------------- drawing
+
+    void draw(GuiGraphics graphics, int mouseX, int mouseY, int left, int top) {
+        place(4 - top, graphics.guiHeight() - top - 4, graphics.guiWidth() - left - 2);
+        Style style = this.style.get();
+        Font font = font();
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, DEPTH);
+        graphics.blitSprite(style.sprite(StyleSprite.DROPDOWN), x, y, width, height());
+        if (search != null) {
+            search.setPosition(x + PADDING, y + PADDING);
+            search.render(graphics, mouseX, mouseY, 0);
+        }
+        List<Option> options = options();
+        scroll = Math.clamp(scroll, 0, mostScroll(options.size()));
+        Option hovered = at(mouseX, mouseY);
+        for (int row = 0; row < shown() && row + scroll < options.size(); row++) {
+            Option option = options.get(row + scroll);
+            int rowY = rowsTop() + row * LINE, textX = x + (choice.ticks() ? 16 : 5), end = x + width - (mostScroll(options.size()) > 0 ? 9 : 4);
+            boolean on = choice.isOn(option.id);
+            if (on || option == hovered) graphics.fill(x + 2, rowY, end, rowY + LINE, style.color(on ? StyleColor.FIELD_CHOSEN : StyleColor.FIELD_ROW));
+            if (choice.ticks()) FieldParts.check(graphics, style, x + 4, rowY + 1, on, option == hovered);
+            String number = on && choice.ticks() ? choice.number(option.id) : null;
+            if (number != null) {
+                int right = x + width - 9;
+                FieldParts.small(graphics, style, StyleSprite.ICON_MINUS, right - STEPPER, rowY, hovered == option && mouseX >= right - STEPPER && mouseX < right - STEPPER + FieldParts.SMALL);
+                FieldParts.small(graphics, style, StyleSprite.ICON_PLUS, right - FieldParts.SMALL, rowY, hovered == option && mouseX >= right - FieldParts.SMALL);
+                String from = text("editor.match.from").getString();
+                end = right - STEPPER;
+                boolean room = font.width(option.name.getString()) + font.width(from) + 6 <= end - textX;
+                number(graphics, style, room ? number : number + "+", right - STEPPER / 2, rowY + 2);
+                if (room) graphics.drawString(font, from, (end -= font.width(from) + 3) + 1, rowY + 2, style.color(StyleColor.FIELD_MUTED));
+            } else if (!option.small.isEmpty() && TinyFont.canWrite(option.small) && TinyFont.width(option.small) < (end - textX) / 2) {
+                end -= TinyFont.width(option.small) + 3;
+                TinyFont.draw(graphics, option.small, end + 1, rowY + 4, style.color(option.first ? StyleColor.MORE : StyleColor.FIELD_MUTED));
+            }
+            String name = option.name.getString().replace("[", "").replace("]", "");
+            if (font.width(name) > end - textX - 1) name = font.plainSubstrByWidth(name, end - textX - 1 - font.width("...")) + "...";
+            graphics.drawString(font, name, textX, rowY + 2, style.color(StyleColor.FIELD_TEXT));
+        }
+        if (options.isEmpty()) graphics.drawString(font, font.plainSubstrByWidth(text("editor.match.nothing").getString(), width - 10), x + 5, rowsTop() + 2, style.color(StyleColor.FIELD_MUTED));
+        FieldParts.scroller(graphics, style, x + width - 7, rowsTop(), shown() * LINE, scroll, mostScroll(options.size()));
+        if (choice.least() > 0) {
+            int footer = rowsTop() + shown() * LINE + 2;
+            graphics.fill(x + 3, footer, x + width - 3, footer + 1, style.color(StyleColor.FIELD_MUTED));
+            graphics.drawString(font, font.plainSubstrByWidth(text("editor.match.least").getString(), width - STEPPER - 10), x + 5, footer + 4, style.color(StyleColor.FIELD_TEXT));
+            FieldParts.small(graphics, style, StyleSprite.ICON_MINUS, x + width - STEPPER, footer + 2, ItemWindow.inside(mouseX, mouseY, x + width - STEPPER, footer + 2, FieldParts.SMALL, FieldParts.SMALL));
+            FieldParts.small(graphics, style, StyleSprite.ICON_PLUS, x + width - FieldParts.SMALL - 3, footer + 2, ItemWindow.inside(mouseX, mouseY, x + width - FieldParts.SMALL - 3, footer + 2, FieldParts.SMALL, FieldParts.SMALL));
+            number(graphics, style, "" + choice.least(), x + width - (STEPPER + 3) / 2, footer + 4);
+        }
+        graphics.pose().popPose();
+    }
+
+    private static void number(GuiGraphics graphics, Style style, String number, int middle, int y) {
+        if (font().width(number) <= 17) graphics.drawString(font(), number, middle - font().width(number) / 2, y, style.color(StyleColor.FIELD_TEXT));
+        else TinyFont.draw(graphics, number, middle - TinyFont.width(number) / 2, y + 1, style.color(StyleColor.FIELD_TEXT));
+    }
+
+    @Nullable
+    List<Component> hint(double mouseX, double mouseY) {
+        Option option = at(mouseX, mouseY);
+        if (option == null || option.hint.isEmpty() && font().width(option.name.getString()) < width - (choice.ticks() ? 30 : 16)) return null; // it would only cover the list
+        List<Component> lines = new ArrayList<>(List.of(option.name));
+        lines.addAll(option.hint);
+        return lines;
+    }
+}

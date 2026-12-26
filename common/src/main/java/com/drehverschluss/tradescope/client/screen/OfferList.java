@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.client.screen;
 
+import com.drehverschluss.tradescope.client.TagNames;
 import com.drehverschluss.tradescope.client.TradeTable;
 import com.drehverschluss.tradescope.trade.ExactOffer;
 import com.drehverschluss.tradescope.trade.OfferInfo;
@@ -71,7 +72,11 @@ final class OfferList {
     private static String searchText(MerchantOffer offer, OfferInfo info) {
         Minecraft minecraft = Minecraft.getInstance();
         StringBuilder text = new StringBuilder();
-        for (ItemStack stack : Stream.concat(Stream.of(offer.getCostA(), offer.getCostB()), ExactOffer.resultsOf(offer).stream()).toList()) {
+        info.wanted().ifPresent(wanted -> {
+            text.append(TagNames.of(wanted.group()).getString()).append('\n');
+            wanted.conditions().forEach(line -> text.append(line.name().getString()).append(' ').append(line.value().getString()).append('\n'));
+        });
+        for (ItemStack stack : Stream.concat(Stream.of(info.wanted().isPresent() ? ItemStack.EMPTY : offer.getCostA(), offer.getCostB()), ExactOffer.resultsOf(offer).stream()).toList()) {
             if (stack.isEmpty()) continue;
             // The whole tooltip, so that a book is found by its enchantment.
             stack.getTooltipLines(Item.TooltipContext.of(minecraft.level), minecraft.player, TooltipFlag.NORMAL).forEach(line -> text.append(line.getString()).append('\n'));

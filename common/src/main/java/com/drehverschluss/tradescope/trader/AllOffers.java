@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.trader;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.trader.OriginalOffers.Original;
+import com.drehverschluss.tradescope.wanted.Wanted;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -15,6 +16,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.npc.VillagerType;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.trading.ItemCost;
 import net.minecraft.world.item.trading.Merchant;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.phys.Vec3;
@@ -40,6 +42,17 @@ public final class AllOffers {
         public int leastPrice() {
             return Traders.isProfession(trader) ? 1 : Math.max(1, offer.getBaseCostA().getCount() / 4);
         }
+    }
+
+    /** Something a trader file buys because of its properties. That is no single item, so it is not among the offers. */
+    public record Asked(ResourceLocation trader, Wanted wanted, int count, int price, List<ItemCost> extra) {}
+
+    public static List<Asked> asked() {
+        List<Asked> all = new ArrayList<>();
+        for (ResourceLocation trader : TraderFiles.traders().stream().sorted().toList()) for (TraderEntry entry : TraderFiles.file(trader).entries().values()) {
+            if (entry.goods() instanceof TraderEntry.Goods.Matching matching) all.add(new Asked(trader, matching.wanted(), entry.count(), entry.price(), entry.extra()));
+        }
+        return all;
     }
 
     public static List<Known> collect(MinecraftServer server) {

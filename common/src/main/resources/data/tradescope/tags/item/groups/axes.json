@@ -1,0 +1,9 @@
+{
+  "values": [
+    "#minecraft:axes",
+    {
+      "id": "#rpg_series:weapon_type/double_axe",
+      "required": false
+    }
+  ]
+}

@@ -20,34 +20,43 @@ import net.minecraft.server.packs.VanillaPackResources;
 import net.minecraft.server.packs.resources.IoSupplier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.resources.ResourceMetadata;
 
 /**
- * A picture of the game for the atlas of the blocks, always the one of the game itself, whatever resource packs are on. For parts of animals on the stalls: packs that move
- * animals paint them without eyes or arrange their pictures in another way, and then such a part shows something else. It has a name of its own, so nobody else gets to see it.
+ * A picture of the game for one of its atlases, always the one of the game itself, whatever resource packs are on. It has a name of its own, so nobody else gets to see it.
+ * For parts of animals on the stalls: packs that move animals paint them without eyes or arrange their pictures in another way, and then such a part shows something else. And
+ * for buttons, slots and fields of the vanilla style, which looks the same with every pack.
  *
- * @param resource the picture of the game, @param sprite its name in the atlas, @param width and height as the stalls expect it
+ * @param resource the picture of the game, @param sprite its name in the atlas, @param width and height as the stalls expect it, 0 for any
  */
 public record GamePicture(ResourceLocation resource, ResourceLocation sprite, int width, int height) implements SpriteSource {
     public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "from_game");
     private static final MapCodec<GamePicture> CODEC = RecordCodecBuilder.mapCodec(picture -> picture.group(
         ResourceLocation.CODEC.fieldOf("resource").forGetter(GamePicture::resource), ResourceLocation.CODEC.fieldOf("sprite").forGetter(GamePicture::sprite),
-        Codec.INT.fieldOf("width").forGetter(GamePicture::width), Codec.INT.fieldOf("height").forGetter(GamePicture::height)).apply(picture, GamePicture::new));
+        Codec.INT.optionalFieldOf("width", 0).forGetter(GamePicture::width), Codec.INT.optionalFieldOf("height", 0).forGetter(GamePicture::height)).apply(picture, GamePicture::new));
     /** Registered by the loader. */
     public static final SpriteSourceType TYPE = new SpriteSourceType(CODEC);
 
     @Override
     public void run(ResourceManager packs, Output output) {
         VanillaPackResources game = Minecraft.getInstance().getVanillaPackResources();
-        IoSupplier<InputStream> file = game.getResource(PackType.CLIENT_RESOURCES, TEXTURE_ID_CONVERTER.idToFile(resource));
-        if (file == null) Constants.LOG.warn("The game has no picture {}, stalls are drawn without it", resource);
-        else output.add(sprite, loader -> load(loader, new Resource(game, file)));
+        ResourceLocation path = TEXTURE_ID_CONVERTER.idToFile(resource);
+        IoSupplier<InputStream> file = game.getResource(PackType.CLIENT_RESOURCES, path), more = game.getResource(PackType.CLIENT_RESOURCES, path.withSuffix(".mcmeta"));
+        if (file == null) Constants.LOG.warn("The game has no picture {}, it is left out", resource);
+        // Without its .mcmeta a button would be stretched instead of keeping its edges, and an animated picture would show all of its frames at once.
+        else output.add(sprite, loader -> load(loader, new Resource(game, file, more == null ? ResourceMetadata.EMPTY_SUPPLIER : () -> { try (InputStream in = more.get()) { return ResourceMetadata.fromJsonStream(in); } })));
+    }
+
+    /** Does the game itself still have this picture? */
+    public static boolean isThere(ResourceLocation picture) {
+        return Minecraft.getInstance().getVanillaPackResources().getResource(PackType.CLIENT_RESOURCES, TEXTURE_ID_CONVERTER.idToFile(picture)) != null;
     }
 
     /** Null: it is left out, like a broken picture of the game. A picture of a strange size could spoil all blocks from far away. */
     @Nullable
     private SpriteContents load(SpriteResourceLoader loader, Resource file) {
         SpriteContents contents = loader.loadSprite(sprite, file);
-        if (contents == null || contents.width() == width && contents.height() == height) return contents;
+        if (contents == null || width == 0 || contents.width() == width && contents.height() == height) return contents;
         Constants.LOG.warn("The picture {} of the game is {} x {} instead of {} x {}, stalls are drawn without it", resource, contents.width(), contents.height(), width, height);
         contents.close();
         return null;

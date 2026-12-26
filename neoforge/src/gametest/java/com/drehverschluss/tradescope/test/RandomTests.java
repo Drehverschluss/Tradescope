@@ -163,7 +163,7 @@ final class RandomTests {
             if ((i + 1) % 10_000 == 0) TestMod.LOG.info("[INFO] {} random sequences, {} s", i + 1, (System.nanoTime() - start) / 1_000_000_000);
         }
         if (block != null) scene.level.setBlock(block.getBlockPos(), Blocks.AIR.defaultBlockState(), 2);
-        TestMod.LOG.info("[INFO] {} random sequences with {} steps, first seed {}, answers {}", SEQUENCES, steps, SEED, answers);
+        TestMod.LOG.info("[INFO] {} random sequences with {} steps, first seed {}, {} trades for properties, answers {}", SEQUENCES, steps, SEED, TestMod.matched, answers);
     }
 
     // ---------------------------------------------------------------- setting up
@@ -273,11 +273,35 @@ final class RandomTests {
         for (int n = 1 + random.nextInt(4); n > 0; n--) {
             int offer = random.nextInt(bot.offers().size());
             if (lines.stream().anyMatch(line -> line.offer() == offer)) continue;
-            TradeLine line = random.nextInt(3) == 0 ? anySlots(bot, offer, 1 + random.nextInt(3), used) : Deals.picked(bot, offer, 1 + random.nextInt(random.nextInt(5) == 0 ? 20 : 3), used);
+            TradeLine line = Deals.matching(bot.offers().get(offer)) >= 0 ? matching(bot, offer, 1 + random.nextInt(2), used) : random.nextInt(3) == 0 ? anySlots(bot, offer, 1 + random.nextInt(3), used) : Deals.picked(bot, offer, 1 + random.nextInt(random.nextInt(5) == 0 ? 20 : 3), used);
             if (line != null) lines.add(line);
         }
         if (random.nextInt(3) == 0) lines.clear(); // only found items, if there are any
         return new TradeRequest(bot.containerId(), bot.revision(), lines, found(bot));
+    }
+
+    /** Like a player who clicks every single piece for an offer that asks for properties, now and then a wrong one. */
+    private TradeLine matching(Bot bot, int offer, int bundles, int[] used) {
+        MerchantOffer wanted = bot.offers().get(offer);
+        List<SlotUse> uses = new ArrayList<>();
+        int needed = bundles * Deals.bundle(wanted);
+        for (int i = 0; i < 120 && needed > 0; i++) {
+            int slot = random.nextInt(36);
+            if (bot.item(slot).isEmpty() || used[slot] >= bot.item(slot).getCount() || !Files.fitsRandom(wanted, bot.item(slot)) && random.nextInt(150) > 0) continue;
+            uses.add(Deals.use(bot, slot, 1));
+            used[slot]++;
+            needed--;
+        }
+        if (needed > 0) return null;
+        needed = wanted.getCostB().getCount() * bundles;
+        for (int slot = 9; slot < 36 && needed > 0; slot++) {
+            int count = Math.min(needed, bot.item(slot).getCount() - used[slot]);
+            if (count <= 0 || !wanted.getItemCostB().orElseThrow().test(bot.item(slot))) continue;
+            uses.add(Deals.use(bot, slot, count));
+            used[slot] += count;
+            needed -= count;
+        }
+        return needed > 0 && random.nextInt(10) > 0 ? null : Deals.line(bot, offer, bundles, uses.toArray(SlotUse[]::new));
     }
 
     /** Gear from any slot, and sometimes something no merchant buys that way. */

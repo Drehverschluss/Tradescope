@@ -12,6 +12,8 @@ public enum StyleColor {
     PRICE_WORSE(0xFFB01010),
     PRICE_OLD(0xFF787878),
     STOCK(0xFF6E6E6E),
+    /** What somebody asks for, below the price of an offer for everything with certain properties. */
+    CONDITION(0xFF7A4E00),
     /** Behind the offers that take the item under the mouse. */
     ROW_POINTED(0xFFE2D696),
     /** Around an item the merchant buys as a found item, behind the number with its value, and the number. */

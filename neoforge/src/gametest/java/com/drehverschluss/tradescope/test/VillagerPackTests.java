@@ -34,6 +34,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerData;
 import net.minecraft.world.entity.npc.VillagerProfession;
+import net.minecraft.world.entity.npc.VillagerTrades;
 import net.minecraft.world.entity.npc.VillagerType;
 import net.minecraft.world.entity.npc.WanderingTrader;
 import net.minecraft.world.item.ItemStack;
@@ -69,11 +70,16 @@ final class VillagerPackTests {
     private static void add(String name, Consumer<Scene> test) {
         TestList.addWith("villagerapi", name, scene -> FileTests.usualFeatures(scene, () -> {
             com.drehverschluss.tradescope.test.Files.use(scene);
+            // When a pack that replaces a level is taken away without a restart, Villager API 1.26.11.3 leaves this level empty in the table of the game.
+            Map<Object, Map<Integer, VillagerTrades.ItemListing[]>> tables = new java.util.HashMap<>();
+            VillagerTrades.TRADES.forEach((profession, levels) -> { Map<Integer, VillagerTrades.ItemListing[]> copy = new java.util.HashMap<>(); levels.int2ObjectEntrySet().forEach(level -> copy.put(level.getIntKey(), level.getValue().clone())); tables.put(profession, copy); });
             install(scene, PACKS);
             try {
                 test.accept(scene);
             } finally {
                 install(scene, List.of());
+                VillagerTrades.TRADES.forEach((profession, levels) -> levels.putAll(tables.getOrDefault(profession, Map.of())));
+                TraderFiles.apply(scene.level.getServer());
             }
         }));
     }

@@ -1,0 +1,17 @@
+{
+  "component": "apotheosis:affixes",
+  "list": "affixes",
+  "text": "affix.%s",
+  "numbers": false,
+  "name": "tradescope.property.affixes",
+  "several": true,
+  "for": [
+    "#tradescope:found/weapons",
+    "#tradescope:found/armor",
+    "#tradescope:found/tools",
+    "#tradescope:found/ranged",
+    "#tradescope:found/jewelry"
+  ],
+  "order": 30,
+  "stall_level": 5
+}

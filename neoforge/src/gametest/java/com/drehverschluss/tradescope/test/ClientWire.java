@@ -49,12 +49,27 @@ final class ClientWire {
             s.act("release", () -> ClientInput.hold());
             price(7);
         }
+        // What items can be asked about is only known from the server.
+        s.act("properties", () -> {
+            var told = (com.drehverschluss.tradescope.wanted.PropertySet) Mods.get(com.drehverschluss.tradescope.wanted.ClientProperties.class, "told");
+            s.check("the server has told its properties", told != null && told.find("durability") != null && !told.all().get("enchantments").known().isEmpty() && com.drehverschluss.tradescope.wanted.PropertyFiles.current().all().isEmpty());
+        });
+        ClientTests.clickAt(() -> ClientInput.slot(10), 0);
+        ClientTests.clickAt(() -> EditorClientTests.row(((java.util.List<?>) Mods.call(Mods.get(MC.screen, "list"), "rows")).size() - 1).get(), 0);
+        s.act("page", () -> {
+            s.check("a purchase of an item with data opens the page", Mods.get(MC.screen, "page") != null);
+            Mods.call(MC.screen, "openPage");
+        });
+        ClientTests.clickAt(() -> new int[] {190, 109}, 0);
+        price(2);
         ClientTests.clickAt(EditorClientTests.SAVE, 0);
         EditorClientTests.answer("answer.saved", 0);
         s.step("rolled", () -> {}, () -> !com.drehverschluss.tradescope.client.ClientEditing.isWaiting(((EditorScreen) MC.screen).getMenu()));
         s.act("items", () -> {
             var goods = EditorClientTests.draft().pools().getFirst().entries(false);
             s.check("the book and the sword come back as they were", net.minecraft.world.item.ItemStack.matches(goods.getLast().stack(), MC.player.getInventory().getItem(10)) && goods.get(goods.size() - 2).stack().getHoverName().getString().equals("B"));
+            var bought = EditorClientTests.draft().pools().getFirst().entries(true).getLast();
+            s.check("the purchase with conditions comes back: " + bought.kind(), bought.kind() == com.drehverschluss.tradescope.client.editor.DraftEntry.Kind.MATCHING && bought.wanted() != null && bought.wanted().isBought(MC.player.getInventory().getItem(10)));
             s.check("a random book has a price", goods.stream().anyMatch(entry -> entry.priceText().matches("\\d+-\\d+")));
             Wire.write("editor_saved", "");
         });

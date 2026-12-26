@@ -7,9 +7,11 @@ import com.drehverschluss.tradescope.trade.SlotUse;
 import com.drehverschluss.tradescope.trade.TradeLine;
 import com.drehverschluss.tradescope.trade.TradePlan;
 import com.drehverschluss.tradescope.trade.TradeReason;
+import com.drehverschluss.tradescope.trade.WantedOffer;
 import com.drehverschluss.tradescope.trader.OfferLocks;
 import com.drehverschluss.tradescope.trader.Traders;
 import com.drehverschluss.tradescope.value.FoundItems;
+import com.drehverschluss.tradescope.wanted.WantedOffers;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -30,16 +32,19 @@ public final class TradeExecutor {
         TradeReason reason = MerchantSession.check(player, request.containerId(), request.revision());
         if (!reason.ok()) return reason;
         MerchantMenu menu = (MerchantMenu) player.containerMenu;
-        MerchantOffers offers = menu.trader.getOffers();
+        MerchantOffers own = menu.trader.getOffers(), offers = WantedOffers.view(own);
         for (TradeLine line : request.lines()) {
             boolean known = line.offer() >= 0 && line.offer() < offers.size();
             if (known && !line.matches(offers.get(line.offer()), player.registryAccess())) return TradeReason.OFFERS_CHANGED;
         }
         Inventory inventory = player.getInventory();
         for (TradeLine line : request.lines()) {
+            boolean matching = line.offer() >= 0 && line.offer() < offers.size() && offers.get(line.offer()) instanceof WantedOffer;
             for (SlotUse use : line.slots()) {
                 boolean known = use.slot() >= 0 && use.slot() < inventory.items.size();
                 if (known && !use.matches(inventory.items.get(use.slot()), player.registryAccess())) return TradeReason.ITEMS_MOVED;
+                // An own offer names its item, here nobody would see what goes away with it.
+                if (known && matching && Boxes.isLocked(inventory.items.get(use.slot()))) return TradeReason.BOX_LOCKED;
             }
         }
         List<TradePlan.Found> found = new ArrayList<>();
@@ -52,7 +57,7 @@ public final class TradeExecutor {
             found.add(new TradePlan.Found(use, value));
         }
 
-        TradePlan plan = TradePlan.create(Currency.current(), offers, locked(menu.trader, offers), inventory.items, request.lines(), found);
+        TradePlan plan = TradePlan.create(Currency.current(), offers, locked(menu.trader, own), inventory.items, request.lines(), found);
         if (!plan.reason().ok()) return plan.reason();
 
         // Found items are no offer: nothing is booked for them, neither side gets experience and no other mod adds anything.

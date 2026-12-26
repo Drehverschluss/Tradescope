@@ -35,6 +35,9 @@ public interface IPlatformHelper {
     /** Server only: does this item offer other mods an inventory with something in it? The stack itself is not touched. */
     boolean holdsItems(ItemStack stack);
 
+    /** Server only: does the game load this data pack file, or do the conditions in it say that it needs a mod or something else that is not there? */
+    boolean isLoaded(MinecraftServer server, com.google.gson.JsonObject file);
+
     /** Running in a development environment (Gradle run). */
     boolean isDevelopmentEnvironment();
 

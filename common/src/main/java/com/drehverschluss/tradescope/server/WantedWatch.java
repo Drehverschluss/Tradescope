@@ -1,0 +1,84 @@
+package com.drehverschluss.tradescope.server;
+
+import com.drehverschluss.tradescope.network.WantedItems;
+import com.drehverschluss.tradescope.network.WantedItems.Fitting;
+import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.value.FoundItems;
+import com.drehverschluss.tradescope.value.Values;
+import com.drehverschluss.tradescope.wanted.ItemReading;
+import com.drehverschluss.tradescope.wanted.Wanted;
+import com.drehverschluss.tradescope.wanted.WantedOffers;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import javax.annotation.Nullable;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.item.trading.MerchantOffers;
+
+/**
+ * Tells the client of an open merchant window which of its own items fit the offers for everything with certain properties. An item is only looked at again if it has
+ * changed, and everything if the offers are others. Nothing at all while the merchant has no such offer.
+ */
+final class WantedWatch {
+    /** One such offer: what is written in it and what that means right now. */
+    private record Row(int offer, Wanted wanted) {}
+
+    private final ItemStack[] seen = new ItemStack[Inventory.INVENTORY_SIZE];
+    private final Fitting[] fitting = new Fitting[Inventory.INVENTORY_SIZE];
+    private List<Row> rows = List.of();
+    private int version;
+
+    void update(ServerPlayer player, MerchantMenu menu) {
+        List<Row> now = rows(menu.trader.getOffers());
+        if (now.isEmpty() && rows.isEmpty()) return;
+        Values.prepare(player.server);
+        boolean all = version != Values.version() || !isSame(now), changed = all;
+        rows = now;
+        version = Values.version();
+        List<ItemStack> inventory = player.getInventory().items;
+        for (int slot = 0; slot < seen.length; slot++) {
+            ItemStack stack = inventory.get(slot);
+            if (!all && ItemStack.isSameItemSameComponents(seen[slot], stack)) continue;
+            seen[slot] = stack.copy();
+            Fitting before = fitting[slot];
+            fitting[slot] = look(slot, stack);
+            changed |= !Objects.equals(before, fitting[slot]) || before != null; // the client has to know that the item in there is another one
+        }
+        if (!changed) return;
+        menu.broadcastChanges(); // the slots belong to what the client has in them when this arrives
+        Services.NETWORK.sendToPlayer(player, new WantedItems(menu.containerId, Arrays.stream(fitting).filter(Objects::nonNull).toList()));
+    }
+
+    /** What the offers mean is only worked out once and stays the same object until the files are read again. */
+    private boolean isSame(List<Row> now) {
+        if (now.size() != rows.size()) return false;
+        for (int i = 0; i < now.size(); i++) if (now.get(i).offer != rows.get(i).offer || now.get(i).wanted != rows.get(i).wanted) return false;
+        return true;
+    }
+
+    private static List<Row> rows(MerchantOffers offers) {
+        List<Row> rows = null;
+        for (int i = 0; i < offers.size(); i++) {
+            MerchantOffer offer = offers.get(i);
+            WantedOffers.Data data = WantedOffers.data(offer);
+            Wanted wanted = data == null ? null : WantedOffers.wanted(data);
+            if (wanted == null) continue;
+            if (rows == null) rows = new ArrayList<>();
+            rows.add(new Row(i, wanted));
+        }
+        return rows == null ? List.of() : rows;
+    }
+
+    @Nullable
+    private Fitting look(int slot, ItemStack stack) {
+        if (stack.isEmpty()) return null;
+        ItemReading reading = new ItemReading(stack);
+        List<Integer> offers = rows.stream().filter(row -> row.wanted.isBought(reading)).map(Row::offer).toList();
+        return offers.isEmpty() ? null : new Fitting(slot, offers, FoundItems.isSpecial(stack), Values.hasGems(stack), Boxes.isLocked(stack));
+    }
+}

@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.trader;
 
+import com.drehverschluss.tradescope.wanted.WantedOffers;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
@@ -25,10 +26,13 @@ public record OfferMark(String entry, boolean gated) {
         void tradescope$mark(@Nullable OfferMark mark);
     }
 
-    /** Null for offers that did not come from a file. */
+    /** Null for offers that did not come from a file. An offer for everything with certain properties knows its entry itself, so it is still there after a time without Tradescope. */
     @Nullable
     public static OfferMark of(MerchantOffer offer) {
-        return ((Holder) offer).tradescope$mark();
+        OfferMark mark = ((Holder) offer).tradescope$mark();
+        if (mark != null) return mark;
+        WantedOffers.Data data = WantedOffers.data(offer);
+        return data == null ? null : new OfferMark(data.entry(), data.gated());
     }
 
     static void set(MerchantOffer offer, OfferMark mark) {

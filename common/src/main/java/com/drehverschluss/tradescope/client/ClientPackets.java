@@ -4,8 +4,10 @@ import com.drehverschluss.tradescope.client.stall.StallMotions;
 import com.drehverschluss.tradescope.network.EditorAnswer;
 import com.drehverschluss.tradescope.network.FoundValues;
 import com.drehverschluss.tradescope.network.LockedSlots;
+import com.drehverschluss.tradescope.network.PropertyList;
 import com.drehverschluss.tradescope.network.SomebodyWaits;
 import com.drehverschluss.tradescope.network.TraderState;
+import com.drehverschluss.tradescope.network.WantedItems;
 import com.drehverschluss.tradescope.network.stall.ControlMoved;
 import com.drehverschluss.tradescope.network.stall.LookList;
 import com.drehverschluss.tradescope.network.stall.LookProgress;
@@ -19,6 +21,7 @@ import com.drehverschluss.tradescope.network.swap.SwapInventory;
 import com.drehverschluss.tradescope.network.swap.SwapOpened;
 import com.drehverschluss.tradescope.network.swap.SwapTalk;
 import com.drehverschluss.tradescope.network.swap.SwapView;
+import com.drehverschluss.tradescope.wanted.ClientProperties;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /** Everything the server sends. */
@@ -37,6 +40,8 @@ public final class ClientPackets {
             case ControlMoved moved -> StallMotions.receive(moved);
             case LockedSlots locked -> ClientBoxes.receive(locked);
             case FoundValues values -> ClientFound.receive(values);
+            case PropertyList list -> ClientProperties.receive(list, net.minecraft.client.Minecraft.getInstance().level.registryAccess());
+            case WantedItems items -> ClientWanted.receive(items);
             case MarketView view -> ClientMarkets.receive(view);
             case PlaceAnswer answer -> ClientMarkets.receive(answer);
             case SomebodyWaits waiting -> ClientSwap.receive(waiting);

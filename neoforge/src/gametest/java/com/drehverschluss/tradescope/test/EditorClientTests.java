@@ -66,6 +66,8 @@ final class EditorClientTests {
         parts.put("saving", () -> { savingShowsItsState(); leaving(); keptDraft(); gameMode(); changedFile(); brokenFile(); restoring(); leaveTheWorld(); });
         parts.put("looks", () -> { for (String style : List.of("hudscope", "ashen", "vanilla")) hiddenSlots(style); otherStyle(); wanderingTrader(); sameTradeWindow(); });
         parts.put("groups", () -> { manyGroups(); groupChance(); newPool(); if (Mods.loaded("goblintraders")) goblin(); if (Mods.loaded("morevillagers")) hunter(); if (Mods.loaded("easy_villagers")) traderBlock(); });
+        parts.put("conditions", () -> ConditionClientTests.editor(s));
+        parts.put("properties", () -> ConditionClientTests.properties(s));
         for (String hand : List.of("empty", "full")) parts.put("clicks_" + hand, () -> everythingAnywhere(hand.equals("full")));
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
         parts.forEach((name, part) -> { if (only.stream().anyMatch(name::startsWith)) part.run(); });
@@ -831,8 +833,8 @@ final class EditorClientTests {
             Style.Picture picture = vanilla.background();
             ResourceLocation id = ResourceLocation.parse("tradescope:plain");
             Map<ResourceLocation, Style> more = new java.util.HashMap<>(all);
-            more.put(id, new Style(id, vanilla.name(), null, 1, null, new Style.Picture(picture.texture(), null, picture.hotbar(), null, null, Map.of(), false, 3), false, vanilla.offsets(), vanilla.sprites(), vanilla.colors()));
-            Mods.call(Styles.class, "finishReload", more, "");
+            more.put(id, new Style(id, vanilla.name(), null, 1, new Style.Picture(picture.texture(), null, picture.hotbar(), null, null, null, null, Map.of(), false, 3), false, vanilla.offsets(), vanilla.sprites(), vanilla.colors()));
+            Mods.call(Styles.class, "finishReload", more);
         });
         style("plain");
         trade(1, "farmer", FARMER);
@@ -845,7 +847,7 @@ final class EditorClientTests {
         answer("ask.unsaved", 1);
         waitFor("trade window", ClientTests::ready);
         see("trade window again", () -> ((MerchantWindow) MC.screen).getXSize(), 286);
-        s.act("styles", () -> Mods.call(Styles.class, "finishReload", all, ""));
+        s.act("styles", () -> Mods.call(Styles.class, "finishReload", all));
         style("vanilla");
     }
 

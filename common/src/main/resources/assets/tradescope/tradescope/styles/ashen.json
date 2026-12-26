@@ -2,28 +2,13 @@
   "name": "tradescope.style.ashen",
   "description": "tradescope.style.ashen.desc",
   "order": 40,
-  "resource_pack": {
-    "name": "ashen",
-    "sprites": {
-      "slot": "minecraft:container/slot",
-      "slot_list": "minecraft:container/slot",
-      "button": "minecraft:widget/button",
-      "button_hover": "minecraft:widget/button_highlighted",
-      "button_disabled": "minecraft:widget/button_disabled",
-      "search": "minecraft:widget/text_field",
-      "search_focused": "minecraft:widget/text_field_highlighted",
-      "text_field": "minecraft:widget/text_field",
-      "text_field_focused": "minecraft:widget/text_field_highlighted",
-      "scroller": "minecraft:container/villager/scroller",
-      "scroller_disabled": "minecraft:container/villager/scroller_disabled",
-      "panel": "minecraft:popup/background"
-    }
-  },
   "background": {
     "texture": "tradescope:textures/gui/styles/ashen/background.png",
     "editor": "tradescope:textures/gui/styles/ashen/editor.png",
     "hotbar": "tradescope:textures/gui/styles/ashen/hotbar.png",
     "editor_hotbar": "tradescope:textures/gui/styles/ashen/editor_hotbar.png",
+    "editor_match": "tradescope:textures/gui/styles/ashen/editor_match.png",
+    "editor_match_hotbar": "tradescope:textures/gui/styles/ashen/editor_match_hotbar.png",
     "players": "tradescope:textures/gui/styles/ashen/players.png",
     "stall_empty": "tradescope:textures/gui/styles/ashen/stall_empty.png",
     "stall_empty_hotbar": "tradescope:textures/gui/styles/ashen/stall_empty_hotbar.png",
@@ -44,6 +29,8 @@
     "button_disabled": "tradescope:style/ashen/button_disabled",
     "search": "tradescope:style/ashen/search",
     "search_focused": "tradescope:style/ashen/search_focused",
+    "text_field": "tradescope:style/ashen/text_field",
+    "text_field_focused": "tradescope:style/ashen/text_field_focused",
     "scroller": "tradescope:style/ashen/scroller",
     "scroller_disabled": "tradescope:style/ashen/scroller_disabled",
     "experience_background": "tradescope:style/ashen/experience_background",
@@ -58,7 +45,8 @@
     "icon_next": "tradescope:icon/next",
     "icon_plus": "tradescope:icon/plus",
     "icon_minus": "tradescope:icon/minus",
-    "panel": "tradescope:style/ashen/panel"
+    "panel": "tradescope:style/ashen/panel",
+    "dropdown": "tradescope:style/ashen/dropdown"
   },
   "colors": {
     "text": "#EDEBE4",
@@ -67,6 +55,7 @@
     "price_worse": "#FFA08F",
     "price_old": "#B4B3AC",
     "stock": "#C6C4BB",
+    "condition": "#FFE08A",
     "row_pointed": "#575430",
     "value_frame": "#FFE15A",
     "value_back": "#C8142814",

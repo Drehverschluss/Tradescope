@@ -60,6 +60,14 @@ public final class ItemPicker {
         return new Pick(TradeReason.OK, uses);
     }
 
+    /** Only what has to be given besides the pieces the player has chosen, the draft stays as it is. */
+    public static Pick second(Currency currency, OfferTerms terms, int bundles, InventoryDraft left) {
+        List<SlotUse> uses = new ArrayList<>();
+        Search search = new Search(currency, terms, false, terms.offer().getItemCostB().orElseThrow(), left, new int[left.size()], null, false);
+        long needed = (long) terms.itemsB() * bundles;
+        return search.take(needed, uses) ? new Pick(TradeReason.OK, uses) : new Pick(search.whyNot(needed), List.of());
+    }
+
     /** Items for one cost. */
     private record Search(Currency currency, OfferTerms terms, boolean first, ItemCost cost, InventoryDraft left, int[] planned, @Nullable Clicked clicked, boolean hotbarUsed) {
         private int free(int slot) {

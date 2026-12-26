@@ -7,6 +7,8 @@
     "editor": "tradescope:textures/gui/styles/hudscope/editor.png",
     "hotbar": "tradescope:textures/gui/styles/hudscope/hotbar.png",
     "editor_hotbar": "tradescope:textures/gui/styles/hudscope/editor_hotbar.png",
+    "editor_match": "tradescope:textures/gui/styles/hudscope/editor_match.png",
+    "editor_match_hotbar": "tradescope:textures/gui/styles/hudscope/editor_match_hotbar.png",
     "players": "tradescope:textures/gui/styles/hudscope/players.png",
     "stall_empty": "tradescope:textures/gui/styles/hudscope/stall_empty.png",
     "stall_empty_hotbar": "tradescope:textures/gui/styles/hudscope/stall_empty_hotbar.png",
@@ -48,7 +50,8 @@
     "icon_next": "tradescope:icon/next",
     "icon_plus": "tradescope:icon/plus",
     "icon_minus": "tradescope:icon/minus",
-    "panel": "tradescope:style/hudscope/panel"
+    "panel": "tradescope:style/hudscope/panel",
+    "dropdown": "tradescope:style/hudscope/dropdown"
   },
   "colors": {
     "text": "#F0DCCB",
@@ -57,6 +60,7 @@
     "price_worse": "#FF705C",
     "price_old": "#9A857D",
     "stock": "#AE978C",
+    "condition": "#FFCE5A",
     "row_pointed": "#4E3522",
     "value_frame": "#FFE15A",
     "value_back": "#C8142814",

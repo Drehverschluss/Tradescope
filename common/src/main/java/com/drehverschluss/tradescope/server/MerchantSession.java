@@ -34,6 +34,7 @@ public final class MerchantSession {
     private final BlockEntity home;
     /** What the client knows about the worth of its items here. */
     private final FoundWatch found = new FoundWatch();
+    private final WantedWatch wanted = new WantedWatch();
     private int revision;
     private Set<PriceReason> priceReasons;
 
@@ -57,13 +58,14 @@ public final class MerchantSession {
     /** At the end of every tick, so the slots are on their way already. */
     public static void tick(MinecraftServer server) {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (player.containerMenu instanceof MerchantMenu menu && SESSIONS.get(menu) instanceof MerchantSession session) session.found.update(player, menu);
+            if (player.containerMenu instanceof MerchantMenu menu && SESSIONS.get(menu) instanceof MerchantSession session) session.showItems(player, menu);
         }
     }
 
-    /** Tells the client at once what its items are worth here. */
-    public void showFound(ServerPlayer player, MerchantMenu menu) {
+    /** Tells the client what its items are worth here and which of them the merchant wants. */
+    public void showItems(ServerPlayer player, MerchantMenu menu) {
         found.update(player, menu);
+        wanted.update(player, menu);
     }
 
     /** Forgets the menu. True if anything was carried out in it. */

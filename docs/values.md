@@ -117,7 +117,7 @@ By default it asks about everything from "Legendary" on, mythic items of Apotheo
 | `ask_first_level` | The level of RarityCore from which on the window asks: 5 (legendary) by default, 6 is mythical, 7 is unique, 0 turns it off. If Apotheosis gave the item a rarity, RarityCore only shows that one, but here the higher one of both levels counts: a unique weapon or a netherite sword still asks when it is epic or less, an epic diamond sword does not. |
 | `ask_first` | Data components, it is enough if the item has one of them. |
 | `ask_first_values` | Single values of a data component: the component, then a list of its values. By default this is `"apotheosis:rarity": ["apotheosis:mythic"]`. |
-| `ask_first_items`, `ask_never_items` | Conditions for items in the format of the game, the same as in advancements and loot tables ("item predicates"). |
+| `ask_first_items`, `ask_never_items` | Items and what they have to have, written the same way as in [trader files](trader-files.md). |
 
 ### With item tags
 
@@ -142,15 +142,14 @@ The first one asks about epic jewelry but not about epic swords, the second one 
 ```json
 {
   "ask_first_items": [
-    { "items": "#tradescope:found/jewelry", "components": { "apotheosis:rarity": "apotheosis:epic" } },
-    { "predicates": { "minecraft:custom_data": { "dd.rsf": 5 } } }
+    { "match": "#tradescope:found/jewelry", "with": { "rarity": "epic" } },
+    { "match": "*", "with": { "power_level": 5 } }
   ]
 }
 ```
 
-- An entry has `items`, `count`, `components` and `predicates`, and everything in it has to fit.
-- `components` compares the whole component, `minecraft:custom_data` in `predicates` only looks at the keys you write down.
-- A whole number in `minecraft:custom_data` fits an int, which is what mods usually write. For other kinds of numbers write the data as text: `"minecraft:custom_data": "{some_key: 5L}"`.
+- All properties and conditions are in [properties.md](properties.md). `match` is an item, an item tag with a `#`, a list of them or `"*"` for every item. `with` is what each item has to have, and everything in it has to fit. Without `with` every item of `match` counts.
+- `"*"` needs at least one condition.
 - An entry with something from a mod that is not there is left out without a message.
 
 ## What players see

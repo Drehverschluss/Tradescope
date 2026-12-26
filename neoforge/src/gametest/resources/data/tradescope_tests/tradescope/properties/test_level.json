@@ -1,0 +1,1 @@
+{ "component": "minecraft:custom_data", "path": ["some.mod", "a.level"], "name": "Test Level" }

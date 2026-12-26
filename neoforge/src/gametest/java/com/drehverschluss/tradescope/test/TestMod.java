@@ -22,6 +22,8 @@ import org.slf4j.LoggerFactory;
 public final class TestMod {
     static final String ID = "tradescope_tests";
     public static final Logger LOG = LoggerFactory.getLogger("Tradescope Tests");
+    /** Trades for everything with certain properties, over all random sequences. */
+    static int matched;
 
     /** Plays another mod that does something on every booked bundle. */
     static Consumer<TradeWithVillagerEvent> onTrade = event -> {};

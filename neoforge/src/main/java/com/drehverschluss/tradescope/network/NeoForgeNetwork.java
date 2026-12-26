@@ -60,6 +60,8 @@ public final class NeoForgeNetwork {
         toClient(registrar, SomebodyWaits.TYPE, SomebodyWaits.STREAM_CODEC);
         toClient(registrar, LockedSlots.TYPE, LockedSlots.STREAM_CODEC);
         toClient(registrar, FoundValues.TYPE, FoundValues.STREAM_CODEC);
+        toClient(registrar, com.drehverschluss.tradescope.network.WantedItems.TYPE, com.drehverschluss.tradescope.network.WantedItems.STREAM_CODEC);
+        toClient(registrar, com.drehverschluss.tradescope.network.PropertyList.TYPE, com.drehverschluss.tradescope.network.PropertyList.STREAM_CODEC);
         // market stalls
         toServer(registrar, StallTurn.TYPE, StallTurn.STREAM_CODEC.cast(), StallTurn::receive);
         toServer(registrar, StallTrade.TYPE, StallTrade.STREAM_CODEC, StallNetwork::onTrade);

@@ -16,6 +16,9 @@ final class SearchBox extends EditBox {
 
     private final Font font;
     private boolean nothingFound;
+    /** A list that has just been opened can be typed in at once: then the hint stands behind the cursor. */
+    boolean hintWhileFocused;
+    private static final int CURSOR_WIDTH = 7;
     Supplier<Style> style = Styles::active;
 
     SearchBox(Font font, int x, int y, int width, int height, SearchBox before) {
@@ -47,8 +50,8 @@ final class SearchBox extends EditBox {
         graphics.pose().pushPose();
         graphics.pose().translate(PADDING_X, PADDING_Y, 0);
         super.renderWidget(graphics, mouseX, mouseY, partialTick);
-        if (getValue().isEmpty() && !isFocused()) {
-            graphics.drawString(font, font.plainSubstrByWidth(getMessage().getString(), getInnerWidth()), getX(), getY(), style.color(StyleColor.SEARCH_HINT), false);
+        if (getValue().isEmpty() && (!isFocused() || hintWhileFocused)) {
+            graphics.drawString(font, font.plainSubstrByWidth(getMessage().getString(), getInnerWidth() - CURSOR_WIDTH), getX() + (isFocused() ? CURSOR_WIDTH : 0), getY(), style.color(StyleColor.SEARCH_HINT), false);
         }
         graphics.pose().popPose();
     }

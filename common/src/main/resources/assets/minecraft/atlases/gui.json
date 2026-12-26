@@ -1,0 +1,64 @@
+{
+  "sources": [
+    {
+      "type": "tradescope:from_game",
+      "resource": "minecraft:gui/sprites/container/slot",
+      "sprite": "tradescope:game/container/slot"
+    },
+    {
+      "type": "tradescope:from_game",
+      "resource": "minecraft:gui/sprites/widget/button",
+      "sprite": "tradescope:game/widget/button"
+    },
+    {
+      "type": "tradescope:from_game",
+      "resource": "minecraft:gui/sprites/widget/button_highlighted",
+      "sprite": "tradescope:game/widget/button_highlighted"
+    },
+    {
+      "type": "tradescope:from_game",
+      "resource": "minecraft:gui/sprites/widget/button_disabled",
+      "sprite": "tradescope:game/widget/button_disabled"
+    },
+    {
+      "type": "tradescope:from_game",
+      "resource": "minecraft:gui/sprites/widget/text_field",
+      "sprite": "tradescope:game/widget/text_field"
+    },
+    {
+      "type": "tradescope:from_game",
+      "resource": "minecraft:gui/sprites/widget/text_field_highlighted",
+      "sprite": "tradescope:game/widget/text_field_highlighted"
+    },
+    {
+      "type": "tradescope:from_game",
+      "resource": "minecraft:gui/sprites/container/villager/scroller",
+      "sprite": "tradescope:game/container/villager/scroller"
+    },
+    {
+      "type": "tradescope:from_game",
+      "resource": "minecraft:gui/sprites/container/villager/scroller_disabled",
+      "sprite": "tradescope:game/container/villager/scroller_disabled"
+    },
+    {
+      "type": "tradescope:from_game",
+      "resource": "minecraft:gui/sprites/container/villager/experience_bar_background",
+      "sprite": "tradescope:game/container/villager/experience_bar_background"
+    },
+    {
+      "type": "tradescope:from_game",
+      "resource": "minecraft:gui/sprites/container/villager/experience_bar_current",
+      "sprite": "tradescope:game/container/villager/experience_bar_current"
+    },
+    {
+      "type": "tradescope:from_game",
+      "resource": "minecraft:gui/sprites/container/villager/experience_bar_result",
+      "sprite": "tradescope:game/container/villager/experience_bar_result"
+    },
+    {
+      "type": "tradescope:from_game",
+      "resource": "minecraft:gui/sprites/popup/background",
+      "sprite": "tradescope:game/popup/background"
+    }
+  ]
+}

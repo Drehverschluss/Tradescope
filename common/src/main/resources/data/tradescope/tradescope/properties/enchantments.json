@@ -1,0 +1,15 @@
+{
+  "component": [
+    "minecraft:enchantments",
+    "minecraft:stored_enchantments"
+  ],
+  "path": [
+    "levels"
+  ],
+  "list": "minecraft:enchantment",
+  "text": "enchantment.%n.%p",
+  "name": "tradescope.property.enchantments",
+  "several": true,
+  "order": 40,
+  "stall_level": 2
+}

@@ -77,6 +77,7 @@ public record OfferTerms(MerchantOffer offer, Kind kind, int bundle, int itemsA,
 
     /** Does the offer take this item for its first (or second) cost? The offer decides itself, some mods have their own rules. */
     public boolean accepts(boolean first, ItemStack stack) {
+        if (offer instanceof WantedOffer wanted) return first ? wanted.fits(stack) : wanted.getItemCostB().filter(cost -> cost.test(stack)).isPresent();
         ItemStack costA = offer.getCostA(), costB = offer.getCostB().copy();
         return first ? offer.satisfiedBy(stack.copyWithCount(costA.getCount()), costB) : offer.satisfiedBy(costA, stack.copyWithCount(costB.getCount()));
     }

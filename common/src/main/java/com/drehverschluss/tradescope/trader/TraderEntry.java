@@ -1,6 +1,9 @@
 package com.drehverschluss.tradescope.trader;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.trade.WantedIcon;
+import com.drehverschluss.tradescope.wanted.Wanted;
+import com.drehverschluss.tradescope.wanted.WantedOffers;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,10 +42,16 @@ import net.minecraft.world.item.trading.MerchantOffer;
  * @param tooltip      more such lines
  * @param requires     advancement a player needs
  * @param requiresText own reason why it is locked
+ * @param icon         the picture of something that is wanted because of its properties
  * @param raw          the entry as it was written
  */
 public record TraderEntry(String id, boolean buys, Goods goods, int count, @Nullable Integer price, List<ItemCost> extra, @Nullable Integer limit, @Nullable Integer xp,
-                          @Nullable Float priceMultiplier, int weight, VillagerKinds kinds, @Nullable String name, List<String> tooltip, @Nullable ResourceLocation requires, @Nullable String requiresText, JsonObject raw) {
+                          @Nullable Float priceMultiplier, int weight, VillagerKinds kinds, @Nullable String name, List<String> tooltip, @Nullable ResourceLocation requires, @Nullable String requiresText, Icon icon, JsonObject raw) {
+    /** @param item empty: one of those that are wanted, @param style null: the usual one */
+    public record Icon(ItemStack item, @Nullable WantedIcon.Style style) {
+        static final Icon USUAL = new Icon(ItemStack.EMPTY, null);
+    }
+
     /** More items of a tag are not bought, the list of the trader would become endless. */
     public static final int MAX_TAG_ITEMS = 16;
 
@@ -52,6 +61,8 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
         record Tag(TagKey<Item> tag, DataComponentPatch data) implements Goods {}
         /** An offer the game or a mod makes, with everything random about it. */
         record Original(String key) implements Goods {}
+        /** Wanted: everything with certain properties, all of it in one offer. */
+        record Matching(Wanted wanted) implements Goods {}
     }
 
     OfferMark mark() {
@@ -87,17 +98,19 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
                 }
                 if (offer != null) offers.add(changed(offer, 0, offer.getDemand()));
             }
+            case Goods.Matching matching -> offers.add(offer(matching, 0));
         }
         for (MerchantOffer offer : offers) OfferMark.set(offer, mark());
         return offers;
     }
 
-    /** Every offer that can come out of this entry, not only the one that is drawn. Not for {@link Goods.Original}. */
+    /** Every offer that can come out of this entry, not only the one that is drawn. Not for {@link Goods.Original} and not for {@link Goods.Matching}: that is no single item. */
     List<MerchantOffer> possible() {
         return switch (goods) {
             case Goods.Single single -> List.of(offer(single.item(), single.data(), 0, 0));
             case Goods.Tag tag -> items(tag.tag(), count).stream().limit(buys ? MAX_TAG_ITEMS : Long.MAX_VALUE).map(item -> offer(item, tag.data(), 0, 0)).toList();
             case Goods.Original original -> List.of();
+            case Goods.Matching matching -> List.of();
         };
     }
 
@@ -114,6 +127,11 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
         costs.addAll(extra);
         return new MerchantOffer(costs.getFirst(), costs.size() > 1 ? Optional.of(costs.get(1)) : Optional.empty(), buys ? new ItemStack(Items.EMERALD, price) : goods,
             uses, limit, xp, priceMultiplier, demand);
+    }
+
+    /** Nobody but Tradescope can use it. */
+    private MerchantOffer offer(Goods.Matching matching, int uses) {
+        return WantedOffers.create(new WantedOffers.Data(id, requires != null, matching.wanted().text(), limit), count, extra.stream().findFirst(), new ItemStack(Items.EMERALD, price), uses, xp);
     }
 
     /** An original offer with the values this entry sets itself. */
@@ -136,7 +154,7 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
      * An offer that was rolled from this entry earlier, with the price and the limit the entry has now. The used stock, the demand
      * and the share of a discount stay.
      *
-     * @return null if nothing changes, also if the entry is about another item now: new goods only come with the next roll
+     * @return null if nothing changes, also if the entry is about another item now: new goods only come with the next roll. Other conditions count at once.
      */
     @Nullable
     MerchantOffer renewed(MerchantOffer old, Merchant merchant) {
@@ -147,6 +165,7 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
                 || !buys && same(old, old.getResult().getItemHolder(), tag.data()) && old.getResult().is(tag.tag()) ->
                 offer(buys ? old.getItemCostA().item() : old.getResult().getItemHolder(), tag.data(), old.getUses(), demand);
             case Goods.Original original when buys == old.getResult().is(Items.EMERALD) -> changed(old, old.getUses(), demand);
+            case Goods.Matching matching when WantedOffers.data(old) != null -> offer(matching, old.getUses());
             default -> old;
         };
         if (now == old || sameTerms(now, old)) {

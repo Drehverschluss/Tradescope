@@ -5,6 +5,7 @@ import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
 import com.drehverschluss.tradescope.server.Boxes;
+import com.drehverschluss.tradescope.trade.WantedIcon;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -189,6 +190,30 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
         graphics.pose().pushPose();
         graphics.pose().translate(0, 0, 300); // like the number of the game
         graphics.drawString(font, number, x + 17 - font.width(number), y + 9, 0xFFFFFFFF);
+        graphics.pose().popPose();
+    }
+
+    /** The picture of an offer for everything with certain properties, with the number of pieces it asks for. */
+    void icon(GuiGraphics graphics, WantedIcon icon, int count, int x, int y) {
+        ItemStack stack = icon.now();
+        if (stack.isEmpty()) return;
+        if (!icon.isVeiled()) {
+            item(graphics, stack, count, null, x, y);
+            return;
+        }
+        Veil.draw(graphics, stack, x, y);
+        if (count == 1) return;
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 320);
+        graphics.drawString(font, "" + count, x + 17 - font.width("" + count), y + 9, 0xFFFFFFFF);
+        graphics.pose().popPose();
+    }
+
+    /** Around an item that fits, everything else is {@link #dim}. */
+    static void frame(GuiGraphics graphics, Style style, int x, int y) {
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 350);
+        graphics.renderOutline(x - 1, y - 1, 18, 18, style.color(StyleColor.VALUE_FRAME));
         graphics.pose().popPose();
     }
 

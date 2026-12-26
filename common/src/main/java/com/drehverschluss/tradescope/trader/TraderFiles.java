@@ -162,7 +162,7 @@ public final class TraderFiles {
     // ---------------------------------------------------------------- messages
 
     private static void log(Report report) {
-        report.skipped().forEach((mod, files) -> Constants.LOG.info("Mod {} is not there, its entries are skipped in {}", mod, String.join(", ", files)));
+        report.skipped().forEach((mod, files) -> Constants.LOG.info("{} is not there, entries with it are skipped in {}", mod, String.join(", ", files)));
         report.problems().forEach(problem -> Constants.LOG.warn("Trader file {}", problem));
         if (!report.isEmpty()) Constants.LOG.info("Trader files: {} in use with {} entries, {} problems", report.files(), report.entries(), report.problems().size());
     }

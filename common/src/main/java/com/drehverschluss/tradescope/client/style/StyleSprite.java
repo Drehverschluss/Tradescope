@@ -1,31 +1,34 @@
 package com.drehverschluss.tradescope.client.style;
 
+import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.client.stall.GamePicture;
 import java.util.EnumMap;
 import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 
 /**
  * The parts of the trade window that are sprites (files below {@code textures/gui/sprites}), with their key in a style file
- * and the sprite of the vanilla style. What the game has is loaded from the game, so it also follows resource packs.
+ * and the sprite of the vanilla style. What starts with {@code tradescope:game/} is the picture of the game itself, never the one of a resource pack, see
+ * {@code assets/minecraft/atlases/gui.json}: every style looks the same with every pack.
  */
 public enum StyleSprite {
     /** The places of the table and the inventory. A style whose background already shows them says "none". */
-    SLOT("container/slot"),
+    SLOT("tradescope:game/container/slot"),
     /** The place of an item in the list on the left; without it the list uses "slot". */
-    SLOT_LIST("container/slot"),
-    BUTTON("widget/button"),
-    BUTTON_HOVER("widget/button_highlighted"),
-    BUTTON_DISABLED("widget/button_disabled"),
-    SEARCH("widget/text_field"),
-    SEARCH_FOCUSED("widget/text_field_highlighted"),
+    SLOT_LIST("tradescope:game/container/slot"),
+    BUTTON("tradescope:game/widget/button"),
+    BUTTON_HOVER("tradescope:game/widget/button_highlighted"),
+    BUTTON_DISABLED("tradescope:game/widget/button_disabled"),
+    SEARCH("tradescope:game/widget/text_field"),
+    SEARCH_FOCUSED("tradescope:game/widget/text_field_highlighted"),
     /** The larger fields for the text above a market stall, 100 x 16 pixels; without them those of the search are used. */
-    TEXT_FIELD("widget/text_field"),
-    TEXT_FIELD_FOCUSED("widget/text_field_highlighted"),
-    SCROLLER("container/villager/scroller"),
-    SCROLLER_DISABLED("container/villager/scroller_disabled"),
-    EXPERIENCE_BACKGROUND("container/villager/experience_bar_background"),
-    EXPERIENCE("container/villager/experience_bar_current"),
-    EXPERIENCE_GAIN("container/villager/experience_bar_result"),
+    TEXT_FIELD("tradescope:game/widget/text_field"),
+    TEXT_FIELD_FOCUSED("tradescope:game/widget/text_field_highlighted"),
+    SCROLLER("tradescope:game/container/villager/scroller"),
+    SCROLLER_DISABLED("tradescope:game/container/villager/scroller_disabled"),
+    EXPERIENCE_BACKGROUND("tradescope:game/container/villager/experience_bar_background"),
+    EXPERIENCE("tradescope:game/container/villager/experience_bar_current"),
+    EXPERIENCE_GAIN("tradescope:game/container/villager/experience_bar_result"),
     /** Icons are white, the style colors "icon" and "icon_disabled" tint them. */
     ICON_REROLL("tradescope:icon/reroll"),
     ICON_CLEAR("tradescope:icon/clear"),
@@ -41,7 +44,12 @@ public enum StyleSprite {
     ICON_PLUS("tradescope:icon/plus"),
     ICON_MINUS("tradescope:icon/minus"),
     /** Behind a question of the editor. It lies over the window, its text has the color "field_text". */
-    PANEL("popup/background");
+    PANEL("tradescope:game/popup/background"),
+    /** Behind a list that opens out of a field. A style without it uses its "panel". */
+    DROPDOWN("tradescope:game/widget/text_field");
+
+    private static final String GAME = "game/";
+    private static final java.util.Set<ResourceLocation> REPORTED = new java.util.HashSet<>();
 
     private final ResourceLocation vanilla;
 
@@ -53,11 +61,26 @@ public enum StyleSprite {
         return name().toLowerCase(java.util.Locale.ROOT);
     }
 
+    /** One of the pictures the vanilla style takes from the game. No file of this name exists. */
+    static boolean isFromGame(ResourceLocation sprite) {
+        return sprite.getPath().startsWith(GAME) && java.util.Arrays.stream(values()).anyMatch(one -> one.vanilla.equals(sprite));
+    }
+
+    /** If an update of the game has taken the picture away, whatever has its old name now is better than nothing. */
+    private static ResourceLocation existing(ResourceLocation sprite) {
+        if (!isFromGame(sprite)) return sprite;
+        ResourceLocation usual = ResourceLocation.withDefaultNamespace(sprite.getPath().substring(GAME.length()));
+        if (GamePicture.isThere(usual.withPrefix("gui/sprites/"))) return sprite;
+        if (REPORTED.add(sprite)) Constants.LOG.warn("The game has no picture {} any more, the one of the resource packs is used", usual);
+        return usual;
+    }
+
     private StyleSprite similar() {
         return switch (this) {
             case SLOT_LIST -> SLOT;
             case TEXT_FIELD -> SEARCH;
             case TEXT_FIELD_FOCUSED -> SEARCH_FOCUSED;
+            case DROPDOWN -> PANEL;
             default -> this;
         };
     }
@@ -71,8 +94,8 @@ public enum StyleSprite {
         Map<StyleSprite, ResourceLocation> all = new EnumMap<>(StyleSprite.class);
         for (StyleSprite sprite : values()) {
             StyleSprite from = sprites.containsKey(sprite) ? sprite : sprite.similar();
-            ResourceLocation location = sprites.containsKey(from) ? sprites.get(from) : from.vanilla;
-            if (location != null) all.put(sprite, location);
+            ResourceLocation location = sprites.containsKey(from) ? sprites.get(from) : sprite.vanilla;
+            if (location != null) all.put(sprite, existing(location));
         }
         return all;
     }
