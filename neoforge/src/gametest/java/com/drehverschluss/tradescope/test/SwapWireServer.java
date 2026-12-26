@@ -55,8 +55,45 @@ final class SwapWireServer {
         b.teleportTo(a.serverLevel(), 0.5, -60, 2.5, 180, 0);
     }
 
+    private static final java.util.Map<String, net.minecraft.world.entity.npc.Villager> SMITHS = new java.util.HashMap<>();
+
+    /** Both have other things, and both deal with a weaponsmith at the same time. */
+    private static void foundItems() {
+        SCRIPT.act("found items", () -> {
+            place();
+            FoundTests.on(server, "{'values': {'minecraft:mace': 1.5, 'minecraft:trident': 7, 'minecraft:iron_sword': 1.25, 'minecraft:diamond_axe': 0.8}}");
+            for (String name : List.of("Dev1", "Dev2")) {
+                ServerPlayer player = player(name);
+                boolean first = name.equals("Dev1");
+                player.getInventory().clearContent();
+                player.getInventory().setItem(9, new ItemStack(first ? Items.MACE : Items.TRIDENT));
+                player.getInventory().setItem(10, new ItemStack(first ? Items.IRON_SWORD : Items.DIAMOND_AXE));
+                player.getInventory().setItem(first ? 20 : 30, new ItemStack(first ? Items.MACE : Items.TRIDENT));
+                player.getInventory().setItem(11, new ItemStack(Items.WHEAT, 20));
+                var smith = net.minecraft.world.entity.EntityType.VILLAGER.create(player.serverLevel());
+                smith.setVillagerData(smith.getVillagerData().setProfession(net.minecraft.world.entity.npc.VillagerProfession.WEAPONSMITH));
+                smith.setOffers(Deals.all());
+                smith.setNoAi(true);
+                smith.moveTo(player.getX() + 2, player.getY(), player.getZ());
+                player.serverLevel().addFreshEntity(smith);
+                SMITHS.put(name, smith);
+            }
+        });
+        SCRIPT.pause(40);
+        SCRIPT.act("open", () -> { SMITHS.forEach((name, smith) -> player(name).interactOn(smith, net.minecraft.world.InteractionHand.MAIN_HAND)); Wire.write("found", ""); });
+        for (String when : List.of("found_", "found_after_")) for (String name : List.of("Dev1", "Dev2")) {
+            SCRIPT.step(name + " knows its values", 90_000, () -> {}, () -> Wire.has(when + name));
+            SCRIPT.act("same", () -> SCRIPT.same(name + ", " + when + "knows only what its own items are worth", Wire.read(when + name), when.equals("found_") ? (name.equals("Dev1") ? "[9=3/2 minecraft:mace, 10=9/10 minecraft:iron_sword, 20=3/2 minecraft:mace]" : "[9=7 minecraft:trident, 10=4/5 minecraft:diamond_axe, 30=7 minecraft:trident]")
+                : (name.equals("Dev1") ? "[10=9/10 minecraft:iron_sword, 20=3/2 minecraft:mace]" : "[10=4/5 minecraft:diamond_axe, 30=7 minecraft:trident]") + " " + WireServer.inventory(player(name))));
+        }
+        SCRIPT.act("paid", () -> SCRIPT.same("paid to both", player("Dev1").getInventory().countItem(Items.EMERALD) + " " + player("Dev2").getInventory().countItem(Items.EMERALD), "1 7"));
+        SCRIPT.act("off", () -> { for (String name : SMITHS.keySet()) player(name).closeContainer(); SMITHS.values().forEach(net.minecraft.world.entity.Entity::discard); FoundTests.off(); });
+        SCRIPT.pause(20);
+    }
+
     private static void script() {
         SCRIPT.step("two clients", 240_000, () -> {}, SwapWireServer::both);
+        foundItems();
         SCRIPT.act("items", () -> {
             place();
             for (ServerPlayer player : List.of(player("Dev1"), player("Dev2"))) player.getInventory().clearContent();

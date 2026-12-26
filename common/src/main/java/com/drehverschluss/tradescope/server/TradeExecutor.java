@@ -2,17 +2,23 @@ package com.drehverschluss.tradescope.server;
 
 import com.drehverschluss.tradescope.network.TradeRequest;
 import com.drehverschluss.tradescope.trade.Currency;
+import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trade.SlotUse;
 import com.drehverschluss.tradescope.trade.TradeLine;
 import com.drehverschluss.tradescope.trade.TradePlan;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import com.drehverschluss.tradescope.trader.OfferLocks;
+import com.drehverschluss.tradescope.trader.Traders;
+import com.drehverschluss.tradescope.value.FoundItems;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.trading.Merchant;
 import net.minecraft.world.item.trading.MerchantOffers;
 
@@ -36,10 +42,20 @@ public final class TradeExecutor {
                 if (known && !use.matches(inventory.items.get(use.slot()), player.registryAccess())) return TradeReason.ITEMS_MOVED;
             }
         }
+        List<TradePlan.Found> found = new ArrayList<>();
+        for (SlotUse use : request.found()) {
+            if (use.slot() < 0 || use.slot() >= inventory.items.size()) return TradeReason.INVALID_REQUEST;
+            ItemStack stack = inventory.items.get(use.slot());
+            if (!use.matches(stack, player.registryAccess())) return TradeReason.ITEMS_MOVED;
+            Fraction value = FoundItems.value(Traders.idOf(menu.trader), stack);
+            if (value == null) return TradeReason.FOUND_NOT_BOUGHT;
+            found.add(new TradePlan.Found(use, value));
+        }
 
-        TradePlan plan = TradePlan.create(Currency.current(), offers, locked(menu.trader, offers), inventory.items, request.lines());
+        TradePlan plan = TradePlan.create(Currency.current(), offers, locked(menu.trader, offers), inventory.items, request.lines(), found);
         if (!plan.reason().ok()) return plan.reason();
 
+        // Found items are no offer: nothing is booked for them, neither side gets experience and no other mod adds anything.
         // The inventory is complete before the first booking: listeners of other mods may add items or change the offers.
         MerchantSession.of(player, menu).advance();
         plan.slots().writeTo(inventory);

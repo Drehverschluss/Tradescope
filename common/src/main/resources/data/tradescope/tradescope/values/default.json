@@ -1,0 +1,29 @@
+{
+  "values": {
+    "#minecraft:planks": 0.06
+  },
+  "buyers": {
+    "minecraft:weaponsmith": ["#tradescope:found/weapons"],
+    "minecraft:armorer": ["#tradescope:found/armor"],
+    "minecraft:toolsmith": ["#tradescope:found/tools"],
+    "minecraft:fletcher": ["#tradescope:found/ranged"],
+    "minecraft:cleric": ["#tradescope:found/jewelry"]
+  },
+  "surcharges": {
+    "apotheosis:rarity": {
+      "apotheosis:common": 1,
+      "apotheosis:uncommon": 2,
+      "apotheosis:rare": 5,
+      "apotheosis:epic": 10,
+      "apotheosis:mythic": 20
+    }
+  },
+  "ask_first_values": {
+    "apotheosis:rarity": ["apotheosis:mythic"]
+  },
+  "from_merchants": ["apotheosis:from_trader"],
+  "raritycore_levels": { "4": 1, "5": 4, "6": 6, "7": 20 },
+  "raritycore_levels_with_recipe": { "7": 10 },
+  "ask_first": ["spell_engine:equipment_set"],
+  "gems": ["apotheosis:socketed_gems"]
+}

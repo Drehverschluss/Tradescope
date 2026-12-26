@@ -20,6 +20,13 @@ NeoForge 1.21.1 · client & server
 - If somebody else is trading with a merchant, a click tells you who it is, and the other player sees that you are waiting.
 - Three styles: Vanilla, Hudscope and Ashen. Choose one in the settings with a preview, or go back to the window of the game. As long as you have not chosen one, it follows Gearscope if you use that mod, otherwise the Ashen style is used by itself with the Ashen resource pack. Resource packs can add their own styles.
 
+**Selling what you find** (off by default)
+
+- Weaponsmiths, armorers, toolsmiths, fletchers and clerics buy the gear you find: weapons, armor, tools, bows, jewelry and relics. What they pay depends on the material, the rarity and the durability.
+- A row "Found items" in the trade window shows what each item in your inventory is worth. Only the merchant tells you, so you will not see it anywhere else.
+- Pay for goods with what you have found, the rest comes in emeralds.
+- Nothing is sold by mistake: found items only go on the table when you click them, the window warns you if there is still a gem in one, and mythical and unique items, also mythic ones of Apotheosis, and parts of a set need a second click.
+
 **Trading with other players**
 
 - Sneak and right-click another player to ask for a trade. You see each other's inventory, talk in the window and swap everything in one step. You can hide your inventory in the settings.
@@ -59,6 +66,8 @@ NeoForge 1.21.1 · client & server
 
 **For modpacks and servers**
 
+- Let merchants buy found items with one setting: `preset = "rpg"` or `buyFoundItems` in the server settings. Tradescope works out the values itself from merchants, recipes and stats, so nobody can buy something and sell it for more. Change every value, surcharge and buyer with a small file. See [docs/values.md](docs/values.md).
+- `/tradescope values show` tells you what the item in your hand is worth and why. `/tradescope check` finds goods in your pack that cost less at one merchant than another one pays.
 - Edit merchants in the game: in creative mode a pencil in the trade window opens the editor. It shows the whole list a kind of merchant draws its offers from, not only what this one has right now. Change goods, prices, stock and chances, press Save, and it counts for this kind of merchant in all your worlds, for example for all farmers. Merchants that are there already keep the goods they have. A changed price, count or stock reaches them too, but only in offers they have rolled from your saved list. The last 10 versions are kept as a backup, and servers can allow the editor only for operators.
 - Merchants without levels, like the wandering trader and the goblins of Goblin Traders, draw their offers from pools. Add your own pools with a click, each with its own name, goods and chance.
 - Trader files: one small JSON file for each trader, in `config/tradescope/traders` or in a data pack, with random goods, item tags, goods only for villagers of some biomes and goods that need an advancement. Without files every merchant keeps the normal offers. See [docs/trader-files.md](docs/trader-files.md).
@@ -67,6 +76,8 @@ NeoForge 1.21.1 · client & server
 
 **Mod compatibility** (all optional)
 
+- Apotheosis and RarityCore: rarities make found items worth more, and rare gear without a recipe has a value too.
+- Statscope: the value of a found item stands in the footer of its tooltip.
 - JEI, REI and EMI: the keys for recipes and uses work in the trade window. Drag items from the list into the merchant editor and into your own stall.
 - More Villagers and Goblin Traders: the trade window, trader files and the editor work with their merchants.
 - Villager API: offers changed by its packs stay as they are, and the editor and exported files take them over. If something cannot be taken over, the editor tells you before you save.

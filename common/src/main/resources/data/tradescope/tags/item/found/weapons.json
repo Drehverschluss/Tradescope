@@ -1,0 +1,29 @@
+{
+  "values": [
+    "#minecraft:swords",
+    "#minecraft:axes",
+    "minecraft:mace",
+    "minecraft:trident",
+    { "id": "#c:tools/melee_weapon", "required": false },
+    { "id": "#c:tools/spear", "required": false },
+    { "id": "#c:tools/mace", "required": false },
+    { "id": "#rpg_series:archetype/melee_damage_weapon", "required": false },
+    { "id": "#rpg_series:archetype/magic_damage_weapon", "required": false },
+    { "id": "#rpg_series:archetype/healing_weapon", "required": false },
+    { "id": "#rpg_series:weapon_type/sword", "required": false },
+    { "id": "#rpg_series:weapon_type/claymore", "required": false },
+    { "id": "#rpg_series:weapon_type/dagger", "required": false },
+    { "id": "#rpg_series:weapon_type/double_axe", "required": false },
+    { "id": "#rpg_series:weapon_type/glaive", "required": false },
+    { "id": "#rpg_series:weapon_type/hammer", "required": false },
+    { "id": "#rpg_series:weapon_type/mace", "required": false },
+    { "id": "#rpg_series:weapon_type/sickle", "required": false },
+    { "id": "#rpg_series:weapon_type/spear", "required": false },
+    { "id": "#rpg_series:weapon_type/damage_staff", "required": false },
+    { "id": "#rpg_series:weapon_type/damage_wand", "required": false },
+    { "id": "#rpg_series:weapon_type/healing_staff", "required": false },
+    { "id": "#rpg_series:weapon_type/healing_wand", "required": false },
+    { "id": "#rpg_series:weapon_type/spell_blade", "required": false },
+    { "id": "#rpg_series:weapon_type/spell_scythe", "required": false }
+  ]
+}

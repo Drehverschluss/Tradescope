@@ -243,6 +243,19 @@ final class Scene implements AutoCloseable {
 
     // ---------------------------------------------------------------- trading
 
+    /** Found items go and emeralds come, without any offer. Everything else on the table is whole emeralds, so only their sum is rounded, for the merchant. */
+    private static List<Ledger.Booked> found(Bot bot, TradeRequest request) {
+        long thousandths = 0;
+        List<Ledger.Booked> found = new ArrayList<>();
+        for (SlotUse use : request.found()) {
+            thousandths += (long) FoundTests.thousandths(bot.player().containerMenu, use.item()) * use.count();
+            found.add(new Ledger.Booked(ItemStack.EMPTY, ItemStack.EMPTY, use.item().copyWithCount(1), -use.count()));
+        }
+        int emeralds = Math.toIntExact(Math.clamp(Math.floorDiv(thousandths, 1000L), -1_000_000L, 1_000_000L));
+        if (emeralds != 0) found.add(new Ledger.Booked(ItemStack.EMPTY, ItemStack.EMPTY, new ItemStack(net.minecraft.world.item.Items.EMERALD), emeralds));
+        return found;
+    }
+
     /** Sends a request and checks: carried out exactly as asked and with exactly the named items, or nothing happened at all. */
     TradeReason trade(String what, Bot bot, TradeRequest request) {
         MerchantOffers offers = bot.player().containerMenu instanceof net.minecraft.world.inventory.MerchantMenu menu ? menu.trader.getOffers() : new MerchantOffers();
@@ -250,12 +263,17 @@ final class Scene implements AutoCloseable {
         int revision = bot.revision();
         Ledger named = new Ledger(), nothing = new Ledger();
         for (TradeLine line : request.lines()) for (SlotUse use : line.slots()) named.add(use.item().copyWithCount(1), use.count());
+        List<Ledger.Booked> found = found(bot, request);
         TradeReason[] reason = new TradeReason[1];
         Before before = before();
-        step(what, null, () -> reason[0] = bot.answer(request));
+        step(what, null, () -> {
+            reason[0] = bot.answer(request);
+            if (reason[0].ok()) foreign.addAll(found);
+            return reason[0];
+        });
         Map<MerchantOffer, Integer> expected = new IdentityHashMap<>();
         if (reason[0].ok()) for (TradeLine line : request.lines()) expected.merge(list.get(line.offer()), line.pieces() / Deals.bundle(list.get(line.offer())), Integer::sum);
-        List<Ledger.Booked> booked = new ArrayList<>();
+        List<Ledger.Booked> booked = new ArrayList<>(reason[0].ok() ? found : List.of());
         for (Merchant merchant : merchants) for (MerchantOffer offer : merchant.getOffers()) {
             int bundles = before.bundles(offer);
             if (bundles != 0) booked.add(new Ledger.Booked(before.price(offer), offer.getCostB(), offer.getResult(), bundles));
@@ -265,6 +283,19 @@ final class Scene implements AutoCloseable {
         if (wrong != null) fail(what + " (" + reason[0] + "), other items than named: " + wrong);
         if (bot.online() && bot.player().containerMenu instanceof net.minecraft.world.inventory.MerchantMenu) same(bot.revision() - revision, reason[0].ok() ? 1 : 0, what + ": counted trades");
         return reason[0];
+    }
+
+    /** Sends it as it is, inside of a step that expects nothing. Found items that are taken count as sold. */
+    void send(Bot bot, TradeRequest request) {
+        if (!(bot.player().containerMenu instanceof net.minecraft.world.inventory.MerchantMenu menu)) {
+            bot.send(request);
+            return;
+        }
+        var session = com.drehverschluss.tradescope.server.MerchantSession.of(bot.player(), menu);
+        int before = session.revision();
+        List<Ledger.Booked> found = found(bot, request);
+        bot.send(request);
+        if (session.revision() > before) foreign.addAll(found);
     }
 
     void trade(String what, Bot bot, TradeReason expected, TradeLine... lines) {

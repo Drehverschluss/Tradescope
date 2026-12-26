@@ -8,13 +8,14 @@ import com.drehverschluss.tradescope.server.TraderEditing;
 import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import com.drehverschluss.tradescope.trader.EditorFiles.Kind;
+import com.drehverschluss.tradescope.value.Values;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.MerchantMenu;
 
 /** Requests of the clients, handled on the server thread one after the other. Every request gets an answer. */
 public final class TradeNetwork {
     /** Raise it when a packet changes. */
-    public static final String VERSION = "14";
+    public static final String VERSION = "16";
 
     private TradeNetwork() {}
 
@@ -42,6 +43,7 @@ public final class TradeNetwork {
         if (menu instanceof StallMenu) return; // it sends its own goods
         MerchantSession.opened(player, menu);
         answer(player, menu.containerId, TradeReason.OK);
+        MerchantSession.of(player, menu).showFound(player, menu); // right now, or the row would appear a moment later than the others
     }
 
     /**
@@ -59,6 +61,7 @@ public final class TradeNetwork {
     }
 
     private static void answer(ServerPlayer player, int containerId, TradeReason reason) {
+        if (player.containerMenu instanceof MerchantMenu menu && !(menu instanceof StallMenu)) Values.noticed(menu.trader);
         Services.NETWORK.sendToPlayer(player, TraderState.of(player, containerId, reason, false));
     }
 }

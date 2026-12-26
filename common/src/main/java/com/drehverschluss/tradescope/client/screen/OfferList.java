@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import javax.annotation.Nullable;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
@@ -28,11 +29,14 @@ final class OfferList {
     /** Left edge of the rows. */
     static final int ROW_X = X + 1;
 
-    /** One row; the position is relative to the window and not scrolled. */
+    /** One row, {@link TradeTable#FOUND} for the one of all found items; the position is relative to the window and not scrolled. */
     record Row(int offer, int y) {}
 
     private final TradeTable table;
     private List<String> texts = List.of();
+    /** What the search finds the row of the found items by, null if this merchant does not buy any. */
+    @Nullable
+    private String foundText;
     private List<Row> rows = List.of();
     private int height;
     private double scroll;
@@ -60,6 +64,7 @@ final class OfferList {
     /** Call when the offers have changed. */
     void offersChanged(String search) {
         texts = IntStream.range(0, table.offers().size()).mapToObj(i -> searchText(table.offers().get(i), table.info(i))).toList();
+        foundText = table.foundPicture().isEmpty() ? null : (Hints.text("screen.found").getString() + '\n' + Hints.text("screen.found.each").getString()).toLowerCase(Locale.ROOT);
         search(search);
     }
 
@@ -81,6 +86,7 @@ final class OfferList {
         for (int i = 0; i < texts.size(); i++) {
             if (texts.get(i).contains(wanted)) (table.terms(i).kind() == OfferTerms.Kind.SELL ? wants : goods).add(i);
         }
+        if (foundText != null && foundText.contains(wanted)) wants.addFirst(TradeTable.FOUND);
         List<Row> placed = new ArrayList<>();
         int y = place(goods, Y + 1, placed);
         divider = -1;

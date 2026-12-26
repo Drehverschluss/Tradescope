@@ -10,6 +10,7 @@ import com.drehverschluss.tradescope.network.TradeNetwork;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.BusyMerchants;
 import com.drehverschluss.tradescope.server.ChatNotes;
+import com.drehverschluss.tradescope.server.MerchantSession;
 import com.drehverschluss.tradescope.server.TradescopeCommand;
 import com.drehverschluss.tradescope.stall.Clearing;
 import com.drehverschluss.tradescope.stall.NeoForgeStalls;
@@ -19,6 +20,7 @@ import com.drehverschluss.tradescope.swap.Swaps;
 import com.drehverschluss.tradescope.trader.OfferLocks;
 import com.drehverschluss.tradescope.trader.TraderBlocks;
 import com.drehverschluss.tradescope.trader.TraderFiles;
+import com.drehverschluss.tradescope.value.Values;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -73,6 +75,7 @@ public class TradescopeNeoForge {
             Clearing.stopped();
             StallRelease.stopped();
             LookUnlocks.clear();
+            Values.clear();
         });
         NeoForge.EVENT_BUS.addListener(OnDatapackSyncEvent.class, event -> {
             MinecraftServer server = event.getPlayerList().getServer();
@@ -80,9 +83,12 @@ public class TradescopeNeoForge {
             TraderFiles.tell(server, TraderFiles.apply(server));
             Looks.apply(server);
             LookUnlocks.applied(server);
+            Values.reload(server);
         });
         NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, event -> TradescopeCommand.register(event.getDispatcher()));
         NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> {
+            Values.tick(event.getServer());
+            MerchantSession.tick(event.getServer());
             OfferLocks.tick(event.getServer());
             BusyMerchants.tick();
             ChatNotes.tick();

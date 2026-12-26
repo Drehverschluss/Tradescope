@@ -1,0 +1,101 @@
+package com.drehverschluss.tradescope.trader;
+
+import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.trader.OriginalOffers.Original;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.npc.VillagerType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.trading.Merchant;
+import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.phys.Vec3;
+
+/** Everything the merchants can sell or want, with and without trader files. Nothing is changed and no merchant enters the world. Treasure maps are left out, they would search it. */
+public final class AllOffers {
+    /** Often enough for every villager type twice. */
+    private static final int ROUNDS = 2;
+    /** Milliseconds for one entry, some mods take very long. */
+    private static final int PATIENCE = 200;
+
+    private AllOffers() {}
+
+    /**
+     * @param pool     level or group
+     * @param replaced a trader file has other offers instead. Merchants who have it already keep it.
+     */
+    public record Known(ResourceLocation trader, String pool, MerchantOffer offer, boolean replaced) {
+        /**
+         * The first price with the largest discount there can be. A villager who likes the player goes down to a single piece. Nobody else has a memory for that, but
+         * things like the hat of Reliquified Artifacts still take off up to three quarters.
+         */
+        public int leastPrice() {
+            return Traders.isProfession(trader) ? 1 : Math.max(1, offer.getBaseCostA().getCount() / 4);
+        }
+    }
+
+    public static List<Known> collect(MinecraftServer server) {
+        ServerLevel level = server.overworld();
+        Vec3 place = Vec3.atBottomCenterOf(level.getSharedSpawnPos());
+        RandomSource random = RandomSource.create();
+        Map<String, Known> all = new LinkedHashMap<>();
+        Set<ResourceLocation> traders = new HashSet<>(Traders.known());
+        traders.addAll(TraderFiles.traders());
+        for (ResourceLocation trader : traders.stream().sorted().toList()) {
+            TraderFile file = TraderFiles.file(trader);
+            OriginalOffers.pools(trader, level.enabledFeatures()).forEach((pool, originals) -> {
+                boolean replaced = file != null && !file.add() && (file.pools().containsKey(pool) || !Traders.isProfession(trader));
+                originals.all().forEach(original -> sample(level, place, trader, pool, original, random).forEach(offer -> add(all, new Known(trader, pool, offer, replaced))));
+            });
+            if (file == null) continue;
+            file.pools().forEach((pool, entries) -> {
+                for (TraderEntry entry : entries.all()) {
+                    List<MerchantOffer> offers = entry.goods() instanceof TraderEntry.Goods.Original original
+                        ? OriginalOffers.find(trader, level.enabledFeatures(), original.key()).map(found -> sample(level, place, trader, pool, found, random)).orElse(List.of()).stream().map(entry::asWritten).toList()
+                        : entry.possible();
+                    offers.forEach(offer -> add(all, new Known(trader, pool, offer, false)));
+                }
+            });
+        }
+        return List.copyOf(all.values());
+    }
+
+    /** The same offer is only kept once. */
+    private static void add(Map<String, Known> all, Known known) {
+        MerchantOffer offer = known.offer();
+        all.putIfAbsent(known.trader() + " " + known.pool() + " " + known.replaced() + " " + text(offer.getBaseCostA()) + text(offer.getCostB()) + text(offer.getResult()), known);
+    }
+
+    private static String text(ItemStack stack) {
+        return stack.getCount() + "x" + BuiltInRegistries.ITEM.getKey(stack.getItem()) + (stack.getComponentsPatch().isEmpty() ? " " : stack.getComponentsPatch().hashCode() + " ");
+    }
+
+    private static List<MerchantOffer> sample(ServerLevel level, Vec3 place, ResourceLocation trader, String pool, Original original, RandomSource random) {
+        if (MapSearch.isMap(original)) return List.of();
+        List<VillagerType> types = BuiltInRegistries.VILLAGER_TYPE.stream().toList();
+        List<MerchantOffer> offers = new ArrayList<>();
+        long end = System.nanoTime() + PATIENCE * 1_000_000L;
+        boolean map;
+        MapSearch.begin();
+        try {
+            for (int i = 0; i < ROUNDS * types.size() && System.nanoTime() < end; i++) {
+                Merchant merchant = TraderExport.merchant(level, place, trader, Traders.isProfession(trader) ? Integer.parseInt(pool) : 1, types.get(i % types.size()));
+                MerchantOffer offer = merchant == null ? null : original.create(merchant, random);
+                if (offer != null) offers.add(offer); // some only exist for one kind of village
+            }
+        } catch (RuntimeException | LinkageError e) {
+            Constants.LOG.debug("The original offer {} of {} failed: {}", original.key(), trader, e.toString());
+        } finally {
+            map = MapSearch.end(original);
+        }
+        return map ? List.of() : offers;
+    }
+}

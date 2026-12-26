@@ -63,6 +63,7 @@ final class RandomTests {
             try {
                 new RandomTests(scene).run();
             } finally {
+                FoundTests.off();
                 TestList.usualPickup();
             }
         });
@@ -72,6 +73,7 @@ final class RandomTests {
             try {
                 tests.run();
             } finally {
+                FoundTests.off();
                 TestList.usualPickup();
                 StallTests.sweep(scene.level, tests.stall);
             }
@@ -140,6 +142,8 @@ final class RandomTests {
 
     private void run() {
         scene.level.getGameRules().getRule(GameRules.RULE_KEEPINVENTORY).set(true, null);
+        FoundTests.on(scene, FoundTests.RULES);
+        com.drehverschluss.tradescope.value.Values.noticed(scene.villager());
         long start = System.nanoTime();
         for (int i = 0; i < SEQUENCES; i++) {
             before = List.copyOf(log);
@@ -180,6 +184,7 @@ final class RandomTests {
             default -> new ItemStack(random.nextBoolean() ? Items.POTATO : Items.COAL, 1 + random.nextInt(64));
         };
         if (stack.isDamageableItem() && random.nextInt(3) == 0) stack.setDamageValue(random.nextInt(200));
+        if (stack.isDamageableItem() && random.nextInt(4) == 0) stack.set(net.minecraft.core.component.DataComponents.REPAIR_COST, 3); // rare, see FoundTests.RULES
         boolean money = stack.is(Items.EMERALD) || stack.is(Items.EMERALD_BLOCK); // with data it is none, and the ledger counts all of it as money
         return money || random.nextInt(8) > 0 ? stack : UsualDataTests.level(stack, 1 + random.nextInt(2)); // data of another mod
     }
@@ -200,7 +205,7 @@ final class RandomTests {
         if (stall == null && random.nextInt(50) == 0) Files.random(scene, random);
         for (Bot bot : bots) Files.unlock(bot, random.nextBoolean());
         scene.villager();
-        String[] jobs = {"farmer", "fletcher", "mason", "librarian", "toolsmith", "shepherd"};
+        String[] jobs = {"farmer", "fletcher", "mason", "librarian", "toolsmith", "shepherd", "weaponsmith", "weaponsmith", "toolsmith"};
         scene.villager("minecraft:" + jobs[random.nextInt(jobs.length)], 1, null);
         if (random.nextInt(4) == 0) scene.mob(random.nextBoolean() ? "goblintraders:goblin_trader" : "minecraft:wandering_trader");
         if (stall != null) staff();
@@ -271,7 +276,35 @@ final class RandomTests {
             TradeLine line = random.nextInt(3) == 0 ? anySlots(bot, offer, 1 + random.nextInt(3), used) : Deals.picked(bot, offer, 1 + random.nextInt(random.nextInt(5) == 0 ? 20 : 3), used);
             if (line != null) lines.add(line);
         }
-        return new TradeRequest(bot.containerId(), bot.revision(), lines);
+        if (random.nextInt(3) == 0) lines.clear(); // only found items, if there are any
+        return new TradeRequest(bot.containerId(), bot.revision(), lines, found(bot));
+    }
+
+    /** Gear from any slot, and sometimes something no merchant buys that way. */
+    private List<SlotUse> found(Bot bot) {
+        List<SlotUse> found = new ArrayList<>();
+        if (random.nextInt(3) == 0) return found;
+        for (int slot = 0; slot < 36 && found.size() < 8; slot++) {
+            boolean bought = FoundTests.thousandths(bot.player().containerMenu, bot.item(slot)) > 0;
+            if (bot.item(slot).isEmpty() || random.nextInt(bought ? 2 : 400) > 0) continue;
+            found.add(Deals.use(bot, slot, 1));
+        }
+        return found;
+    }
+
+    /** One wrong thing about the found items. */
+    private List<SlotUse> forged(List<SlotUse> uses) {
+        List<SlotUse> found = new ArrayList<>(uses);
+        if (found.isEmpty()) found.add(new SlotUse(random.nextInt(45) - 4, odd(), item()));
+        int i = random.nextInt(found.size());
+        SlotUse use = found.get(i);
+        switch (random.nextInt(4)) {
+            case 0 -> found.set(i, new SlotUse(random.nextBoolean() ? odd() : random.nextInt(41), use.count(), use.item()));
+            case 1 -> found.set(i, new SlotUse(use.slot(), odd(), use.item()));
+            case 2 -> found.set(i, new SlotUse(use.slot(), use.count(), item()));
+            default -> found.add(use);
+        }
+        return found;
     }
 
     /** Like a player who clicks special items: from any slot that has the item, not from the first one. */
@@ -304,7 +337,8 @@ final class RandomTests {
 
     private TradeRequest forge(TradeRequest request) {
         List<TradeLine> lines = new ArrayList<>(request.lines());
-        if (lines.isEmpty() || random.nextInt(6) == 0) return new TradeRequest(random.nextBoolean() ? request.containerId() : odd(), random.nextBoolean() ? request.revision() : odd(), lines);
+        if (random.nextInt(6) == 0) return new TradeRequest(random.nextBoolean() ? request.containerId() : odd(), random.nextBoolean() ? request.revision() : odd(), lines, request.found());
+        if (lines.isEmpty() || random.nextInt(4) == 0) return new TradeRequest(request.containerId(), request.revision(), lines, forged(request.found()));
         int at = random.nextInt(lines.size());
         TradeLine line = lines.get(at);
         List<SlotUse> uses = new ArrayList<>(line.slots());
@@ -330,11 +364,11 @@ final class RandomTests {
             }
         }
         lines.set(at, new TradeLine(offer, pieces, costA, line.costB(), result, uses));
-        return new TradeRequest(request.containerId(), request.revision(), lines);
+        return new TradeRequest(request.containerId(), request.revision(), lines, request.found());
     }
 
     private String text(TradeRequest request) {
-        return "menu " + request.containerId() + " number " + request.revision() + " " + request.lines().stream().map(line -> "offer " + line.offer() + " x" + line.pieces() + " " + line.slots()).toList();
+        return "menu " + request.containerId() + " number " + request.revision() + " " + request.lines().stream().map(line -> "offer " + line.offer() + " x" + line.pieces() + " " + line.slots()).toList() + " found " + request.found();
     }
 
     private void trade(Bot bot) {
@@ -351,7 +385,7 @@ final class RandomTests {
         log.add("  " + reason);
         if (random.nextInt(4) == 0) {
             log.add("  sent again");
-            scene.step("sent again", () -> { for (int i = 1 + random.nextInt(4); i > 0; i--) bot.send(sent); });
+            scene.step("sent again", () -> { for (int i = 1 + random.nextInt(4); i > 0; i--) scene.send(bot, sent); });
         }
         if (random.nextInt(20) == 0) {
             Bot other = bot == bots[0] ? bots[1] : bots[0];
@@ -510,6 +544,6 @@ final class RandomTests {
     private void reconnect(Bot bot) {
         TradeRequest request = request(bot);
         log.add(name(bot) + " trades, loses the connection and comes back: " + text(request));
-        scene.step("reconnect", () -> { bot.send(request); bot.disconnect(); bot.send(request); bot.join(); });
+        scene.step("reconnect", () -> { scene.send(bot, request); bot.disconnect(); bot.send(request); bot.join(); });
     }
 }

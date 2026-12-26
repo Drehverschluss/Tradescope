@@ -16,9 +16,6 @@
       "text_field_focused": "minecraft:widget/text_field_highlighted",
       "scroller": "minecraft:container/villager/scroller",
       "scroller_disabled": "minecraft:container/villager/scroller_disabled",
-      "experience_background": "minecraft:container/villager/experience_bar_background",
-      "experience": "minecraft:container/villager/experience_bar_current",
-      "experience_gain": "minecraft:container/villager/experience_bar_result",
       "panel": "minecraft:popup/background"
     }
   },
@@ -71,6 +68,9 @@
     "price_old": "#B4B3AC",
     "stock": "#C6C4BB",
     "row_pointed": "#575430",
+    "value_frame": "#FFE15A",
+    "value_back": "#C8142814",
+    "value_text": "#80FF20",
     "field_text": "#FFFFFF",
     "field_muted": "#D2D1C9",
     "field_row": "#40FFFFFF",

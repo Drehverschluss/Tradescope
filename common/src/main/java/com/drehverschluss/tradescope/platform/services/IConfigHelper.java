@@ -5,6 +5,9 @@ import java.util.List;
 
 /** The server config. Only valid while a world is loaded. */
 public interface IConfigHelper {
+    /** Do merchants buy gear the player has found? */
+    boolean buysFoundItems();
+
     boolean rerollEnabled();
 
     /** Ids of professions and entity types whose offers cannot be rolled again. */

@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.client;
 
 import com.drehverschluss.tradescope.client.stall.StallMotions;
 import com.drehverschluss.tradescope.network.EditorAnswer;
+import com.drehverschluss.tradescope.network.FoundValues;
 import com.drehverschluss.tradescope.network.LockedSlots;
 import com.drehverschluss.tradescope.network.SomebodyWaits;
 import com.drehverschluss.tradescope.network.TraderState;
@@ -35,6 +36,7 @@ public final class ClientPackets {
             case StallView view -> ClientStall.receive(view);
             case ControlMoved moved -> StallMotions.receive(moved);
             case LockedSlots locked -> ClientBoxes.receive(locked);
+            case FoundValues values -> ClientFound.receive(values);
             case MarketView view -> ClientMarkets.receive(view);
             case PlaceAnswer answer -> ClientMarkets.receive(answer);
             case SomebodyWaits waiting -> ClientSwap.receive(waiting);

@@ -72,6 +72,8 @@ final class Mirror {
     final List<SwapTalk> talk = new ArrayList<>();
     final ItemStack[] theirs = new ItemStack[36];
     int inventoryPackets;
+    /** What the merchant of the open window pays for the own items, every message about it. */
+    final List<com.drehverschluss.tradescope.network.FoundValues> found = new ArrayList<>();
     /** The window of a stall: the items by their mark, what a customer sees, and what the owner sees. */
     final Map<Long, ItemStack> stallItems = new HashMap<>();
     StallGoods goods;
@@ -149,6 +151,7 @@ final class Mirror {
                 if (now.update()) updates++;
                 else answers.add(now);
             }
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.FoundValues now -> found.add(now);
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof EditorAnswer answer -> editor.add(answer.result());
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof StallItem now -> stallItems.put(now.mark(), now.item());
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof StallGoods now -> {

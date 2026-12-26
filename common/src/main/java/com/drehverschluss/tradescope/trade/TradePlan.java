@@ -32,14 +32,26 @@ public record TradePlan(TradeReason reason, int culprit, Fraction bought, Fracti
     public record Booking(MerchantOffer offer, int bundles, ItemStack paidA, ItemStack paidB) {}
 
     /**
+     * Found items a merchant buys without an offer.
+     *
+     * @param value emeralds for one piece
+     */
+    public record Found(SlotUse use, Fraction value) {}
+
+    public static TradePlan create(Currency currency, MerchantOffers offers, Set<Integer> locked, List<ItemStack> inventory, List<TradeLine> lines) {
+        return create(currency, offers, locked, inventory, lines, List.of());
+    }
+
+    /**
      * @param offers    the offers of the merchant as they are now
      * @param locked    positions of offers this player cannot trade yet
      * @param inventory the 36 slots the player trades with
+     * @param found     they are taken last. A refused one counts behind the lines as the culprit
      */
-    public static TradePlan create(Currency currency, MerchantOffers offers, Set<Integer> locked, List<ItemStack> inventory, List<TradeLine> lines) {
+    public static TradePlan create(Currency currency, MerchantOffers offers, Set<Integer> locked, List<ItemStack> inventory, List<TradeLine> lines, List<Found> found) {
         InventoryDraft slots = new InventoryDraft(inventory, Inventory.getSelectionSize()); // the hotbar stays as it is as long as there is room elsewhere
         try {
-            return calculate(currency, offers, locked, slots, lines);
+            return calculate(currency, offers, locked, slots, lines, found);
         } catch (ArithmeticException e) {
             return refused(TradeReason.AMOUNT_TOO_LARGE, -1, slots);
         }
@@ -49,8 +61,8 @@ public record TradePlan(TradeReason reason, int culprit, Fraction bought, Fracti
         return new TradePlan(reason, line, Fraction.ZERO, Fraction.ZERO, Fraction.ZERO, Fraction.ZERO, slots, List.of());
     }
 
-    private static TradePlan calculate(Currency currency, MerchantOffers offers, Set<Integer> locked, InventoryDraft slots, List<TradeLine> lines) {
-        if (lines.isEmpty()) return refused(TradeReason.NOTHING_ON_TABLE, -1, slots);
+    private static TradePlan calculate(Currency currency, MerchantOffers offers, Set<Integer> locked, InventoryDraft slots, List<TradeLine> lines, List<Found> found) {
+        if (lines.isEmpty() && found.isEmpty()) return refused(TradeReason.NOTHING_ON_TABLE, -1, slots);
         // First what everything costs, so a preview has the amounts even if a line is refused below.
         Fraction bought = Fraction.ZERO, sold = Fraction.ZERO;
         List<OfferTerms> allTerms = new ArrayList<>();
@@ -66,9 +78,15 @@ public record TradePlan(TradeReason reason, int culprit, Fraction bought, Fracti
             else sold = sold.plus(amount);
             allTerms.add(terms);
         }
+        for (int i = 0; i < found.size(); i++) {
+            if (found.get(i).use().count() < 1) return refused(TradeReason.BAD_AMOUNT, lines.size() + i, slots);
+            sold = sold.plus(found.get(i).value().times(found.get(i).use().count()));
+        }
         // Rounded once, here, in favor of the merchant.
         Fraction sum = sold.minus(bought);
         Fraction balance = sum.signum() < 0 ? currency.roundedUp(sum.negate()).negate() : currency.roundedDown(sum);
+
+        if (!found.isEmpty() && balance.signum() == 0 && sum.signum() > 0 && bought.signum() == 0) return new TradePlan(TradeReason.FOUND_TOO_LITTLE, -1, bought, sold, balance, Fraction.ZERO, slots, List.of());
 
         List<Booking> bookings = new ArrayList<>();
         Map<Item, Long> promised = new HashMap<>();
@@ -85,6 +103,12 @@ public record TradePlan(TradeReason reason, int culprit, Fraction bought, Fracti
             bookings.add(booking);
             ItemStack result = terms.offer().getResult();
             if (terms.goods().isEmpty()) promised.merge(result.getItem(), Math.multiplyExact((long) result.getCount(), bundles), Math::addExact);
+        }
+
+        for (int i = 0; i < found.size(); i++) {
+            SlotUse use = found.get(i).use();
+            TradeReason reason = use.slot() < 0 || use.slot() >= slots.size() ? TradeReason.INVALID_REQUEST : slots.take(use.slot(), use.count()) ? TradeReason.OK : TradeReason.ITEMS_MISSING;
+            if (!reason.ok()) return new TradePlan(reason, lines.size() + i, bought, sold, balance, Fraction.ZERO, slots, List.of());
         }
 
         boolean fits = true;

@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.client.TradeTable.Attempt;
 import com.drehverschluss.tradescope.client.TradeTable.Entry;
 import com.drehverschluss.tradescope.client.TradeTable;
 import com.drehverschluss.tradescope.client.style.Styles;
+import com.drehverschluss.tradescope.network.FoundValues;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trade.OfferTerms;
 import com.drehverschluss.tradescope.trade.PriceComparison;
@@ -13,6 +14,7 @@ import com.drehverschluss.tradescope.trade.TradePlan;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import javax.annotation.Nullable;
@@ -73,6 +75,40 @@ final class Hints {
         return tenths % 10 == 0 ? Component.literal("" + tenths / 10) : text("money.decimal", tenths / 10, tenths % 10);
     }
 
+    /** What a found item is worth: one decimal place, more only for less than an emerald. Never more than it really is. */
+    static String worth(Fraction amount) {
+        int places = amount.compareTo(Fraction.of(1)) >= 0 ? 10 : amount.times(100).floor() > 0 ? 100 : 1000;
+        long whole = amount.floor(), rest = amount.minus(Fraction.of(whole)).times(places).floor();
+        if (rest == 0) return "" + whole;
+        String digits = String.format(Locale.ROOT, "%0" + (Integer.toString(places).length() - 1) + "d", rest).replaceAll("0+$", "");
+        return text("money.decimal", whole, digits).getString();
+    }
+
+    /** "0.9 emeralds" */
+    static MutableComponent worthEmeralds(Fraction amount) {
+        String worth = worth(amount);
+        return text(worth.equals("1") ? "money.one" : "money.many", worth);
+    }
+
+    /** Found items on the table with gems in them. */
+    static List<Component> gems(TradeTable table) {
+        return named("hint.gems", table.foundWith(FoundValues.Worth::gems));
+    }
+
+    /** Between the first and the second click on the button. */
+    static List<Component> askAgain(TradeTable table) {
+        List<Component> lines = new ArrayList<>(named("hint.ask_again", table.foundWith(FoundValues.Worth::special)));
+        lines.addAll(gems(table));
+        return lines;
+    }
+
+    private static List<Component> named(String key, List<ItemStack> items) {
+        if (items.isEmpty()) return List.of();
+        List<Component> lines = new ArrayList<>(List.of(text(key).withStyle(ChatFormatting.YELLOW)));
+        items.stream().limit(MAX_LINES).forEach(stack -> lines.add(Component.literal("- ").append(Component.empty().append(stack.getHoverName()).withStyle(stack.getRarity().color()))));
+        return lines;
+    }
+
     /** Why the price differs and what a click does, or why it does nothing. The price itself stands in the row. */
     static List<Component> offer(TradeTable table, Attempt attempt, Set<PriceReason> reasons) {
         MerchantOffer offer = table.offers().get(attempt.offer());
@@ -121,6 +157,15 @@ final class Hints {
         if (plan.reason() == TradeReason.NOTHING_ON_TABLE) return List.of(muted(plan.reason().message()));
         List<Component> lines = new ArrayList<>();
         if (plan.missing().signum() > 0) lines.add(bad(text("hint.missing_money", emeralds(plan.missing()))));
+        if (plan.reason() == TradeReason.FOUND_TOO_LITTLE) {
+            lines.add(bad(text("hint.found_too_little", worthEmeralds(plan.sold()))));
+            return lines;
+        }
+        if (plan.culprit() >= table.lines().size()) {
+            table.given().stream().filter(entry -> entry.line() == plan.culprit()).findFirst().ifPresent(entry -> lines.add(entry.stack().getHoverName()));
+            lines.add(bad(message(table, plan.reason())));
+            return lines;
+        }
         if (plan.culprit() >= 0) {
             OfferTerms terms = table.terms(table.lines().get(plan.culprit()).offer());
             lines.add((terms.kind() != OfferTerms.Kind.SELL ? terms.offer().getResult() : terms.itemsA() > 0 ? terms.offer().getCostA() : terms.offer().getCostB()).getHoverName());

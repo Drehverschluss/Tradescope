@@ -90,6 +90,17 @@ record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting co
         return prices.stream().mapToInt(price -> price.width(font)).sum() + GAP * (prices.size() - 1);
     }
 
+    /** The row of all found items: a picture instead of an offer, and no price, because every piece has its own. */
+    static void drawFound(MerchantWindow window, GuiGraphics graphics, Style style, ItemStack picture, int x, int y, boolean marked, boolean hovered) {
+        if (marked) graphics.fill(x, y, x + WIDTH, y + HEIGHT, style.color(StyleColor.ROW_POINTED));
+        TradeScreen.slots(graphics, style, StyleSprite.SLOT_LIST, x, y, 1, 1);
+        window.item(graphics, picture, 1, null, x + 1, y + 1);
+        if (hovered) TradeScreen.highlight(graphics, x + 1, y + 1);
+        window.label(graphics, style, Hints.text("screen.found"), x + TEXT_X, y + 2, WIDTH - TEXT_X);
+        String each = Hints.text("screen.found.each").getString();
+        if (TinyFont.canWrite(each) && TinyFont.width(each) <= WIDTH - TEXT_X) TinyFont.draw(graphics, each, x + TEXT_X, y + 12, style.color(StyleColor.STOCK));
+    }
+
     /** End of the prices and start of the sign, relative to the row; for checking that they do not touch. */
     int priceEnd() {
         return TEXT_X + width(prices);

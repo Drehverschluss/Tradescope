@@ -10,6 +10,7 @@ import java.util.WeakHashMap;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.inventory.MerchantMenu;
@@ -31,6 +32,8 @@ public final class MerchantSession {
     /** The block a merchant without a body belongs to (a villager inside a block), if there is one where it stands. */
     @Nullable
     private final BlockEntity home;
+    /** What the client knows about the worth of its items here. */
+    private final FoundWatch found = new FoundWatch();
     private int revision;
     private Set<PriceReason> priceReasons;
 
@@ -49,6 +52,18 @@ public final class MerchantSession {
 
     public static MerchantSession of(ServerPlayer player, MerchantMenu menu) {
         return SESSIONS.computeIfAbsent(menu, m -> new MerchantSession(player, menu));
+    }
+
+    /** At the end of every tick, so the slots are on their way already. */
+    public static void tick(MinecraftServer server) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (player.containerMenu instanceof MerchantMenu menu && SESSIONS.get(menu) instanceof MerchantSession session) session.found.update(player, menu);
+        }
+    }
+
+    /** Tells the client at once what its items are worth here. */
+    public void showFound(ServerPlayer player, MerchantMenu menu) {
+        found.update(player, menu);
     }
 
     /** Forgets the menu. True if anything was carried out in it. */

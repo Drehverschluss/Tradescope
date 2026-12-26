@@ -1,0 +1,14 @@
+{
+  "values": [
+    "#minecraft:head_armor",
+    "#minecraft:chest_armor",
+    "#minecraft:leg_armor",
+    "#minecraft:foot_armor",
+    "minecraft:shield",
+    { "id": "#c:tools/shield", "required": false },
+    { "id": "#rpg_series:weapon_type/shield", "required": false },
+    { "id": "#rpg_series:armor_type/magic", "required": false },
+    { "id": "#rpg_series:armor_type/melee", "required": false },
+    { "id": "#rpg_series:armor_type/archery", "required": false }
+  ]
+}

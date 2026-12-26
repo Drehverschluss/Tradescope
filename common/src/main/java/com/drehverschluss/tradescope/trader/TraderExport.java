@@ -26,6 +26,7 @@ import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
@@ -39,6 +40,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.Merchant;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Writes start files: what a trader offers without a file, ready to be changed. Every normal entry is asked for offers many
@@ -263,15 +265,20 @@ public final class TraderExport {
     /** A merchant that never enters the world. */
     @Nullable
     private static Merchant merchant(ServerPlayer player, ResourceLocation trader, int level, VillagerType type) {
+        return merchant(player.serverLevel(), player.position(), trader, level, type);
+    }
+
+    @Nullable
+    static Merchant merchant(ServerLevel world, Vec3 place, ResourceLocation trader, int level, VillagerType type) {
         Entity entity;
         if (Traders.isProfession(trader)) {
-            Villager villager = new Villager(EntityType.VILLAGER, player.level(), type);
+            Villager villager = new Villager(EntityType.VILLAGER, world, type);
             villager.setVillagerData(new VillagerData(type, BuiltInRegistries.VILLAGER_PROFESSION.get(trader), level));
             entity = villager;
         } else {
-            entity = BuiltInRegistries.ENTITY_TYPE.get(trader).create(player.level());
+            entity = BuiltInRegistries.ENTITY_TYPE.get(trader).create(world);
         }
-        if (entity != null) entity.setPos(player.position());
+        if (entity != null) entity.setPos(place);
         return entity instanceof Merchant merchant ? merchant : null;
     }
 

@@ -192,6 +192,7 @@ final class StallClientTests {
         for (boolean stall : new boolean[] {false, true}) {
             place(1, null);
             onServer("in the hand", player -> { player.getInventory().selected = 0; player.getInventory().setItem(0, stall ? Stalls.toItem(StallData.NEW) : new ItemStack(Items.STICK)); });
+            s.step("it has arrived", () -> {}, () -> MC.player.getInventory().items.getFirst().is(stall ? Stalls.item : Items.STICK));
             s.pause(20);
             Object[] before = new Object[1];
             s.act("R", () -> { MC.player.getInventory().selected = 0; before[0] = Mods.get(com.drehverschluss.tradescope.client.stall.StallPreview.class, "turns"); heard[0] = 0; key(GLFW.GLFW_KEY_R); while (other.consumeClick()) heard[0]++; });

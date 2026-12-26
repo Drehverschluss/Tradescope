@@ -1,0 +1,13 @@
+{
+  "values": [
+    "minecraft:bow",
+    "minecraft:crossbow",
+    { "id": "#c:tools/bow", "required": false },
+    { "id": "#c:tools/crossbow", "required": false },
+    { "id": "#rpg_series:archetype/ranged_damage_weapon", "required": false },
+    { "id": "#rpg_series:weapon_type/short_bow", "required": false },
+    { "id": "#rpg_series:weapon_type/long_bow", "required": false },
+    { "id": "#rpg_series:weapon_type/rapid_crossbow", "required": false },
+    { "id": "#rpg_series:weapon_type/heavy_crossbow", "required": false }
+  ]
+}

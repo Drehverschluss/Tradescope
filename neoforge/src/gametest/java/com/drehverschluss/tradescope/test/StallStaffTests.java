@@ -215,6 +215,7 @@ final class StallStaffTests {
 
     static void with(Scene scene, Consumer<Stand> test) {
         Stand stand = new Stand(scene);
+        stand.outside().forEach(Entity::discard); // left over from the test beside this one
         try {
             test.accept(stand);
         } finally {

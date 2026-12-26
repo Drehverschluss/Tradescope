@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "line_rules": [
+    { "id": "tradescope_merchant_value", "source": "tradescope",
+      "match": { "key": "tradescope.tooltip.value", "scope": "outer" }, "section": "footer", "order": 5 }
+  ]
+}

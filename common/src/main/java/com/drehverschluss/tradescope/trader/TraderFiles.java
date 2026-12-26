@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
@@ -194,6 +195,11 @@ public final class TraderFiles {
     public static TraderFile file(@Nullable ResourceLocation trader) {
         Active found = trader == null ? null : active.get(trader);
         return found == null ? null : found.file();
+    }
+
+    /** Everybody who has a file. */
+    static Set<ResourceLocation> traders() {
+        return active.keySet();
     }
 
     @Nullable

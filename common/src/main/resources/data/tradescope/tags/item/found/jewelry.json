@@ -1,0 +1,14 @@
+{
+  "values": [
+    { "id": "#curios:ring", "required": false },
+    { "id": "#curios:necklace", "required": false },
+    { "id": "#curios:bracelet", "required": false },
+    { "id": "#curios:charm", "required": false },
+    { "id": "#curios:belt", "required": false },
+    { "id": "#curios:hands", "required": false },
+    { "id": "#relics:relic", "required": false },
+    { "id": "#relics_rpgs:all", "required": false },
+    { "id": "#artifacts:artifacts", "required": false },
+    { "id": "#artifacts:slot/all", "required": false }
+  ]
+}

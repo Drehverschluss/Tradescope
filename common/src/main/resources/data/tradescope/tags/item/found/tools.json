@@ -1,0 +1,14 @@
+{
+  "values": [
+    "#minecraft:pickaxes",
+    "#minecraft:axes",
+    "#minecraft:shovels",
+    "#minecraft:hoes",
+    "minecraft:shears",
+    "minecraft:fishing_rod",
+    { "id": "#c:tools/mining_tool", "required": false },
+    { "id": "#c:tools/shear", "required": false },
+    { "id": "#c:tools/fishing_rod", "required": false },
+    { "id": "#c:tools/knife", "required": false }
+  ]
+}

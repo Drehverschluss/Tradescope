@@ -7,6 +7,11 @@ import java.util.List;
 
 public class NeoForgeConfigHelper implements IConfigHelper {
     @Override
+    public boolean buysFoundItems() {
+        return ServerConfig.BUY_FOUND_ITEMS.get().isOn(ServerConfig.PRESET.get());
+    }
+
+    @Override
     public boolean rerollEnabled() {
         return ServerConfig.REROLL_ENABLED.get();
     }

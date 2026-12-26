@@ -14,6 +14,10 @@ public enum StyleColor {
     STOCK(0xFF6E6E6E),
     /** Behind the offers that take the item under the mouse. */
     ROW_POINTED(0xFFE2D696),
+    /** Around an item the merchant buys as a found item, behind the number with its value, and the number. */
+    VALUE_FRAME(0xFFFFE15A),
+    VALUE_BACK(0xC8142814),
+    VALUE_TEXT(0xFF80FF20),
     /** The recessed fields: settlement and money. */
     FIELD_TEXT(0xFFFFFFFF),
     /** Less important text in a field, and behind a row of a list in it that the mouse is on. */

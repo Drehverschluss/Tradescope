@@ -56,6 +56,7 @@ final class ClientTests {
         s.pause(100);
         Map<String, Runnable> parts = new LinkedHashMap<>();
         parts.put("items", () -> { followsItems(); missingItems(); fullInventory(); hotbar(); });
+        parts.put("found", () -> FoundClientTests.script(s));
         parts.put("clicks", ClientTests::everyClick);
         parts.put("keys", ClientTests::everyKey);
         parts.put("styles", ClientTests::styles);

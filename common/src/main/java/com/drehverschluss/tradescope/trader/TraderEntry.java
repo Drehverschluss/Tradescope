@@ -92,6 +92,20 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
         return offers;
     }
 
+    /** Every offer that can come out of this entry, not only the one that is drawn. Not for {@link Goods.Original}. */
+    List<MerchantOffer> possible() {
+        return switch (goods) {
+            case Goods.Single single -> List.of(offer(single.item(), single.data(), 0, 0));
+            case Goods.Tag tag -> items(tag.tag(), count).stream().limit(buys ? MAX_TAG_ITEMS : Long.MAX_VALUE).map(item -> offer(item, tag.data(), 0, 0)).toList();
+            case Goods.Original original -> List.of();
+        };
+    }
+
+    /** An offer of the original entry with the values that are written here. */
+    MerchantOffer asWritten(MerchantOffer original) {
+        return changed(original, 0, 0);
+    }
+
     private MerchantOffer offer(Holder<Item> item, DataComponentPatch data, int uses, int demand) {
         ItemStack goods = new ItemStack(item, count, data);
         List<ItemCost> costs = new ArrayList<>();

@@ -30,6 +30,10 @@ public enum TradeReason {
     ITEMS_MOVED,
     WRONG_ITEM,
     SPECIAL_ITEM,
+    /** This merchant does not buy it as a found item. */
+    FOUND_NOT_BOUGHT,
+    /** Only found items on the table, and together they do not even bring the smallest coin. */
+    FOUND_TOO_LITTLE,
     ONLY_IN_HOTBAR,
     CLICK_IN_HOTBAR,
     NOT_ENOUGH_MONEY,

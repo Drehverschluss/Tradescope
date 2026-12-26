@@ -13,9 +13,10 @@ import net.minecraft.world.item.trading.MerchantOffers;
  */
 public record UsualAmounts(Fraction bought, Fraction sold) {
     /** The usual amounts for the same table; those of the plan itself if they cannot be calculated exactly. */
-    public static UsualAmounts of(Currency currency, MerchantOffers offers, List<TradeLine> lines, TradePlan plan) {
+    public static UsualAmounts of(Currency currency, MerchantOffers offers, List<TradeLine> lines, List<TradePlan.Found> found, TradePlan plan) {
         Fraction bought = Fraction.ZERO, sold = Fraction.ZERO;
         try {
+            for (TradePlan.Found one : found) sold = sold.plus(one.value().times(one.use().count())); // always the same
             for (TradeLine line : lines) {
                 MerchantOffer offer = offers.get(line.offer()), usual = offer.copy();
                 usual.resetSpecialPriceDiff();

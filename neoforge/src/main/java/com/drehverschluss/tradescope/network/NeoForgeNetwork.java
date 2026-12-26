@@ -59,6 +59,7 @@ public final class NeoForgeNetwork {
         toClient(registrar, EditorAnswer.TYPE, EditorAnswer.STREAM_CODEC);
         toClient(registrar, SomebodyWaits.TYPE, SomebodyWaits.STREAM_CODEC);
         toClient(registrar, LockedSlots.TYPE, LockedSlots.STREAM_CODEC);
+        toClient(registrar, FoundValues.TYPE, FoundValues.STREAM_CODEC);
         // market stalls
         toServer(registrar, StallTurn.TYPE, StallTurn.STREAM_CODEC.cast(), StallTurn::receive);
         toServer(registrar, StallTrade.TYPE, StallTrade.STREAM_CODEC, StallNetwork::onTrade);

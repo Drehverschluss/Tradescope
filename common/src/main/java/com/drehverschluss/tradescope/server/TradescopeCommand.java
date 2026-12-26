@@ -8,6 +8,7 @@ import com.drehverschluss.tradescope.trader.TraderExport.Outcome;
 import com.drehverschluss.tradescope.trader.TraderExport.Result;
 import com.drehverschluss.tradescope.trader.Traders;
 import com.drehverschluss.tradescope.swap.Swaps;
+import com.drehverschluss.tradescope.value.ValueCommand;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -24,13 +25,13 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 
-/** /tradescope export writes start files for traders, stall and stalls are about market stalls, look about how they can look, market about the places for them, and the answers to a trade request of another player run through here. */
+/** /tradescope export writes start files for traders, stall and stalls are about market stalls, look about how they can look, market about the places for them, values and check about what items are worth, and the answers to a trade request of another player run through here. */
 public final class TradescopeCommand {
     private TradescopeCommand() {}
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("tradescope")
-            .then(StallCommand.build()).then(StallCommand.buildLimits()).then(LookCommand.build()).then(MarketCommand.build()).then(MarketCommand.buildCollect()).then(answer(Swaps.ACCEPT, true)).then(answer(Swaps.DECLINE, false))
+            .then(StallCommand.build()).then(StallCommand.buildLimits()).then(LookCommand.build()).then(MarketCommand.build()).then(MarketCommand.buildCollect()).then(ValueCommand.build()).then(ValueCommand.buildCheck()).then(answer(Swaps.ACCEPT, true)).then(answer(Swaps.DECLINE, false))
             .then(Commands.literal("export").requires(source -> source.hasPermission(2))
             .then(Commands.literal("all").executes(TradescopeCommand::exportAll))
             .then(Commands.argument("trader", ResourceLocationArgument.id()).suggests((context, builder) -> SharedSuggestionProvider.suggestResource(Traders.known(), builder))

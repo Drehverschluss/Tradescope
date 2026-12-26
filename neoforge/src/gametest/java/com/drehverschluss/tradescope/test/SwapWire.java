@@ -29,6 +29,7 @@ final class SwapWire {
         ClientTests.use(s);
         Mods.set(null, SwapClientTests.class, "s", s);
         join();
+        foundItems();
         for (int delay : Wire.DELAYS) round(delay);
         s.act("no delay", () -> Delay.set(MC.getConnection().getConnection(), 0));
         s.pause(40);
@@ -63,6 +64,30 @@ final class SwapWire {
             return false;
         });
         s.pause(60);
+    }
+
+    /** Each of them stands at a merchant of its own that buys found items: this client only gets to know what its own items are worth. */
+    private static void foundItems() {
+        String me = MC.getUser().getName();
+        s.step("the merchant", 60_000, () -> {}, () -> Wire.has("found") && ClientTests.ready() && !known().stacks().isEmpty());
+        s.pause(20);
+        s.act("tell", () -> Wire.write("found_" + me, told()));
+        s.act("slow connection", () -> Delay.set(MC.getConnection().getConnection(), 200));
+        click(() -> ClientInput.slot(9));
+        click(() -> new int[] {229, 80});
+        s.act("asked for it", () -> s.check("the request is on its way", !ClientTests.ready()));
+        s.step("the answer", 20_000, () -> {}, () -> ClientTests.ready() && !MC.player.getInventory().items.get(9).isDamageableItem() && known().worths().stream().noneMatch(worth -> worth.slot() == 9));
+        ClientTests.quiet(200);
+        s.act("tell", () -> { Wire.write("found_after_" + me, told() + " " + WireServer.inventory(MC.player)); Delay.set(MC.getConnection().getConnection(), 0); });
+        s.step("closed by the server", 60_000, () -> {}, () -> MC.screen == null);
+    }
+
+    private static com.drehverschluss.tradescope.client.ClientFound.Known known() {
+        return MC.player.containerMenu instanceof net.minecraft.world.inventory.MerchantMenu menu ? com.drehverschluss.tradescope.client.ClientFound.of(menu) : com.drehverschluss.tradescope.client.ClientFound.of(null);
+    }
+
+    private static String told() {
+        return known().worths().stream().map(worth -> worth.slot() + "=" + worth.value() + " " + known().stacks().get(known().worths().indexOf(worth)).getItem()).toList().toString();
     }
 
     /** Both clients wait for each other. */

@@ -7,7 +7,20 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 
 /** tradescope-server.toml. NeoForge sends it to the clients. */
 public final class ServerConfig {
+    public enum Preset { VANILLA, RPG }
+
+    /** A single extra can be turned on or off, whatever the preset says. */
+    public enum Extra {
+        AUTOMATIC, ON, OFF;
+
+        public boolean isOn(Preset preset) {
+            return this == AUTOMATIC ? preset == Preset.RPG : this == ON;
+        }
+    }
+
     public static final ModConfigSpec SPEC;
+    public static final ModConfigSpec.EnumValue<Preset> PRESET;
+    public static final ModConfigSpec.EnumValue<Extra> BUY_FOUND_ITEMS;
     public static final ModConfigSpec.BooleanValue LEAVE_ITEMS_ON_GROUND;
     public static final ModConfigSpec.BooleanValue TRADE_FULL_BOXES;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> USUAL_CUSTOM_DATA;
@@ -41,6 +54,15 @@ public final class ServerConfig {
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+        builder.comment("How much Tradescope changes about trading with merchants").push("extras");
+        PRESET = builder
+            .comment("\"vanilla\": merchants trade exactly like in the game, only the window is new. \"rpg\": all extras below are on, for packs with a lot of loot.")
+            .defineEnum("preset", Preset.VANILLA);
+        BUY_FOUND_ITEMS = builder
+            .comment("Weaponsmiths, armorers, toolsmiths, fletchers and clerics buy gear the players have found, also things nobody asks for in the game.",
+                "What an item is worth depends on its material, its rarity and its wear, see config/tradescope/values. \"automatic\" follows the preset, \"on\" and \"off\" do not.")
+            .defineEnum("buyFoundItems", Extra.AUTOMATIC);
+        builder.pop();
         builder.comment("All trade windows: merchants, market stalls and trading between players").push("windows");
         LEAVE_ITEMS_ON_GROUND = builder
             .comment("While such a window is open, the player picks up no items, arrows or tridents. They stay on the ground and come once the window is closed,",
