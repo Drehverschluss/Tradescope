@@ -85,7 +85,7 @@ final class TimingTests {
         Bot bot = scene.customer();
         TradeRequest request = bot.request(List.of(line(bot, SELL_WHEAT, 1, use(bot, 9, 20)), line(bot, BUY_BREAD, 1)));
         scene.step("trade and event in one tick", () -> { bot.send(request); event.accept(bot); });
-        same(((net.minecraft.world.item.trading.Merchant) scene.merchants.getFirst()).getOffers().get(SELL_WHEAT).getUses(), 1, "booked");
+        same(((net.minecraft.world.item.trading.Merchant) scene.merchants.getFirst()).getOffers().get(SELL_WHEAT).getUses(), 1, "booked, answers " + bot.client.answers.stream().map(answer -> answer.reason()).toList() + ", offers " + ((net.minecraft.world.item.trading.Merchant) scene.merchants.getFirst()).getOffers().stream().map(offer -> Deals.text(offer) + " " + offer.getUses()).toList());
         scene.step("and again", () -> bot.send(request));
         same(((net.minecraft.world.item.trading.Merchant) scene.merchants.getFirst()).getOffers().get(SELL_WHEAT).getUses(), 1, "booked once");
     }

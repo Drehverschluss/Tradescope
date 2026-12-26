@@ -180,7 +180,8 @@ final class RandomTests {
             default -> new ItemStack(random.nextBoolean() ? Items.POTATO : Items.COAL, 1 + random.nextInt(64));
         };
         if (stack.isDamageableItem() && random.nextInt(3) == 0) stack.setDamageValue(random.nextInt(200));
-        return stack;
+        boolean money = stack.is(Items.EMERALD) || stack.is(Items.EMERALD_BLOCK); // with data it is none, and the ledger counts all of it as money
+        return money || random.nextInt(8) > 0 ? stack : UsualDataTests.level(stack, 1 + random.nextInt(2)); // data of another mod
     }
 
     private void prepare() {
@@ -365,6 +366,7 @@ final class RandomTests {
         int slot = random.nextInt(10) == 0 && type != ClickType.QUICK_CRAFT ? -999 : random.nextInt(3) == 0 ? random.nextInt(3) : random.nextInt(bot.player().containerMenu.slots.size());
         int button = type == ClickType.SWAP ? random.nextInt(10) == 0 ? 40 : random.nextInt(9) : type == ClickType.QUICK_CRAFT ? random.nextInt(11) : random.nextInt(2);
         if (type == ClickType.QUICK_MOVE && slot == 2 && MerchantTests.vanillaLosesGoods(bot)) return;
+        if (craftsSomething(bot)) return;
         if (type == ClickType.PICKUP && button == 1 && slot == 2 && quarkFillsThePreview(bot)) return;
         log.add(name(bot) + " clicks " + type + " " + button + " on slot " + slot);
         scene.vanillaStep("click", () -> bot.click(slot, button, type));
@@ -373,6 +375,12 @@ final class RandomTests {
     /** Quark 4.1-490 puts the content of a box at the cursor into a box in the result slot of the vanilla window, which is only a preview. Our window never sends such a click. */
     private static boolean quarkFillsThePreview(Bot bot) {
         return Mods.loaded("quark") && bot.player().containerMenu instanceof MerchantMenu menu && menu.getCarried().is(Items.SHULKER_BOX) && menu.getSlot(2).getItem().is(Items.SHULKER_BOX);
+    }
+
+    /** Wheat in the crafting field is a noodle with MineColonies. Taking it is no trade and nothing is lost, but the sum of all items changes. */
+    private static boolean craftsSomething(Bot bot) {
+        ItemStack made = bot.player().inventoryMenu.getSlot(0).getItem();
+        return !made.isEmpty() && !net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(made.getItem()).getNamespace().equals("minecraft");
     }
 
     private void reroll(Bot bot) {

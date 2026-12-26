@@ -1,0 +1,10 @@
+{
+  "values": [
+    { "id": "quark:is_compass_calculated", "required": false },
+    { "id": "quark:compass_in_nether", "required": false },
+    { "id": "quark:compass_position_set", "required": false },
+    { "id": "quark:nether_x", "required": false },
+    { "id": "quark:nether_z", "required": false },
+    { "id": "quark:is_clock_calculated", "required": false }
+  ]
+}

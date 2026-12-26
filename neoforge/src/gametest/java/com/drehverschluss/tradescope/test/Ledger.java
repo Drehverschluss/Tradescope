@@ -24,8 +24,23 @@ import net.minecraft.world.item.component.ItemContainerContents;
 final class Ledger {
     /** An item with all its data. */
     record Kind(Item item, DataComponentPatch data) {
+        private static final boolean DUNGEON_DIFFICULTY = Mods.loaded("dungeon_difficulty");
+
         static Kind of(ItemStack stack) {
-            return new Kind(stack.getItem(), stack.getComponentsPatch());
+            return new Kind(stack.getItem(), withoutLevels(stack).getComponentsPatch());
+        }
+
+        /** Dungeon Difficulty writes a few numbers into every weapon and piece of armor as soon as somebody carries it. That is the same item, nobody has made or lost one. */
+        private static ItemStack withoutLevels(ItemStack stack) {
+            var data = stack.get(DataComponents.CUSTOM_DATA);
+            if (!DUNGEON_DIFFICULTY || data == null || !data.contains("dd.rsf")) return stack;
+            ItemStack plain = stack.copy();
+            var left = data.copyTag();
+            for (String key : List.copyOf(left.getAllKeys())) if (key.startsWith("dd.") || key.startsWith("dungeon_difficulty")) left.remove(key);
+            if (left.isEmpty()) plain.remove(DataComponents.CUSTOM_DATA);
+            else plain.set(DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(left));
+            plain.set(DataComponents.ATTRIBUTE_MODIFIERS, plain.getPrototype().get(DataComponents.ATTRIBUTE_MODIFIERS));
+            return plain;
         }
 
         @Override

@@ -27,6 +27,11 @@ public class NeoForgeConfigHelper implements IConfigHelper {
     }
 
     @Override
+    public List<? extends String> usualCustomData() {
+        return ServerConfig.USUAL_CUSTOM_DATA.get();
+    }
+
+    @Override
     public boolean editorOperatorsOnly() {
         return ServerConfig.EDITOR_OPERATORS_ONLY.get();
     }

@@ -12,6 +12,7 @@ import com.drehverschluss.tradescope.network.swap.OfferedItem;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.Boxes;
 import com.drehverschluss.tradescope.stall.StallShop.Row;
+import com.drehverschluss.tradescope.trade.ExactOffer;
 import com.drehverschluss.tradescope.trade.SlotUse;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import io.netty.buffer.Unpooled;
@@ -208,7 +209,7 @@ public final class StallKeeping {
         if (row == null) shop.add(false, item, 1, List.of(), List.of(goods));
         else {
             // Something else never goes for the old price.
-            if (!ItemStack.isSameItemSameComponents(row.item(), item)) shop.change(row, item, 1, List.of());
+            if (!ExactOffer.fits(item, row.item())) shop.change(row, item, 1, List.of());
             shop.hold(shop.row(row.id()), List.of(goods));
         }
         return null;
@@ -224,7 +225,7 @@ public final class StallKeeping {
         if (wanted.isEmpty()) return text("price_first");
         List<ItemStack> held = new ArrayList<>(row.held().stream().map(ItemStack::copy).toList());
         // Something of an old price is still in there: without this an owner could pile up one thing after the other.
-        if (held.stream().anyMatch(stack -> wanted.stream().noneMatch(like -> ItemStack.isSameItemSameComponents(like, stack)))) return text("take_out_first");
+        if (held.stream().anyMatch(stack -> wanted.stream().noneMatch(like -> ExactOffer.fits(stack, like)))) return text("take_out_first");
         InventoryDraft draft = Moves.draft(player);
         boolean full = true, found = false;
         for (ItemStack like : wanted) {
@@ -234,14 +235,14 @@ public final class StallKeeping {
             List<Integer> slots = only != null ? List.of(only.slot()) : IntStream.range(Inventory.getSelectionSize(), draft.size()).boxed().toList();
             for (int slot : slots) {
                 ItemStack stack = draft.get(slot);
-                if (stack.isEmpty() || !ItemStack.isSameItemSameComponents(stack, like) || Boxes.isLocked(stack)) continue;
+                if (stack.isEmpty() || !ExactOffer.fits(stack, like) || Boxes.isLocked(stack)) continue;
                 int count = Math.min(room - moved, only != null ? Math.min(only.count(), stack.getCount()) : stack.getCount());
-                if (count > 0 && draft.take(slot, count)) moved += count;
+                ItemStack real = stack.copyWithCount(count);
+                if (count <= 0 || !draft.take(slot, count)) continue;
+                moved += count;
+                held.stream().filter(there -> ItemStack.isSameItemSameComponents(there, real)).findFirst().ifPresentOrElse(there -> there.grow(real.getCount()), () -> held.add(real));
             }
-            if (moved == 0) continue;
-            found = true;
-            int more = moved;
-            held.stream().filter(stack -> ItemStack.isSameItemSameComponents(stack, like)).findFirst().ifPresentOrElse(stack -> stack.grow(more), () -> held.add(like.copyWithCount(more)));
+            found |= moved > 0;
         }
         if (full) return text("row_full");
         if (!found) return text("nothing_to_fill");
@@ -339,7 +340,7 @@ public final class StallKeeping {
         if (request.amount() < 1 || request.amount() > item.getMaxStackSize() || price.size() > StallShop.PRICES) return text("bad_pattern");
         for (int i = 0; i < price.size(); i++) {
             ItemStack pay = price.get(i);
-            if (!isPattern(player, pay) || i > 0 && ItemStack.isSameItemSameComponents(pay, price.getFirst())) return text("bad_pattern");
+            if (!isPattern(player, pay) || i > 0 && ExactOffer.fits(pay, price.getFirst())) return text("bad_pattern");
         }
         if (row == null) shop.add(true, item, request.amount(), price, List.of());
         else shop.change(row, item, request.amount(), price);

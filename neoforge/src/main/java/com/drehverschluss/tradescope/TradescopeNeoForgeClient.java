@@ -34,6 +34,7 @@ import com.drehverschluss.tradescope.stall.NeoForgeStalls;
 import com.drehverschluss.tradescope.stall.OwnStallMenu;
 import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.stall.Stalls;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.MenuType;
@@ -144,6 +145,8 @@ public class TradescopeNeoForgeClient {
         modEventBus.addListener(RegisterKeyMappingsEvent.class, event -> event.register(StallPreview.TURN));
         modEventBus.addListener(RegisterGuiLayersEvent.class, event -> event.registerAbove(VanillaGuiLayers.CROSSHAIR, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall_hints"), StallPreview::hints));
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> StallPreview.tick());
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, InputEvent.Key.class, event -> { if (event.getAction() != GLFW.GLFW_RELEASE) StallPreview.onKey(InputConstants.getKey(event.getKey(), event.getScanCode())); });
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, InputEvent.MouseButton.Post.class, event -> { if (event.getAction() != GLFW.GLFW_RELEASE) StallPreview.onKey(InputConstants.Type.MOUSE.getOrCreate(event.getButton())); });
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> {
             StallSmoke.tick();
             StallSparks.tick();

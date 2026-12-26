@@ -15,6 +15,14 @@ sourceSets {
     }
 }
 
+// Local, uncommitted settings (local.properties): packMirror = a copy of my whole modpack with client/ and server/ inside. Only then the runs packClient, packServer and
+// packTests exist. All mods come from its mods folder, so nothing from libs may load with them.
+def localProperties = new Properties()
+def localFile = rootProject.file('local.properties')
+if (localFile.exists()) localFile.withInputStream { localProperties.load(it) }
+def packMirror = localProperties.getProperty('packMirror')
+def packRun = gradle.startParameter.taskNames.any { it.toLowerCase(Locale.ROOT).contains('runpack') }
+
 neoForge {
     version = neo_version
     addModdingDependenciesTo(sourceSets.gametest)
@@ -147,12 +155,24 @@ neoForge {
         [testMarketServer, testMarketClient1, testMarketClient2].each { it.systemProperty 'tradescope.notes', rootProject.file('run/tests/marketnotes').absolutePath }
         [testSwapServer, testSwapClient1, testSwapClient2].each { it.systemProperty 'tradescope.notes', rootProject.file('run/tests/swapnotes').absolutePath }
 
+        if (packMirror != null) {
+            // -Ptradescope.folder=<name>: a copy in run/tests, so several servers can run at the same time. -PpackMemory=8000 for less memory.
+            def inPack = { run, side ->
+                run.gameDirectory = project.hasProperty('tradescope.folder') ? rootProject.file('run/tests/' + project.property('tradescope.folder')) : file("${packMirror}/${side}")
+                run.jvmArguments.addAll("-Xmx${project.findProperty('packMemory') ?: 12000}M".toString(), '-XX:+UseZGC', '-XX:+ZGenerational')
+                ['tradescope.seed', 'tradescope.sequences', 'tradescope.only', 'tradescope.window'].each { if (project.hasProperty(it)) run.systemProperty it, project.property(it) }
+            }
+            packClient { client(); inPack(it, 'client'); programArguments.addAll('--width', '1920', '--height', '1017') }
+            packServer { server(); inPack(it, 'server'); programArgument '--nogui' }
+            packTests { type = 'gameTestServer'; inPack(it, 'server'); systemProperty 'neoforge.enabledGameTestNamespaces', 'tradescope_tests'; systemProperty 'tradescope.fresh', 'true' }
+        }
+
         configureEach {
             ideName = "NeoForge ${it.name.capitalize()} (${project.path})"
             // "REGISTRIES": for firing of registry events
-            systemProperty 'forge.logging.markers', 'REGISTRIES'
+            if (!it.name.startsWith('pack')) systemProperty 'forge.logging.markers', 'REGISTRIES'
             // Some test mods write a line for every trade, that would be the slowest part of the tests.
-            logLevel = it.name.toLowerCase().contains('test') ? org.slf4j.event.Level.INFO : org.slf4j.event.Level.DEBUG
+            logLevel = it.name.toLowerCase().contains('test') || it.name.startsWith('pack') ? org.slf4j.event.Level.INFO : org.slf4j.event.Level.DEBUG
         }
     }
 
@@ -165,7 +185,7 @@ neoForge {
         }
     }
     // The normal runs start without the tests.
-    [runs.client, runs.server].each { it.loadedMods = [mods."${mod_id}"] }
+    [runs.client, runs.server, runs.findByName('packClient'), runs.findByName('packServer')].findAll { it != null }.each { it.loadedMods = [mods."${mod_id}"] }
 }
 
 // 'localRuntime': present in the dev runs only, never pulled by dependents of this mod
@@ -206,10 +226,10 @@ dependencies {
 
     // Local test mods (git-ignored libs/test), only present in the dev runs
     // -PextraMods=test-rarity adds the jars of another folder in libs
-    if (project.hasProperty('extraMods')) localRuntime fileTree(dir: rootProject.file('libs/' + project.property('extraMods')), include: '*.jar')
+    if (project.hasProperty('extraMods') && !packRun) localRuntime fileTree(dir: rootProject.file('libs/' + project.property('extraMods')), include: '*.jar')
     // -PtestMods=none leaves all of them out, -PtestMods=quark,zeta takes only jars whose names contain one of these words
     def testMods = project.findProperty('testMods')?.toString()?.toLowerCase()?.split(',')
-    localRuntime fileTree(dir: rootProject.file('libs/test'), include: '*.jar').filter { jar -> testMods == null || testMods.any { jar.name.toLowerCase().contains(it) } }
+    if (!packRun) localRuntime fileTree(dir: rootProject.file('libs/test'), include: '*.jar').filter { jar -> testMods == null || testMods.any { jar.name.toLowerCase().contains(it) } }
 }
 
 // Separate jar per loader: tradescope-neoforge-<mod_version>+<minecraft_version>.jar

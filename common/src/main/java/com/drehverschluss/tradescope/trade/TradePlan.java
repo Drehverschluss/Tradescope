@@ -93,9 +93,7 @@ public record TradePlan(TradeReason reason, int culprit, Fraction bought, Fracti
             if (missing.signum() > 0) return new TradePlan(TradeReason.NOT_ENOUGH_MONEY, -1, bought, sold, balance, missing, slots, List.of());
             fits = currency.pay(slots, balance.negate());
         }
-        for (int i = 0; i < bookings.size(); i++) {
-            for (ItemStack goods : allTerms.get(i).handedOut()) fits = fits && slots.insert(goods, (long) goods.getCount() * bookings.get(i).bundles());
-        }
+        for (int i = 0; i < bookings.size(); i++) fits = fits && allTerms.get(i).handOut(slots, bookings.get(i).bundles());
         if (balance.signum() > 0) fits = fits && currency.give(slots, balance, promised);
         return new TradePlan(fits ? TradeReason.OK : TradeReason.INVENTORY_FULL, -1, bought, sold, balance, Fraction.ZERO, slots, fits ? List.copyOf(bookings) : List.of());
     }

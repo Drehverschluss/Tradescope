@@ -34,6 +34,8 @@ public final class StallRelease {
     private static final int DISTANCE = 2;
     /** Stalls whose chunks are being loaded at the same time, ticks to wait for them, and for a stall in a chunk that is there: some mods bring blocks with data a little later. */
     private static final int AT_ONCE = 8, LOADING = 1200, APPEARING = 40;
+    /** So often the chunks are asked for again: mods against loaded chunks without players (Limited Chunks) take away every ticket they do not know. */
+    private static final int RENEW = 10;
     /** Places in the chat, all of them are in the log. */
     private static final int SHOWN = 10;
 
@@ -126,7 +128,7 @@ public final class StallRelease {
                 left.add(new Left(next.place, "unreachable", Component.empty()));
                 continue;
             }
-            level.getChunkSource().addRegionTicket(TICKET, next.chunk(), DISTANCE, next.chunk());
+            hold(level, next.chunk());
             open.add(next);
         }
         for (Iterator<Open> all = open.iterator(); all.hasNext(); ) {
@@ -148,6 +150,11 @@ public final class StallRelease {
         return open.isEmpty() && waiting.isEmpty();
     }
 
+    /** Asks for the chunks around a stall. Asking again for the same ones changes nothing. */
+    private static void hold(ServerLevel level, ChunkPos chunk) {
+        level.getChunkSource().addRegionTicket(TICKET, chunk, DISTANCE, chunk);
+    }
+
     /** False as long as something is not there yet. */
     private boolean visit(ServerLevel level, Open one) {
         one.waited++;
@@ -155,6 +162,7 @@ public final class StallRelease {
         boolean there = true;
         for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) there &= level.getChunkSource().getChunkNow(chunk.x + x, chunk.z + z) != null && level.areEntitiesLoaded(ChunkPos.asLong(chunk.x + x, chunk.z + z));
         if (!there) {
+            if (one.waited % RENEW == 0) hold(level, chunk);
             if (one.waited < LOADING) return false;
             left.add(new Left(one.place, "unreachable", Component.empty()));
             return true;

@@ -79,6 +79,7 @@ final class FileTests {
         TestList.add("m11_export_and_load_again", scene -> usualFeatures(scene, () -> export(scene)));
         TestList.add("m11_export_with_rebalanced_trades", FileTests::export);
         TestList.add("m11_export_command", FileTests::exportCommand);
+        TestList.add("m11_maps_of_other_mods_never_search", scene -> usualFeatures(scene, () -> foreignMaps(scene)));
         TestList.add("m12_saved_with_the_villager", FileTests::saved);
         TestList.addWith("easy_villagers", "m12_picked_up_and_put_down", FileTests::pickedUp);
         TestList.addWith("easy_villagers", "m12_auto_trader_sells_nothing_locked", FileTests::autoTrader);
@@ -758,6 +759,53 @@ final class FileTests {
             int a = before.getOrDefault(offer, 0), b = after.getOrDefault(offer, 0);
             check(Math.abs(a - b) <= 6 * Math.sqrt(a + b + 1), what + ", " + offer + ": " + a + " times before, " + b + " times with the file");
             check(a + b < 40 || a > 0 && b > 0, what + ", " + offer + ": " + a + " times before, " + b + " times with the file");
+        }
+    }
+
+    /** Loot & Explore and others have treasure maps of their own: trying them out searched the world 42 times, and the server stood still. The same for an offer that is just slow. */
+    private static void foreignMaps(Scene scene) {
+        Files.use(scene);
+        Bot bot = scene.bot();
+        var levels = VillagerTrades.TRADES.get(VillagerProfession.FARMER);
+        VillagerTrades.ItemListing[] usual = levels.get(5);
+        int[] calls = new int[3];
+        VillagerTrades.ItemListing map = (merchant, random) -> {
+            calls[0]++;
+            if (((net.minecraft.server.level.ServerLevel) merchant.level()).findNearestMapStructure(net.minecraft.tags.StructureTags.VILLAGE, merchant.blockPosition(), 100, true) == null) return null;
+            calls[1]++;
+            return Deals.offer(Items.EMERALD, 9, new ItemStack(Items.FILLED_MAP));
+        };
+        VillagerTrades.ItemListing slow = (merchant, random) -> {
+            calls[2]++;
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return Deals.offer(Items.EMERALD, 5, new ItemStack(Items.CLOCK));
+        };
+        VillagerTrades.ItemListing[] more = java.util.Arrays.copyOf(usual, usual.length + 2);
+        more[usual.length] = map;
+        more[usual.length + 1] = slow;
+        levels.put(5, more);
+        try {
+            long start = System.nanoTime();
+            same(TraderExport.write(bot.player(), ResourceLocation.parse("minecraft:farmer")).outcome(), TraderExport.Outcome.WRITTEN, "export");
+            long took = (System.nanoTime() - start) / 1_000_000;
+            String file = Files.all().get("traders/minecraft_farmer.json");
+            same(file.split("\"original\"", -1).length - 1, 2, "entries that stay random in " + file);
+            same(calls[0] + " " + calls[1], "1 0", "the map was tried out, and it has searched");
+            check(calls[2] < 12 && took < 3000, "the slow one was tried out " + calls[2] + " times, all of it took " + took + " ms");
+            same(TraderFiles.apply(scene.level.getServer()).problems().size(), 0, "problems");
+            // The editor shows a map, and does not try it out again.
+            var trader = scene.villager("minecraft:farmer", 5, null);
+            bot.player().setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+            check(bot.open(trader), "opens");
+            var samples = bot.editor(com.drehverschluss.tradescope.network.EditorRequest.Action.OPEN, "").file().orElseThrow().originals();
+            check(samples.values().stream().anyMatch(sample -> sample.item().is(Items.FILLED_MAP)), "no map in the editor: " + samples);
+            same(calls[1], 0, "searched by the editor");
+        } finally {
+            levels.put(5, usual);
         }
     }
 

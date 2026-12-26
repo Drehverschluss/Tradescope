@@ -131,10 +131,28 @@ final class Market {
         }
         TradeReason reason = bot.stallTrade(lines);
         check(!full || !reason.ok(), "a full box went to somebody else");
-        compare(of(bot), reason.ok() ? expected : unchanged, "the customer after " + reason);
+        compare(withoutUsual(of(bot)), withoutUsual(reason.ok() ? expected : unchanged), "the customer after " + reason);
         compare(total(), before, "everything after a trade");
         mirror(bot, "a trade");
         return reason;
+    }
+
+    /** A pattern does not say whether the real item has data that does not count (only level 1 of {@link UsualDataTests#LEVEL_ONE} in these tests). */
+    private static Map<Ledger.Kind, Long> withoutUsual(Map<Ledger.Kind, Long> count) {
+        Map<Ledger.Kind, Long> all = new HashMap<>();
+        count.forEach((kind, number) -> all.merge(new Ledger.Kind(kind.item(), withoutUsual(new ItemStack(kind.item().builtInRegistryHolder(), 1, kind.data())).getComponentsPatch()), number, Long::sum));
+        return all;
+    }
+
+    private static ItemStack withoutUsual(ItemStack stack) {
+        for (String name : new String[] {"quark:is_compass_calculated", "quark:compass_in_nether"}) {
+            var type = net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE.get(net.minecraft.resources.ResourceLocation.parse(name));
+            if (type != null) stack.remove(type);
+        }
+        ItemStack one = UsualDataTests.level(new ItemStack(stack.getItem()), 1);
+        var data = net.minecraft.core.component.DataComponents.CUSTOM_DATA;
+        if (!com.drehverschluss.tradescope.config.ServerConfig.USUAL_CUSTOM_DATA.get().isEmpty() && one.get(data).equals(stack.get(data))) stack.remove(data);
+        return stack;
     }
 
     // ---------------------------------------------------------------- counting
@@ -231,8 +249,12 @@ final class Market {
         check(stall.shop().earnings().size() <= StallShop.EARNINGS, what + ": too many earnings");
         List<ItemStack> real = new ArrayList<>(stall.shop().earnings());
         for (StallShop.Row row : stall.shop().rows()) {
-            check(row.held().size() <= (row.buys() ? 2 : 1), what + ": too much in one row: " + row);
-            check(row.buys() || row.held().stream().allMatch(stack -> ItemStack.isSameItemSameComponents(stack, row.item())), what + ": other goods than the row says: " + row);
+            Map<Ledger.Kind, Long> held = new HashMap<>();
+            for (ItemStack stack : row.held()) add(held, stack, stack.getCount());
+            held = withoutUsual(held);
+            check(held.size() <= (row.buys() ? 2 : 1), what + ": too much in one row: " + row);
+            check(row.buys() || row.count() <= row.item().getMaxStackSize(), what + ": more than a stack: " + row);
+            check(row.buys() || row.held().stream().allMatch(stack -> ItemStack.isSameItemSameComponents(withoutUsual(stack.copy()), withoutUsual(row.item().copy()))), what + ": other goods than the row says: " + row);
             real.addAll(row.held());
         }
         for (ItemStack stack : real) {

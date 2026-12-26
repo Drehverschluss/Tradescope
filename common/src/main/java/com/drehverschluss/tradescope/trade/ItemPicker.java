@@ -8,7 +8,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
 import javax.annotation.Nullable;
-import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.player.Inventory;
@@ -109,12 +108,10 @@ public final class ItemPicker {
         }
     }
 
-    /** Nothing on the item except wear and what the offer itself asks for: no name, no enchantment, no content. */
+    /** Nothing on the item except wear, what the offer itself asks for and {@link UsualData}: no name, no enchantment, no content. */
     public static boolean isPlain(ItemStack stack, ItemCost cost) {
-        DataComponentPatch asked = cost.components().asPatch();
-        for (Map.Entry<DataComponentType<?>, Optional<?>> entry : stack.getComponentsPatch().entrySet()) {
-            if (entry.getKey() != DataComponents.DAMAGE && !entry.getValue().equals(asked.get(entry.getKey()))) return false;
-        }
-        return true;
+        if (stack.getComponentsPatch().isEmpty()) return true;
+        Map<DataComponentType<?>, Optional<?>> asked = UsualData.special(stack.getItem(), cost.components().asPatch());
+        return UsualData.special(stack.getItem(), stack.getComponentsPatch()).entrySet().stream().allMatch(entry -> entry.getKey() == DataComponents.DAMAGE || entry.getValue().equals(asked.get(entry.getKey())));
     }
 }

@@ -12,9 +12,9 @@ import com.drehverschluss.tradescope.stall.Stalls;
 import com.google.gson.JsonObject;
 import java.io.Reader;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
@@ -76,23 +76,22 @@ public final class StallModel extends BakedModelWrapper<BakedModel> {
     /** At the start and with every reload of the resource packs. */
     public static void bake(ModelEvent.ModifyBakingResult event) {
         Function<ResourceLocation, TextureAtlasSprite> sprites = texture -> event.getTextureGetter().apply(new Material(TextureAtlas.LOCATION_BLOCKS, texture));
-        Map<ResourceLocation, StallGeometry> stalls = new HashMap<>();
-        for (Map.Entry<ResourceLocation, Resource> file : FILES.listMatchingResources(Minecraft.getInstance().getResourceManager()).entrySet()) {
+        Map<ResourceLocation, StallGeometry> stalls = new ConcurrentHashMap<>();
+        // Every other mod waits for this, and in a large pack it takes seconds one after the other. The files have nothing to do with each other.
+        FILES.listMatchingResources(Minecraft.getInstance().getResourceManager()).entrySet().parallelStream().forEach(file -> {
             try (Reader reader = file.getValue().openAsReader()) {
                 JsonObject json = GsonHelper.parse(reader);
-                if (!Requires.areThere(json)) continue;
-                stalls.put(FILES.fileToId(file.getKey()), new StallGeometry(FILES.fileToId(file.getKey()), json, sprites));
+                if (Requires.areThere(json)) stalls.put(FILES.fileToId(file.getKey()), new StallGeometry(FILES.fileToId(file.getKey()), json, sprites));
             } catch (Exception e) { // whatever is wrong with the file: only this stall is missing
                 Constants.LOG.error("The look of a stall could not be read: {}", file.getKey(), e);
             }
-        }
+        });
         StallMaterials.bake(Minecraft.getInstance().getResourceManager(), sprites, stalls);
         StallGeometry.setAll(stalls);
         event.getModels().computeIfPresent(ModelResourceLocation.inventory(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, Stalls.NAME)), (id, original) -> new StallItemModel(original));
         StallModel model = null;
         for (BlockState state : Stalls.block.getStateDefinition().getPossibleStates()) {
-            BakedModel original = event.getModels().get(BlockModelShaper.stateToModelLocation(state));
-            if (model == null) model = new StallModel(original, stalls);
+            if (model == null) model = new StallModel(event.getModels().get(BlockModelShaper.stateToModelLocation(state)), stalls); // only one: ModernFix makes each of them when somebody asks
             event.getModels().put(BlockModelShaper.stateToModelLocation(state), model);
         }
     }

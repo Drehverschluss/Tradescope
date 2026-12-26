@@ -10,6 +10,7 @@ public final class ServerConfig {
     public static final ModConfigSpec SPEC;
     public static final ModConfigSpec.BooleanValue LEAVE_ITEMS_ON_GROUND;
     public static final ModConfigSpec.BooleanValue TRADE_FULL_BOXES;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> USUAL_CUSTOM_DATA;
     public static final ModConfigSpec.BooleanValue REROLL_ENABLED;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> REROLL_EXCLUDED;
     public static final ModConfigSpec.BooleanValue EDITOR_OPERATORS_ONLY;
@@ -50,6 +51,12 @@ public final class ServerConfig {
                 "that is inside. Backpacks and other boxes that keep their content somewhere else always have to be empty. Merchants take all of them either way.",
                 "The item tag tradescope:never_between_players locks items for good.")
             .define("tradeFullBoxes", false);
+        USUAL_CUSTOM_DATA = builder
+            .comment("Items with something special on them are never taken by themselves, the player has to click them. Some mods write their own data into every item somebody carries,",
+                "which would make all of them special. List such data here: \"some.key=1\" ignores the key in the custom_data of an item only if it has exactly this value,",
+                "\"some.key\" ignores it with any value, so use that only for markers that say nothing about the item. Everything else on the item still counts.",
+                "At market stalls the same data does not count when an item is compared with what the owner is looking for. For whole data components there is the tag tradescope:usual_data.")
+            .defineListAllowEmpty("usualCustomData", List.of(), () -> "some.key=1", o -> o instanceof String text && !text.isBlank() && text.trim().indexOf('=') != 0);
         builder.pop();
         builder.comment("Rolling new offers for a villager nobody has traded with yet").push("reroll");
         REROLL_ENABLED = builder

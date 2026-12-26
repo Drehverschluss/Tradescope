@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.trade;
 
+import com.drehverschluss.tradescope.inventory.InventoryDraft;
 import java.util.List;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.trading.MerchantOffer;
@@ -58,12 +59,18 @@ public record OfferTerms(MerchantOffer offer, Kind kind, int bundle, int itemsA,
         return new OfferTerms(offer, kind, Math.max(1, offer.getResult().getCount()), itemsA, itemsB, balance, offer.results());
     }
 
-    /** The goods of one bundle as they are handed out. */
-    List<ItemStack> handedOut() {
-        return goods.isEmpty() || offer instanceof ExactOffer ? goods : List.of(offer.assemble());
+    /** Puts the goods in as they are handed out. False if not everything fits. */
+    boolean handOut(InventoryDraft slots, int bundles) {
+        boolean fits = true;
+        if (offer instanceof ExactOffer exact && exact.handed() != null) {
+            for (ItemStack real : exact.handed()) fits = fits && slots.insert(real, real.getCount());
+            return fits;
+        }
+        for (ItemStack one : goods.isEmpty() || offer instanceof ExactOffer ? goods : List.of(offer.assemble())) fits = fits && slots.insert(one, (long) one.getCount() * bundles);
+        return fits;
     }
 
-    /** Only the very same item with the same data will do. */
+    /** Only the very same item with the same data will do, see {@link ExactOffer#fits}. */
     boolean isExact() {
         return offer instanceof ExactOffer;
     }

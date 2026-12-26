@@ -77,6 +77,9 @@ import net.neoforged.neoforge.network.registration.NetworkRegistry;
 
 /** An artificial player: a real server player with a real connection, only that no client is at the other end. */
 final class Bot {
+    /** In the whole modpack a mod writes the files of players later: with the same number the next test would get what the last one had. */
+    private static final boolean FRESH = Boolean.getBoolean("tradescope.fresh");
+    private static final Map<String, java.util.UUID> NUMBERS = new HashMap<>();
     private final ServerLevel level;
     private final GameProfile profile;
     private final Vec3 place;
@@ -93,7 +96,8 @@ final class Bot {
     Bot(ServerLevel level, String name, Vec3 place, boolean again) {
         this.level = level;
         this.place = place;
-        profile = new GameProfile(UUIDUtil.createOfflinePlayerUUID(name), name);
+        if (FRESH && !again) NUMBERS.remove(name);
+        profile = new GameProfile(FRESH ? NUMBERS.computeIfAbsent(name, one -> java.util.UUID.randomUUID()) : UUIDUtil.createOfflinePlayerUUID(name), name);
         if (!again) forget();
         join();
     }
@@ -114,7 +118,7 @@ final class Bot {
     void join() {
         CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
         ServerPlayer player = new ServerPlayer(level.getServer(), level, profile, cookie.clientInformation());
-        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        Connection connection = new OneAtATime();
         channel = new EmbeddedChannel(connection);
         NetworkRegistry.configureMockConnection(connection);
         client = new Mirror();
@@ -124,6 +128,29 @@ final class Bot {
         player().setGameMode(GameType.SURVIVAL);
         goHome();
         read();
+    }
+
+    /** In a large pack some mods send from other threads. A real connection hands that over to its own thread, this one runs on whichever is calling and would break. */
+    private static final class OneAtATime extends Connection {
+        private OneAtATime() {
+            super(PacketFlow.SERVERBOUND);
+        }
+
+        @Override
+        public synchronized void send(net.minecraft.network.protocol.Packet<?> packet, @javax.annotation.Nullable net.minecraft.network.PacketSendListener listener, boolean flush) {
+            super.send(packet, listener, flush);
+        }
+
+        @Override
+        public synchronized void flushChannel() {
+            super.flushChannel();
+        }
+    }
+
+    private Object nextPacket() {
+        synchronized (listener.getConnection()) {
+            return channel.outboundMessages().poll();
+        }
     }
 
     /** From now on this is a client without Tradescope: its connection does not know the packets. */
@@ -166,7 +193,7 @@ final class Bot {
 
     void read() {
         client.learn(player().containerMenu, player());
-        for (Object packet; (packet = channel.outboundMessages().poll()) != null; ) client.receive(packet instanceof ClientboundCustomPayloadPacket payload ? new ClientboundCustomPayloadPacket(overTheWire(payload.payload())) : packet);
+        for (Object packet; (packet = nextPacket()) != null; ) client.receive(packet instanceof ClientboundCustomPayloadPacket payload ? new ClientboundCustomPayloadPacket(overTheWire(payload.payload())) : packet);
     }
 
     /** What the windows of the stalls get has really been written and read once. */

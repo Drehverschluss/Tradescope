@@ -49,6 +49,7 @@ final class AwayTests {
         TestList.add("v16_mod_of_the_profession_is_away", scene -> StallStaffTests.with(scene, AwayTests::away));
         for (String command : new String[] {"setblock %s stone", "fill -8 0 -8 8 6 8 stone"}) TestList.add("v16_stall_is_gone_" + command.replaceAll("[^a-z]+", "_"), scene -> StallStaffTests.with(scene, stand -> gone(stand, command)));
         TestList.addSlow("v17_release_all", 2400, AwayTests::releaseAll);
+        TestList.addSlow("v17_release_although_a_mod_takes_the_chunk_away", 2400, AwayTests::chunkTakenAway);
         TestList.add("v17_somebody_is_trading", scene -> StallStaffTests.with(scene, AwayTests::busy));
     }
 
@@ -284,6 +285,35 @@ final class AwayTests {
             }
             TestMod.LOG.info("[OK] v17_release_all");
         }).thenSucceed();
+    }
+
+    /** Limited Chunks removes all tickets it does not know from chunks without players. The merchant has to get out long before the command gives up. */
+    private static void chunkTakenAway(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        int far = 9;
+        ChunkPos chunk = new ChunkPos(main(far));
+        StallEntity stall = build(level, far, true);
+        CompoundTag tag = merchant(level, 0);
+        tag.putUUID("UUID", number(far));
+        Mods.call(stall, "employ", Mods.create("com.drehverschluss.tradescope.stall.StallWorker", stall, tag, StallData.MARKET, false));
+        List<Component> heard = new ArrayList<>();
+        @SuppressWarnings("unchecked")
+        net.minecraft.server.level.TicketType<ChunkPos> ticket = (net.minecraft.server.level.TicketType<ChunkPos>) Mods.get(StallRelease.class, "TICKET");
+        int[] taken = new int[1];
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(!level.isLoaded(main(far)) && !StallRelease.isRunning(), "still loaded"))
+            .thenExecute(() -> run(level, heard, "tradescope stalls release all confirm"))
+            .thenExecuteFor(5, () -> {
+                level.getChunkSource().removeRegionTicket(ticket, chunk, 2, chunk);
+                taken[0]++;
+            })
+            .thenWaitUntil(() -> helper.assertTrue(!StallRelease.isRunning(), "it is still running")).thenExecute(() -> {
+                check(taken[0] >= 5 && heard.toString().contains("release.done.one'") && !heard.toString().contains("left.unreachable"), "the command says: " + heard);
+                TestMod.LOG.info("[OK] v17_release_although_a_mod_takes_the_chunk_away");
+            }).thenExecute(() -> {
+                StallTests.sweep(level, main(far));
+                level.getEntitiesOfClass(net.minecraft.world.entity.Entity.class, new AABB(main(far)).inflate(12)).forEach(net.minecraft.world.entity.Entity::discard);
+                ClearingTests.forgetAll(level.getServer());
+            }).thenSucceed();
     }
 
     /** The window closes and nothing of a trade is lost. */

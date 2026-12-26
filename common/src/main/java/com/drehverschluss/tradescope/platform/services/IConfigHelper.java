@@ -16,6 +16,9 @@ public interface IConfigHelper {
     /** Can shulker boxes, bundles and everything else that carries its content in the item be traded between players while something is in them? */
     boolean tradesFullBoxes();
 
+    /** What does not make an item special in its custom_data: "key", or "key=value" if only this value does not count. */
+    List<? extends String> usualCustomData();
+
     /** Is the editor only for operators, and not for everyone in creative mode? */
     boolean editorOperatorsOnly();
 

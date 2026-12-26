@@ -2,26 +2,31 @@ package com.drehverschluss.tradescope.trade;
 
 import java.util.List;
 import java.util.Optional;
+import javax.annotation.Nullable;
 import net.minecraft.core.component.DataComponentPredicate;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.trading.ItemCost;
 import net.minecraft.world.item.trading.MerchantOffer;
 
 /**
- * An offer at the stall of a player. Unlike a merchant it takes only the very same item with the same data, nothing enchanted, named or worn instead of a
- * plain one, and it can pay with two different things. Made on both sides from the same data, it never goes over the network itself.
+ * An offer at the stall of a player. Unlike a merchant it takes only the very same item with the same data (see {@link #fits}), nothing enchanted, named or worn
+ * instead of a plain one, and it can pay with two different things. Made on both sides from the same data, it never goes over the network itself.
  */
 public final class ExactOffer extends MerchantOffer {
     private final long mark;
     private final boolean wanted;
     private final List<ItemStack> costs, results;
+    /** What really goes to the player in this trade, without money. Null: not known, {@link #results} are only patterns. */
+    @Nullable
+    private final List<ItemStack> handed;
 
-    private ExactOffer(long mark, boolean wanted, List<ItemStack> costs, List<ItemStack> results, int uses) {
+    private ExactOffer(long mark, boolean wanted, List<ItemStack> costs, List<ItemStack> results, @Nullable List<ItemStack> handed, int uses) {
         super(cost(costs.getFirst()), costs.size() < 2 ? Optional.empty() : Optional.of(cost(costs.get(1))), results.getFirst(), uses, 0, 0);
         this.mark = mark;
         this.wanted = wanted;
         this.costs = costs;
         this.results = results;
+        this.handed = handed;
     }
 
     /** Only so the game has something to look at, what counts is {@link #satisfiedBy}. */
@@ -35,11 +40,26 @@ public final class ExactOffer extends MerchantOffer {
      * @param uses  how often it can be bought right now
      */
     public static ExactOffer sells(long mark, ItemStack goods, List<ItemStack> price, int uses) {
-        return new ExactOffer(mark, false, copy(price), copy(List.of(goods)), uses);
+        return new ExactOffer(mark, false, copy(price), copy(List.of(goods)), null, uses);
     }
 
     public static ExactOffer wants(long mark, ItemStack item, List<ItemStack> pays, int uses) {
-        return new ExactOffer(mark, true, copy(List.of(item)), copy(pays), uses);
+        return new ExactOffer(mark, true, copy(List.of(item)), copy(pays), null, uses);
+    }
+
+    /** The same offer for one trade in which exactly these items leave the stall, all of them together. */
+    public ExactOffer handing(List<ItemStack> real) {
+        return new ExactOffer(mark, wanted, costs, results, copy(real), getMaxUses());
+    }
+
+    @Nullable
+    List<ItemStack> handed() {
+        return handed;
+    }
+
+    /** Is this what the pattern asks for? Data that other mods write into every item does not count, except on money. */
+    public static boolean fits(ItemStack stack, ItemStack pattern) {
+        return ItemStack.isSameItemSameComponents(stack, pattern) || !Currency.STALL.isMoney(pattern) && !Currency.STALL.isMoney(stack) && UsualData.isSame(stack, pattern);
     }
 
     private static List<ItemStack> copy(List<ItemStack> stacks) {
@@ -86,7 +106,7 @@ public final class ExactOffer extends MerchantOffer {
     }
 
     private static boolean enough(ItemStack given, ItemStack asked) {
-        return asked.isEmpty() ? given.isEmpty() : ItemStack.isSameItemSameComponents(given, asked) && given.getCount() >= asked.getCount();
+        return asked.isEmpty() ? given.isEmpty() : fits(given, asked) && given.getCount() >= asked.getCount();
     }
 
     /** Nothing ever goes through the menu of the game. */
@@ -97,6 +117,6 @@ public final class ExactOffer extends MerchantOffer {
 
     @Override
     public MerchantOffer copy() {
-        return new ExactOffer(mark, wanted, costs, results, getMaxUses());
+        return new ExactOffer(mark, wanted, costs, results, handed, getMaxUses());
     }
 }

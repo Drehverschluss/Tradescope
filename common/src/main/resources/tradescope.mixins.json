@@ -11,6 +11,7 @@
     "CloneCommandsMixin",
     "EntityManagerAccessor",
     "LevelChunkMixin",
+    "MapSearchMixin",
     "MerchantContainerMixin",
     "MerchantOfferMixin",
     "MinecraftServerAccessor",
@@ -22,6 +23,7 @@
     "ServerGamePacketListenerImplMixin",
     "ServerLevelAccessor",
     "ServerPlayerMixin",
+    "StructureSearchMixin",
     "VillagerAccessor",
     "VillagerMixin",
     "WanderingTraderMixin"

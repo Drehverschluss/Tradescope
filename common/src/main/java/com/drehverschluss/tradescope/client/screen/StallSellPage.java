@@ -21,6 +21,7 @@ import com.drehverschluss.tradescope.network.stall.StallView.Shown;
 import com.drehverschluss.tradescope.server.Boxes;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallShop;
+import com.drehverschluss.tradescope.trade.ExactOffer;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -69,7 +70,7 @@ final class StallSellPage extends StallPage {
         }
 
         int count(ItemStack like) {
-            return real == null ? 0 : real.paidIn().stream().filter(stack -> ItemStack.isSameItemSameComponents(stack, like)).mapToInt(ItemStack::getCount).sum();
+            return real == null ? 0 : real.paidIn().stream().filter(stack -> ExactOffer.fits(stack, like)).mapToInt(ItemStack::getCount).sum();
         }
 
         /** How often the stall can still pay. */
@@ -377,7 +378,7 @@ final class StallSellPage extends StallPage {
             boolean more = amount == Amount.ONE && ItemStack.isSameItemSameComponents(entry.note.item, stack);
             boolean keeps = amount == Amount.LISTED && stack.getCount() == 1; // one from a list only means the item
             change(entry, stack, more ? entry.note.amount + 1 : keeps ? entry.note.amount : count(stack, amount), entry.note.price);
-        } else if (ItemStack.isSameItemSameComponents(entry.note.item, stack)) {
+        } else if (ExactOffer.fits(stack, entry.note.item)) {
             ClientStall.ask(window.getMenu(), Action.FILL, entry.key, heldFrom, count(stack, amount));
         } else if (entry.count() > 0) {
             window.refuse(text("stall.answer.take_out_first"));
@@ -395,7 +396,7 @@ final class StallSellPage extends StallPage {
         List<ItemStack> price = new ArrayList<>(entry.note.price);
         ItemStack before = place < price.size() ? price.get(place) : ItemStack.EMPTY, now = ItemTarget.put(before, stack, amount);
         for (int i = 0; i < price.size(); i++) {
-            if (i == place || !ItemStack.isSameItemSameComponents(price.get(i), stack)) continue;
+            if (i == place || !ExactOffer.fits(stack, price.get(i))) continue;
             window.refuse(text("stall.window.notice.twice"));
             return;
         }
@@ -464,8 +465,8 @@ final class StallSellPage extends StallPage {
         if (stack.isEmpty() || isLockedBox(slot)) return;
         int count = half ? Math.ceilDiv(stack.getCount(), 2) : stack.getCount();
         Entry entry = entry();
-        boolean goods = entry != null && !entry.buys && ItemStack.isSameItemSameComponents(entry.note.item, stack) && entry.count() < stack.getMaxStackSize();
-        boolean payment = entry != null && entry.buys && !isPriceOpen(entry) && entry.note.price.stream().anyMatch(pay -> ItemStack.isSameItemSameComponents(pay, stack));
+        boolean goods = entry != null && !entry.buys && ExactOffer.fits(stack, entry.note.item) && entry.count() < stack.getMaxStackSize();
+        boolean payment = entry != null && entry.buys && !isPriceOpen(entry) && entry.note.price.stream().anyMatch(pay -> ExactOffer.fits(stack, pay));
         if (goods || payment) ClientStall.ask(window.getMenu(), Action.FILL, entry.key, slot, count);
         else if (used() >= places()) {
             window.refuse(text("stall.answer.no_place"));

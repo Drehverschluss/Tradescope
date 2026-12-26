@@ -8,6 +8,7 @@ import com.drehverschluss.tradescope.server.Boxes;
 import com.drehverschluss.tradescope.stall.StallShop.Row;
 import com.drehverschluss.tradescope.stall.StallShop.Sale;
 import com.drehverschluss.tradescope.trade.Currency;
+import com.drehverschluss.tradescope.trade.ExactOffer;
 import com.drehverschluss.tradescope.trade.SlotUse;
 import com.drehverschluss.tradescope.trade.TradeLine;
 import com.drehverschluss.tradescope.trade.TradePlan;
@@ -58,7 +59,7 @@ public final class StallTrading {
         int fits = 0, tooMany = row.uses() + 1;
         while (tooMany - fits > 1) {
             int middle = (fits + tooMany) / 2;
-            if (shop.after(List.of(new Sale(row, middle))) != null) fits = middle;
+            if (shop.after(List.of(new Sale(row, middle, null))) != null) fits = middle;
             else tooMany = middle;
         }
         return fits;
@@ -99,14 +100,19 @@ public final class StallTrading {
         for (int i = 0; i < rows.size(); i++) {
             Row row = rows.get(i);
             StallTrade.Line line = request.lines().get(i);
-            offers.add(row.offer(row.uses()));
+            ExactOffer offer = row.offer(row.uses());
+            offers.add(line.bundles() <= row.uses() ? offer.handing(StallShop.goods(row, line.bundles())) : offer); // too many: the plan refuses it
             List<SlotUse> uses = line.slots().stream().map(use -> new SlotUse(use.slot(), use.count(), ItemStack.EMPTY)).toList();
             lines.add(TradeLine.of(i, offers.get(i), line.bundles() * row.amount(), uses));
         }
         TradePlan plan = TradePlan.create(Currency.STALL, offers, Set.of(), inventory.items, lines);
         if (!plan.reason().ok()) return plan.reason();
         List<Sale> sales = new ArrayList<>();
-        for (int i = 0; i < rows.size(); i++) sales.add(new Sale(rows.get(i), request.lines().get(i).bundles()));
+        for (int i = 0; i < rows.size(); i++) {
+            // The plan has checked every slot, together they are exactly what the row asks for.
+            List<ItemStack> handed = request.lines().get(i).slots().stream().map(use -> inventory.items.get(use.slot()).copyWithCount(use.count())).toList();
+            sales.add(new Sale(rows.get(i), request.lines().get(i).bundles(), handed));
+        }
         StallShop.After after = shop.after(sales);
         if (after == null) return TradeReason.STALL_FULL;
 

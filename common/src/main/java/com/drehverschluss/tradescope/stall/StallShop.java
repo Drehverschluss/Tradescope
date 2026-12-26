@@ -35,7 +35,8 @@ public final class StallShop {
      * @param item   a pattern of one piece
      * @param amount pieces for each trade
      * @param price  patterns, up to two different things; empty: not for sale yet
-     * @param held   real items: the goods (at most one stack), or what was paid in for buying (at most one stack of each thing)
+     * @param held   real items: the goods (at most one stack), or what was paid in for buying (at most one stack of each thing). One thing can be in several
+     *               parts if other mods have written something into it, see {@link ExactOffer#fits}.
      */
     public record Row(int id, long mark, boolean buys, ItemStack item, int amount, List<ItemStack> price, List<ItemStack> held) {
         public int count() {
@@ -44,12 +45,14 @@ public final class StallShop {
 
         /** How much of this thing is really there. */
         public int count(ItemStack like) {
-            return held.stream().filter(stack -> ItemStack.isSameItemSameComponents(stack, like)).mapToInt(ItemStack::getCount).sum();
+            return held.stream().filter(stack -> ExactOffer.fits(stack, like)).mapToInt(ItemStack::getCount).sum();
         }
 
         /** How often somebody can trade with what is there. */
         public int uses() {
             if (price.isEmpty()) return 0;
+            // Both parts of the price were different things once, until the config said that their data does not count.
+            if (buys && price.size() == PRICES && ExactOffer.fits(price.get(0), price.get(1))) return count(price.getFirst()) / (price.get(0).getCount() + price.get(1).getCount());
             return buys ? price.stream().mapToInt(pay -> count(pay) / pay.getCount()).min().orElse(0) : count(item) / amount;
         }
 
@@ -63,8 +66,12 @@ public final class StallShop {
         }
     }
 
-    /** A row and how many times somebody trades there. */
-    public record Sale(Row row, int bundles) {}
+    /**
+     * A row and how many times somebody trades there.
+     *
+     * @param handed the real items of the customer without money. Null: only a question whether there is room.
+     */
+    public record Sale(Row row, int bundles, @Nullable List<ItemStack> handed) {}
 
     private final Runnable changed;
     private List<Row> rows = List.of();
@@ -160,27 +167,42 @@ public final class StallShop {
             List<ItemStack> held = new ArrayList<>(copy(row.held));
             if (row.buys) {
                 for (ItemStack pay : row.price) take(held, pay, pay.getCount() * sale.bundles);
-                if (!income.insert(row.item, (long) row.amount * sale.bundles)) return null;
+                if (sale.handed == null && !income.insert(row.item, (long) row.amount * sale.bundles)) return null;
             } else {
                 take(held, row.item, row.amount * sale.bundles);
                 for (ItemStack pay : row.price) {
-                    boolean fits = Currency.STALL.isMoney(pay) ? Currency.STALL.give(income, Currency.STALL.worth(pay).times(sale.bundles), Map.of()) : income.insert(pay, (long) pay.getCount() * sale.bundles);
+                    boolean fits = Currency.STALL.isMoney(pay) ? Currency.STALL.give(income, Currency.STALL.worth(pay).times(sale.bundles), Map.of())
+                        : sale.handed != null || income.insert(pay, (long) pay.getCount() * sale.bundles);
                     if (!fits) return null;
                 }
             }
+            if (sale.handed != null) for (ItemStack real : sale.handed) if (!income.insert(real, real.getCount())) return null;
             now.set(now.indexOf(row), row.holding(held));
         }
         return new After(now, income.contents());
     }
 
-    private static void take(List<ItemStack> held, ItemStack like, int count) {
+    /** What really leaves the stall, without money: always the items that lie there, never copies of a pattern. The same ones that {@link #after} takes out. */
+    static List<ItemStack> goods(Row row, int bundles) {
+        List<ItemStack> held = copy(row.held), goods = new ArrayList<>();
+        if (!row.buys) return take(held, row.item, row.amount * bundles);
+        for (ItemStack pay : row.price) {
+            List<ItemStack> taken = take(held, pay, pay.getCount() * bundles);
+            if (!Currency.STALL.isMoney(pay)) goods.addAll(taken);
+        }
+        return goods;
+    }
+
+    private static List<ItemStack> take(List<ItemStack> held, ItemStack like, int count) {
+        List<ItemStack> all = new ArrayList<>();
         for (ItemStack stack : held) {
-            if (!ItemStack.isSameItemSameComponents(stack, like)) continue;
             int taken = Math.min(count, stack.getCount());
-            stack.shrink(taken);
+            if (taken == 0 || !ExactOffer.fits(stack, like)) continue;
+            all.add(stack.split(taken));
             count -= taken;
         }
         if (count > 0) throw new IllegalStateException("not enough in the stall: " + like);
+        return all;
     }
 
     void settle(After after) {

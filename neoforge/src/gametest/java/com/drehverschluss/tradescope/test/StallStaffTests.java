@@ -90,6 +90,7 @@ final class StallStaffTests {
         add("v8_twice_after_a_crash", StallStaffTests::twice);
         add("v8_world_refuses_it", StallStaffTests::worldRefuses);
         add("v8_cannot_be_saved", StallStaffTests::notSaved);
+        TestList.add("v8_saved_at_once_with_a_slow_mod", StallStaffTests::savedByASlowMod);
         add("v9_place_beside_the_stall", StallStaffTests::places);
         add("v10_copies_have_no_villager", StallStaffTests::copies);
         add("v11_boat_bed_and_workstation", StallStaffTests::leavesBehind);
@@ -270,6 +271,9 @@ final class StallStaffTests {
         net.minecraft.nbt.ListTag gossips = new net.minecraft.nbt.ListTag();
         tag.getList("Gossips", 10).stream().sorted(java.util.Comparator.comparing(Object::toString)).forEach(gossips::add);
         tag.put("Gossips", gossips);
+        net.minecraft.nbt.ListTag attributes = new net.minecraft.nbt.ListTag(); // with many mods there are enough of them to change places
+        tag.getList("attributes", 10).stream().sorted(java.util.Comparator.comparing(Object::toString)).forEach(attributes::add);
+        tag.put("attributes", attributes);
         return tag;
     }
 
@@ -1143,6 +1147,9 @@ final class StallStaffTests {
         net.minecraft.nbt.ListTag gossips = new net.minecraft.nbt.ListTag();
         tag.getList("Gossips", 10).stream().sorted(java.util.Comparator.comparing(Object::toString)).forEach(gossips::add);
         tag.put("Gossips", gossips);
+        net.minecraft.nbt.ListTag attributes = new net.minecraft.nbt.ListTag(); // with many mods there are enough of them to change places
+        tag.getList("attributes", 10).stream().sorted(java.util.Comparator.comparing(Object::toString)).forEach(attributes::add);
+        tag.put("attributes", attributes);
         return tag;
     }
 
@@ -1183,7 +1190,7 @@ final class StallStaffTests {
     private static void itemSaved(Stand stand) {
         ServerPlayer owner = stand.owner.player();
         for (int round = 0; round < 2; round++) {
-            Mods.call(stand.level.getServer().getPlayerList(), "save", owner);
+            Mods.call(StallStaff.class, "save", owner);
             click(stand, stand.owner, packed(stand.villager(VillagerProfession.MASON, 3)));
             check(stand.worker() != null, "it is not at the stall");
             check(!inventoryFile(owner).contains("easy_villagers"), "the item is still in the file of the player: " + inventoryFile(owner));
@@ -1197,8 +1204,39 @@ final class StallStaffTests {
             stand.owner.close();
             // Somebody has the item again in the file, so that the second time proves the same.
             stand.owner.set(0, new ItemStack(Mods.item("easy_villagers:villager")));
-            Mods.call(stand.level.getServer().getPlayerList(), "save", owner);
+            Mods.call(StallStaff.class, "save", owner);
             check(inventoryFile(owner).contains("easy_villagers"), "the file never knows the item, this proves nothing");
+        }
+    }
+
+    /** Fast Async World Save writes players on a thread of its own and comes back at once. What is saved after the player must not be on the disk before. */
+    private static void savedByASlowMod(Scene scene) {
+        Bot bot = scene.bot();
+        var server = scene.level.getServer();
+        Object usual = Mods.get(server.getPlayerList(), "playerIo");
+        var writer = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            Mods.set(server.getPlayerList(), net.minecraft.server.players.PlayerList.class, "playerIo", new net.minecraft.world.level.storage.PlayerDataStorage((net.minecraft.world.level.storage.LevelStorageSource.LevelStorageAccess) Mods.get(server, "storageSource"), server.getFixerUpper()) {
+                @Override
+                public void save(net.minecraft.world.entity.player.Player player) {
+                    CompoundTag now = player.saveWithoutId(new CompoundTag());
+                    java.nio.file.Path file = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.PLAYER_DATA_DIR).resolve(player.getStringUUID() + ".dat");
+                    writer.submit(() -> {
+                        Thread.sleep(60);
+                        net.minecraft.nbt.NbtIo.writeCompressed(now, file);
+                        return null;
+                    });
+                }
+            });
+            for (int round = 1; round <= 3; round++) {
+                bot.set(20, new ItemStack(Items.NETHER_STAR, round));
+                Mods.call(StallStaff.class, "save", bot.player());
+                String file = inventoryFile(bot.player());
+                check(file.equals(bot.player().getInventory().save(new net.minecraft.nbt.ListTag()).toString()), "round " + round + ": the file does not know it yet: " + file);
+            }
+        } finally {
+            Mods.set(server.getPlayerList(), net.minecraft.server.players.PlayerList.class, "playerIo", usual);
+            writer.shutdown();
         }
     }
 

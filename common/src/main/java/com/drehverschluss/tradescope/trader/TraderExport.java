@@ -48,6 +48,8 @@ import net.minecraft.world.item.trading.MerchantOffers;
 public final class TraderExport {
     /** Often enough to notice anything random, a multiple of the seven villager types. */
     private static final int SAMPLES = 42;
+    /** Milliseconds for trying out one entry. If a mod needs longer the entry stays random, and nobody waits for it. */
+    private static final int PATIENCE = 500;
     /** New merchants that are made to see what really comes out, and the share of their offers that may be something else than expected: rare luck is no other mod. */
     private static final int MERCHANTS = 14;
     private static final double UNKNOWN = 0.2;
@@ -135,7 +137,7 @@ public final class TraderExport {
         int offers = 0, unknown = 0;
         Map<String, Integer> measured = new HashMap<>();
         for (List<String> together : profession ? pools.keySet().stream().map(List::of).toList() : List.of(List.copyOf(pools.keySet()))) {
-            if (together.stream().map(pools::get).anyMatch(pool -> pool.all().anyMatch(Original::map))) continue; // a treasure map would search the whole world again and again
+            if (together.stream().map(pools::get).anyMatch(pool -> pool.all().anyMatch(MapSearch::isMap))) continue; // a treasure map would search the whole world again and again
             Map<String, Set<Integer>> numbers = new HashMap<>();
             for (int i = 0; i < MERCHANTS; i++) {
                 List<MerchantOffer> made = normal(player, trader, profession ? Integer.parseInt(together.getFirst()) : 1, i);
@@ -189,7 +191,7 @@ public final class TraderExport {
         JsonArray sells = new JsonArray(), buys = new JsonArray();
         for (int i = 0; i < pool.entries().size(); i++) {
             Original original = pool.entries().get(i);
-            List<MerchantOffer> samples = original.map() ? List.of() : samples(player, trader, Traders.isProfession(trader) ? Integer.parseInt(name) : 1, original);
+            List<MerchantOffer> samples = samples(player, trader, Traders.isProfession(trader) ? Integer.parseInt(name) : 1, original);
             boolean wanted = !samples.isEmpty() && samples.stream().allMatch(offer -> isEmeralds(offer.getResult()) && !isEmeralds(offer.getBaseCostA()));
             JsonObject line = original.depends() || samples.size() < SAMPLES || !samples.stream().allMatch(offer -> TraderEntry.sameTerms(offer, samples.getFirst())) ? null
                 : line(player, samples.getFirst(), wanted, trader, name);
@@ -235,11 +237,15 @@ public final class TraderExport {
 
     /** What this entry offers to traders of all kinds; fewer than asked for if it sometimes offers nothing. */
     static List<MerchantOffer> samples(ServerPlayer player, ResourceLocation trader, int level, Original original) {
+        if (MapSearch.isMap(original)) return List.of();
         List<VillagerType> types = BuiltInRegistries.VILLAGER_TYPE.stream().toList();
         List<MerchantOffer> samples = new ArrayList<>();
         RandomSource random = RandomSource.create();
+        long end = System.nanoTime() + PATIENCE * 1_000_000L;
+        boolean map = false;
+        MapSearch.begin();
         try {
-            for (int i = 0; i < Math.max(SAMPLES, 2 * types.size()); i++) {
+            for (int i = 0; i < Math.max(SAMPLES, 2 * types.size()) && System.nanoTime() < end; i++) {
                 Merchant merchant = merchant(player, trader, level, types.get(i % types.size()));
                 MerchantOffer offer = merchant == null ? null : original.create(merchant, random);
                 if (offer == null) break;
@@ -247,9 +253,11 @@ public final class TraderExport {
             }
         } catch (RuntimeException | LinkageError e) {
             Constants.LOG.warn("The original offer {} of {} failed: {}", original.key(), trader, e.toString());
-            return List.of();
+            samples.clear();
+        } finally {
+            map = MapSearch.end(original);
         }
-        return samples;
+        return map ? List.of() : samples;
     }
 
     /** A merchant that never enters the world. */

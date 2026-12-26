@@ -4,8 +4,6 @@ import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.market.Markets;
 import com.drehverschluss.tradescope.mixin.ChunkMapAccessor;
 import com.drehverschluss.tradescope.mixin.EntityManagerAccessor;
-import com.drehverschluss.tradescope.mixin.MinecraftServerAccessor;
-import com.drehverschluss.tradescope.mixin.PlayerListAccessor;
 import com.drehverschluss.tradescope.mixin.ServerLevelAccessor;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.BusyMerchants;
@@ -24,7 +22,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -214,14 +211,7 @@ public final class StallStaff {
      * number of its own, and nobody could tell that they are the same.
      */
     static void save(ServerPlayer player) {
-        try {
-            MinecraftServer server = player.server;
-            ((PlayerListAccessor) server.getPlayerList()).tradescope$save(player);
-            // In singleplayer the game reads the own player from the file of the world instead.
-            if (server.isSingleplayerOwner(player.getGameProfile())) ((MinecraftServerAccessor) server).tradescope$storage().saveDataTag(server.registryAccess(), server.getWorldData(), server.getPlayerList().getSingleplayerData());
-        } catch (RuntimeException | LinkageError e) {
-            Constants.LOG.warn("{} is only saved later, after a crash the villager item could be back", player.getScoreboardName(), e);
-        }
+        PlayerFile.save(player);
     }
 
     // ---------------------------------------------------------------- hired by an operator

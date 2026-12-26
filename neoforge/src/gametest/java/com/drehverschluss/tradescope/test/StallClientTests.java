@@ -51,6 +51,7 @@ final class StallClientTests {
         Map<String, Runnable> parts = new LinkedHashMap<>();
         parts.put("owner", () -> { selling(); buying(); leaving(); });
         parts.put("setup", StallClientTests::settingUp);
+        parts.put("key", StallClientTests::turningKey);
         parts.put("look", StallClientTests::looks);
         parts.put("customer", () -> { customer(); halves(); });
         parts.put("level", () -> { levelUp(); limit(); });
@@ -179,6 +180,28 @@ final class StallClientTests {
         open();
         press(SELL_MYSELF);
         s.step("the page for selling", () -> {}, () -> idle() && ((StallScreen) MC.screen).getMenu() != null && Mods.get(MC.screen, "page") == sellPage());
+    }
+
+    // ---------------------------------------------------------------- the key for turning
+
+    /** Combat Roll and Quark use R as well. With a stall in the hand it only turns the stall. */
+    private static void turningKey() {
+        int[] heard = new int[1];
+        net.minecraft.client.KeyMapping other = new net.minecraft.client.KeyMapping("tradescope.test.other", net.neoforged.neoforge.client.settings.KeyConflictContext.IN_GAME, com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R, "tradescope.test");
+        s.act("another mod", () -> MC.options.keyMappings = org.apache.commons.lang3.ArrayUtils.add(MC.options.keyMappings, other));
+        for (boolean stall : new boolean[] {false, true}) {
+            place(1, null);
+            onServer("in the hand", player -> { player.getInventory().selected = 0; player.getInventory().setItem(0, stall ? Stalls.toItem(StallData.NEW) : new ItemStack(Items.STICK)); });
+            s.pause(20);
+            Object[] before = new Object[1];
+            s.act("R", () -> { MC.player.getInventory().selected = 0; before[0] = Mods.get(com.drehverschluss.tradescope.client.stall.StallPreview.class, "turns"); heard[0] = 0; key(GLFW.GLFW_KEY_R); while (other.consumeClick()) heard[0]++; });
+            s.pause(20);
+            s.act("what happened", () -> {
+                s.same("with " + (stall ? "a stall" : "a stick") + " in the hand another mod hears R so often", heard[0], stall ? 0 : 1);
+                s.same("turned", Mods.get(com.drehverschluss.tradescope.client.stall.StallPreview.class, "turns").equals(before[0]), !stall);
+            });
+        }
+        s.act("no other mod", () -> MC.options.keyMappings = org.apache.commons.lang3.ArrayUtils.removeElement(MC.options.keyMappings, other));
     }
 
     // ---------------------------------------------------------------- land of somebody else, with FTB Chunks

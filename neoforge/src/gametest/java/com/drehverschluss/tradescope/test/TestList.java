@@ -86,6 +86,7 @@ public final class TestList {
         RequestTests.register();
         StallTests.register();
         StallTradeTests.register();
+        UsualDataTests.register();
         StallStaffTests.register();
         CopyTests.register();
         BoxTests.register();

@@ -260,8 +260,8 @@ public final class EditorFiles {
     }
 
     private static EditorFile.Sample sample(ServerPlayer player, ResourceLocation trader, String pool, Original original) {
-        if (original.map()) return new EditorFile.Sample(new ItemStack(Items.FILLED_MAP), new ItemStack(Items.COMPASS), 0, 0, 0);
         List<MerchantOffer> offers = TraderExport.samples(player, trader, Traders.isProfession(trader) ? Integer.parseInt(pool) : 1, original);
+        if (MapSearch.isMap(original)) return new EditorFile.Sample(new ItemStack(Items.FILLED_MAP), new ItemStack(Items.COMPASS), 0, 0, 0);
         if (offers.isEmpty()) return new EditorFile.Sample(ItemStack.EMPTY, ItemStack.EMPTY, 0, 0, 0);
         MerchantOffer first = offers.getFirst();
         boolean wanted = first.getResult().is(Items.EMERALD) && !first.getBaseCostA().is(Items.EMERALD);

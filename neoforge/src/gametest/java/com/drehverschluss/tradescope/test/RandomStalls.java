@@ -47,12 +47,14 @@ final class RandomStalls {
     static void register() {
         TestList.add("i_random_stalls", scene -> {
             ServerConfig.STALL_LOG.set(false);
+            ServerConfig.USUAL_CUSTOM_DATA.set(UsualDataTests.LEVEL_ONE);
             RandomStalls test = new RandomStalls(scene);
             try {
                 test.run();
             } finally {
                 test.market.end();
                 ServerConfig.STALL_LOG.set(true);
+                ServerConfig.USUAL_CUSTOM_DATA.set(List.of());
                 TestList.usualPickup();
             }
         });
@@ -94,7 +96,12 @@ final class RandomStalls {
             default -> new ItemStack(KINDS[random.nextInt(KINDS.length)], 1 + random.nextInt(64));
         };
         if (stack.isDamageableItem()) stack.setDamageValue(random.nextInt(2));
-        return stack.copyWithCount(Math.min(stack.getCount(), stack.getMaxStackSize()));
+        return maybeUsual(stack.copyWithCount(Math.min(stack.getCount(), stack.getMaxStackSize())));
+    }
+
+    /** Data of another mod on it, mostly some that does not count. */
+    private ItemStack maybeUsual(ItemStack stack) {
+        return random.nextInt(5) > 0 ? stack : UsualDataTests.level(stack, random.nextInt(4) == 0 ? 2 : 1);
     }
 
     private ItemStack box() {
@@ -138,10 +145,10 @@ final class RandomStalls {
         int slot = random.nextInt(24);
         Bot bot = customers[random.nextInt(2)];
         // One of all the things that are asked for
-        for (StallShop.Row one : rows) for (ItemStack need : one.buys() ? List.of(one.item().copyWithCount(one.amount())) : one.price()) if (random.nextInt(3) == 0) bot.set(random.nextInt(36), need.copyWithCount(Math.min(need.getMaxStackSize(), need.getCount() * 8)));
+        for (StallShop.Row one : rows) for (ItemStack need : one.buys() ? List.of(one.item().copyWithCount(one.amount())) : one.price()) if (random.nextInt(3) == 0) bot.set(random.nextInt(36), maybeUsual(need.copyWithCount(Math.min(need.getMaxStackSize(), need.getCount() * 8))));
         StallShop.Row row = rows.get(random.nextInt(rows.size()));
-        for (ItemStack need : row.buys() ? List.of(row.item().copyWithCount(row.amount())) : row.price()) bot.set(slot++, need.copyWithCount(Math.min(need.getMaxStackSize(), need.getCount() * (1 + random.nextInt(8)))));
-        for (ItemStack need : row.buys() ? row.price() : List.of(row.item())) owner.set(slot++, need.copyWithCount(1 + random.nextInt(need.getMaxStackSize())));
+        for (ItemStack need : row.buys() ? List.of(row.item().copyWithCount(row.amount())) : row.price()) bot.set(slot++, maybeUsual(need.copyWithCount(Math.min(need.getMaxStackSize(), need.getCount() * (1 + random.nextInt(8))))));
+        for (ItemStack need : row.buys() ? row.price() : List.of(row.item())) owner.set(slot++, maybeUsual(need.copyWithCount(1 + random.nextInt(need.getMaxStackSize()))));
     }
 
     /** A new stall if there is none. */
@@ -325,7 +332,7 @@ final class RandomStalls {
     private static void collect(Bot bot, ItemStack like, int count, int[] used, List<StallTrade.Use> uses) {
         for (int slot = 0; slot < 36 && count > 0; slot++) {
             int free = bot.item(slot).getCount() - used[slot];
-            if (free <= 0 || !ItemStack.isSameItemSameComponents(bot.item(slot), like)) continue;
+            if (free <= 0 || !com.drehverschluss.tradescope.trade.ExactOffer.fits(bot.item(slot), like)) continue;
             int taken = Math.min(free, count);
             used[slot] += taken;
             count -= taken;

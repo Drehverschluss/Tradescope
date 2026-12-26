@@ -1003,6 +1003,7 @@ final class StallTradeTests {
         var level = market.scene.level;
         var room = com.drehverschluss.tradescope.stall.StallSpace.room(market.main, Direction.NORTH);
         int moved = 0;
+        // These tests run millions of blocks away, where a box that only touches another one overlaps by a rounding error.
         for (int tier = 1; tier < 5; tier++) for (double x = room.minX - 0.2; x <= room.maxX + 0.2; x += 0.3) for (double z = room.minZ - 0.2; z <= room.maxZ + 0.2; z += 0.3) for (double y : new double[] {0, 1.05}) {
             int now = tier;
             market.stall().setData(market.stall().look().data().withTier(now));
@@ -1011,7 +1012,7 @@ final class StallTradeTests {
             if (!level.noCollision(player)) continue; // nobody can stand there
             market.stall().setData(market.stall().look().data().withTier(now + 1));
             if (player.getX() != x || player.getZ() != z) moved++;
-            check(level.noCollision(player), "stuck on level " + (now + 1) + " at " + (x - market.main.getX()) + ", " + y + ", " + (z - market.main.getZ()));
+            check(level.noCollision(player, player.getBoundingBox().deflate(0.001)), "stuck on level " + (now + 1) + " at " + (x - market.main.getX()) + ", " + y + ", " + (z - market.main.getZ()));
             check(player.position().distanceTo(new net.minecraft.world.phys.Vec3(x, market.main.getY() + y, z)) < 4, "moved too far");
         }
         check(moved > 20, "nobody was in the way, that proves nothing: " + moved);
@@ -1026,7 +1027,7 @@ final class StallTradeTests {
             between++;
             for (int tier = 2; tier <= 5; tier++) {
                 market.stall().setData(market.stall().look().data().withTier(tier));
-                check(level.noCollision(bot.player()), "stuck between walls on level " + tier);
+                check(level.noCollision(bot.player(), bot.player().getBoundingBox().deflate(0.001)), "stuck between walls on level " + tier);
             }
         }
         check(between > 3, "nobody fits between the walls, that proves nothing");

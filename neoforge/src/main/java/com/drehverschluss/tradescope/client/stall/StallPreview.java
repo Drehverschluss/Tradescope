@@ -105,6 +105,19 @@ public final class StallPreview {
         return null;
     }
 
+    /**
+     * R does something in other mods as well, and the game tells all of them that it was pressed. With a stall in the hand it only turns the stall: this runs right after
+     * the key was noted and before anybody asks for it.
+     */
+    public static void onKey(InputConstants.Key key) {
+        if (!TURN.isActiveAndMatches(key)) return;
+        for (KeyMapping other : Minecraft.getInstance().options.keyMappings) {
+            if (other == TURN || !other.getKey().equals(key)) continue;
+            other.setDown(false);
+            while (other.consumeClick()) {} // forgotten
+        }
+    }
+
     public static void tick() {
         Minecraft minecraft = Minecraft.getInstance();
         InteractionHand hand = held();
