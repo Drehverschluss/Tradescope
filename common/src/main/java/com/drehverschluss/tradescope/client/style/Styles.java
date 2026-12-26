@@ -10,12 +10,17 @@ import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * The loaded styles and the one in use (client config). An unknown id, for example of a resource pack that is switched off,
+ * The loaded styles and the one in use (client config). Without a choice it is the one that belongs to the resource pack in use, or the vanilla style: that one takes
+ * the slots and buttons of the game, which would not fit to its frame with a resource pack that changes them. An unknown id, for example of a resource pack that is switched off,
  * shows the vanilla style and is reported once. The config keeps the id, so the style comes back with its pack.
  */
 public final class Styles {
     private static volatile Map<ResourceLocation, Style> loaded = Map.of();
     private static volatile boolean reloading = true;
+    /** In the client config: nobody has chosen a style. */
+    public static final String AUTOMATIC = "automatic";
+    /** The resource pack the slots of the game come from. */
+    private static volatile String guiPack = "";
     private static final Set<String> REPORTED = new HashSet<>();
 
     private Styles() {}
@@ -25,8 +30,9 @@ public final class Styles {
         reloading = true;
     }
 
-    static void finishReload(Map<ResourceLocation, Style> styles) {
+    static void finishReload(Map<ResourceLocation, Style> styles, String slotsFrom) {
         loaded = Map.copyOf(styles);
+        guiPack = slotsFrom;
         REPORTED.clear();
         reloading = false;
     }
@@ -40,6 +46,20 @@ public final class Styles {
     /** Uses and saves a style. An open trade window takes it over at once. */
     public static void select(Style style) {
         ClientServices.CLIENT.setStyle(style.id().toString());
+    }
+
+    /** From now on the style follows the resource packs again. */
+    public static void selectAutomatic() {
+        ClientServices.CLIENT.setStyle(AUTOMATIC);
+    }
+
+    public static boolean isAutomatic() {
+        return ClientServices.CLIENT.style().equals(AUTOMATIC);
+    }
+
+    /** What is shown as long as nobody chooses a style. */
+    public static Style automatic() {
+        return all().stream().filter(style -> style.resourcePack() != null && guiPack.contains(style.resourcePack())).findFirst().orElseGet(() -> loaded.getOrDefault(Style.VANILLA.id(), Style.VANILLA));
     }
 
     /** Do the trade window and the editor show the hotbar? Both or none of them, so nothing jumps between the two. */
@@ -68,6 +88,7 @@ public final class Styles {
     public static Style active() {
         if (reloading) return Style.VANILLA;
         String wanted = ClientServices.CLIENT.style();
+        if (wanted.equals(AUTOMATIC)) return automatic();
         ResourceLocation id = ResourceLocation.tryParse(wanted);
         Style style = id == null ? null : loaded.get(id);
         if (style != null) return style;

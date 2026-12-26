@@ -17,12 +17,13 @@ import net.minecraft.resources.ResourceLocation;
  * @param name        shown name (translation key or plain text)
  * @param description shown below the name, or null
  * @param order       position in a selection, lower first
+ * @param resourcePack belongs to resource packs with this in their name (lower case) and is chosen by itself with them, or null
  * @param background  the whole window with everything that never changes
  * @param textShadow  shadows for the texts on the background and in the list
  * @param offsets     moves a few parts up or down
  * @param sprites     without an entry for a part that is not drawn at all
  */
-public record Style(ResourceLocation id, Component name, @Nullable Component description, int order, Picture background, boolean textShadow,
+public record Style(ResourceLocation id, Component name, @Nullable Component description, int order, @Nullable String resourcePack, Picture background, boolean textShadow,
                     Offsets offsets, Map<StyleSprite, ResourceLocation> sprites, Map<StyleColor, Integer> colors) {
     /**
      * A picture in any resolution.
@@ -51,7 +52,7 @@ public record Style(ResourceLocation id, Component name, @Nullable Component des
     }
 
     /** Used if not even the file of the vanilla style can be read. Its values also fill the gaps in other style files. */
-    static final Style VANILLA = new Style(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "vanilla"), Component.translatable("tradescope.style.vanilla"), null, 10,
+    static final Style VANILLA = new Style(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "vanilla"), Component.translatable("tradescope.style.vanilla"), null, 10, null,
         new Picture(own("background"), own("editor"), own("hotbar"), own("editor_hotbar"), own("players"), STALL_PAGES.stream().collect(Collectors.toMap(page -> page, Style::own)), false, 0), false, Offsets.NONE, StyleSprite.withDefaults(Map.of()), Map.of());
 
     public Style {

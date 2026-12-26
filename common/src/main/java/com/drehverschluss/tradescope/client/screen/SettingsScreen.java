@@ -5,6 +5,7 @@ import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.Styles;
 import java.util.List;
 import java.util.function.Consumer;
+import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -57,7 +58,7 @@ public final class SettingsScreen extends Screen {
     /** Resource packs were reloaded or the config file has changed. */
     @Override
     public void tick() {
-        if (!Styles.all().equals(styles) || list.getSelected() == null || !list.getSelected().style.equals(Styles.active())) rebuildWidgets();
+        if (!Styles.all().equals(styles) || list.getSelected() == null || !list.getSelected().isActive()) rebuildWidgets();
     }
 
     @Override
@@ -72,15 +73,13 @@ public final class SettingsScreen extends Screen {
         minecraft.setScreen(parent);
     }
 
-    /** One card for each style, the active one is selected. */
+    /** One card that follows the resource packs and one for each style, the active one is selected. */
     private final class StyleList extends ObjectSelectionList<StyleList.Card> {
         StyleList() {
             super(SettingsScreen.this.minecraft, SettingsScreen.this.width, SettingsScreen.this.height - LIST_TOP - FOOTER_HEIGHT, LIST_TOP, CARD_HEIGHT);
-            for (Style style : styles) {
-                Card card = new Card(style);
-                addEntry(card);
-                if (style.equals(Styles.active())) super.setSelected(card);
-            }
+            addEntry(new Card(Styles.automatic(), true));
+            for (Style style : styles) addEntry(new Card(style, false));
+            children().stream().filter(Card::isActive).findFirst().ifPresent(super::setSelected);
             if (getSelected() != null) centerScrollOn(getSelected());
         }
 
@@ -88,7 +87,7 @@ public final class SettingsScreen extends Screen {
         @Override
         public void setSelected(Card card) {
             super.setSelected(card);
-            if (card != null && !card.style.equals(Styles.active())) Styles.select(card.style);
+            if (card != null && !card.isActive()) card.choose();
         }
 
         @Override
@@ -103,30 +102,50 @@ public final class SettingsScreen extends Screen {
 
         private final class Card extends ObjectSelectionList.Entry<Card> {
             private final Style style;
+            private final boolean automatic;
 
-            Card(Style style) {
+            Card(Style style, boolean automatic) {
                 this.style = style;
+                this.automatic = automatic;
+            }
+
+            private boolean isActive() {
+                return automatic == Styles.isAutomatic() && style.equals(Styles.active());
+            }
+
+            private void choose() {
+                if (automatic) Styles.selectAutomatic();
+                else Styles.select(style);
+            }
+
+            private Component name() {
+                return automatic ? Component.translatable("tradescope.style.automatic", style.name()) : style.name();
+            }
+
+            @Nullable
+            private Component description() {
+                return automatic ? Component.translatable("tradescope.style.automatic.desc") : style.description();
             }
 
             @Override
             public void render(GuiGraphics graphics, int index, int top, int left, int width, int height, int mouseX, int mouseY, boolean hovering, float partialTick) {
                 StylePreview.draw(graphics, style, left + 2, top + (height - StylePreview.height(style, PREVIEW_WIDTH)) / 2, PREVIEW_WIDTH);
                 int x = left + PREVIEW_WIDTH + 10, y = top + 5;
-                graphics.drawString(font, style.name(), x, y, 0xFFFFFFFF);
-                if (style.description() == null) return;
-                List<FormattedCharSequence> lines = font.split(style.description(), left + width - 6 - x);
+                graphics.drawString(font, name(), x, y, 0xFFFFFFFF);
+                if (description() == null) return;
+                List<FormattedCharSequence> lines = font.split(description(), left + width - 6 - x);
                 for (FormattedCharSequence line : lines.subList(0, Math.min(MAX_LINES, lines.size()))) graphics.drawString(font, line, x, y += y == top + 5 ? 13 : 10, 0xFFA0A0A0);
             }
 
             @Override
             public boolean mouseClicked(double mouseX, double mouseY, int button) {
-                Styles.select(style); // also if it is shown only because the chosen one does not exist
+                choose(); // also if it is shown only because the chosen one does not exist
                 return true;
             }
 
             @Override
             public Component getNarration() {
-                return Component.translatable("narrator.select", style.name());
+                return Component.translatable("narrator.select", name());
             }
         }
     }

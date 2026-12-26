@@ -18,7 +18,7 @@ NeoForge 1.21.1 · client & server
 - Nothing is taken from your hotbar by itself, only money and what you click there.
 - Roll new offers for a villager nobody has traded with yet. Only this one villager changes, all others keep their offers. Servers can turn this off or exclude merchants.
 - If somebody else is trading with a merchant, a click tells you who it is, and the other player sees that you are waiting.
-- Three styles: Vanilla, Hudscope and Ashen. Choose one in the settings with a preview, or go back to the window of the game. Resource packs can add their own styles.
+- Three styles: Vanilla, Hudscope and Ashen. Choose one in the settings with a preview, or go back to the window of the game. With the Ashen resource pack the Ashen style is used by itself, as long as you have not chosen another one. Resource packs can add their own styles.
 
 **Trading with other players**
 

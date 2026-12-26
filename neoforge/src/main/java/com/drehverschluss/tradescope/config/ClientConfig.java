@@ -27,9 +27,10 @@ public final class ClientConfig {
             .define("tradescopeScreen", true);
         STYLE = builder
             .comment("Look of the window: \"tradescope:vanilla\", \"tradescope:hudscope\", \"tradescope:ashen\" or the id of another style.",
+                "\"automatic\": the style that belongs to your resource pack (Ashen), otherwise the vanilla style.",
                 "The settings of the mod (Mods -> Tradescope -> Config) show all of them with a preview.",
                 "Resource packs can add their own in assets/<namespace>/tradescope/styles/<name>.json, the id is <namespace>:<name>.")
-            .define("style", "tradescope:vanilla");
+            .define("style", "automatic");
         HOTBAR_SHOWN = builder
             .comment("Show the hotbar below the inventory. Nothing is ever taken from it by itself, only what you click there (and money).",
                 "Off: a smaller window, and nothing but money can be used from the hotbar.")

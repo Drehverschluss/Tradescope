@@ -2,6 +2,26 @@
   "name": "tradescope.style.ashen",
   "description": "tradescope.style.ashen.desc",
   "order": 40,
+  "resource_pack": {
+    "name": "ashen",
+    "sprites": {
+      "slot": "minecraft:container/slot",
+      "slot_list": "minecraft:container/slot",
+      "button": "minecraft:widget/button",
+      "button_hover": "minecraft:widget/button_highlighted",
+      "button_disabled": "minecraft:widget/button_disabled",
+      "search": "minecraft:widget/text_field",
+      "search_focused": "minecraft:widget/text_field_highlighted",
+      "text_field": "minecraft:widget/text_field",
+      "text_field_focused": "minecraft:widget/text_field_highlighted",
+      "scroller": "minecraft:container/villager/scroller",
+      "scroller_disabled": "minecraft:container/villager/scroller_disabled",
+      "experience_background": "minecraft:container/villager/experience_bar_background",
+      "experience": "minecraft:container/villager/experience_bar_current",
+      "experience_gain": "minecraft:container/villager/experience_bar_result",
+      "panel": "minecraft:popup/background"
+    }
+  },
   "background": {
     "texture": "tradescope:textures/gui/styles/ashen/background.png",
     "editor": "tradescope:textures/gui/styles/ashen/editor.png",

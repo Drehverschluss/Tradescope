@@ -831,8 +831,8 @@ final class EditorClientTests {
             Style.Picture picture = vanilla.background();
             ResourceLocation id = ResourceLocation.parse("tradescope:plain");
             Map<ResourceLocation, Style> more = new java.util.HashMap<>(all);
-            more.put(id, new Style(id, vanilla.name(), null, 1, new Style.Picture(picture.texture(), null, picture.hotbar(), null, null, Map.of(), false, 3), false, vanilla.offsets(), vanilla.sprites(), vanilla.colors()));
-            Mods.call(Styles.class, "finishReload", more);
+            more.put(id, new Style(id, vanilla.name(), null, 1, null, new Style.Picture(picture.texture(), null, picture.hotbar(), null, null, Map.of(), false, 3), false, vanilla.offsets(), vanilla.sprites(), vanilla.colors()));
+            Mods.call(Styles.class, "finishReload", more, "");
         });
         style("plain");
         trade(1, "farmer", FARMER);
@@ -845,7 +845,7 @@ final class EditorClientTests {
         answer("ask.unsaved", 1);
         waitFor("trade window", ClientTests::ready);
         see("trade window again", () -> ((MerchantWindow) MC.screen).getXSize(), 286);
-        s.act("styles", () -> Mods.call(Styles.class, "finishReload", all));
+        s.act("styles", () -> Mods.call(Styles.class, "finishReload", all, ""));
         style("vanilla");
     }
 

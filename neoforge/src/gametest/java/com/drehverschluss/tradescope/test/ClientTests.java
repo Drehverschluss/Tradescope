@@ -73,6 +73,7 @@ final class ClientTests {
         }
         style("hudscope"); // the only one with a frame around the window
         hiddenSlots();
+        automaticStyle();
         frame();
         style("vanilla");
         changeStyles();
@@ -529,6 +530,24 @@ final class ClientTests {
 
     static void style(String name) {
         s.act("style " + name, () -> ClientConfig.STYLE.set("tradescope:" + name));
+    }
+
+    /** As long as nobody has chosen a style, it follows the resource pack that draws the slots of the game. */
+    private static void automaticStyle() {
+        s.act("automatic", () -> {
+            String before = ClientConfig.STYLE.get(), pack = (String) Mods.get(Styles.class, "guiPack");
+            try {
+                s.same("nothing chosen yet", ClientConfig.STYLE.getDefault(), "automatic");
+                for (String[] one : new String[][] {{"vanilla", "automatic", "vanilla"}, {"file/ashen_16x.zip", "automatic", "ashen"}, {"file/something_else.zip", "automatic", "vanilla"}, {"file/ashen_16x.zip", "tradescope:hudscope", "hudscope"}, {"file/ashen_16x.zip", "tradescope:vanilla", "vanilla"}}) {
+                    ClientConfig.STYLE.set(one[1]);
+                    Mods.set(null, Styles.class, "guiPack", one[0]);
+                    s.same("slots from " + one[0] + ", chosen " + one[1], Styles.active().id().getPath(), one[2]);
+                }
+            } finally {
+                ClientConfig.STYLE.set(before);
+                Mods.set(null, Styles.class, "guiPack", pack);
+            }
+        });
     }
 
     /** The frame belongs to the window: a click on it with an item at the cursor throws nothing away. */

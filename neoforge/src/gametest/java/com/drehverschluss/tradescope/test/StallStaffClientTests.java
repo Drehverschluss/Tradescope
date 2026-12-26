@@ -193,7 +193,7 @@ final class StallStaffClientTests {
         });
         shot("staff_page");
         StallClientTests.press(TURN);
-        s.act("turned", () -> { s.same("still its page", page(), "StallWorkerPage"); s.same("facing", server(player -> stall(player).facing().getName()), "east"); });
+        s.act("turned", () -> { s.same("still its page", page(), "StallWorkerPage"); Object notice = Mods.get(MC.screen, "notice"); s.same("facing" + (notice == null ? "" : ", the window says: " + ((net.minecraft.network.chat.Component) notice).getString()), server(player -> stall(player).facing().getName()), "east"); });
         onServer("turn back", player -> {
             com.drehverschluss.tradescope.stall.Stalls.turn(stall(player), net.minecraft.core.Direction.NORTH);
             main = stall(player).getBlockPos();

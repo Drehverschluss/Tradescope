@@ -162,7 +162,8 @@ neoForge {
                 run.jvmArguments.addAll("-Xmx${project.findProperty('packMemory') ?: 12000}M".toString(), '-XX:+UseZGC', '-XX:+ZGenerational')
                 ['tradescope.seed', 'tradescope.sequences', 'tradescope.only', 'tradescope.window'].each { if (project.hasProperty(it)) run.systemProperty it, project.property(it) }
             }
-            packClient { client(); inPack(it, 'client'); programArguments.addAll('--width', '1920', '--height', '1017') }
+            // -PpackWorld=<name>: opens this world at once
+            packClient { client(); inPack(it, 'client'); programArguments.addAll('--width', '1920', '--height', '1017'); if (project.hasProperty('packWorld')) programArguments.addAll('--username', 'Dev', '--quickPlaySingleplayer', project.property('packWorld').toString()) }
             packServer { server(); inPack(it, 'server'); programArgument '--nogui' }
             packTests { type = 'gameTestServer'; inPack(it, 'server'); systemProperty 'neoforge.enabledGameTestNamespaces', 'tradescope_tests'; systemProperty 'tradescope.fresh', 'true' }
         }
