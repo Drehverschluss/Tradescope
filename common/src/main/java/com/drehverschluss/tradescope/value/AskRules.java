@@ -69,7 +69,7 @@ final class AskRules {
     boolean asksAbout(ItemStack stack) {
         if (components.stream().anyMatch(id -> Values.isThere(BuiltInRegistries.DATA_COMPONENT_TYPE.get(id), stack))) return true;
         if (stack.is(NEVER) || never.stream().anyMatch(condition -> condition.test(stack))) return false;
-        return stack.is(FIRST) || first.stream().anyMatch(condition -> condition.test(stack)) || hasValue(stack) || level != null && level > 0 && Rarity.shown(stack) >= level;
+        return stack.is(FIRST) || first.stream().anyMatch(condition -> condition.test(stack)) || hasValue(stack) || level != null && level > 0 && Rarity.highest(stack) >= level;
     }
 
     private boolean hasValue(ItemStack stack) {

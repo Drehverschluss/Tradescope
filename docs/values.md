@@ -114,7 +114,7 @@ By default it asks about everything from "Legendary" on, mythic items of Apotheo
 
 | Setting | Meaning |
 |---|---|
-| `ask_first_level` | The level of RarityCore from which on the window asks: 5 (legendary) by default, 6 is mythical, 7 is unique, 0 turns it off. It is the level players see on the item. If Apotheosis gave it a rarity, RarityCore shows that one instead of the level of the item, so a netherite sword that is epic does not ask. |
+| `ask_first_level` | The level of RarityCore from which on the window asks: 5 (legendary) by default, 6 is mythical, 7 is unique, 0 turns it off. If Apotheosis gave the item a rarity, RarityCore only shows that one, but here the higher one of both levels counts: a unique weapon or a netherite sword still asks when it is epic or less, an epic diamond sword does not. |
 | `ask_first` | Data components, it is enough if the item has one of them. |
 | `ask_first_values` | Single values of a data component: the component, then a list of its values. By default this is `"apotheosis:rarity": ["apotheosis:mythic"]`. |
 | `ask_first_items`, `ask_never_items` | Conditions for items in the format of the game, the same as in advancements and loot tables ("item predicates"). |

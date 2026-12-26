@@ -20,9 +20,9 @@ final class Rarity {
         return level(new ItemStack(item));
     }
 
-    /** What the player sees at this very item. With affixes RarityCore shows their rarity and nothing else: a unique weapon with common ones looks common. */
-    static int shown(ItemStack stack) {
-        return level(stack);
+    /** The level of the item itself or the one it got from its affixes, whatever is higher. With affixes RarityCore only shows their rarity, but a unique weapon stays unique. */
+    static int highest(ItemStack stack) {
+        return Math.max(level(stack), of(stack.getItem()));
     }
 
     private static int level(ItemStack stack) {

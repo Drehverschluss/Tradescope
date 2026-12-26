@@ -696,10 +696,17 @@ final class FoundTests {
         boolean levels = Mods.loaded("raritycore"), rarities = Mods.loaded("apotheosis");
         List<String> done = new java.util.ArrayList<>();
         if (rarities) {
-            ItemStack sword = new ItemStack(Items.DIAMOND_SWORD), netherite = new ItemStack(Items.NETHERITE_SWORD);
-            for (String name : new String[] {"common", "epic", "mythic"}) {
-                asks("a diamond sword, " + name, with(scene, sword.copy(), "apotheosis:rarity", "\"apotheosis:" + name + "\""), name.equals("mythic"));
-                asks("a netherite sword that looks " + name, with(scene, netherite.copy(), "apotheosis:rarity", "\"apotheosis:" + name + "\""), name.equals("mythic"));
+            // The higher one of both levels counts: a low rarity never hides that the item itself is legendary, mythical or unique.
+            List<Item> high = new java.util.ArrayList<>(List.of(Items.NETHERITE_SWORD, Items.MACE));
+            if (levels) BuiltInRegistries.ITEM.stream().filter(item -> (int) Mods.call(Mods.type("org.yanbwe.raritycore.api.RarityCoreAPI"), "getRarity", new ItemStack(item)) == 7)
+                .max(java.util.Comparator.comparing((Item item) -> new ItemStack(item).isDamageableItem())).ifPresent(item -> {
+                high.add(item);
+                done.add("unique " + item);
+            });
+            for (String name : new String[] {"common", "uncommon", "rare", "epic", "mythic"}) {
+                String rarity = "\"apotheosis:" + name + "\"";
+                asks("a diamond sword, " + name, with(scene, new ItemStack(Items.DIAMOND_SWORD), "apotheosis:rarity", rarity), name.equals("mythic"));
+                for (Item item : high) asks(item + ", " + name, with(scene, new ItemStack(item), "apotheosis:rarity", rarity), levels || name.equals("mythic"));
             }
             done.add("apotheosis");
             var jewelry = BuiltInRegistries.ITEM.getOrCreateTag(net.minecraft.tags.TagKey.create(Registries.ITEM, ResourceLocation.parse("tradescope:found/jewelry"))).stream()
