@@ -32,7 +32,17 @@ public record Refill(Kind kind, int minutes) {
             case SUNRISE -> Component.translatableWithFallback("tradescope.limit.sunrise", "Enough of this for today. Again after sunrise.");
             case SECOND_SUNRISE -> Component.translatableWithFallback("tradescope.limit.second_sunrise", "Enough of this for today. Again after the sunrise after next.");
             case MINUTES -> Component.translatableWithFallback("tradescope.limit.minutes", "Enough of this for now. Again in about %s minutes.", minutes);
-            case NEVER -> Component.translatableWithFallback("tradescope.limit.never", "This merchant has no more of it for you.");
+            case NEVER -> Component.translatableWithFallback("tradescope.limit.never", "This trader has no more of it for you.");
+        };
+    }
+
+    /** The same about the money of a merchant. */
+    public MutableComponent full() {
+        return switch (kind) {
+            case SUNRISE -> Component.translatableWithFallback("tradescope.funds.sunrise", "There is new money after sunrise.");
+            case SECOND_SUNRISE -> Component.translatableWithFallback("tradescope.funds.second_sunrise", "There is new money after the sunrise after next.");
+            case MINUTES -> Component.translatableWithFallback("tradescope.funds.minutes", "There is new money in about %s minutes.", minutes);
+            case NEVER -> Component.translatableWithFallback("tradescope.funds.never", "There will be no more from this one.");
         };
     }
 }

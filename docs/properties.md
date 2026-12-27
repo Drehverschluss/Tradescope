@@ -1,6 +1,6 @@
 # Properties: buying everything with certain data
 
-A merchant can buy "all weapons with power level 4 to 7" instead of one exact item. What an item can be asked about are its **properties**: durability, enchantments, rarity, affixes and so on. Every property is a small JSON file, so a pack or a mod can add its own without any code.
+A trader can buy "all weapons with power level 4 to 7" instead of one exact item. What an item can be asked about are its **properties**: durability, enchantments, rarity, affixes and so on. Every property is a small JSON file, so a pack or a mod can add its own without any code.
 
 Purchases with conditions work in [trader files](trader-files.md#purchases-with-conditions), the same way of writing is used for the question "Are you sure?" in [values.md](values.md). In the game there is a page for it in the editor: click a purchase and then "Conditions ...".
 
@@ -108,20 +108,20 @@ Now a trader can want `{ "match": "#minecraft:swords", "with": { "blessing": "ho
 | `several` | `true` if an item can have more than one of them. Then the editor offers "any", "none" and "at least". | `false` |
 | `name`, `hint` | What it is called, and one more sentence. Text or translation key. | the name of the file, nothing |
 | `for` | Items and item tags it makes sense for. The editor uses it for the list behind "+ Property". | all items |
-| `order` | Smaller numbers come first in the editor and at the merchant | 100 |
+| `order` | Smaller numbers come first in the editor and at the trader | 100 |
 | `stall_level` | The level a player's market stall needs to ask for it, from 1 to 5: one number, or `{ "any": 3, "one": 5, "several": 5 }`, see [below](#market-stalls-of-players) | 1 |
 | `requires` | The mod it belongs to. Without that mod the file is ignored without a message. | |
 | `built_in` | Instead of `component`: `"durability"`, `"rarity"`, `"attributes"` or `"ftb_filter"`. These cannot be read from a component. | |
 
 What is wrong with a file is in the log, and operators see how many problems there are after `/reload`.
 
-**What the lists show:** for enchantments and the affixes of Apotheosis only what at least one of the chosen items can have. The game and the mods say it themselves, so it is also right if a mod changes the rules. For "All items" and books everything is there. What is on the example or already ticked always stays, with a note if none of the items can have it. The merchant editor has "More ..." at the end of the list for the rest, because loot and commands can do more.
+**What the lists show:** for enchantments and the affixes of Apotheosis only what at least one of the chosen items can have. The game and the mods say it themselves, so it is also right if a mod changes the rules. For "All items" and books everything is there. What is on the example or already ticked always stays, with a note if none of the items can have it. The trader editor has "More ..." at the end of the list for the rest, because loot and commands can do more.
 
 What can never be together on one item, like Sharpness and Smite, moves to the end of the list with "or" behind it. Point at it to see what it cannot be together with. If you tick it anyway, one of the two is enough. "At least" never goes higher than what fits on one item. All of this only helps you choose: files are read as they are, and the server refuses nothing because of it.
 
 ## Market stalls of players
 
-Players can buy with conditions at their own stall too: "Conditions ..." below something the stall wants. It is the same page and the same check as for merchants, only simpler: there are no values without a file and only groups of Tradescope instead of all item tags. What a player can ask for grows with the level of the stall:
+Players can buy with conditions at their own stall too: "Conditions ..." below something the stall wants. It is the same page and the same check as for traders, only simpler: there are no values without a file and only groups of Tradescope instead of all item tags. What a player can ask for grows with the level of the stall:
 
 | Level | New |
 |---|---|
@@ -143,7 +143,7 @@ Players keep templates too. They belong to the player and are saved with the wor
 
 ## Templates
 
-In the editor for merchants "Templates" above the conditions keeps what you have ticked under a name, so you can use it at the next merchant. A template is only copied: changing or deleting it later changes no merchant. Item, price, count and picture are not part of it. If the chosen items cannot have something (bread has no affixes) or a mod is missing, that part is left out and the editor says so.
+In the editor for traders "Templates" above the conditions keeps what you have ticked under a name, so you can use it at the next trader. A template is only copied: changing or deleting it later changes no trader. Item, price, count and picture are not part of it. If the chosen items cannot have something (bread has no affixes) or a mod is missing, that part is left out and the editor says so.
 
 Each template is a small file on the server, `config/tradescope/templates/<name>.json`:
 

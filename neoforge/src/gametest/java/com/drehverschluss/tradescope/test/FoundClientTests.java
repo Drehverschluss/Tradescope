@@ -95,6 +95,7 @@ final class FoundClientTests {
         close();
         onServer("inventory", player -> {
             FoundTests.on(player.server, RULES);
+            ServerConfig.FUNDS.set(ServerConfig.Extra.OFF); // see FundsClientTests
             player.getInventory().clearContent();
             player.serverLevel().getEntitiesOfClass(Villager.class, new AABB(player.blockPosition()).inflate(20)).forEach(Villager::discard);
             inventory.accept(player);
@@ -180,24 +181,24 @@ final class FoundClientTests {
         s.act("not pinned", () -> s.check("another click hides them", !showsFound()));
 
         // The value stands at the item in this window, and nowhere else.
-        value(11, "Merchant value: 12 emeralds");
-        value(9, "Merchant value: 1.5 emeralds");
-        value(10, "Merchant value: 0.4 emeralds");
-        value(16, "Merchant value: 0.29 emeralds");
+        value(11, "Trader value: 12 emeralds");
+        value(9, "Trader value: 1.5 emeralds");
+        value(10, "Trader value: 0.4 emeralds");
+        value(16, "Trader value: 0.29 emeralds");
         value(13, null);
         value(12, null);
         at(() -> offer(9)); // three diamond swords the merchant sells
-        s.act("goods", () -> s.check("no value at the goods: " + ClientTests.tooltip, ClientTests.tooltip.getFirst().contains("Diamond Sword") && ClientTests.tooltip.stream().noneMatch(line -> line.contains("Merchant value"))));
+        s.act("goods", () -> s.check("no value at the goods: " + ClientTests.tooltip, ClientTests.tooltip.getFirst().contains("Diamond Sword") && ClientTests.tooltip.stream().noneMatch(line -> line.contains("Trader value"))));
         clickAt(() -> slot(11), 0);
         at(() -> given(0));
-        s.act("on the table", () -> s.check("the value also stands at the item on the table: " + ClientTests.tooltip, ClientTests.tooltip.contains("Merchant value: 12 emeralds")));
+        s.act("on the table", () -> s.check("the value also stands at the item on the table: " + ClientTests.tooltip, ClientTests.tooltip.contains("Trader value: 12 emeralds")));
         close();
         s.act("own inventory", () -> MC.setScreen(new InventoryScreen(MC.player)));
         s.pause(3);
         for (int slot : new int[] {9, 10, 16}) {
             s.act("forget", () -> ClientTests.tooltip = List.of());
             at(() -> { var at = ((InventoryScreen) MC.screen).getMenu().slots.stream().filter(one -> one.container == MC.player.getInventory() && one.getContainerSlot() == slot).findFirst().orElseThrow(); return new int[] {at.x + 8, at.y + 8}; });
-            s.act("tooltip", () -> s.check("no value in the own inventory: " + ClientTests.tooltip, !ClientTests.tooltip.isEmpty() && ClientTests.tooltip.stream().noneMatch(line -> line.contains("Merchant value"))));
+            s.act("tooltip", () -> s.check("no value in the own inventory: " + ClientTests.tooltip, !ClientTests.tooltip.isEmpty() && ClientTests.tooltip.stream().noneMatch(line -> line.contains("Trader value"))));
         }
     }
 
@@ -205,7 +206,7 @@ final class FoundClientTests {
         s.act("forget", () -> ClientTests.tooltip = List.of());
         at(() -> slot(slot));
         s.act("tooltip", () -> s.check("slot " + slot + ", " + expected + ": " + ClientTests.tooltip, !ClientTests.tooltip.isEmpty()
-            && (expected == null ? ClientTests.tooltip.stream().noneMatch(line -> line.contains("Merchant value")) : ClientTests.tooltip.contains(expected))));
+            && (expected == null ? ClientTests.tooltip.stream().noneMatch(line -> line.contains("Trader value")) : ClientTests.tooltip.contains(expected))));
     }
 
     // ---------------------------------------------------------------- selling

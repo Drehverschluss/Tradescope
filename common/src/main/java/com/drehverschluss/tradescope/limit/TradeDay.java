@@ -49,7 +49,7 @@ public final class TradeDay extends SavedData {
         return server.overworld().getDataStorage().computeIfAbsent(new Factory<>(TradeDay::new, TradeDay::load, DataFixTypes.SAVED_DATA_COMMAND_STORAGE), FILE);
     }
 
-    /** 0 if nothing is limited. */
+    /** 0 if nobody counts days. */
     public static int current() {
         return current;
     }
@@ -60,7 +60,7 @@ public final class TradeDay extends SavedData {
 
     /** At the end of every tick. Without limits there are no days, and nothing is written into the world. */
     public static void tick(MinecraftServer server) {
-        if (!Services.CONFIG.limitsTrades()) {
+        if (!Limits.countsDays()) {
             current = 0;
             return;
         }

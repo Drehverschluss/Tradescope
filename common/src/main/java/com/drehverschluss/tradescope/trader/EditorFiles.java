@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.trader;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.limit.MerchantFunds;
 import com.drehverschluss.tradescope.platform.SafeFiles;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.trader.OriginalOffers.Original;
@@ -29,6 +30,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import net.minecraft.network.chat.Component;
@@ -37,6 +39,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.VillagerData;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.Merchant;
@@ -104,7 +107,7 @@ public final class EditorFiles {
 
     private record Reading(@Nullable TraderFile file, List<Rejected> rejected, Report report) {
         boolean usable() {
-            return file != null && file.size() > 0;
+            return file != null && file.isUsable();
         }
     }
 
@@ -228,7 +231,7 @@ public final class EditorFiles {
         Message wrong = found.unreadable != null ? found.unreadable : found.rejected().isEmpty() ? null : found.rejected().getFirst().message();
         if (wrong == null && found.read != null && found.read.file == null && !found.read.report.details().isEmpty()) wrong = found.read.report.details().getFirst().message();
         return new Result(kind, Optional.ofNullable(message), Optional.of(new EditorFile(trader, found.source, found.dataPack, found.base, json, normal.toString(), samples(player, trader, keys),
-            Optional.ofNullable(wrong).map(Message::component), found.source.isEmpty() ? Optional.ofNullable(seen.warning).map(Message::component) : Optional.empty(), daily(trader))), rollNeeded,
+            Optional.ofNullable(wrong).map(Message::component), found.source.isEmpty() ? Optional.ofNullable(seen.warning).map(Message::component) : Optional.empty(), daily(trader), funds(trader))), rollNeeded,
             (rollNeeded || others) && mayRollEverybody(player) ? Optional.of(RollOrders.changed(player.server, trader)) : Optional.empty());
     }
 
@@ -236,11 +239,16 @@ public final class EditorFiles {
         return Services.CONFIG.limitsTrades() ? Optional.of(new EditorFile.Daily(Services.CONFIG.buyPerDay(), Services.CONFIG.sellPerDay(), !Traders.isProfession(trader))) : Optional.empty();
     }
 
+    private static List<Integer> funds(ResourceLocation trader) {
+        if (!Services.CONFIG.hasFunds()) return List.of();
+        return Traders.isProfession(trader) ? IntStream.rangeClosed(VillagerData.MIN_VILLAGER_LEVEL, VillagerData.MAX_VILLAGER_LEVEL).mapToObj(MerchantFunds::usual).toList() : List.of(MerchantFunds.usual(0));
+    }
+
     /** What the trader offers without a file, as far as the file says nothing about it. */
     private static JsonObject normal(ServerPlayer player, ResourceLocation trader, @Nullable JsonObject file, TraderExport.Seen seen) {
         JsonObject none = new JsonObject();
         if (file != null && file.get("mode") instanceof JsonPrimitive mode && mode.getAsString().equals("add")) return none;
-        if (file != null && !Traders.isProfession(trader)) return none; // without levels a file is always about everything
+        if (file != null && !Traders.isProfession(trader) && Stream.of("groups", "sells", "buys").anyMatch(file::has)) return none; // without levels a file is about everything, or only about the funds
         JsonObject all = TraderExport.create(player, trader, seen);
         if (all == null) return none;
         if (file != null && file.get("levels") instanceof JsonObject levels) for (String level : levels.keySet()) if (levels.get(level) instanceof JsonObject) all.getAsJsonObject("levels").remove(level);
@@ -294,7 +302,7 @@ public final class EditorFiles {
         try {
             JsonObject json = parse(draft);
             if (json == null) return Result.refused(say("no_draft", "The draft cannot be read. Nothing was saved."));
-            if (!(json.get("trader") instanceof JsonPrimitive id) || !trader.equals(ResourceLocation.tryParse(id.getAsString()))) return Result.refused(say("other_trader", "This draft is for another merchant. Nothing was saved."));
+            if (!(json.get("trader") instanceof JsonPrimitive id) || !trader.equals(ResourceLocation.tryParse(id.getAsString()))) return Result.refused(say("other_trader", "This draft is for another trader. Nothing was saved."));
             Found found = find(player, trader);
             if (!found.base.equals(base)) return describe(player, trader, Kind.CHANGED, null, false, false);
 
@@ -303,7 +311,7 @@ public final class EditorFiles {
                 if (found.rejected().stream().noneMatch(known -> known.json().equals(rejected.json()))) return invalid(new Report.Problem("", rejected.place(), rejected.message()));
             }
             if (read.file == null) return invalid(read.report.details().isEmpty() ? null : read.report.details().getFirst());
-            if (read.file.size() == 0) return Result.refused(say("nothing_left", "At least one thing has to be left to trade. Nothing was saved."));
+            if (!read.file.isUsable()) return Result.refused(say("nothing_left", "At least one thing has to be left to trade. Nothing was saved."));
             boolean lost = found.unreadable != null || found.read != null && found.read.file == null || found.rejected().stream().anyMatch(known -> !contains(json, known.json()));
             if (lost && !confirmed) return new Result(Kind.BROKEN, Optional.empty(), Optional.empty(), false);
 

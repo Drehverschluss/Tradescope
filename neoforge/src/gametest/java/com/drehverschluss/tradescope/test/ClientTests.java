@@ -59,6 +59,7 @@ final class ClientTests {
         parts.put("found", () -> FoundClientTests.script(s));
         parts.put("wanted", () -> ConditionClientTests.merchant(s));
         parts.put("limits", () -> LimitClientTests.script(s));
+        parts.put("funds", () -> FundsClientTests.script(s));
         parts.put("clicks", ClientTests::everyClick);
         parts.put("keys", ClientTests::everyKey);
         parts.put("styles", ClientTests::styles);

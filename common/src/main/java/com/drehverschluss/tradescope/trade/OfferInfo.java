@@ -1,6 +1,8 @@
 package com.drehverschluss.tradescope.trade;
 
+import com.drehverschluss.tradescope.limit.Funds;
 import com.drehverschluss.tradescope.limit.Limit;
+import com.drehverschluss.tradescope.limit.MerchantFunds;
 import com.drehverschluss.tradescope.limit.Refill;
 import java.util.ArrayList;
 import java.util.List;
@@ -52,19 +54,23 @@ public record OfferInfo(Optional<Component> lock, List<Component> lines, Optiona
     }
 
     /**
-     * The offers for the vanilla window, which knows no locks: a locked offer looks used up, and its goods name the reason. The same for what the player has had enough of. Only
+     * The offers for the vanilla window, which knows no locks: a locked offer looks used up, and its goods name the reason. The same for what the player has had enough of and for
+     * what the merchant has too little money for. Only
      * copies to look at, the merchant never hands them out.
      *
      * @param refill when there is more, null if nothing is limited
+     * @param funds   the money of the merchant, null if there is no end to it
      */
-    public static MerchantOffers forVanilla(MerchantOffers offers, Map<Integer, OfferInfo> infos, @Nullable Refill refill) {
-        if (infos.values().stream().noneMatch(info -> info.isLocked() || refill != null && info.isUsedUp())) return offers;
+    public static MerchantOffers forVanilla(MerchantOffers offers, Map<Integer, OfferInfo> infos, @Nullable Refill refill, @Nullable Funds funds) {
+        if (funds == null && infos.values().stream().noneMatch(info -> info.isLocked() || refill != null && info.isUsedUp())) return offers;
         MerchantOffers shown = new MerchantOffers();
         for (int i = 0; i < offers.size(); i++) {
             OfferInfo info = infos.getOrDefault(i, NONE);
             MerchantOffer offer = offers.get(i);
-            if (info.isLocked() || refill != null && info.isUsedUp() && info.wanted().isEmpty()) {
-                Component why = info.isLocked() ? info.lock().get() : refill.message();
+            Fraction payout = funds == null ? Fraction.ZERO : MerchantFunds.payout(offer);
+            long payable = payout.signum() == 0 ? Long.MAX_VALUE : funds.money().dividedBy(payout).floor();
+            if (info.isLocked() || refill != null && info.isUsedUp() && info.wanted().isEmpty() || payable == 0) {
+                Component why = info.isLocked() ? info.lock().get() : payable == 0 ? funds.message() : refill.message();
                 ItemStack goods = offer.getResult().copy();
                 List<Component> lore = new ArrayList<>(goods.getOrDefault(DataComponents.LORE, ItemLore.EMPTY).lines());
                 if (lore.size() < ItemLore.MAX_LINES) lore.add(why.copy().withStyle(style -> style.withColor(0xFF5555).withItalic(false)));
@@ -73,6 +79,10 @@ public record OfferInfo(Optional<Component> lock, List<Component> lines, Optiona
                 locked.setSpecialPriceDiff(offer.getSpecialPriceDiff());
                 locked.setToOutOfStock();
                 offer = locked;
+            } else if (payable < offer.getMaxUses() - offer.getUses()) { // so the client knows as well when the money is gone
+                MerchantOffer fewer = new MerchantOffer(offer.getItemCostA(), offer.getItemCostB(), offer.getResult(), offer.getUses(), offer.getUses() + (int) payable, offer.getXp(), offer.getPriceMultiplier(), offer.getDemand());
+                fewer.setSpecialPriceDiff(offer.getSpecialPriceDiff());
+                offer = fewer;
             }
             shown.add(offer);
         }

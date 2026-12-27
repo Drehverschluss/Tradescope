@@ -193,7 +193,7 @@ public final class StallRelease {
     }
 
     private void report() {
-        say(text(freed == 1 ? "done.one" : "done", freed).withStyle(ChatFormatting.GREEN), "Merchants that have left their stalls: " + freed);
+        say(text(freed == 1 ? "done.one" : "done", freed).withStyle(ChatFormatting.GREEN), "Traders that have left their stalls: " + freed);
         list("left", "still at their stalls", left, one -> Component.literal(shown(one.place) + ": ").append(text("left." + one.why, one.who)));
         list("full", "stalls that are not empty", full, one -> Component.literal(shown(one.place) + ": ").append(one.who));
         int kept = KeptStalls.waiting(source.getServer());

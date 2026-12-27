@@ -150,7 +150,7 @@ public final class TraderFiles {
             if (other != null) {
                 if (kind.isEmpty() || !other.file().source().startsWith("config/")) report.problem(source.name(), "trader", new Message("file_twice", "%s has a file already, %s is used", file.trader(), other.file().source()));
                 else Constants.LOG.info("{}: {} is used, {}{} is not", file.trader(), other.file().source(), kind, source.name());
-            } else if (file.size() == 0) {
+            } else if (!file.isUsable()) {
                 if (!report.isOnlySkipped(source.name())) report.problem(source.name(), "", new Message("nothing_left", "nothing to trade is left, %s keeps the normal offers", file.trader()));
             } else {
                 next.put(file.trader(), new Active(file, file.entries()));
@@ -223,6 +223,13 @@ public final class TraderFiles {
         OfferMark mark = active.isEmpty() ? null : OfferMark.of(offer);
         TraderEntry entry = mark == null ? null : entry(merchant, mark);
         return entry == null ? null : entry.perDay();
+    }
+
+    /** How many emeralds the file gives the trader for each player and day, null if it says nothing. */
+    @Nullable
+    public static Integer funds(Merchant merchant, int level) {
+        TraderFile file = active.isEmpty() ? null : file(Traders.idOf(merchant));
+        return file == null ? null : file.funds().getOrDefault(level, file.funds().get(0));
     }
 
     /** Is an entry missing for another reason than that somebody has taken it out? Its file has a mistake, or is gone as a whole. */

@@ -751,7 +751,10 @@ final class StallStaffTests {
         other = (StallEntity) stand.level.getBlockEntity(stand.main.offset(0, 0, 4));
         check(other != null && other.worker() != null && !(stand.level.getBlockEntity(stand.main) instanceof StallEntity) && stand.outside().isEmpty(), "it has not moved along");
         sameData(data(other.worker().villager()), before, "moved by command");
+        long time = stand.level.getDayTime();
+        stand.level.setDayTime(18_000); // by day it could restock in this very tick, once in a while
         Mods.call(other.worker(), "tick", stand.level);
+        stand.level.setDayTime(time);
         // Something else is cloned over it.
         run(stand, "clone " + at(from.offset(0, 0, -6)) + " " + at(to.offset(0, 0, -6)) + " " + at(copy));
         stand.one("cloned over");

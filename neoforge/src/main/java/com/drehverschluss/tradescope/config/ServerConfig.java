@@ -26,6 +26,10 @@ public final class ServerConfig {
     public static final ModConfigSpec.DoubleValue SELL_PER_DAY;
     public static final ModConfigSpec.IntValue AWAKE_TICKS;
     public static final ModConfigSpec.IntValue VILLAGE_RADIUS;
+    public static final ModConfigSpec.EnumValue<Extra> FUNDS;
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> FUNDS_BY_LEVEL;
+    public static final ModConfigSpec.IntValue FUNDS_WITHOUT_LEVEL;
+    public static final ModConfigSpec.IntValue FUNDS_VILLAGES;
     public static final ModConfigSpec.EnumValue<Extra> STEADY_PRICES;
     public static final ModConfigSpec.EnumValue<Extra> DISCOUNT_LIMIT;
     public static final ModConfigSpec.IntValue MOST_DISCOUNT;
@@ -67,9 +71,9 @@ public final class ServerConfig {
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
-        builder.comment("How much Tradescope changes about trading with merchants").push("extras");
+        builder.comment("How much Tradescope changes about traders").push("extras");
         PRESET = builder
-            .comment("\"vanilla\": merchants trade exactly like in the game, only the window is new. \"rpg\": all extras below are on, for packs with a lot of loot.")
+            .comment("\"vanilla\": trading is exactly like in the game, only the window is new. \"rpg\": all extras below are on, for packs with a lot of loot.")
             .defineEnum("preset", Preset.VANILLA);
         BUY_FOUND_ITEMS = builder
             .comment("Weaponsmiths, armorers, toolsmiths, fletchers and clerics buy gear the players have found, also things nobody asks for in the game.",
@@ -82,21 +86,37 @@ public final class ServerConfig {
         builder.comment("How much of each thing a player can trade in a day").push("dailyLimit");
         DAILY_LIMIT = builder
             .comment("Every player has an own amount of everything for each day, and nobody can buy it away. All villagers with the same profession in a village count together. Wandering traders and",
-                "goblins have one amount for each player for as long as they stay. The stock of the merchants does not matter then. \"automatic\" follows the preset, \"on\" and \"off\" do not.")
+                "goblins have one amount for each player for as long as they stay. The stock of the traders does not matter then. \"automatic\" follows the preset, \"on\" and \"off\" do not.")
             .defineEnum("dailyLimit", Extra.AUTOMATIC);
         BUY_PER_DAY = builder
             .comment("How often a player can buy or swap something in a day, as a multiple of the usual stock of the offer. \"per_day\" in a trader file sets it for a single entry.")
             .defineInRange("buyPerDay", 4.0, 0.01, 1000.0);
         SELL_PER_DAY = builder
-            .comment("The same for what the merchants pay for. This is where money comes from, so it is less.")
+            .comment("The same for what the traders pay for. This is where money comes from, so it is less.")
             .defineInRange("sellPerDay", 1.0, 0.01, 1000.0);
         AWAKE_TICKS = builder
             .comment("Everything is new at sunrise if the sun has moved at least this far since the last time, in ticks out of 24000. Time that is skipped does not count: a night in bed does no harm,",
                 "but sleeping again and again brings nothing. Fits every length of a day by itself. If the sun stands still, a day is 24000 ticks long.")
             .defineInRange("awakeTicks", 10_000, 0, 24_000);
         VILLAGE_RADIUS = builder
-            .comment("How far a village reaches, in blocks. Its middle is where the first merchant stood somebody has traded with, so trading posts of players are villages as well.")
+            .comment("How far a village reaches, in blocks. Its middle is where the first trader stood somebody has traded with, so trading posts of players are villages as well.")
             .defineInRange("villageRadius", 128, 16, 10_000);
+        builder.pop();
+        builder.comment("How much money the traders have. The days and villages are those of the section dailyLimit.").push("funds");
+        FUNDS = builder
+            .comment("Traders only pay a player so much money in a day. After that the things of the player still count against goods, there is just no money for them any more.",
+                "All villagers with the same profession in a village share their funds, and every player has own ones there. Wandering traders and goblins have some for each player for as long as they stay.",
+                "\"automatic\" follows the preset, \"on\" and \"off\" do not.")
+            .defineEnum("funds", Extra.AUTOMATIC);
+        FUNDS_BY_LEVEL = builder
+            .comment("Emeralds a day at villagers of the levels 1 to 5. What the player got today at others of the same village and profession is taken off. \"funds\" in a trader file sets it for one kind.")
+            .defineList("fundsByLevel", List.of(16, 24, 32, 48, 64), () -> 16, o -> o instanceof Integer emeralds && emeralds >= 0 && emeralds <= 1_000_000);
+        FUNDS_WITHOUT_LEVEL = builder
+            .comment("The same for traders without levels, like wandering traders and goblins.")
+            .defineInRange("fundsWithoutLevel", 32, 0, 1_000_000);
+        FUNDS_VILLAGES = builder
+            .comment("In how many villages villagers of the same profession pay a player money on one day. In all others they still take things against goods. 0: no limit.")
+            .defineInRange("villagesPerDay", 3, 0, 10_000);
         builder.pop();
         builder.comment("An end to discounts, whatever they come from: reputation, healed zombies, Hero of the Village and other mods").push("discounts");
         DISCOUNT_LIMIT = builder
@@ -106,17 +126,17 @@ public final class ServerConfig {
             .comment("How much less players pay at most, in percent. The price is rounded up. 100: no limit.")
             .defineInRange("mostDiscount", 50, 0, 100);
         MOST_BONUS = builder
-            .comment("How much more money players get at most for what they sell, in percent. At 50 a merchant who wants 20 pieces never asks for less than 14.")
+            .comment("How much more money players get at most for what they sell, in percent. At 50 a trader who wants 20 pieces never asks for less than 14.")
             .defineInRange("mostBonus", 50, 0, 10_000);
         builder.pop();
-        builder.comment("All trade windows: merchants, market stalls and trading between players").push("windows");
+        builder.comment("All trade windows: traders, market stalls and trading between players").push("windows");
         LEAVE_ITEMS_ON_GROUND = builder
             .comment("While such a window is open, the player picks up no items, arrows or tridents. They stay on the ground and come once the window is closed,",
                 "so nobody can fill the inventory of somebody who is trading. Experience comes as usual.")
             .define("leaveItemsOnGround", true);
         TRADE_FULL_BOXES = builder
             .comment("Shulker boxes and bundles can be traded between players and at market stalls while something is in them. Off: only empty ones, because nobody sees everything",
-                "that is inside. Backpacks and other boxes that keep their content somewhere else always have to be empty. Merchants take all of them either way.",
+                "that is inside. Backpacks and other boxes that keep their content somewhere else always have to be empty. Traders take all of them either way.",
                 "The item tag tradescope:never_between_players locks items for good.")
             .define("tradeFullBoxes", false);
         USUAL_CUSTOM_DATA = builder
@@ -131,17 +151,17 @@ public final class ServerConfig {
             .comment("Players can roll new offers as long as the villager has no experience and none of its offers was used.")
             .define("rerollEnabled", true);
         REROLL_EXCLUDED = builder
-            .comment("Merchants that keep their offers: ids of professions or entity types, for example [\"minecraft:librarian\", \"minecraft:villager\"].")
+            .comment("Traders that keep their offers: ids of professions or entity types, for example [\"minecraft:librarian\", \"minecraft:villager\"].")
             .defineListAllowEmpty("rerollExcluded", List.of(), () -> "minecraft:librarian", o -> o instanceof String id && id.contains(":") && ResourceLocation.tryParse(id) != null);
         builder.pop();
-        builder.comment("The editor for merchants in the trade window").push("editor");
+        builder.comment("The editor for traders in the trade window").push("editor");
         EDITOR_OPERATORS_ONLY = builder
             .comment("Only operators can use the editor. Off: everyone in creative mode.")
             .define("editorOperatorsOnly", false);
         builder.pop();
-        builder.comment("Messages when somebody else is trading with a merchant already").push("busy");
+        builder.comment("Messages when somebody else is trading with a trader already").push("busy");
         BUSY_MESSAGE = builder
-            .comment("Whoever clicks a busy merchant reads in the chat who is trading there.")
+            .comment("Whoever clicks a busy trader reads in the chat who is trading there.")
             .define("busyMessage", true);
         WAITING_MESSAGE = builder
             .comment("Whoever is trading sees in the trade window that somebody is waiting, at most once a minute for each waiting player.")
@@ -235,7 +255,7 @@ public final class ServerConfig {
             .defineInRange("freeBlocks", 1, 0, 3);
         CLEAR_AFTER_DAYS = builder
             .comment("Clears a stall on a marketplace away when its owner was not online for this many days. The owner gets everything back. 0: never.",
-                "Only days on which the server was running count. Stalls of operators and hired merchants stay.")
+                "Only days on which the server was running count. Stalls of operators and hired traders stay.")
             .defineInRange("clearAfterDays", 0, 0, 3650);
         builder.pop();
         SPEC = builder.build();

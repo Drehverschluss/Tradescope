@@ -31,6 +31,14 @@ public enum StyleColor {
     FIELD_GAIN(0xFF80FF80),
     FIELD_PAYOUT(0xFF80FF20),
     FIELD_PROBLEM(0xFFFF4040),
+    /** What the player gets if the merchant cannot pay everything. */
+    FIELD_SHORT(0xFFFFAA00),
+    /** The money of the merchant: usually, too little for the table, and nothing left. The last two on a sign; without a color of its own (alpha 0) the text stands there alone. */
+    FUNDS_TEXT(0xFFE1E1E1),
+    FUNDS_LOW(0xFFFFAA00),
+    FUNDS_LOW_TEXT(0xFF231008),
+    FUNDS_EMPTY(0xFFE6463C),
+    FUNDS_EMPTY_TEXT(0xFF231008),
     /** The small sign with a discount or surcharge: good or bad for the player. */
     BADGE_BORDER(0xFF373737),
     BADGE_GOOD(0xFF78DC6E),

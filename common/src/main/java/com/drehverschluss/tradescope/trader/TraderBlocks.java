@@ -30,7 +30,7 @@ public final class TraderBlocks {
             return villager.invoke(block) instanceof Merchant merchant ? merchant : null;
         } catch (Throwable e) {
             broken = true;
-            Constants.LOG.warn("This version of Easy Villagers is not known, nobody is told that its merchants are busy: {}", e.toString());
+            Constants.LOG.warn("This version of Easy Villagers is not known, nobody is told that its traders are busy: {}", e.toString());
             return null;
         }
     }

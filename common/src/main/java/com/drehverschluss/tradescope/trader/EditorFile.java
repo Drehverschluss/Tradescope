@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.limit.Limits;
 import io.netty.buffer.ByteBuf;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -25,9 +26,10 @@ import net.minecraft.world.item.ItemStack;
  * @param originals examples for everything random that is mentioned in one of the two, by key
  * @param broken    the file cannot be read or parts of it are wrong, with the first reason
  * @param daily     how much a player can trade in a day if an entry says nothing, empty if nothing is limited
+ * @param funds     the usual money of the trader for each player and day: by level, or a single number. Empty if there is no end to it
  * @param warning   something the trader offers now is not in here, and is gone after saving
  */
-public record EditorFile(ResourceLocation trader, String source, boolean dataPack, String base, String json, String normal, Map<String, Sample> originals, Optional<Component> broken, Optional<Component> warning, Optional<Daily> daily) {
+public record EditorFile(ResourceLocation trader, String source, boolean dataPack, String base, String json, String normal, Map<String, Sample> originals, Optional<Component> broken, Optional<Component> warning, Optional<Daily> daily, List<Integer> funds) {
     /** Largest trader file the editor opens and saves, in bytes. */
     public static final int MAX_SIZE = 1 << 19;
     static final String FOLDER = Constants.MOD_ID + "/backup";
@@ -63,6 +65,7 @@ public record EditorFile(ResourceLocation trader, String source, boolean dataPac
     private static final StreamCodec<RegistryFriendlyByteBuf, Map<String, Sample>> ORIGINALS = ByteBufCodecs.map(HashMap::new, ByteBufCodecs.STRING_UTF8, Sample.STREAM_CODEC);
     private static final StreamCodec<RegistryFriendlyByteBuf, Optional<Component>> TEXT = ComponentSerialization.OPTIONAL_STREAM_CODEC;
     private static final StreamCodec<ByteBuf, Optional<Daily>> DAILY = ByteBufCodecs.optional(Daily.STREAM_CODEC);
+    private static final StreamCodec<ByteBuf, List<Integer>> FUNDS = ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list());
     public static final StreamCodec<RegistryFriendlyByteBuf, EditorFile> STREAM_CODEC = StreamCodec.of((buffer, file) -> {
         buffer.writeResourceLocation(file.trader).writeUtf(file.source).writeBoolean(file.dataPack);
         buffer.writeUtf(file.base).writeUtf(file.json, MAX_SIZE).writeUtf(file.normal, MAX_SIZE);
@@ -70,5 +73,6 @@ public record EditorFile(ResourceLocation trader, String source, boolean dataPac
         TEXT.encode(buffer, file.broken);
         TEXT.encode(buffer, file.warning);
         DAILY.encode(buffer, file.daily);
-    }, buffer -> new EditorFile(buffer.readResourceLocation(), buffer.readUtf(), buffer.readBoolean(), buffer.readUtf(), buffer.readUtf(MAX_SIZE), buffer.readUtf(MAX_SIZE), ORIGINALS.decode(buffer), TEXT.decode(buffer), TEXT.decode(buffer), DAILY.decode(buffer)));
+        FUNDS.encode(buffer, file.funds);
+    }, buffer -> new EditorFile(buffer.readResourceLocation(), buffer.readUtf(), buffer.readBoolean(), buffer.readUtf(), buffer.readUtf(MAX_SIZE), buffer.readUtf(MAX_SIZE), ORIGINALS.decode(buffer), TEXT.decode(buffer), TEXT.decode(buffer), DAILY.decode(buffer), FUNDS.decode(buffer)));
 }

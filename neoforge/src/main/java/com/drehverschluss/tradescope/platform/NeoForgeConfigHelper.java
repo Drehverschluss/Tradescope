@@ -37,6 +37,26 @@ public class NeoForgeConfigHelper implements IConfigHelper {
     }
 
     @Override
+    public boolean hasFunds() {
+        return ServerConfig.FUNDS.get().isOn(ServerConfig.PRESET.get());
+    }
+
+    @Override
+    public List<? extends Integer> fundsByLevel() {
+        return ServerConfig.FUNDS_BY_LEVEL.get();
+    }
+
+    @Override
+    public int fundsWithoutLevel() {
+        return ServerConfig.FUNDS_WITHOUT_LEVEL.get();
+    }
+
+    @Override
+    public int fundsVillages() {
+        return ServerConfig.FUNDS_VILLAGES.get();
+    }
+
+    @Override
     public boolean steadyPrices() {
         return ServerConfig.STEADY_PRICES.get().isOn(ServerConfig.PRESET.get());
     }

@@ -157,6 +157,9 @@ final class RandomTests {
             LimitTests.off(scene);
             if ((i & 2) != 0) LimitTests.on(scene);
             if ((i & 4) != 0) LimitTests.little();
+            // The same for the money of the merchants, in every combination with the limits.
+            if ((i & 8) != 0) FundsTests.on(scene, (i & 2) != 0);
+            if ((i & 16) != 0) FundsTests.little(random.nextInt(4));
             try {
                 prepare();
                 for (int n = 0; n < STEPS; n++) step();
@@ -170,7 +173,7 @@ final class RandomTests {
             if ((i + 1) % 10_000 == 0) TestMod.LOG.info("[INFO] {} random sequences, {} s", i + 1, (System.nanoTime() - start) / 1_000_000_000);
         }
         if (block != null) scene.level.setBlock(block.getBlockPos(), Blocks.AIR.defaultBlockState(), 2);
-        TestMod.LOG.info("[INFO] {} random sequences with {} steps, first seed {}, {} trades for properties, {} orders for everybody with {} merchants, answers {}", SEQUENCES, steps, SEED, TestMod.matched, orders, ordered, answers);
+        TestMod.LOG.info("[INFO] {} random sequences with {} steps, first seed {}, {} trades for properties, {} with too little money in the funds, {} orders for everybody with {} merchants, answers {}", SEQUENCES, steps, SEED, TestMod.matched, TestMod.shortOnes, orders, ordered, answers);
     }
 
     // ---------------------------------------------------------------- setting up
@@ -257,7 +260,7 @@ final class RandomTests {
             everybody(bot);
             return;
         }
-        if (DayLedger.isOn() && random.nextInt(25) == 0) {
+        if ((DayLedger.isOn() || DayLedger.hasFunds()) && random.nextInt(25) == 0) {
             TradeRequest request = request(bot);
             log.add("a new day");
             LimitTests.sunrise(scene);
@@ -296,7 +299,10 @@ final class RandomTests {
             if (line != null) lines.add(line);
         }
         if (random.nextInt(3) == 0) lines.clear(); // only found items, if there are any
-        return new TradeRequest(bot.containerId(), bot.revision(), lines, found(bot));
+        TradeRequest request = new TradeRequest(bot.containerId(), bot.revision(), lines, found(bot));
+        long agreed = scene.agreement(bot, request);
+        if (random.nextInt(12) == 0) agreed = switch (random.nextInt(5)) { case 0 -> 0; case 1 -> agreed - 1000; case 2 -> agreed + 1000; case 3 -> agreed + 1; default -> random.nextLong(); };
+        return agreed == 0 ? request : new TradeRequest(request.containerId(), request.revision(), request.lines(), request.found(), agreed);
     }
 
     /** Like a player who clicks every single piece for an offer that asks for properties, now and then a wrong one. */
@@ -329,6 +335,8 @@ final class RandomTests {
         if (random.nextInt(3) == 0) return found;
         for (int slot = 0; slot < 36 && found.size() < 8; slot++) {
             boolean bought = FoundTests.thousandths(bot.player().containerMenu, bot.item(slot)) > 0;
+            // Something this merchant has sold itself, like an axe: it buys it back, but the test does not know for how much.
+            if (!bought && bot.player().containerMenu instanceof MerchantMenu menu && com.drehverschluss.tradescope.value.FoundItems.value(com.drehverschluss.tradescope.trader.Traders.idOf(menu.trader), bot.item(slot)) != null) continue;
             if (bot.item(slot).isEmpty() || random.nextInt(bought ? 2 : 400) > 0) continue;
             found.add(Deals.use(bot, slot, 1));
         }
@@ -380,8 +388,8 @@ final class RandomTests {
 
     private TradeRequest forge(TradeRequest request) {
         List<TradeLine> lines = new ArrayList<>(request.lines());
-        if (random.nextInt(6) == 0) return new TradeRequest(random.nextBoolean() ? request.containerId() : odd(), random.nextBoolean() ? request.revision() : odd(), lines, request.found());
-        if (lines.isEmpty() || random.nextInt(4) == 0) return new TradeRequest(request.containerId(), request.revision(), lines, forged(request.found()));
+        if (random.nextInt(6) == 0) return new TradeRequest(random.nextBoolean() ? request.containerId() : odd(), random.nextBoolean() ? request.revision() : odd(), lines, request.found(), request.agreed());
+        if (lines.isEmpty() || random.nextInt(4) == 0) return new TradeRequest(request.containerId(), request.revision(), lines, forged(request.found()), request.agreed());
         int at = random.nextInt(lines.size());
         TradeLine line = lines.get(at);
         List<SlotUse> uses = new ArrayList<>(line.slots());
@@ -407,11 +415,11 @@ final class RandomTests {
             }
         }
         lines.set(at, new TradeLine(offer, pieces, costA, line.costB(), result, uses));
-        return new TradeRequest(request.containerId(), request.revision(), lines, request.found());
+        return new TradeRequest(request.containerId(), request.revision(), lines, request.found(), request.agreed());
     }
 
     private String text(TradeRequest request) {
-        return "menu " + request.containerId() + " number " + request.revision() + " " + request.lines().stream().map(line -> "offer " + line.offer() + " x" + line.pieces() + " " + line.slots()).toList() + " found " + request.found();
+        return "menu " + request.containerId() + " number " + request.revision() + " " + request.lines().stream().map(line -> "offer " + line.offer() + " x" + line.pieces() + " " + line.slots()).toList() + " found " + request.found() + (request.agreed() == 0 ? "" : " agreed to " + request.agreed());
     }
 
     private void trade(Bot bot) {

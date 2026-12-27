@@ -26,7 +26,7 @@ public final class ClientConfig {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
         builder.comment("The trade window").push("screen");
         SCREEN_ENABLED = builder
-            .comment("Show the trade window of Tradescope. Turn it off to get the vanilla window back; it applies the next time you talk to a merchant.")
+            .comment("Show the trade window of Tradescope. Turn it off to get the vanilla window back; it applies the next time you talk to a trader.")
             .define("tradescopeScreen", true);
         STYLE = builder
             .comment("Look of the window: \"tradescope:vanilla\", \"tradescope:hudscope\", \"tradescope:ashen\" or the id of another style.",
@@ -59,7 +59,7 @@ public final class ClientConfig {
             .comment("How close you have to be to read whose stall it is, in blocks. 0: never.")
             .defineInRange("stallNameDistance", 10, 0, 64);
         STALL_FIGURE_DISTANCE = builder
-            .comment("How close you have to be to see the owner or the merchant behind the counter, in blocks. Less is faster with many stalls.")
+            .comment("How close you have to be to see the owner or the trader behind the counter, in blocks. Less is faster with many stalls.")
             .defineInRange("stallFigureDistance", 32, 8, 128);
         STALL_MOTION_DISTANCE = builder
             .comment("How close you have to be for parts of a stall to move, like the wings of the dragon, in blocks. Further away they stand still. 0: nothing ever moves.",

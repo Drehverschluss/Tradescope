@@ -82,7 +82,7 @@ final class Materials {
 
     /** Somebody has seen a merchant sell it for this. */
     void offer(Item item, long cost) {
-        if (!fixed.contains(item)) buy(new Way("a merchant", List.of(), item, 1, true, true), cost);
+        if (!fixed.contains(item)) buy(new Way("a trader", List.of(), item, 1, true, true), cost);
     }
 
     /**

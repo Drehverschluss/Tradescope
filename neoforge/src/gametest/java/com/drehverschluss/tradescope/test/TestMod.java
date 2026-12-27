@@ -24,6 +24,8 @@ public final class TestMod {
     public static final Logger LOG = LoggerFactory.getLogger("Tradescope Tests");
     /** Trades for everything with certain properties, over all random sequences. */
     static int matched;
+    /** Trades in which the merchant had too little money and the player has agreed to that. */
+    static int shortOnes;
 
     /** Plays another mod that does something on every booked bundle. */
     static Consumer<TradeWithVillagerEvent> onTrade = event -> {};

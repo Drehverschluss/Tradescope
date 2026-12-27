@@ -33,18 +33,23 @@ public final class Limits {
     private Limits() {}
 
     /** @param visitor it leaves again, so it counts for itself and for as long as it is there */
-    private record Place(boolean visitor, String name) {}
+    record Place(boolean visitor, String name) {}
 
     /** Without a body nobody could tell one merchant from another, those keep their own stock. */
     public static boolean applies(Merchant merchant) {
         return Services.CONFIG.limitsTrades() && merchant instanceof Entity entity && !entity.level().isClientSide();
     }
 
+    /** Does anything begin again with every day? */
+    public static boolean countsDays() {
+        return Services.CONFIG.limitsTrades() || Services.CONFIG.hasFunds();
+    }
+
     public static boolean isVisitor(Merchant merchant) {
         return !(merchant instanceof Villager);
     }
 
-    private static Place place(Merchant merchant, boolean trading) {
+    static Place place(Merchant merchant, boolean trading) {
         if (merchant instanceof Villager villager) return new Place(false, Villages.of(villager, trading) + "/" + Traders.idOf(merchant));
         return new Place(true, ((Entity) merchant).getStringUUID());
     }
@@ -85,8 +90,13 @@ public final class Limits {
         return limits;
     }
 
-    /** Has the player who is trading had enough of it? In the window of the game nothing comes out then. The stock of the merchant is no reason any more. */
+    /** Has the player who is trading had enough of it, or can the merchant not pay for it? In the window of the game nothing comes out then. */
     public static boolean isUsedUp(Merchant merchant, MerchantOffer offer, Supplier<Boolean> normal) {
+        return isLimitReached(merchant, offer, normal) || !booking && merchant.getTradingPlayer() instanceof ServerPlayer player && MerchantFunds.isShort(player, merchant, offer);
+    }
+
+    /** With limits the stock of the merchant is no reason any more. */
+    private static boolean isLimitReached(Merchant merchant, MerchantOffer offer, Supplier<Boolean> normal) {
         if (!(merchant.getTradingPlayer() instanceof ServerPlayer player) || !applies(merchant)) return normal.get();
         if (offer.getMaxUses() <= 0) return true;
         if (booking) return false;
@@ -116,6 +126,7 @@ public final class Limits {
 
     /** The window of the game only knows its own offer. If another one is about the same goods, the player has to see that there is less of it as well. */
     public static void countedInGame(ServerPlayer player, Merchant merchant, MerchantOffer offer) {
+        if (!applies(merchant)) return;
         MerchantOffers offers = merchant.getOffers();
         Map<Integer, Limit> limits = of(player, merchant, offers);
         for (int i = 0; i < offers.size(); i++) {
@@ -188,11 +199,11 @@ public final class Limits {
 
     /** A new day, or an operator has changed something: whoever has a window open sees it at once. */
     static void refresh(MinecraftServer server) {
-        for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) if (player.containerMenu instanceof MerchantMenu menu && !(menu instanceof StallMenu) && applies(menu.trader)) OfferLocks.refresh(player, menu);
+        for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) if (player.containerMenu instanceof MerchantMenu menu && !(menu instanceof StallMenu) && isShown(menu.trader)) OfferLocks.refresh(player, menu);
     }
 
     /** Whether offers of this merchant look different for each player, so a client with Tradescope has to know more than the game tells it. */
     public static boolean isShown(Merchant merchant) {
-        return applies(merchant) || PriceRules.current() != null;
+        return applies(merchant) || MerchantFunds.applies(merchant) || PriceRules.current() != null;
     }
 }

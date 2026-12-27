@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.limit;
 
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.stall.StallWorker;
+import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trader.Traders;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -13,8 +14,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -35,10 +38,10 @@ import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.AABB;
 
-/** For operators: what a player has traded today, giving everything back, and the village somebody stands in. Players may be offline. */
+/** For operators: what a player has traded today and how much money there was for it, giving everything back, and the village somebody stands in. Players may be offline. */
 public final class LimitCommand {
     private static final int LINES = 30;
-    private static final SimpleCommandExceptionType OFF = new SimpleCommandExceptionType(text("off", "Nothing is limited here. Set preset = \"rpg\" or dailyLimit = \"on\" in tradescope-server.toml."));
+    private static final SimpleCommandExceptionType OFF = new SimpleCommandExceptionType(text("off", "Nothing is limited here. Set preset = \"rpg\", or dailyLimit or funds = \"on\", in tradescope-server.toml."));
 
     private LimitCommand() {}
 
@@ -59,7 +62,7 @@ public final class LimitCommand {
     }
 
     private static MinecraftServer server(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        if (!Services.CONFIG.limitsTrades()) throw OFF.create();
+        if (!Limits.countsDays()) throw OFF.create();
         return context.getSource().getServer();
     }
 
@@ -98,20 +101,37 @@ public final class LimitCommand {
                 goods(goods, lines);
             });
             bought.all(true).values().forEach(goods -> {
-                lines.add(text("visitor", "A merchant that leaves again"));
+                lines.add(text("visitor", "A trader that leaves again"));
                 goods(goods, lines);
             });
-            int different = bought.all(false).values().stream().mapToInt(Map::size).sum() + bought.all(true).values().stream().mapToInt(Map::size).sum();
+            int different = Stream.of(false, true).flatMap(visitors -> bought.all(visitors).values().stream()).mapToInt(goods -> goods.size() - (goods.containsKey(MerchantFunds.MONEY) ? 1 : 0)).sum();
+            // Only found items were sold: that is a trade as well.
+            boolean traded = different > 0 || !lines.isEmpty();
             all += different;
-            say(context, different == 0 ? text("nothing", "%s has not traded anything today.", player.getName()) : text("player", "%s has traded today, in pieces:", player.getName()));
+            say(context, !traded ? text("nothing", "%s has not traded anything today.", player.getName()) : text("player", "%s has traded today, in pieces:", player.getName()));
+            villages(bought, server, lines);
             for (Component line : lines.subList(0, Math.min(LINES, lines.size()))) say(context, line);
             if (lines.size() > LINES) say(context, text("more", "%s more lines", lines.size() - LINES).withStyle(ChatFormatting.GRAY));
         }
         return all;
     }
 
+    /** In how many villages merchants of the same kind have paid the player. */
+    private static void villages(Bought bought, MinecraftServer server, List<Component> lines) {
+        int most = Services.CONFIG.fundsVillages();
+        if (!Services.CONFIG.hasFunds() || most == 0) return;
+        Map<String, Integer> kinds = new TreeMap<>();
+        MerchantFunds.towns(bought).keySet().forEach(place -> kinds.merge(place.substring(place.indexOf('/') + 1), 1, Integer::sum));
+        kinds.forEach((kind, towns) -> lines.add(text("villages", "Villages that have paid money, %s: %s of %s", profession(ResourceLocation.parse(kind)), towns, most)));
+    }
+
     private static void goods(Map<String, Long> goods, List<Component> lines) {
         goods.forEach((key, pieces) -> {
+            if (key.equals(MerchantFunds.MONEY)) {
+                Fraction emeralds = new Fraction(pieces, Funds.UNITS);
+                lines.add(Component.literal(" - ").append(text("money", "money paid out: %s emeralds", emeralds.denominator() == 1 ? "" + emeralds.numerator() : String.format(Locale.ROOT, "%.2f", (double) pieces / Funds.UNITS))).withStyle(ChatFormatting.GOLD));
+                return;
+            }
             ResourceLocation item = ResourceLocation.tryParse(Goods.item(key));
             Component name = Goods.item(key).isEmpty() || item == null ? text("conditions", "items with certain properties") : BuiltInRegistries.ITEM.get(item).getDescription();
             boolean sold = key.charAt(0) == Goods.SOLD;
@@ -166,7 +186,7 @@ public final class LimitCommand {
         }
         int all = professions.values().stream().mapToInt(Integer::intValue).sum();
         say(context, text("village", "Village %s, middle at %s, %s blocks from here", village.id(), village.middle().toShortString(), Math.round(village.distance(here))));
-        say(context, text("merchants", "Merchants that are loaded: %s, professions: %s", all, professions.size()));
+        say(context, text("merchants", "Traders that are loaded: %s, professions: %s", all, professions.size()));
         professions.forEach((profession, count) -> say(context, Component.literal(" - ").append(profession(ResourceLocation.parse(profession))).append(": " + count).withStyle(ChatFormatting.GRAY)));
         return all;
     }

@@ -316,6 +316,25 @@ final class AwayTests {
             }).thenSucceed();
     }
 
+    /**
+     * Waits for the chunks around a place, with everything that stands in them. Tests lie at random places, so one of them can still be on its way, and within one tick
+     * nothing arrives by itself: whoever stands there is not found until then.
+     */
+    static void around(ServerLevel level, BlockPos place) {
+        ChunkPos middle = new ChunkPos(place);
+        Mods.call(StallRelease.class, "hold", level, middle);
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
+            ChunkPos near = new ChunkPos(middle.x + x, middle.z + z);
+            level.getChunk(near.x, near.z);
+            for (long end = System.nanoTime() + 20_000_000_000L; level.getChunkSource().getChunkNow(near.x, near.z) == null || !level.areEntitiesLoaded(near.toLong()); ) {
+                check(System.nanoTime() < end, "the chunk " + near + " never gets ready");
+                if (level.getChunkSource().pollTask()) continue; // a chunk only says that it is there in a task of this thread
+                Mods.call(Mods.get(level, "entityManager"), "tick");
+                java.util.concurrent.locks.LockSupport.parkNanos(1_000_000);
+            }
+        }
+    }
+
     /** The window closes and nothing of a trade is lost. */
     private static void busy(StallStaffTests.Stand stand) {
         Villager villager = stand.villager(VillagerProfession.MASON, 3);
@@ -324,10 +343,13 @@ final class AwayTests {
         stand.open(customer);
         check(customer.player().containerMenu instanceof StallWorkerMenu, "nobody trades");
         stand.rested(stand.owner);
-        run(stand.level, new ArrayList<>(), "tradescope stalls release all confirm");
-        for (int i = 0; i < 60 && StallRelease.isRunning(); i++) StallRelease.tick(); // everything happens in one tick here, this chunk is there
+        around(stand.level, stand.main);
+        StallRelease.stopped(); // one of a slow test can still be running, then this one would never begin
+        List<Component> heard = new ArrayList<>();
+        run(stand.level, heard, "tradescope stalls release all confirm");
+        for (int i = 0; i < 2000 && StallRelease.isRunning(); i++) StallRelease.tick(); // everything happens in one tick here, this chunk is there
         check(!StallRelease.isRunning(), "it does not end");
-        check(customer.player().containerMenu == customer.player().inventoryMenu, "the window is still open");
+        check(customer.player().containerMenu == customer.player().inventoryMenu, "the window is still open: " + heard);
         check(stand.stall().worker() == null, "it is still at the stall");
         same(stand.outside().size(), 1, "villagers outside");
         same(stand.outside().getFirst().getUUID(), villager.getUUID(), "who is outside");

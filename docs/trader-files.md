@@ -30,19 +30,19 @@ A short file looks like this. The farmer sells bread or cake on level 1 and buys
 
 ## The editor in the game
 
-Without any JSON: in creative mode a merchant shows a small pencil at the top right of the trade window. It opens the editor for every trader whose normal offers Tradescope knows: the professions of the game and of other mods (More Villagers), the wandering trader and the goblins of Goblin Traders. A villager in the trader block of Easy Villagers works as well.
+Without any JSON: in creative mode a trader shows a small pencil at the top right of the trade window. It opens the editor for every trader whose normal offers Tradescope knows: the professions of the game and of other mods (More Villagers), the wandering trader and the goblins of Goblin Traders. A villager in the trader block of Easy Villagers works as well.
 
 - **Goods:** take an item from your inventory and put it into the empty place with the "+". Its count is used too. A left click puts in everything, a right click one, dragging works as well, and Shift and a click makes new goods at once. The item is only a pattern, your inventory never changes. Potions, books, names and other data are kept.
 - **From JEI, REI or EMI:** drag an item from the list or the bookmarks into any place that takes one. The places light up. A single item from a list only means the item: if it replaces something, the old count stays. Fluids are not taken. In the cheat mode of these mods a click that would give you an item puts a pattern at the mouse pointer instead, so no real item appears while the editor is open. The recipe keys work on every item in the editor, and afterwards you are back at the same place.
 - **Conditions:** "Conditions ..." below a purchase opens a page for everything with certain properties. Put in an example item, choose what it stands for (only this item, swords, weapons, all items) and tick what matters: its values are filled in already. Your inventory shows at once what fits. An item with data of its own, like an enchanted sword, opens the page by itself. A click on the example chooses the picture of the row. With FTB Filter System there is a place for a Smart Filter, only its text is copied.
 - **Numbers:** count, price, stock and chance are in the middle, and the number for each day if [it is limited](#a-limit-for-each-day). Hold Shift for steps of 10, or click a number to type it in. The price 0 is a swap: the player gives the items at "Plus" and no emeralds. "Plus" is what the player pays on top of the price, in the file it is called `extra`.
-- **Levels:** click the number of a level to set how many offers are drawn, or to restore the default for the whole merchant.
-- **Pools:** merchants without levels have pools instead, for goblins from common to legendary. Their page also shows the chance that a merchant has offers from this pool at all, this is `group_chance` in the file.
+- **Levels:** click the number of a level to set how many offers are drawn and how much money the trader has ([funds](#funds-how-much-money-a-trader-has)), or to restore the default for the whole trader.
+- **Pools:** traders without levels have pools instead, for goblins from common to legendary. Their page also shows the chance that a trader has offers from this pool at all, this is `group_chance` in the file.
 - **Your own pools:** the "+" behind the pools of the wandering trader and the goblins makes a new one. Click its name to change it, only the editor shows it. "Delete" on the page of a pool deletes all of it, one always has to stay. An empty pool can be saved, it just does not count.
 - **What another mod changes:** offers of packs for Villager API come along with their weights, villager types, groups and limits. The editor shows what it cannot change (more groups of a level, a limit, offers only for some villagers) and keeps it. If another mod makes its offers in a way that cannot be read, the editor says so before you save.
-- **Templates:** the list above the conditions keeps them under a name for other merchants, see [properties.md](properties.md#templates).
+- **Templates:** the list above the conditions keeps them under a name for other traders, see [properties.md](properties.md#templates).
 - **Saving:** nothing counts until you press Save. Then the file is written and used at once, no `/reload` needed. A red dot marks everything that is not saved yet.
-- **New offers:** if other goods come out of a level now, the editor asks who gets new offers: only this merchant, or all of its kind (operators only). See [below](#new-offers-for-all-merchants-of-a-kind).
+- **New offers:** if other goods come out of a level now, the editor asks who gets new offers: only this trader, or all of its kind (operators only). See [below](#new-offers-for-all-traders-of-a-kind).
 
 The editor writes the file that is in use. Without one it writes `config/tradescope/traders/<mod>_<trader>.json`, for example `minecraft_farmer.json`. For a profession only the levels you have changed are in it, for a trader without levels everything. A file from a data pack is copied to the config folder first. Before a file is replaced, a copy goes to `config/tradescope/backup/<trader>/`, the last 10 are kept. If someone else has changed the file in the meantime, the editor asks. Everything it does not show, like locks, own texts and settings of other versions, stays in the file.
 
@@ -63,6 +63,7 @@ The format is the same, and the name of the file does not matter. If both have a
 |---|---|
 | `trader` | Required. A profession (`minecraft:farmer`, `morevillagers:hunter`), `minecraft:wandering_trader`, or a goblin of Goblin Traders (`goblintraders:goblin_trader`). |
 | `mode` | `"replace"` (default) replaces the normal offers, `"add"` adds yours to them. |
+| `funds` | Only with [funds](#funds-how-much-money-a-trader-has): emeralds the trader has for each player and day. One number for all levels, or for professions a list like `[16, 24, 32, 48, 64]`. `null` in the list, or a level that is missing at its end, keeps the usual amount. `0`: never any money. |
 | `levels` | For professions: the levels `"1"` to `"5"`. A level that is not in the file keeps its normal offers. Write `"3": {}` for a level without any offers. |
 | `groups` | For traders without levels: groups with any names, all of them are used. If one group is enough, put `sells` and `buys` right into the file. An empty group does not count, the trader still has the offers of the others. |
 
@@ -124,7 +125,7 @@ Every entry has exactly one of `item`, `tag`, `original` or `match`.
 | `price` | Always in emeralds. In `sells` what the player pays, in `buys` what the trader pays. 1 to 64, in `sells` without `extra` up to 128. | required, except for a swap |
 | `extra` | Something the player also has to give: `"minecraft:book"` or `{ "item": "minecraft:gold_ingot", "count": 2 }` | nothing |
 | `limit` | Trades until the stock is used up | 12 in `sells`, 16 in `buys` |
-| `per_day` | Only with a [limit for each day](#a-limit-for-each-day): how often one player can trade this in a day. For merchants without levels it counts for as long as they stay. | follows from `limit` |
+| `per_day` | Only with a [limit for each day](#a-limit-for-each-day): how often one player can trade this in a day. For traders without levels it counts for as long as they stay. | follows from `limit` |
 | `xp` | Experience for the villager | like the game: 1, 5, 10, 15, 30 by level in `sells`, 2, 10, 20, 30, 30 in `buys`; 1 for traders without levels |
 | `price_multiplier` | How much demand and reputation change the price | 0.05, for goblins 0 |
 | `chance` | How often it is drawn: `"rare"`, `"normal"` or `"often"`. Normal is 4 times as likely as rare, often is 12 times as likely. A whole number works as well, compared to rare = 1, normal = 4 and often = 12. | `"normal"` |
@@ -137,7 +138,7 @@ Every entry has exactly one of `item`, `tag`, `original` or `match`.
 
 ### A limit for each day
 
-With `preset = "rpg"` or `dailyLimit = "on"` in `tradescope-server.toml` every player has an own amount of everything for each day, and the stock of the merchants does not matter any more. Without it nothing in this section has an effect.
+With `preset = "rpg"` or `dailyLimit = "on"` in `tradescope-server.toml` every player has an own amount of everything for each day, and the stock of the traders does not matter any more. Without it nothing in this section has an effect.
 
 - **How much:** 4 times `limit` when the player buys or swaps, once `limit` when the trader pays, because that is where money comes from. Both numbers can be changed (`buyPerDay`, `sellPerDay`). `per_day` sets it for one entry, in trades and without any of these factors.
 - **Who shares it:** all villagers with the same profession in a village. A village reaches 128 blocks from the first villager somebody has traded with (`villageRadius`), no bell is needed. Villagers remember their village, so carrying one away brings nothing on the same day.
@@ -145,9 +146,34 @@ With `preset = "rpg"` or `dailyLimit = "on"` in `tradescope-server.toml` every p
 - **When it is new:** at sunrise, if the sun has moved at least 10000 of 24000 ticks since the last time (`awakeTicks`). Time that is skipped in bed does not count, so it fits every length of a day.
 - **Wandering traders and goblins** have one amount for each player for as long as they stay: `per_day` or `limit`, without a factor.
 - Prices do not rise with the demand then (`steadyPrices`), and all discounts together end at 50 percent (`discounts`).
-- In the editor the number is called "Daily", or "In total" for merchants that leave again. In brackets it follows from the stock.
+- In the editor the number is called "Daily", or "In total" for traders that leave again. In brackets it follows from the stock.
 - The limit counts in the window of the game as well. Machines that trade without a player, like the Auto Trader, are not limited.
 - Operators: `/tradescope limits show <player>`, `/tradescope limits reset <player>` or `all`, and `/tradescope village`.
+
+### Funds: how much money a trader has
+
+With `preset = "rpg"` or `funds = "on"` in `tradescope-server.toml` traders only have so much money for each player and day. After that the things of the player still count against goods, there is just no money for them any more. Without it nothing in this section has an effect.
+
+| | Level 1 | Level 2 | Level 3 | Level 4 | Level 5 | without levels |
+|---|---|---|---|---|---|---|
+| Emeralds | 16 | 24 | 32 | 48 | 64 | 32 |
+
+- **Who shares it:** all villagers with the same profession in a village, and every player has an own amount there. The level of the villager in front of the player counts, minus what the player got today at others. Villages and days are the same as [above](#a-limit-for-each-day). Wandering traders and goblins have one amount for each player for as long as they stay.
+- **What counts:** only money that is really paid out, once at the end of the whole trade. What is settled with goods costs the trader nothing, and money of the player does not fill it up.
+- **If it is not quite enough,** the player can sell anyway and gets what is left, but only after a question. Nobody can give away something that brings nothing: then the window says what to take back.
+- **Villages:** villagers of the same profession pay a player money in 3 villages a day (`villagesPerDay`, 0 for no limit). Goods are possible in all of them.
+- **Settings:** `fundsByLevel`, `fundsWithoutLevel` and `villagesPerDay` in `tradescope-server.toml`, or `funds` in a trader file. This toolsmith has a lot on level 5 and the usual amount before:
+
+```json
+{ "trader": "minecraft:toolsmith", "funds": [null, null, null, null, 120] }
+```
+
+- A file can be about `funds` alone, like this one. Then all offers stay as they are without a file.
+- In the editor the number is on the page of a level. For traders without levels it is the same on the page of every pool. In brackets it is the usual amount.
+- In the window of the game an offer the trader cannot pay for is sold out, and its goods say why. Nobody can be asked there.
+- **Other mods:** money that another mod gives for a sale (like the Villager Hat of Reliquified Artifacts) comes out of what is left after the trade itself, and ends there. Goods are not touched.
+- Machines that trade without a player, trading between players and the own stalls of players have no funds.
+- `/tradescope limits show` also shows the money and the villages, `/tradescope limits reset` gives everything back.
 
 ### Swaps without emeralds
 
@@ -208,12 +234,12 @@ Without a trader file Tradescope never touches what other mods offer, and change
 - An entry you remove from the file stays with villagers that have it until they roll again. It is not locked any more.
 - If the whole file is gone, what was locked stays locked until the villager rolls again.
 
-### New offers for all merchants of a kind
+### New offers for all traders of a kind
 
 After saving or restoring the default, operators can choose "All farmers". Players may have waited a long time for one of these offers, so there is a second question that says what gets lost, and it cannot be undone.
 
-- Only levels whose goods have changed since the last time are rolled again, and offers that do not come from the file any more. All other levels, the level and the experience stay. Merchants without levels get all of their offers again.
-- Merchants that are loaded follow at once, all others as soon as they are loaded, no matter how long that takes. Each of them follows only once. That includes villagers at market stalls, in blocks and items of Easy Villagers, and zombies that are healed later.
+- Only levels whose goods have changed since the last time are rolled again, and offers that do not come from the file any more. All other levels, the level and the experience stay. Traders without levels get all of their offers again.
+- Traders that are loaded follow at once, all others as soon as they are loaded, no matter how long that takes. Each of them follows only once. That includes villagers at market stalls, in blocks and items of Easy Villagers, and zombies that are healed later.
 - An open trade window shows the new offers, and what was on the table goes back.
 - If another mod has changed the order of the offers of a villager, nobody can tell which ones belong to which level. It keeps all of them, and the editor says how many did. Roll those one by one.
 - The server log says who has done it, when and for which levels.

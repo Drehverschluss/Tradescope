@@ -57,7 +57,7 @@ public final class OfferLocks {
         if (mark == null) return null;
         TraderEntry entry = TraderFiles.entry(merchant, mark);
         // Neither a mistake in the file nor a file that is gone may open what was locked. Only without the entry in it there is no lock.
-        if (entry == null) return !mark.gated() || !TraderFiles.isUnknown(merchant) ? null : TraderFiles.isGone(merchant) ? TraderFiles.message("lock.no_file", "Locked until this merchant gets new offers.") : hidden();
+        if (entry == null) return !mark.gated() || !TraderFiles.isUnknown(merchant) ? null : TraderFiles.isGone(merchant) ? TraderFiles.message("lock.no_file", "Locked until this trader gets new offers.") : hidden();
         if (entry.requires() == null) return null;
         AdvancementHolder advancement = player.server.getAdvancements().get(entry.requires());
         if (advancement != null && player.getAdvancements().getOrStartProgress(advancement).isDone()) return null;

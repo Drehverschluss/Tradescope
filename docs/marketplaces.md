@@ -25,7 +25,7 @@ Everybody can place a stall on a marketplace, even if the land is protected by F
 
 Each player can have one stall on each marketplace. While somebody holds a stall, free areas glow green.
 
-Marketplaces are for players who sell their own goods. Stalls with a villager belong on their own land, so players cannot take one in on a marketplace, not even out of the item of Easy Villagers. Operators in creative mode still can, and they can hire merchants there, for example for a town at the spawn. If a stall with a merchant stands there already when you mark the area, it stays and works.
+Marketplaces are for players who sell their own goods. Stalls with a villager belong on their own land, so players cannot take one in on a marketplace, not even out of the item of Easy Villagers. Operators in creative mode still can, and they can hire traders there, for example for a town at the spawn. If a stall with a trader stands there already when you mark the area, it stays and works.
 
 ## Commands
 
@@ -39,9 +39,9 @@ Marketplaces are for players who sell their own goods. Stalls with a villager be
 
 ## Clearing stalls away
 
-When a stall is cleared away, nothing is lost. The stall with its level, all goods, the earnings and the merchant lie ready for the owner, who reads about it in the chat and clicks [Collect]. What has no room in the inventory goes on waiting.
+When a stall is cleared away, nothing is lost. The stall with its level, all goods, the earnings and the trader lie ready for the owner, who reads about it in the chat and clicks [Collect]. What has no room in the inventory goes on waiting.
 
-Abandoned stalls can be cleared away by themselves, see `clearAfterDays` below. This only happens on marketplaces, never on the land of a player. Stalls of operators and stalls with a hired merchant stay.
+Abandoned stalls can be cleared away by themselves, see `clearAfterDays` below. This only happens on marketplaces, never on the land of a player. Stalls of operators and stalls with a hired trader stay.
 
 ## Stalls with FTB Chunks
 

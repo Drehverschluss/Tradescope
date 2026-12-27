@@ -38,6 +38,12 @@ public enum TradeReason {
     CLICK_IN_HOTBAR,
     NOT_ENOUGH_MONEY,
     INVENTORY_FULL,
+    // the money of the merchant
+    FUNDS_EMPTY,
+    /** Something can be taken back, and the player still gets the same money. */
+    FUNDS_TOO_MUCH,
+    /** The player has agreed to another amount than there is now, or to none. */
+    FUNDS_CHANGED,
     // the stall of a player
     STALL_FULL,
     STALL_FAILED,

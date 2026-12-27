@@ -1,0 +1,147 @@
+package com.drehverschluss.tradescope.limit;
+
+import com.drehverschluss.tradescope.limit.Funds.Town;
+import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.trade.Currency;
+import com.drehverschluss.tradescope.trade.Fraction;
+import com.drehverschluss.tradescope.trade.OfferTerms;
+import com.drehverschluss.tradescope.trader.TraderFiles;
+import com.drehverschluss.tradescope.wanted.WantedOffers;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import javax.annotation.Nullable;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.VillagerData;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.trading.Merchant;
+import net.minecraft.world.item.trading.MerchantOffer;
+
+/**
+ * Merchants only have so much money for each player and day, in each village and for each profession together. What is settled with goods costs them nothing. The money that was paid
+ * stands beside the goods in {@link Bought}, and with that also in how many villages it was. Server thread only.
+ */
+public final class MerchantFunds {
+    /** Stands for money where the goods stand otherwise, see {@link Goods#key}. */
+    static final String MONEY = "money";
+    /** Whoever trades right now: another mod may add money to what the merchant pays. */
+    @Nullable
+    private static Extra extra;
+
+    private record Extra(ServerPlayer player, Merchant merchant) {}
+
+    private MerchantFunds() {}
+
+    /** Without a body nobody could tell one merchant from another. The stalls of players have no funds. */
+    public static boolean applies(Merchant merchant) {
+        return Services.CONFIG.hasFunds() && merchant instanceof Entity entity && !entity.level().isClientSide();
+    }
+
+    /** What the merchant has for this player, null if there is no end to it. */
+    @Nullable
+    public static Funds of(ServerPlayer player, Merchant merchant) {
+        if (!applies(merchant)) return null;
+        Limits.Place place = Limits.place(merchant, false);
+        Bought bought = Limits.bought(player);
+        int level = merchant instanceof Villager villager ? villager.getVillagerData().getLevel() : 0;
+        long most = most(merchant, level), paid = bought.count(place.visitor(), place.name(), MONEY);
+        boolean grows = false;
+        for (int more = level + 1; level > 0 && more <= VillagerData.MAX_VILLAGER_LEVEL; more++) grows |= most(merchant, more) > most;
+        int towns = place.visitor() ? 0 : Services.CONFIG.fundsVillages();
+        return new Funds(most * Funds.UNITS, paid, grows, towns == 0 ? Town.FINE : town(bought, place.name(), paid, towns), towns, place.visitor() ? Refill.NEVER : TradeDay.of(player.server).next(player.server));
+    }
+
+    /** Whole emeralds. */
+    private static long most(Merchant merchant, int level) {
+        Integer own = TraderFiles.funds(merchant, level);
+        return own != null ? own : usual(level);
+    }
+
+    /** @param level 0 for merchants without levels */
+    public static int usual(int level) {
+        List<? extends Integer> levels = Services.CONFIG.fundsByLevel();
+        return level <= 0 || levels.isEmpty() ? Services.CONFIG.fundsWithoutLevel() : levels.get(Math.min(level, levels.size()) - 1);
+    }
+
+    private static Town town(Bought bought, String here, long paid, int most) {
+        String kind = here.substring(here.indexOf('/'));
+        long others = towns(bought).entrySet().stream().filter(one -> !one.getKey().equals(here) && one.getKey().substring(one.getKey().indexOf('/')).equals(kind)).count();
+        if (paid > 0) return others + 1 >= most ? Town.LAST : Town.FINE;
+        return others >= most ? Town.CLOSED : others + 1 == most ? Town.LAST_UNUSED : Town.FINE;
+    }
+
+    /** Where the player got money today, and how much: by village and profession. */
+    static Map<String, Long> towns(Bought bought) {
+        Map<String, Long> towns = new LinkedHashMap<>();
+        bought.all(false).forEach((place, goods) -> { if (goods.getOrDefault(MONEY, 0L) > 0) towns.put(place, goods.get(MONEY)); });
+        return towns;
+    }
+
+    /** Call in the same moment in which the money changes hands. */
+    public static void pay(ServerPlayer player, Merchant merchant, Fraction emeralds) {
+        if (emeralds.signum() <= 0 || !applies(merchant)) return;
+        Limits.Place place = Limits.place(merchant, true);
+        Limits.bought(player).add(place.visitor(), place.name(), MONEY, Funds.units(emeralds));
+    }
+
+    // ---------------------------------------------------------------- the window of the game, which settles nothing
+
+    /** The money for one trade of an offer, zero if it is about something else. */
+    public static Fraction payout(MerchantOffer offer) {
+        if (WantedOffers.data(offer) != null) return Fraction.ZERO; // nobody can use it there
+        OfferTerms terms = OfferTerms.of(Currency.current(), offer);
+        return terms.kind() == OfferTerms.Kind.SELL ? terms.balance() : Fraction.ZERO;
+    }
+
+    /** Is there too little left for one trade? Nobody can be asked there. */
+    static boolean isShort(ServerPlayer player, Merchant merchant, MerchantOffer offer) {
+        Fraction payout = payout(offer);
+        return payout.signum() > 0 && of(player, merchant) instanceof Funds funds && funds.money().compareTo(payout) < 0;
+    }
+
+    /**
+     * A trade in the window of the game. The money for it is in the hands of the player already.
+     *
+     * @param notify tells the merchant and all other mods about it
+     */
+    public static void inGame(ServerPlayer player, Merchant merchant, MerchantOffer offer, Runnable notify) {
+        Funds funds = of(player, merchant);
+        Fraction payout = payout(offer);
+        if (funds == null || payout.signum() == 0) {
+            withExtra(player, merchant, offer, notify);
+            return;
+        }
+        boolean paid = funds.money().signum() > 0;
+        pay(player, merchant, funds.money().compareTo(payout) < 0 ? funds.money() : payout);
+        if (paid) withExtra(player, merchant, offer, notify);
+        else offer.increaseUses(); // only if another mod has put the result there: nobody learns anything from a trade the merchant has not paid for
+    }
+
+    // ---------------------------------------------------------------- money other mods add
+
+    /** The merchant and all other mods hear about a trade that is paid already. If it was one for money, whatever comes on top has to come out of the funds as well. */
+    public static void withExtra(ServerPlayer player, Merchant merchant, MerchantOffer offer, Runnable run) {
+        Extra before = extra;
+        extra = applies(merchant) && Currency.current().isMoney(offer.getResult()) ? new Extra(player, merchant) : null;
+        try {
+            run.run();
+        } finally {
+            extra = before;
+        }
+    }
+
+    /** How many of these the merchant can still pay on top, below 0 if they have nothing to do with a trade. */
+    public static int payable(Player player, ItemStack stack) {
+        if (extra == null || extra.player != player || !Currency.current().isMoney(stack)) return -1;
+        Fraction one = Currency.current().worth(stack.copyWithCount(1));
+        return (int) Math.min(stack.getCount(), of(extra.player, extra.merchant).money().dividedBy(one).floor());
+    }
+
+    /** They have arrived. */
+    public static void added(ItemStack kind, int count) {
+        if (count > 0 && extra != null) pay(extra.player, extra.merchant, Currency.current().worth(kind.copyWithCount(count)));
+    }
+}

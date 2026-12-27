@@ -235,7 +235,7 @@ final class LimitClientTests {
         s.act("hint", () -> s.same("for the whole stay", hint(BREAD), "Click: once · Shift: as many as possible | 3 for you, 3 left."));
         everything(BREAD);
         trade("everything it has");
-        s.act("used up", () -> { s.same("row", status(BREAD), "Used up"); s.check("hint: " + hint(BREAD), hint(BREAD).startsWith("This merchant has no more of it for you. | 3 for you, 0 left.")); });
+        s.act("used up", () -> { s.same("row", status(BREAD), "Used up"); s.check("hint: " + hint(BREAD), hint(BREAD).startsWith("This trader has no more of it for you. | 3 for you, 0 left.")); });
         at(text(BREAD));
         shot("limit_visitor");
         close();

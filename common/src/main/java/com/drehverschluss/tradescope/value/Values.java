@@ -357,7 +357,7 @@ public final class Values {
     private static boolean note(MerchantOffer offer, boolean remember) {
         ItemStack goods = offer.getResult();
         if (goods.isEmpty() || Currency.current().isMoney(goods) || !FoundItems.isWanted(goods)) return false;
-        Way way = ValueList.way("a merchant", offer, 1);
+        Way way = ValueList.way("a trader", offer, 1);
         long cost = way == null ? -1 : state.cheapest.cost(way);
         if (cost < 0) return false; // it wants something nobody sells
         Fraction surcharge = isFromMerchant(goods) ? Fraction.ZERO : surcharge(goods), price = new Fraction(cost / goods.getCount() * 1000 / Materials.EMERALD, 1000);

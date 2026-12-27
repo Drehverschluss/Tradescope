@@ -1,8 +1,10 @@
 package com.drehverschluss.tradescope.network;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.limit.Funds;
 import com.drehverschluss.tradescope.limit.Limit;
 import com.drehverschluss.tradescope.limit.Limits;
+import com.drehverschluss.tradescope.limit.MerchantFunds;
 import com.drehverschluss.tradescope.limit.Refill;
 import com.drehverschluss.tradescope.server.MerchantSession;
 import com.drehverschluss.tradescope.server.Reroll;
@@ -46,11 +48,12 @@ import net.minecraft.world.item.trading.MerchantOffers;
  * @param editor     may the player use the editor for this merchant, once in creative mode
  * @param stall      the merchant stands at a market stall this player may look after
  * @param refill     when the player can trade more of what is limited, empty if nothing is
+ * @param funds       the money the merchant has for the player, empty if there is no end to it
  * @param trader     the kind of merchant, for villagers their profession; empty if it has none
  * @param update     not the answer to a request, that one may still come
  */
 public record TraderState(int containerId, int revision, TradeReason reason, MerchantOffers offers, int experience, int level, TradeReason reroll,
-                          Set<PriceReason> prices, Map<Integer, OfferInfo> infos, boolean editor, StallAccess stall, Optional<Refill> refill, String trader, boolean update)
+                          Set<PriceReason> prices, Map<Integer, OfferInfo> infos, boolean editor, StallAccess stall, Optional<Refill> refill, Optional<Funds> funds, String trader, boolean update)
     implements CustomPacketPayload {
     public static final Type<TraderState> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "trader_state"));
     public static final StreamCodec<RegistryFriendlyByteBuf, TraderState> STREAM_CODEC = StreamCodec.ofMember(TraderState::write, TraderState::read);
@@ -58,17 +61,18 @@ public record TraderState(int containerId, int revision, TradeReason reason, Mer
     private static final StreamCodec<RegistryFriendlyByteBuf, Map<Integer, OfferInfo>> INFOS = ByteBufCodecs.map(HashMap::new, ByteBufCodecs.VAR_INT, OfferInfo.STREAM_CODEC);
 
     private static final StreamCodec<ByteBuf, Optional<Refill>> REFILL = ByteBufCodecs.optional(Refill.STREAM_CODEC);
+    private static final StreamCodec<ByteBuf, Optional<Funds>> FUNDS = ByteBufCodecs.optional(Funds.STREAM_CODEC);
 
     /** Without limits, for the stalls of players. */
     public TraderState(int containerId, int revision, TradeReason reason, MerchantOffers offers, int experience, int level, TradeReason reroll, Set<PriceReason> prices, Map<Integer, OfferInfo> infos,
                        boolean editor, StallAccess stall, boolean update) {
-        this(containerId, revision, reason, offers, experience, level, reroll, prices, infos, editor, stall, Optional.empty(), "", update);
+        this(containerId, revision, reason, offers, experience, level, reroll, prices, infos, editor, stall, Optional.empty(), Optional.empty(), "", update);
     }
 
     private static TraderState read(RegistryFriendlyByteBuf buffer) {
         return new TraderState(buffer.readVarInt(), buffer.readVarInt(), TradeReason.STREAM_CODEC.decode(buffer), MerchantOffers.STREAM_CODEC.decode(buffer),
             buffer.readVarInt(), buffer.readVarInt(), TradeReason.STREAM_CODEC.decode(buffer),
-            buffer.readEnumSet(PriceReason.class), INFOS.decode(buffer), buffer.readBoolean(), StallAccess.STREAM_CODEC.decode(buffer), REFILL.decode(buffer), buffer.readUtf(), buffer.readBoolean());
+            buffer.readEnumSet(PriceReason.class), INFOS.decode(buffer), buffer.readBoolean(), StallAccess.STREAM_CODEC.decode(buffer), REFILL.decode(buffer), FUNDS.decode(buffer), buffer.readUtf(), buffer.readBoolean());
     }
 
     private void write(RegistryFriendlyByteBuf buffer) {
@@ -82,6 +86,7 @@ public record TraderState(int containerId, int revision, TradeReason reason, Mer
         buffer.writeBoolean(editor);
         StallAccess.STREAM_CODEC.encode(buffer, stall);
         REFILL.encode(buffer, refill);
+        FUNDS.encode(buffer, funds);
         buffer.writeUtf(trader);
         buffer.writeBoolean(update);
     }
@@ -100,10 +105,12 @@ public record TraderState(int containerId, int revision, TradeReason reason, Mer
         }
         int level = menu.trader instanceof Villager villager ? villager.getVillagerData().getLevel() : 0;
         MerchantSession session = MerchantSession.of(player, menu);
+        Funds funds = MerchantFunds.of(player, menu.trader);
+        session.fundsShown(funds);
         return new TraderState(containerId, session.revision(), reason, offers, menu.trader.getVillagerXp(), level, Reroll.check(menu.trader), session.priceReasons(),
             OfferLocks.infos(player, menu.trader, menu.trader.getOffers(), limits), TraderEditing.refusal(player, menu.trader) == null,
             menu instanceof StallWorkerMenu stall ? StallAccess.of(player, stall.stall()) : StallAccess.NONE,
-            Optional.ofNullable(Limits.refill(player.server, menu.trader)), Traders.idOf(menu.trader) == null ? "" : Traders.idOf(menu.trader).toString(), update);
+            Optional.ofNullable(Limits.refill(player.server, menu.trader)), Optional.ofNullable(funds), Traders.idOf(menu.trader) == null ? "" : Traders.idOf(menu.trader).toString(), update);
     }
 
     @Override

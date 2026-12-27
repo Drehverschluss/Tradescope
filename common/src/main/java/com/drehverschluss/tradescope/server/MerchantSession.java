@@ -1,10 +1,15 @@
 package com.drehverschluss.tradescope.server;
 
+import com.drehverschluss.tradescope.limit.Funds;
+import com.drehverschluss.tradescope.limit.MerchantFunds;
+import com.drehverschluss.tradescope.network.TradeNetwork;
 import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.stall.StallWorkerMenu;
 import com.drehverschluss.tradescope.trade.PriceReason;
 import com.drehverschluss.tradescope.trade.TradeReason;
+import com.drehverschluss.tradescope.trader.OfferLocks;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
 import javax.annotation.Nullable;
@@ -37,6 +42,9 @@ public final class MerchantSession {
     private final WantedWatch wanted = new WantedWatch();
     private int revision;
     private Set<PriceReason> priceReasons;
+    /** The money of the merchant as the client knows it. */
+    @Nullable
+    private Funds funds;
 
     private MerchantSession(ServerPlayer player, MerchantMenu menu) {
         openedIn = player.level().dimension();
@@ -58,8 +66,26 @@ public final class MerchantSession {
     /** At the end of every tick, so the slots are on their way already. */
     public static void tick(MinecraftServer server) {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (player.containerMenu instanceof MerchantMenu menu && SESSIONS.get(menu) instanceof MerchantSession session) session.showItems(player, menu);
+            if (player.containerMenu instanceof MerchantMenu menu && SESSIONS.get(menu) instanceof MerchantSession session) {
+                session.showItems(player, menu);
+                session.showFunds(player, menu);
+            }
         }
+    }
+
+    /** The day, the settings, a file or another mod: whatever changes the money of the merchant, the window shows it at once. */
+    private void showFunds(ServerPlayer player, MerchantMenu menu) {
+        if (menu instanceof StallMenu) return;
+        Funds now = MerchantFunds.of(player, menu.trader);
+        if (Objects.equals(now, funds)) return;
+        funds = now;
+        OfferLocks.refresh(player, menu);
+        if (now == null || menu.trader.getOffers().isEmpty()) TradeNetwork.sendUpdate(player); // nobody else tells it then
+    }
+
+    /** The client is about to hear this. */
+    public void fundsShown(@Nullable Funds now) {
+        funds = now;
     }
 
     /** Tells the client what its items are worth here and which of them the merchant wants. */

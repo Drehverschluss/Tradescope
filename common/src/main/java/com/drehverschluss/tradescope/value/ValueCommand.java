@@ -41,7 +41,7 @@ public final class ValueCommand {
 
     private static boolean isOff(CommandContext<CommandSourceStack> context) {
         if (Values.isReady()) return false;
-        context.getSource().sendFailure(text("off", "Merchants do not buy found items on this server. Turn it on in tradescope-server.toml: preset or buyFoundItems."));
+        context.getSource().sendFailure(text("off", "Traders do not buy found items on this server. Turn it on in tradescope-server.toml: preset or buyFoundItems."));
         return true;
     }
 
@@ -71,19 +71,19 @@ public final class ValueCommand {
         List<ResourceLocation> buyers = FoundItems.buyers(stack);
         Entry entry = Values.entry(stack.getItem());
         Price price = buyers.isEmpty() ? null : FoundItems.price(stack);
-        lines.add((price == null ? text("not_bought", "%s: no merchant buys it as a found item.", stack.getDisplayName()) : text("bought", "%s: %s emeralds.", stack.getDisplayName(), ValueFile.text(price.value()))).withStyle(price == null ? ChatFormatting.YELLOW : ChatFormatting.GREEN));
+        lines.add((price == null ? text("not_bought", "%s: no trader buys it as a found item.", stack.getDisplayName()) : text("bought", "%s: %s emeralds.", stack.getDisplayName(), ValueFile.text(price.value()))).withStyle(price == null ? ChatFormatting.YELLOW : ChatFormatting.GREEN));
         if (!FoundItems.canBeSold(stack)) lines.add(text("never", "- Never bought: money, a box, or in the item tag %s.", "#tradescope:found/never"));
-        else if (buyers.isEmpty()) lines.add(text("no_kind", "- It is in none of the item tags the merchants buy (%s).", "#tradescope:found/..."));
+        else if (buyers.isEmpty()) lines.add(text("no_kind", "- It is in none of the item tags the traders buy (%s).", "#tradescope:found/..."));
         else if (price != null) lines.add(text("buyers", "- Bought by: %s", buyers.stream().map(ResourceLocation::toString).collect(Collectors.joining(", "))));
         if (entry == null) lines.add(text("no_value", "- Nothing is known about its value. Write it into %s.", "config/tradescope/values/custom.json"));
         else {
             lines.add(text("material", "- Material: %s (%s)", ValueFile.text(entry.value()), entry.source() + (entry.from().isEmpty() ? "" : ": " + entry.from())));
-            if (entry.source().equals(Entry.SOLD)) lines.add(text("only_sold", "- Merchants only sell it, so nobody buys it. To change that, write its value into %s.", "config/tradescope/values/custom.json"));
+            if (entry.source().equals(Entry.SOLD)) lines.add(text("only_sold", "- Traders only sell it, so nobody buys it. To change that, write its value into %s.", "config/tradescope/values/custom.json"));
             else if (entry.check()) lines.add(text("guess", "- This is only a guess, please check it."));
         }
         if (price != null) {
             Fraction limit = price.limit();
-            if (price.marked()) lines.add(text("marked", "- It came from a merchant, so its rarity does not count."));
+            if (price.marked()) lines.add(text("marked", "- It came from a trader, so its rarity does not count."));
             if (limit != null) lines.add(text("limit", "- Counts with %s at most, because it can be bought or made for so little (%s).", ValueFile.text(limit), cheapest(stack)));
             if (price.surcharge().signum() > 0) lines.add(text("rarity", "- Rarity: +%s", ValueFile.text(price.surcharge())));
             if (stack.isDamaged()) lines.add(text("wear", "- Durability: %s of %s", stack.getMaxDamage() - stack.getDamageValue(), stack.getMaxDamage()));
@@ -100,7 +100,7 @@ public final class ValueCommand {
 
     private static int check(CommandContext<CommandSourceStack> context) {
         Result result = PriceCheck.run(context.getSource().getServer());
-        context.getSource().sendSuccess(() -> text("check", "Cheaper at one merchant than another one pays: %s, only with the largest discount: %s, found items: %s.", result.usual().size(), result.discounted().size(),
+        context.getSource().sendSuccess(() -> text("check", "Cheaper at one trader than another one pays: %s, only with the largest discount: %s, found items: %s.", result.usual().size(), result.discounted().size(),
             Values.isReady() ? result.found().size() : "-").withStyle(result.usual().isEmpty() && result.found().isEmpty() ? ChatFormatting.GREEN : ChatFormatting.YELLOW), false);
         List<Finding> worst = new ArrayList<>(result.found());
         worst.addAll(result.usual());

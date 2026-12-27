@@ -96,7 +96,7 @@ final class LimitTests {
         TestList.addWith("reliquified_artifacts", "discount5_hat", with(LimitTests::hat));
     }
 
-    private static java.util.function.Consumer<Scene> with(java.util.function.Consumer<Scene> test) {
+    static java.util.function.Consumer<Scene> with(java.util.function.Consumer<Scene> test) {
         return scene -> {
             on(scene);
             try {
@@ -137,6 +137,10 @@ final class LimitTests {
     static void off(Scene scene) {
         for (var one : List.of(ServerConfig.DAILY_LIMIT, ServerConfig.STEADY_PRICES, ServerConfig.DISCOUNT_LIMIT)) one.set(Extra.AUTOMATIC);
         ServerConfig.PRESET.set(Preset.VANILLA);
+        ServerConfig.FUNDS.set(Extra.AUTOMATIC);
+        ServerConfig.FUNDS_BY_LEVEL.set(List.of(16, 24, 32, 48, 64));
+        ServerConfig.FUNDS_WITHOUT_LEVEL.set(32);
+        ServerConfig.FUNDS_VILLAGES.set(3);
         ServerConfig.BUY_PER_DAY.set(4.0);
         ServerConfig.SELL_PER_DAY.set(1.0);
         ServerConfig.MOST_DISCOUNT.set(50);
@@ -153,20 +157,24 @@ final class LimitTests {
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<Integer, Village> villages(MinecraftServer server) {
+    static Map<Integer, Village> villages(MinecraftServer server) {
         return (Map<Integer, Village>) Mods.get(Villages.of(server), "all");
     }
 
-    private static Bought bought(Bot bot) {
+    static Bought bought(Bot bot) {
         return ((Bought.Holder) bot.player()).tradescope$bought();
     }
 
-    private static TradeDay day(Scene scene) {
+    static Bought boughtBy(net.minecraft.server.level.ServerPlayer player) {
+        return ((Bought.Holder) player).tradescope$bought();
+    }
+
+    static TradeDay day(Scene scene) {
         return TradeDay.of(scene.level.getServer());
     }
 
     /** One tick later, the sun has moved by this. */
-    private static void sun(Scene scene, long by) {
+    static void sun(Scene scene, long by) {
         ServerLevel level = scene.level.getServer().overworld();
         TradeDay day = day(scene);
         Mods.set(day, TradeDay.class, "lastTime", level.getDayTime());
@@ -327,11 +335,11 @@ final class LimitTests {
 
     // ---------------------------------------------------------------- helpers
 
-    private static MerchantOffer bread(int count, int stock) {
+    static MerchantOffer bread(int count, int stock) {
         return offer(new ItemCost(Items.EMERALD, 1), null, new ItemStack(Items.BREAD, count), stock, 1);
     }
 
-    private static MerchantOffer wheat(int count, int stock) {
+    static MerchantOffer wheat(int count, int stock) {
         return offer(new ItemCost(Items.WHEAT, count), null, new ItemStack(Items.EMERALD), stock, 1);
     }
 
@@ -348,11 +356,11 @@ final class LimitTests {
         bot.tick();
     }
 
-    private static Villager farmer(Scene scene, MerchantOffer... offers) {
+    static Villager farmer(Scene scene, MerchantOffer... offers) {
         return scene.villager("minecraft:farmer", 1, of(offers));
     }
 
-    private static void open(Bot bot, Merchant merchant) {
+    static void open(Bot bot, Merchant merchant) {
         if (bot.player().containerMenu != bot.player().inventoryMenu) bot.close();
         check(bot.open((Entity) merchant), "the merchant did not open");
         bot.tick();
@@ -377,12 +385,12 @@ final class LimitTests {
         }
     }
 
-    private static int home(Villager villager) {
+    static int home(Villager villager) {
         Settled.Home home = ((Settled) villager).tradescope$home();
         return home == null ? 0 : home.village();
     }
 
-    private static Villager place(Scene scene, Villager villager, int x) {
+    static Villager place(Scene scene, Villager villager, int x) {
         villager.setPos(scene.origin.getX() + x + 0.5, scene.origin.getY(), scene.origin.getZ() + 2.5);
         return villager;
     }
@@ -733,12 +741,12 @@ final class LimitTests {
 
     // ---------------------------------------------------------------- D: the stock of the merchant, and the window of the game
 
-    private static int count(Bot bot, net.minecraft.world.item.Item item) {
+    static int count(Bot bot, net.minecraft.world.item.Item item) {
         return bot.player().getInventory().countItem(item);
     }
 
     /** Clicks like a player with the window of the game: choose the offer, then take the result with Shift again and again. */
-    private static void inGame(Scene scene, Bot bot, int offer, int times) {
+    static void inGame(Scene scene, Bot bot, int offer, int times) {
         scene.vanillaStep("choose", () -> bot.selectOffer(offer));
         for (int i = 0; i < times; i++) scene.vanillaStep("take", () -> bot.click(2, 0, ClickType.QUICK_MOVE));
     }
@@ -936,7 +944,7 @@ final class LimitTests {
 
     // ---------------------------------------------------------------- G: commands
 
-    private static int run(Scene scene, Bot bot, String command) {
+    static int run(Scene scene, Bot bot, String command) {
         bot.client.chat.clear();
         bot.client.messages.clear();
         if (command.contains(" reset ")) scene.day.clear();
@@ -967,6 +975,7 @@ final class LimitTests {
         scene.villager("minecraft:butcher", 1, of(bread(1, 1)));
         open(bot, villager);
         buy(scene, bot, 0, 8);
+        AwayTests.around(scene.level, villager.blockPosition()); // the command looks for them in the world
         same(run(scene, bot, "tradescope village"), 2, "merchants of the village");
         check(bot.client.messages.stream().anyMatch(line -> line.toString().contains("villager.butcher")), "the professions: " + bot.client.messages);
         same(run(scene, bot, "tradescope limits show " + bot.player().getScoreboardName()), 1, "one kind of goods " + bot.client.messages);

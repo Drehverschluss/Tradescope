@@ -51,7 +51,7 @@ record ValueFile(String name, Map<Item, Entry> items, Map<TagKey<Item>, Entry> t
      */
     record Entry(Fraction value, String source, String from, boolean check) {
         /** Merchants only sell it. The value is written down, but nobody buys it because of that. */
-        static final String SOLD = "merchant sells";
+        static final String SOLD = "trader sells";
 
         boolean isBought() {
             return value.signum() > 0 && !source.equals(SOLD);
@@ -116,7 +116,7 @@ record ValueFile(String name, Map<Item, Entry> items, Map<TagKey<Item>, Entry> t
                 else tags.add(TagKey.create(Registries.ITEM, tag));
             }
             if (fine) file.buyers.put(id, tags);
-            else problems.accept("buyers, " + key, "expected the name of a merchant and a list of item tags like [\"#tradescope:found/weapons\"]");
+            else problems.accept("buyers, " + key, "expected the name of a trader and a list of item tags like [\"#tradescope:found/weapons\"]");
         });
         section(root, "offered", problems).forEach((key, value) -> {
             String[] parts = key.split(" \\+", 2);
@@ -174,7 +174,7 @@ record ValueFile(String name, Map<Item, Entry> items, Map<TagKey<Item>, Entry> t
     private static Entry entry(String name, String place, JsonElement value, BiConsumer<String, String> problems) {
         if (value instanceof JsonObject object) {
             Fraction amount = amount(place, object.get("value"), problems);
-            return amount == null ? null : new Entry(amount, text(object, "source", name), text(object, "from", ""), object.get("check") instanceof JsonPrimitive check && check.getAsBoolean());
+            return amount == null ? null : new Entry(amount, text(object, "source", name).replace("merchant ", "trader "), text(object, "from", ""), object.get("check") instanceof JsonPrimitive check && check.getAsBoolean());
         }
         Fraction amount = amount(place, value, problems);
         return amount == null ? null : new Entry(amount, name, "", false);

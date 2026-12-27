@@ -1,7 +1,9 @@
 package com.drehverschluss.tradescope.server;
 
+import com.drehverschluss.tradescope.limit.Funds;
 import com.drehverschluss.tradescope.limit.Limit;
 import com.drehverschluss.tradescope.limit.Limits;
+import com.drehverschluss.tradescope.limit.MerchantFunds;
 import com.drehverschluss.tradescope.network.TradeRequest;
 import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.Fraction;
@@ -61,14 +63,17 @@ public final class TradeExecutor {
             found.add(new TradePlan.Found(use, value));
         }
 
-        TradePlan plan = TradePlan.create(Currency.current(), offers, locked(menu.trader, own), limits, inventory.items, request.lines(), found);
+        Funds funds = MerchantFunds.of(player, menu.trader);
+        TradePlan plan = TradePlan.create(Currency.current(), offers, locked(menu.trader, own), limits, funds == null ? null : funds.money(), inventory.items, request.lines(), found);
         if (!plan.reason().ok()) return plan.reason();
+        if (!request.agreesTo(plan)) return TradeReason.FUNDS_CHANGED;
 
         // Found items are no offer: nothing is booked for them, neither side gets experience and no other mod adds anything.
         // The inventory is complete before the first booking: listeners of other mods may add items or change the offers.
         MerchantSession.of(player, menu).advance();
         plan.slots().writeTo(inventory);
         for (TradePlan.Booking booking : plan.bookings()) Limits.count(player, menu.trader, TradeBooking.source(booking), booking.bundles());
+        MerchantFunds.pay(player, menu.trader, plan.balance()); // before anything is booked: what other mods add comes out of what is left
         MerchantSession.of(player, menu).merchantChanged();
         TradeBooking.book(player, menu.trader, plan.bookings());
         refresh(player, menu);

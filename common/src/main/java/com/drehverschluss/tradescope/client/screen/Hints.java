@@ -5,6 +5,7 @@ import com.drehverschluss.tradescope.client.TradeTable;
 import com.drehverschluss.tradescope.client.TradeTable.Attempt;
 import com.drehverschluss.tradescope.client.TradeTable.Entry;
 import com.drehverschluss.tradescope.client.style.Styles;
+import com.drehverschluss.tradescope.limit.Funds;
 import com.drehverschluss.tradescope.limit.Limit;
 import com.drehverschluss.tradescope.limit.Refill;
 import com.drehverschluss.tradescope.network.FoundValues;
@@ -103,11 +104,91 @@ final class Hints {
         return named("hint.gems", table.chosenWith(FoundValues.Worth::gems, WantedItems.Fitting::gems));
     }
 
-    /** Between the first and the second click on the button. */
-    static List<Component> askAgain(TradeTable table) {
-        List<Component> lines = new ArrayList<>(named("hint.ask_again", table.chosenWith(FoundValues.Worth::special, WantedItems.Fitting::special)));
+    /**
+     * At the button, if a click trades.
+     *
+     * @param asked between the first and the second click
+     */
+    static List<Component> trade(TradeTable table, boolean asked) {
+        List<Component> lines = new ArrayList<>();
+        TradePlan plan = table.plan();
+        if (plan.isShort()) {
+            lines.add(text("funds.short", worth(plan.balance()), worth(plan.worth())).withStyle(ChatFormatting.GOLD));
+            lines.add(text("funds.short.ask", worth(plan.balance())));
+            lines.addAll(neverEnough(table));
+            lines.add(muted(text("funds.short.else")));
+        }
+        if (asked) lines.addAll(named("hint.ask_again", table.chosenWith(FoundValues.Worth::special, WantedItems.Fitting::special)));
         lines.addAll(gems(table));
+        if (table.funds() != null && table.funds().town() == Funds.Town.LAST_UNUSED && plan.balance().signum() > 0) lines.add(lastTown(table));
         return lines;
+    }
+
+    // ---------------------------------------------------------------- the money of the merchant
+
+    /** In the middle of a sentence: "Farmers", or in German "Bauern" with the ending that fits. Null if there is no word for this kind. */
+    @Nullable
+    private static Component kind(TradeTable table, String form) {
+        ResourceLocation trader = ResourceLocation.tryParse(table.trader());
+        String key = trader == null ? "" : "tradescope.plural." + form + trader.toLanguageKey();
+        return I18n.exists(key) ? Component.translatable(key) : null;
+    }
+
+    private static MutableComponent about(TradeTable table, String key, String form, Object... more) {
+        Component kind = kind(table, form);
+        if (kind == null) return text(key + ".kind", more);
+        List<Object> all = new ArrayList<>(List.of(more));
+        all.add(kind);
+        return text(key, all.toArray());
+    }
+
+    private static Component lastTown(TradeTable table) {
+        int towns = table.funds().towns();
+        String word = "tradescope.funds.ordinal." + towns;
+        Component number = I18n.exists(word) ? Component.translatable(word) : text("funds.ordinal", towns);
+        Component kind = kind(table, "with."), some = kind(table, "some.");
+        return (kind == null || some == null ? text("funds.last.kind", number) : text("funds.last", number, kind, some)).withStyle(ChatFormatting.GOLD);
+    }
+
+    /** Is something on the table worth more than this merchant ever has? */
+    private static List<Component> neverEnough(TradeTable table) {
+        Funds funds = table.funds();
+        if (funds == null || funds.isNone() || !table.hasFoundAbove(funds.full())) return List.of();
+        return List.of(funds.grows() ? text("funds.never_enough").append(" ").append(text("funds.never_enough.grows")) : text("funds.never_enough"));
+    }
+
+    /** Nothing left, and what helps. */
+    private static List<Component> noMoney(TradeTable table) {
+        Funds funds = table.funds();
+        if (funds.isNone()) return List.of(bad(text("funds.none")), muted(text("funds.none.goods")));
+        if (funds.town() == Funds.Town.CLOSED) return List.of(bad(about(table, funds.towns() == 1 ? "funds.closed.one" : "funds.closed", "some.", funds.towns())), muted(text("funds.closed.goods").append(" ").append(again(funds))));
+        return List.of(bad(text("funds.empty")), muted(text("funds.empty.goods").append(" ").append(funds.refill().full())));
+    }
+
+    private static Component again(Funds funds) {
+        return text("funds.again." + funds.refill().kind().name().toLowerCase(Locale.ROOT), funds.refill().minutes());
+    }
+
+    /** At the own money: that of the player and that of the merchant. */
+    static List<Component> money(TradeTable table) {
+        List<Component> lines = new ArrayList<>(List.of(emeralds(table.money()), muted(text(table.isStall() ? "stall.hint.money" : "hint.money"))));
+        Funds funds = table.funds();
+        if (funds == null) return lines;
+        if (funds.isEmpty()) {
+            lines.addAll(noMoney(table));
+        } else {
+            boolean visitor = funds.refill().kind() == Refill.Kind.NEVER;
+            MutableComponent left = text(visitor ? "funds.visit" : "funds.day", worth(funds.money()), worth(funds.full()));
+            lines.add(visitor ? left : left.append(" ").append(everybody(table)));
+        }
+        if (funds.grows() && funds.town() != Funds.Town.CLOSED) lines.add(muted(text("funds.grows")));
+        if (!funds.isNone() && (funds.town() == Funds.Town.LAST || funds.town() == Funds.Town.LAST_UNUSED)) lines.add(lastTown(table));
+        return lines;
+    }
+
+    /** "Counts for all Farmers in this village." */
+    private static MutableComponent everybody(TradeTable table) {
+        return about(table, "limit.everybody", "");
     }
 
     private static List<Component> named(String key, List<ItemStack> items) {
@@ -160,9 +241,7 @@ final class Hints {
         Refill refill = table.refill();
         if (limit == null || refill == null) return List.of();
         if (refill.kind() == Refill.Kind.NEVER) return List.of(muted(text("limit.visit", limit.most(), limit.left())));
-        ResourceLocation trader = ResourceLocation.tryParse(table.trader());
-        String plural = trader == null ? "" : "tradescope.plural." + trader.toLanguageKey();
-        return List.of(muted(text("limit.day", limit.most(), limit.left()).append(" ").append(I18n.exists(plural) ? text("limit.everybody", Component.translatable(plural)) : text("limit.everybody.kind"))));
+        return List.of(muted(text("limit.day", limit.most(), limit.left()).append(" ").append(everybody(table))));
     }
 
     /** Reasons for a lower (negative difference) or higher price. */
@@ -192,6 +271,7 @@ final class Hints {
         if (attempt.reason() == TradeReason.LOCKED && table.info(attempt.offer()).isLocked()) return table.info(attempt.offer()).lock().get();
         TradeTable.Need need = attempt.reason() == TradeReason.ITEMS_MISSING ? table.need(attempt.offer(), attempt.clicked()) : null;
         if (need != null) return text("hint.missing_items", need.needed() - need.left(), need.item().getHoverName());
+        if (attempt.reason() == TradeReason.FUNDS_EMPTY) return text("funds.no_more");
         if (attempt.reason() == TradeReason.CLICK_IN_HOTBAR && !Styles.showsHotbar()) return TradeReason.ONLY_IN_HOTBAR.message();
         return attempt.reason() == TradeReason.NOT_ENOUGH_STOCK ? text(table.isStall() ? "stall.hint.no_more" : table.refill() != null ? "limit.no_more" : "hint.no_more") : message(table, attempt.reason());
     }
@@ -202,6 +282,16 @@ final class Hints {
         if (plan.reason() == TradeReason.NOTHING_ON_TABLE) return List.of(muted(plan.reason().message()));
         List<Component> lines = new ArrayList<>();
         if (plan.missing().signum() > 0) lines.add(bad(text("hint.missing_money", emeralds(plan.missing()))));
+        if (plan.reason() == TradeReason.FUNDS_EMPTY && table.funds() != null) {
+            lines.addAll(noMoney(table));
+            lines.addAll(neverEnough(table));
+            return lines;
+        }
+        if (plan.reason() == TradeReason.FUNDS_TOO_MUCH) {
+            table.given().stream().filter(entry -> entry.line() == plan.culprit()).findFirst().ifPresent(entry -> lines.add(bad(text("funds.too_much")).append(" ")
+                .append(text("funds.too_much.back", spare(table, entry), worth(plan.balance())).withStyle(ChatFormatting.WHITE))));
+            return lines;
+        }
         if (plan.reason() == TradeReason.FOUND_TOO_LITTLE) {
             lines.add(bad(text("hint.found_too_little", worthEmeralds(plan.sold()))));
             return lines;
@@ -222,6 +312,16 @@ final class Hints {
         }
         lines.add(bad(plan.reason() == TradeReason.LOCKED ? table.info(table.lines().get(plan.culprit()).offer()).lock().orElse(message(table, plan.reason())) : message(table, plan.reason())));
         return lines;
+    }
+
+    /** What to take back, in pieces and not in bundles. Of an offer with two costs the first one is enough. */
+    private static Component spare(TradeTable table, Entry entry) {
+        long bundles = table.plan().spare();
+        if (entry.offer() == TradeTable.FOUND) return bundles == 1 ? entry.stack().getHoverName() : text("funds.too_much.pieces", bundles, entry.stack().getHoverName());
+        OfferTerms terms = table.terms(entry.offer());
+        WantedInfo wanted = table.info(entry.offer()).wanted().orElse(null);
+        boolean mixed = wanted != null && table.given().stream().filter(other -> other.line() == entry.line()).count() > 1; // "2x Iron Sword" would be wrong for two kinds of swords
+        return text("funds.too_much.pieces", bundles * (terms.itemsA() > 0 ? terms.itemsA() : terms.itemsB()), mixed ? TagNames.of(wanted.group()) : entry.stack().getHoverName());
     }
 
     /** How far the special prices change one side of the settlement, null if they do not. */

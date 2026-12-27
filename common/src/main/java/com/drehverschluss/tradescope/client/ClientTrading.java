@@ -45,10 +45,10 @@ public final class ClientTrading {
         return state(of).map(TraderState::revision).orElse(0);
     }
 
-    /** Asks the server to settle the table. False if the server does not have Tradescope. */
-    public static boolean trade(MerchantMenu with, List<TradeLine> lines, List<SlotUse> found) {
+    /** Asks the server to settle the table. @param agreed see {@link TradeRequest#agreed}. False if the server does not have Tradescope. */
+    public static boolean trade(MerchantMenu with, List<TradeLine> lines, List<SlotUse> found, long agreed) {
         if (with instanceof StallMenu) return send(with, ClientStall.trade(with, revision(with), lines));
-        return send(with, new TradeRequest(with.containerId, revision(with), List.copyOf(lines), List.copyOf(found)));
+        return send(with, new TradeRequest(with.containerId, revision(with), List.copyOf(lines), List.copyOf(found), agreed));
     }
 
     /** Asks the server for new offers. False if the server does not have Tradescope. */
@@ -64,7 +64,7 @@ public final class ClientTrading {
         if (!answer.update()) asked = new WeakReference<>(null);
         if (answer.reroll() == TradeReason.MENU_CLOSED) return; // no offers at all is something else: a goblin can roll none
         // The vanilla window is in use if the player has turned ours off. It knows no locks.
-        open.setOffers(Minecraft.getInstance().screen instanceof MerchantScreen ? OfferInfo.forVanilla(answer.offers(), answer.infos(), answer.refill().orElse(null)) : answer.offers());
+        open.setOffers(Minecraft.getInstance().screen instanceof MerchantScreen ? OfferInfo.forVanilla(answer.offers(), answer.infos(), answer.refill().orElse(null), answer.funds().orElse(null)) : answer.offers());
         open.setXp(answer.experience());
         if (answer.level() > 0) open.setMerchantLevel(answer.level());
     }

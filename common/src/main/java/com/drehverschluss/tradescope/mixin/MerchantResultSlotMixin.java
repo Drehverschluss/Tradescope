@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.mixin;
 
 import com.drehverschluss.tradescope.limit.Limits;
+import com.drehverschluss.tradescope.limit.MerchantFunds;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.server.level.ServerPlayer;
@@ -12,17 +13,17 @@ import net.minecraft.world.item.trading.MerchantOffer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** A trade in the window of the game counts for the limit of the player as well. */
+/** A trade in the window of the game counts for the limit of the player and the funds of the merchant as well. */
 @Mixin(MerchantResultSlot.class)
 abstract class MerchantResultSlotMixin {
     @WrapOperation(method = "onTake", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/trading/Merchant;notifyTrade(Lnet/minecraft/world/item/trading/MerchantOffer;)V"))
     private void tradescope$count(Merchant merchant, MerchantOffer offer, Operation<Void> notifyTrade, Player player, ItemStack stack) {
-        if (Limits.isBooking() || !(player instanceof ServerPlayer customer) || !Limits.applies(merchant)) {
+        if (Limits.isBooking() || !(player instanceof ServerPlayer customer) || !Limits.applies(merchant) && !MerchantFunds.applies(merchant)) {
             notifyTrade.call(merchant, offer);
             return;
         }
         Limits.count(customer, merchant, offer, 1);
-        notifyTrade.call(merchant, offer);
+        MerchantFunds.inGame(customer, merchant, offer, () -> notifyTrade.call(merchant, offer));
         Limits.booked(merchant, offer);
         Limits.countedInGame(customer, merchant, offer);
     }

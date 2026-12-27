@@ -41,6 +41,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.npc.VillagerData;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -53,7 +54,7 @@ import net.minecraft.world.item.trading.ItemCost;
 public final class TraderFileReader {
     static final int MAX_PRICE = 64;
     private static final int MAX_NUMBER = 1_000_000;
-    private static final Set<String> FILE_KEYS = Set.of("trader", "mode", "levels", "groups"),
+    private static final Set<String> FILE_KEYS = Set.of("trader", "mode", "funds", "levels", "groups"),
         POOL_KEYS = Set.of("name", "group_chance", "pick", "pick_sells", "pick_buys", "sells", "buys"),
         LEVEL_KEYS = Set.of("name", "group_chance", "pick", "pick_sells", "pick_buys", "sells", "buys", "groups", "max_offers"),
         ENTRY_KEYS = Set.of("id", "item", "tag", "original", "match", "with", "count", "components", "price", "extra", "limit", "per_day", "xp", "price_multiplier", "chance", "types", "except_types", "name", "tooltip", "requires", "requires_text", "icon"),
@@ -173,11 +174,12 @@ public final class TraderFileReader {
             }
             Map<String, Pool> pools = new LinkedHashMap<>();
             Set<String> ids = new HashSet<>();
+            Map<Integer, Integer> funds = funds(root.get("funds"), Traders.isProfession(trader));
             if (Traders.isProfession(trader)) {
                 unknown(root, FILE_KEYS, "", Set.of("groups"), new Message("use_levels", "a profession has \"levels\""));
                 JsonObject levels = object(root, "levels");
-                if (levels == null) throw new Wrong("no_levels", "expected \"levels\": { \"1\": { ... } }");
-                for (String level : levels.keySet()) {
+                if (levels == null && funds.isEmpty()) throw new Wrong("no_levels", "expected \"levels\": { \"1\": { ... } }");
+                if (levels != null) for (String level : levels.keySet()) {
                     if (level.matches("[1-5]")) pool(levels, level, "levels." + level, level + "/", Defaults.of(trader, level), true, false, pools, ids);
                     else reject(levels.get(level), "levels." + level, "level", "expected a level from \"1\" to \"5\"");
                 }
@@ -189,13 +191,38 @@ public final class TraderFileReader {
                 if (groups != null) for (String group : groups.keySet()) pool(groups, group, "groups." + group, group + "/", Defaults.of(trader, group), false, false, pools, ids);
                 if (root.has("sells") || root.has("buys")) pool(root, null, "", "", Defaults.of(trader, ""), false, false, pools, ids);
             }
-            return new TraderFile(source, trader, "add".equals(mode), pools, damaged, root);
+            return new TraderFile(source, trader, "add".equals(mode), pools, funds, damaged, root);
         } catch (Wrong e) {
             report.problem(source, "", e.message());
             return null;
         } catch (MissingMod e) {
             report.skipped(source, e.getMessage());
             return null;
+        }
+    }
+
+    /** One number for everything, or one for each level. Null in a list stands for the usual one. */
+    private Map<Integer, Integer> funds(@Nullable JsonElement value, boolean levels) {
+        Map<Integer, Integer> funds = new LinkedHashMap<>();
+        if (value == null) return funds;
+        if (!(value instanceof JsonArray list)) {
+            funds(value, "funds", 0, funds);
+        } else if (!levels) {
+            reject(value, "funds", "funds_one", "expected one whole number, only professions have levels");
+        } else {
+            for (int i = 0; i < list.size(); i++) {
+                if (i >= VillagerData.MAX_VILLAGER_LEVEL) reject(list.get(i), "funds[" + (i + 1) + "]", "funds_levels", "expected at most 5 numbers, one for each level");
+                else if (!list.get(i).isJsonNull()) funds(list.get(i), "funds[" + (i + 1) + "]", i + 1, funds);
+            }
+        }
+        return funds;
+    }
+
+    private void funds(JsonElement value, String place, int level, Map<Integer, Integer> funds) {
+        try {
+            funds.put(level, whole(value, 0, MAX_NUMBER));
+        } catch (Wrong e) {
+            reject(value, place, e.message());
         }
     }
 

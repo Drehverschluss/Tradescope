@@ -23,6 +23,18 @@ public interface IConfigHelper {
     /** How far a village reaches from its middle, in blocks. */
     int villageRadius();
 
+    /** Do merchants only have so much money for each player and day? */
+    boolean hasFunds();
+
+    /** How many emeralds, by the level of a villager. */
+    List<? extends Integer> fundsByLevel();
+
+    /** The same for merchants without levels. */
+    int fundsWithoutLevel();
+
+    /** In how many villages merchants of the same kind pay a player on one day, 0 for all of them. */
+    int fundsVillages();
+
     /** Does demand never make anything more expensive? */
     boolean steadyPrices();
 

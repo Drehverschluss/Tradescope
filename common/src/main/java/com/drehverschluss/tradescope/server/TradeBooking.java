@@ -3,6 +3,7 @@ package com.drehverschluss.tradescope.server;
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.limit.LimitedOffer;
 import com.drehverschluss.tradescope.limit.Limits;
+import com.drehverschluss.tradescope.limit.MerchantFunds;
 import com.drehverschluss.tradescope.trade.TradePlan.Booking;
 import com.drehverschluss.tradescope.trade.WantedOffer;
 import java.util.List;
@@ -39,10 +40,17 @@ final class TradeBooking {
         for (Booking booking : bookings) {
             MerchantOffer offer = source(booking);
             for (int i = 0; i < booking.bundles(); i++) {
+                if (i >= booking.bundles() - booking.unpaid()) { // nothing came back for it: no experience for anybody, and no other mod hears of it
+                    offer.increaseUses();
+                    Limits.booked(trader, offer);
+                    continue;
+                }
                 int uses = offer.getUses();
                 try {
-                    if (!(booking.offer() instanceof WantedOffer)) bookBundle(player, trader, booking, offer);
-                    else bookWithoutSlot(player, trader, offer);
+                    MerchantFunds.withExtra(player, trader, offer, () -> {
+                        if (!(booking.offer() instanceof WantedOffer)) bookBundle(player, trader, booking, offer);
+                        else bookWithoutSlot(player, trader, offer);
+                    });
                 } catch (Exception | LinkageError e) {
                     // A listener of another mod failed. The player has paid and has the goods, so the trade stands.
                     if (offer.getUses() == uses) offer.increaseUses();

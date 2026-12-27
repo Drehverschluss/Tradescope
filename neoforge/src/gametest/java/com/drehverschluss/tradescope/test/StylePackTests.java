@@ -86,7 +86,7 @@ public final class StylePackTests {
                 ResourceLocation sprite = style.sprite(part);
                 if (sprite == null && style.id().getPath().equals("hudscope") && part == StyleSprite.SLOT) continue; // its background has them already
                 String own = style.id().getPath().equals("vanilla") ? "game/" : "style/" + style.id().getPath() + "/";
-                boolean fine = sprite != null && sprite.getNamespace().equals("tradescope") && (sprite.getPath().startsWith(own) || sprite.getPath().startsWith("icon/")) && !MC.getGuiSprites().getSprite(sprite).contents().name().getPath().equals("missingno");
+                boolean fine = sprite != null && sprite.getNamespace().equals("tradescope") && (sprite.getPath().startsWith(own) || sprite.getPath().startsWith("icon/") || sprite.getPath().equals("toast")) && !MC.getGuiSprites().getSprite(sprite).contents().name().getPath().equals("missingno");
                 if (!fine) s.check(style.id() + " " + part.key() + " is " + sprite, false);
             }
             s.check("a button of the game keeps its edges", MC.getGuiSprites().getSpriteScaling(MC.getGuiSprites().getSprite(ResourceLocation.parse("tradescope:game/widget/button"))) instanceof GuiSpriteScaling.NineSlice slice && slice.width() == 200);

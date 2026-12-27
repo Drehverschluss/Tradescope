@@ -89,7 +89,7 @@ record ValueList(Map<Item, Entry> entries, Materials materials) {
             Way way = materials.way(item);
             Entry entry = null;
             if (currency.isMoney(new ItemStack(item))) entry = new Entry(Materials.emeralds(cost), "money", "", false);
-            else if (buys.containsKey(item)) entry = new Entry(Materials.emeralds(cost), "merchant buys", buys.get(item).trader, false);
+            else if (buys.containsKey(item)) entry = new Entry(Materials.emeralds(cost), "trader buys", buys.get(item).trader, false);
             else if (way != null) entry = new Entry(Materials.emeralds(new Fraction(cost, 1).times(CRAFTED.numerator()).dividedBy(CRAFTED.denominator()).floor()), "recipe", way.name(), !sure.contains(item));
             else {
                 entry = guess(item, wanted.test(item), level -> least(own, level, made.contains(item)), base -> value(entries, materials, base));

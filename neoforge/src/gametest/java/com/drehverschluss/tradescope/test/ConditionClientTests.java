@@ -10,6 +10,7 @@ import com.drehverschluss.tradescope.client.editor.DraftEntry;
 import com.drehverschluss.tradescope.client.editor.MatchDraft;
 import com.drehverschluss.tradescope.client.screen.EditorScreen;
 import com.drehverschluss.tradescope.client.screen.TradeScreen;
+import com.drehverschluss.tradescope.config.ServerConfig;
 import com.google.gson.JsonParser;
 import java.util.Arrays;
 import java.util.List;
@@ -836,6 +837,12 @@ final class ConditionClientTests {
         clickAt(() -> slot(11), 0); // only fits the first one
         s.act("three", () -> s.same("both at once", table().plan().sold().toString(), "16"));
         shot("wanted_table");
+        // Two different swords belong to the row the trader has no money for: neither of them alone is what to take back.
+        onServer("7 emeralds a day", player -> { ServerConfig.FUNDS_BY_LEVEL.set(List.of(7, 7, 7, 7, 7)); ServerConfig.FUNDS.set(ServerConfig.Extra.ON); });
+        waitFor("funds", () -> table().funds() != null && table().plan().spare() > 0);
+        s.act("take back", () -> s.check("both swords by the name of the group: " + FundsClientTests.hint(TRADE), FundsClientTests.hint(TRADE).contains("Take back 2x ") && !FundsClientTests.hint(TRADE).contains("Iron Sword") && !FundsClientTests.hint(TRADE).contains("Diamond Sword")));
+        onServer("no funds", player -> { ServerConfig.FUNDS.set(ServerConfig.Extra.OFF); ServerConfig.FUNDS_BY_LEVEL.set(List.of(16, 24, 32, 48, 64)); });
+        waitFor("no funds", () -> table().funds() == null);
         clickAt(() -> slot(13), 0);
         clickAt(() -> slot(15), 0);
         s.act("plain", () -> s.same("what does not fit stays", table().given().size(), 3));

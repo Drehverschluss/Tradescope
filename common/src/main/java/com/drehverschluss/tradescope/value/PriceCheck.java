@@ -215,7 +215,7 @@ public final class PriceCheck {
     }
 
     private static boolean write(List<Finding> usual, List<Finding> discounted, List<Finding> found) {
-        StringBuilder out = new StringBuilder("What merchants sell for less than others pay, written by /tradescope check. Nothing was changed.\nTreasure maps, machines of other mods and offers a script makes on a click are not looked at, and neither is what players put on an item themselves, like an enchantment.\n");
+        StringBuilder out = new StringBuilder("What traders sell for less than others pay, written by /tradescope check. Nothing was changed.\nTreasure maps, machines of other mods and offers a script makes on a click are not looked at, and neither is what players put on an item themselves, like an enchantment.\n");
         section(out, "Normal prices, bought and sold as it is", usual.stream().filter(finding -> !finding.crafted).toList());
         section(out, "Normal prices, with a recipe in between", usual.stream().filter(finding -> finding.crafted).toList());
         section(out, "Only with the largest discount, bought and sold as it is (a single piece as the first price of villagers, a quarter at everybody else, on both sides)", discounted.stream().filter(finding -> !finding.crafted).toList());

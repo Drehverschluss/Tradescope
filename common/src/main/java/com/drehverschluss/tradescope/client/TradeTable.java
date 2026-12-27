@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.client;
 
 import com.drehverschluss.tradescope.inventory.InventoryDraft;
+import com.drehverschluss.tradescope.limit.Funds;
 import com.drehverschluss.tradescope.limit.Limit;
 import com.drehverschluss.tradescope.limit.Refill;
 import com.drehverschluss.tradescope.network.FoundValues.Worth;
@@ -27,6 +28,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -104,6 +106,10 @@ public final class TradeTable {
     /** When there is more of what is used up, null if nothing is limited here. */
     @Nullable
     private Refill refill;
+    /** The money of the merchant, null if there is no end to it. */
+    @Nullable
+    private Funds funds;
+    private boolean fundsChanged;
     /** The kind of merchant, empty if it has none. */
     private String trader = "";
     private UsualAmounts usual = new UsualAmounts(Fraction.ZERO, Fraction.ZERO);
@@ -121,15 +127,22 @@ public final class TradeTable {
         return stall;
     }
 
-    /** What the merchant says about its limits. */
-    public void limitedBy(@Nullable Refill refill, String trader) {
+    /** What the merchant says about its limits. Call it before {@link #update}. */
+    public void limitedBy(@Nullable Refill refill, @Nullable Funds funds, String trader) {
         this.refill = refill;
+        fundsChanged |= !Objects.equals(this.funds, funds);
+        this.funds = funds;
         this.trader = trader;
     }
 
     @Nullable
     public Refill refill() {
         return refill;
+    }
+
+    @Nullable
+    public Funds funds() {
+        return funds;
     }
 
     public String trader() {
@@ -151,9 +164,10 @@ public final class TradeTable {
                 chosen.clear();
                 foundChosen.clear();
             }
-        } else if (newKnown == known && newFitting == fitting && inventory.size() == newInventory.size() && IntStream.range(0, inventory.size()).allMatch(i -> ItemStack.matches(inventory.get(i), newInventory.get(i)))) {
+        } else if (!fundsChanged && newKnown == known && newFitting == fitting && inventory.size() == newInventory.size() && IntStream.range(0, inventory.size()).allMatch(i -> ItemStack.matches(inventory.get(i), newInventory.get(i)))) {
             return true;
         }
+        fundsChanged = false;
         sent = nowSent;
         offers = newOffers;
         infos = newInfos;
@@ -307,7 +321,7 @@ public final class TradeTable {
         });
         if (chosen.keySet().stream().anyMatch(offer -> isWanted(offer) && terms(offer).itemsB() > 0)) lines = withSeconds();
         else seconds.clear();
-        plan = TradePlan.create(currency, offers, locked(), limits(), inventory, lines, found);
+        plan = TradePlan.create(currency, offers, locked(), limits(), money(funds), inventory, lines, found);
         usual = UsualAmounts.of(currency, offers, lines, found, plan);
         version++;
     }
@@ -413,6 +427,11 @@ public final class TradeTable {
             return one != null && wanted.test(one);
         });
         return Stream.concat(this.found.stream().map(one -> one.use().item()).filter(stack -> found.test(foundWorth.get(stack))), matching).toList();
+    }
+
+    /** Is a single found item on the table worth more than this? */
+    public boolean hasFoundAbove(Fraction money) {
+        return found.stream().anyMatch(one -> one.value().compareTo(money) > 0);
     }
 
     /** What the server says about an item of the inventory and the offers for everything with certain properties, null if it fits none of them. */
@@ -552,7 +571,9 @@ public final class TradeTable {
 
     /** As many bundles as stock, items, money and room allow. */
     public Attempt most(int offer, @Nullable Clicked clicked) {
-        return most(offer, clicked, MAX_BUNDLES);
+        long payable = payable(terms(offer).balance());
+        TradeReason refusal = refusal(offer, terms(offer));
+        return payable == 0 && refusal == null ? Attempt.refused(offer, TradeReason.FUNDS_EMPTY, clicked) : most(offer, clicked, (int) Math.min(MAX_BUNDLES, payable));
     }
 
     /** The same, but not more than this. */
@@ -597,13 +618,30 @@ public final class TradeTable {
     private TradePlan planWith(int offer, List<List<Part>> more) {
         Map<Integer, List<List<Part>>> all = new LinkedHashMap<>(chosen);
         all.merge(offer, more, (a, b) -> Stream.concat(a.stream(), b.stream()).toList());
-        return TradePlan.create(currency, offers, locked(), limits(), inventory, all.entrySet().stream().map(e -> line(e.getKey(), e.getValue())).toList(), found);
+        return TradePlan.create(currency, offers, locked(), limits(), money(funds), inventory, all.entrySet().stream().map(e -> line(e.getKey(), e.getValue())).toList(), found);
+    }
+
+    @Nullable
+    private static Fraction money(@Nullable Funds funds) {
+        return funds == null ? null : funds.money();
+    }
+
+    /** How many things of this value the merchant can still pay for, with the goods on the table. */
+    private long payable(Fraction value) {
+        if (funds == null || value.signum() <= 0) return Long.MAX_VALUE;
+        Fraction open = funds.money().minus(plan.sold().minus(plan.bought()));
+        return open.signum() <= 0 ? 0 : open.dividedBy(value).floor();
+    }
+
+    /** The merchant has too little money. That is no reason to put nothing on the table: goods can follow. */
+    private static boolean isAboutFunds(TradeReason reason) {
+        return reason == TradeReason.FUNDS_EMPTY || reason == TradeReason.FUNDS_TOO_MUCH;
     }
 
     /** Can the table be settled like this? If money is missing already, it is enough not to need more. */
     private boolean improves(int offer, List<List<Part>> more) {
         TradePlan then = planWith(offer, more);
-        return then.reason().ok() || then.reason() == TradeReason.NOT_ENOUGH_MONEY && plan.reason() == TradeReason.NOT_ENOUGH_MONEY
+        return then.reason().ok() || isAboutFunds(then.reason()) || then.reason() == TradeReason.NOT_ENOUGH_MONEY && plan.reason() == TradeReason.NOT_ENOUGH_MONEY
             && then.missing().compareTo(plan.missing()) <= 0;
     }
 
@@ -695,6 +733,10 @@ public final class TradeTable {
         long room = room(offer);
         if (room <= 0) return Attempt.refused(offer, TradeReason.NOT_ENOUGH_STOCK, clicked);
         if (bundles(offer) == 0 && chosen.size() >= TradeRequest.MAX_LINES) return Attempt.refused(offer, TradeReason.AMOUNT_TOO_LARGE, clicked);
+        if (amount == Amount.MOST && payable(terms.balance()) < Long.MAX_VALUE) {
+            room = Math.min(room, payable(terms.balance()) * terms.bundle() - bundles(offer) % terms.bundle());
+            if (room <= 0) return Attempt.refused(offer, TradeReason.FUNDS_EMPTY, clicked);
+        }
         return new Attempt(offer, TradeReason.OK, Collections.nCopies((int) Math.min(room, count(slot, amount)), List.of(new Part(new SlotUse(slot, 1, stack), stack))), clicked);
     }
 
@@ -714,7 +756,9 @@ public final class TradeTable {
         Worth worth = worth(stack);
         if (worth == null) return null;
         foundWorth.put(stack, worth);
-        return new Attempt(FOUND, TradeReason.OK, Collections.nCopies(count(slot, amount), List.of(new Part(new SlotUse(slot, 1, stack), stack))), new Clicked(slot, stack));
+        long payable = amount == Amount.MOST ? payable(worth.value()) : Long.MAX_VALUE;
+        if (payable == 0) return Attempt.refused(FOUND, TradeReason.FUNDS_EMPTY, new Clicked(slot, stack));
+        return new Attempt(FOUND, TradeReason.OK, Collections.nCopies((int) Math.min(payable, count(slot, amount)), List.of(new Part(new SlotUse(slot, 1, stack), stack))), new Clicked(slot, stack));
     }
 
     public void put(Attempt attempt) {

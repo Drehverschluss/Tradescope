@@ -3,7 +3,9 @@ package com.drehverschluss.tradescope.test;
 import com.drehverschluss.tradescope.config.ServerConfig;
 import com.drehverschluss.tradescope.config.ServerConfig.Extra;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
@@ -33,16 +35,50 @@ final class DayLedger {
 
     private final List<Entry> entries = new ArrayList<>();
 
+    /** Emeralds that were paid out, by player and place. */
+    private final Map<String, Long> paid = new HashMap<>();
+    /** What a trader file says about the money of farmers, -1 for nothing. */
+    int fileFunds = -1;
+
+    static boolean hasFunds() {
+        return ServerConfig.FUNDS.get().isOn(ServerConfig.PRESET.get());
+    }
+
+    private static String place(Merchant merchant) {
+        return !(merchant instanceof Villager villager) ? "visitor " + ((Entity) merchant).getUUID() : BuiltInRegistries.VILLAGER_PROFESSION.getKey(villager.getVillagerData().getProfession()).toString();
+    }
+
+    private long funds(Merchant merchant) {
+        if (!(merchant instanceof Villager villager)) return ServerConfig.FUNDS_WITHOUT_LEVEL.get();
+        return fileFunds >= 0 && place(merchant).endsWith("farmer") ? fileFunds : ServerConfig.FUNDS_BY_LEVEL.get().get(villager.getVillagerData().getLevel() - 1);
+    }
+
+    /** Emeralds this merchant can still pay the player. */
+    long left(UUID player, Merchant merchant) {
+        return !hasFunds() ? Long.MAX_VALUE : Math.max(0, funds(merchant) - paid.getOrDefault(player + " " + place(merchant), 0L));
+    }
+
+    /** Books money and fails if it was more than there is. */
+    void pay(String what, UUID player, Merchant merchant, long emeralds) {
+        if (!hasFunds() || emeralds <= 0) return;
+        long left = left(player, merchant);
+        if (emeralds > left) Scene.fail(what + ": " + emeralds + " emeralds paid, the funds had " + left + " at " + place(merchant));
+        paid.merge(player + " " + place(merchant), emeralds, Long::sum);
+    }
+
     static boolean isOn() {
         return ServerConfig.DAILY_LIMIT.get() == Extra.ON;
     }
 
     void sunrise() {
         entries.removeIf(entry -> !entry.place.startsWith("visitor "));
+        paid.keySet().removeIf(key -> !key.contains(" visitor "));
     }
 
     void clear() {
         entries.clear();
+        paid.clear();
+        fileFunds = -1;
     }
 
     private static boolean money(ItemStack stack) {
@@ -58,7 +94,7 @@ final class DayLedger {
         ItemStack goods = !sold ? result : money(a) ? b : a;
         String wants = matching < 0 ? "" : a.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA).copyTag().getCompound("tradescope_wanted").getString("wants");
         boolean visitor = !(merchant instanceof Villager);
-        String place = visitor ? "visitor " + ((Entity) merchant).getUUID() : BuiltInRegistries.VILLAGER_PROFESSION.getKey(((Villager) merchant).getVillagerData().getProfession()).toString();
+        String place = place(merchant);
         Entry entry = entries.stream().filter(one -> one.player.equals(player) && one.place.equals(place) && one.sold == sold && one.wants.equals(wants) && (matching >= 0 || ItemStack.isSameItemSameComponents(one.goods, goods))).findFirst().orElse(null);
         if (entry == null) entries.add(entry = new Entry(player, place, goods.copy(), sold, wants));
         entry.pieces += (long) trades * goods.getCount();

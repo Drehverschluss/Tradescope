@@ -19,6 +19,7 @@ import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
 import com.drehverschluss.tradescope.client.style.Styles;
+import com.drehverschluss.tradescope.limit.Funds;
 import com.drehverschluss.tradescope.network.FoundValues.Worth;
 import com.drehverschluss.tradescope.network.TraderState;
 import com.drehverschluss.tradescope.network.WantedItems.Fitting;
@@ -82,7 +83,7 @@ public class TradeScreen extends MerchantWindow {
     /** The small buttons in the header, from right to left. */
     static final int HEADER_X = 258, HEADER_STEP = 17, HEADER_Y = 5, HEADER_SIZE = 14;
     static final int INVENTORY_X = 110, INVENTORY_Y = 126, HOTBAR_Y = 184;
-    private static final int MONEY_X = 206, MONEY_Y = 91, MONEY_WIDTH = 66, MONEY_HEIGHT = 23;
+    private static final int MONEY_X = 206, MONEY_Y = 91, MONEY_WIDTH = 66, MONEY_HEIGHT = 23, FUNDS_WIDTH = 47;
     private static final int EXPERIENCE_X = 104, EXPERIENCE_MAX_X = 152, EXPERIENCE_Y = 9, EXPERIENCE_WIDTH = 102, EXPERIENCE_HEIGHT = 5;
     static final int SEARCH_X = 47, SEARCH_Y = 20, SEARCH_WIDTH = 53, SEARCH_HEIGHT = 12, HEADING_Y = 22;
     static final int SCROLLER_X = 97, SCROLLER_Y = 35, SCROLLER_WIDTH = 6, SCROLLER_HEIGHT = 27, SCROLL_TRACK = 143;
@@ -115,7 +116,7 @@ public class TradeScreen extends MerchantWindow {
     private boolean foundPinned;
     /** What fits an offer for everything with certain properties stays in sight in the same way, -1 for none. */
     private int wantedPinned = -1;
-    /** The table for which the button has asked whether to really sell it, -1 if it has not. */
+    /** The table for which the button has asked whether to really sell it, -1 if it has not. Every change of the table or of what the merchant can pay makes it another one. */
     private int askedVersion = -1, askedTicks;
 
     private Target hoverTarget;
@@ -233,7 +234,7 @@ public class TradeScreen extends MerchantWindow {
 
     private void trade() {
         if (!table.isComplete() || !table.plan().reason().ok() || ClientTrading.isWaiting(menu)) return;
-        if (!isAsked() && !table.chosenWith(Worth::special, Fitting::special).isEmpty()) {
+        if (!isAsked() && (table.plan().isShort() || !table.chosenWith(Worth::special, Fitting::special).isEmpty())) {
             askedVersion = table.version();
             askedTicks = 0;
             return;
@@ -241,7 +242,7 @@ public class TradeScreen extends MerchantWindow {
         if (isAsked() && askedTicks < THINKING_TICKS) return;
         askedVersion = -1;
         refusal = null;
-        ClientTrading.trade(menu, table.lines(), table.foundUses());
+        ClientTrading.trade(menu, table.lines(), table.foundUses(), table.plan().isShort() ? Funds.units(table.plan().balance()) : 0);
     }
 
     private boolean isAsked() {
@@ -269,7 +270,7 @@ public class TradeScreen extends MerchantWindow {
             if (answer != null && !answer.reason().ok()) refuse(answer.reason());
             else if (answer != null && !answer.update()) refusal = null;
         }
-        table.limitedBy(state == null ? null : state.refill().orElse(null), state == null ? "" : state.trader());
+        table.limitedBy(state == null ? null : state.refill().orElse(null), state == null ? null : state.funds().orElse(null), state == null ? "" : state.trader());
         MerchantOffers before = table.offers();
         boolean boughtFound = !table.foundPicture().isEmpty();
         if (!table.update(menu.getOffers(), state == null ? Map.of() : state.infos(), ClientFound.of(menu), ClientWanted.of(menu), minecraft.player.getInventory().items, minecraft.player.registryAccess()) && refusal == null) refuse(TradeReason.OFFERS_CHANGED);
@@ -397,7 +398,15 @@ public class TradeScreen extends MerchantWindow {
                 if (item == null) {
                     foundPinned = !foundPinned;
                     wantedPinned = -1;
-                } else put(table.foundItem(item.slot(), amount));
+                } else {
+                    Attempt attempt = table.foundItem(item.slot(), amount);
+                    if (attempt != null && !attempt.reason().ok()) {
+                        hover(target);
+                        clickProblem = Hints.refused(table, attempt);
+                        return;
+                    }
+                    put(attempt);
+                }
                 picked = null;
             }
             case Target.Offer offer when table.isWanted(offer.index()) && pickedFor(offer.index()) == null -> {
@@ -644,7 +653,7 @@ public class TradeScreen extends MerchantWindow {
         amount(graphics, style, "screen.sold", plan.sold(), SOLD_Y, StyleColor.FIELD_GAIN, sold, sold > 0);
         boolean pays = plan.balance().signum() < 0;
         amount(graphics, style, pays ? "screen.pay" : "screen.receive", pays ? plan.balance().negate() : plan.balance(), BALANCE_Y,
-            plan.reason() == TradeReason.NOT_ENOUGH_MONEY || plan.reason() == TradeReason.FOUND_TOO_LITTLE ? StyleColor.FIELD_PROBLEM : pays ? StyleColor.FIELD_TEXT : StyleColor.FIELD_PAYOUT, 0, false);
+            plan.reason() == TradeReason.NOT_ENOUGH_MONEY || plan.reason() == TradeReason.FOUND_TOO_LITTLE || plan.isShort() && plan.balance().signum() == 0 ? StyleColor.FIELD_PROBLEM : plan.isShort() ? StyleColor.FIELD_SHORT : pays ? StyleColor.FIELD_TEXT : StyleColor.FIELD_PAYOUT, 0, false);
     }
 
     /** One row; the percentage gets a sign behind the name if there is room, the hint explains it either way. */
@@ -663,7 +672,28 @@ public class TradeScreen extends MerchantWindow {
         long money = table.money().floor();
         String amount = font.width("" + money) <= MONEY_WIDTH - 25 ? "" + money : number(money);
         graphics.renderItem(EMERALD, MONEY_X + 3, MONEY_Y + 3);
-        graphics.drawString(font, amount, MONEY_X + MONEY_WIDTH - 4 - font.width(amount), MONEY_Y + 7, style.color(StyleColor.FIELD_TEXT));
+        graphics.drawString(font, amount, MONEY_X + MONEY_WIDTH - 4 - font.width(amount), MONEY_Y + (table.funds() == null ? 7 : 4), style.color(StyleColor.FIELD_TEXT));
+        if (table.funds() != null) funds(graphics, style, table.funds());
+    }
+
+    /** The money of the merchant, small below the own one. As soon as it is too little it is a sign. */
+    private void funds(GuiGraphics graphics, Style style, Funds funds) {
+        Component text = fundsText(funds);
+        int right = MONEY_X + MONEY_WIDTH - 3, y = MONEY_Y + 14;
+        boolean low = !funds.isEmpty() && table.plan().isShort();
+        if (funds.isEmpty() || low) {
+            Badge.draw(graphics, font, style, right - Badge.width(font, text) + 1, y, text, low ? StyleColor.FUNDS_LOW : StyleColor.FUNDS_EMPTY, low ? StyleColor.FUNDS_LOW_TEXT : StyleColor.FUNDS_EMPTY_TEXT);
+        } else if (TinyFont.canWrite(text.getString())) TinyFont.draw(graphics, text.getString(), right - 1 - TinyFont.width(text.getString()), y + 1, style.color(StyleColor.FUNDS_TEXT));
+        else graphics.drawString(font, text, right - 1 - font.width(text), y, style.color(StyleColor.FUNDS_TEXT), false);
+    }
+
+    /** "Funds 60/64", or only the first number if both have no room. */
+    private Component fundsText(Funds funds) {
+        if (funds.isNone()) return text("funds.label.none");
+        if (funds.isEmpty()) return text("funds.label.empty");
+        String now = number(funds.money().floor());
+        Component both = text("funds.label", now + "/" + number(funds.full().floor()));
+        return Badge.width(font, both) <= FUNDS_WIDTH ? both : text("funds.label", now);
     }
 
     /** The inventory shows what is left without the items on the table. Other mods draw their own slots with this too (Trash Slot). */
@@ -777,7 +807,7 @@ public class TradeScreen extends MerchantWindow {
             if (refusal != null) return List.of(bad(Hints.message(table, refusal)));
             if (waitingTicks > WAITING_TICKS) return List.of(muted(text(table.isStall() ? "stall.hint.waiting" : "hint.waiting")));
             if (!table.plan().reason().ok()) return Hints.blocked(table);
-            return isAsked() ? Hints.askAgain(table) : Hints.gems(table);
+            return Hints.trade(table, isAsked());
         }
         if (inside(x, y, CLEAR_X, BUTTON_Y, CLEAR_WIDTH, BUTTON_HEIGHT)) {
             return table.isEmpty() ? List.of(clear.getMessage(), muted(text("hint.table_empty"))) : List.of(clear.getMessage());
@@ -794,7 +824,7 @@ public class TradeScreen extends MerchantWindow {
         if (inside(x, y, SUM_X, BOUGHT_Y - 2, SUM_WIDTH, 12)) return Hints.change(table, true, priceReasons());
         if (inside(x, y, SUM_X, SOLD_Y - 2, SUM_WIDTH, 12)) return Hints.change(table, false, priceReasons());
         if (inside(x, y, SUM_X, BALANCE_Y - 2, SUM_WIDTH, 12) && table.plan().reason().ok() && !table.foundUses().isEmpty() && table.plan().sold().denominator() != 1) return List.of(muted(text("hint.found_rounded")));
-        if (inside(x, y, MONEY_X, MONEY_Y, MONEY_WIDTH, MONEY_HEIGHT)) return List.of(Hints.emeralds(table.money()), muted(text(table.isStall() ? "stall.hint.money" : "hint.money")));
+        if (inside(x, y, MONEY_X, MONEY_Y, MONEY_WIDTH, MONEY_HEIGHT)) return Hints.money(table);
         if (showsExperience() && inside(x, y, experienceX(), EXPERIENCE_Y - 1, EXPERIENCE_WIDTH, EXPERIENCE_HEIGHT + 2)) {
             int from = VillagerData.getMinXpPerLevel(menu.getTraderLevel());
             Component experience = text("hint.experience", menu.getTraderXp() - from, VillagerData.getMaxXpPerLevel(menu.getTraderLevel()) - from);

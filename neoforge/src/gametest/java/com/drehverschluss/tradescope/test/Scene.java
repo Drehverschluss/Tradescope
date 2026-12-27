@@ -44,6 +44,10 @@ final class Scene implements AutoCloseable {
     private final AABB area;
     private int players;
     private boolean vanilla;
+    /** Emeralds paid for requests during the present step, -1 if there were none: then every bundle counts for itself, like in the window of the game. */
+    private long settled = -1;
+    private Merchant settledWith;
+    private java.util.UUID settledBy;
     /** With limits: nobody gets more of anything than a day allows, whatever happens in between. */
     final DayLedger day = new DayLedger();
 
@@ -201,8 +205,76 @@ final class Scene implements AutoCloseable {
         return new Before(count(false), count(true), uses, experience, customers);
     }
 
+    /**
+     * What a request brings, worked out once more without the calculation of Tradescope: everything costs whole emeralds, only found items do not.
+     *
+     * @param full what everything is worth, below 0 if the player pays
+     * @param paid what the merchant can pay of it
+     * @param open thousandths of an emerald the player gets nothing for
+     */
+    private record Payout(long full, long paid, long open, boolean goods) {
+        ItemStack none() {
+            return new ItemStack(net.minecraft.world.item.Items.EMERALD);
+        }
+    }
+
+    private static boolean isSwap(MerchantOffer offer) {
+        return Ledger.worth(offer.getCostA()) > 0 && (offer.getCostB().isEmpty() || Ledger.worth(offer.getCostB()) > 0);
+    }
+
+    private Payout payout(Bot bot, List<MerchantOffer> offers, TradeRequest request) {
+        if (!DayLedger.hasFunds() || !(bot.player().containerMenu instanceof net.minecraft.world.inventory.MerchantMenu menu) || !(menu.trader instanceof Entity)) return null;
+        long thousandths = 0;
+        boolean goods = false;
+        for (TradeLine line : request.lines()) {
+            if (line.offer() < 0 || line.offer() >= offers.size()) return null;
+            MerchantOffer offer = offers.get(line.offer());
+            long trades = line.pieces() / Deals.bundle(offer);
+            boolean sells = Ledger.worth(offer.getResult()) > 0 && !isSwap(offer);
+            goods |= !sells;
+            if (Ledger.worth(offer.getResult()) > 0 && !sells) continue; // money for money
+            thousandths += 1000 * trades * (Ledger.worth(offer.getResult()) - (Deals.matching(offer) >= 0 ? 0 : Ledger.worth(offer.getCostA())) - Ledger.worth(offer.getCostB()));
+        }
+        for (SlotUse use : request.found()) thousandths += (long) FoundTests.thousandths(menu, use.item()) * use.count();
+        long full = Math.floorDiv(thousandths, 1000L), paid = Math.min(full, day.left(bot.player().getUUID(), menu.trader));
+        return new Payout(full, paid, paid < full ? thousandths - 1000 * paid : 0, goods);
+    }
+
+    /** All experience there is for a player, also what still flies around. */
+    private int experience(Bot bot) {
+        return bot.player().totalExperience + level.getEntitiesOfClass(ExperienceOrb.class, area).stream().mapToInt(ExperienceOrb::getValue).sum();
+    }
+
+    /** What an honest client agrees to: the amount if the funds are short, otherwise nothing. */
+    long agreement(Bot bot, TradeRequest request) {
+        if (!(bot.player().containerMenu instanceof net.minecraft.world.inventory.MerchantMenu menu)) return 0;
+        Payout payout = payout(bot, List.copyOf(menu.trader.getOffers()), request);
+        return payout == null || payout.paid == payout.full ? 0 : payout.paid * 1000;
+    }
+
+    /** The request was carried out. */
+    private void settle(String what, List<MerchantOffer> offers, TradeRequest request, Merchant merchant, Bot bot, Payout payout) {
+        if (payout == null) return;
+        settledWith = merchant;
+        settledBy = bot.player().getUUID();
+        settled = Math.max(0, settled) + Math.max(0, payout.paid);
+        if (payout.paid == payout.full) {
+            same(request.agreed(), 0L, what + ": agreed to less, but there was enough");
+            return;
+        }
+        check(payout.paid > 0, what + ": the player gets nothing for it");
+        same(request.agreed(), payout.paid * 1000, what + ": the player has agreed to another amount");
+        for (TradeLine line : request.lines()) {
+            long one = 1000 * Ledger.worth(offers.get(line.offer()).getResult());
+            if (one > 0 && !isSwap(offers.get(line.offer()))) check(one > payout.open, what + ": one trade of " + Deals.text(offers.get(line.offer())) + " was given away");
+        }
+        foreign(payout.none(), (int) (payout.paid - payout.full));
+        TestMod.shortOnes++;
+    }
+
     private <T> T step(String what, Ledger named, Supplier<T> action) {
         Before before = before();
+        settled = -1;
         T result = action.get();
         for (Bot bot : bots) bot.tick();
         List<Ledger.Booked> booked = new ArrayList<>(foreign);
@@ -220,11 +292,16 @@ final class Scene implements AutoCloseable {
                     check(before.customers.containsKey(merchant), what + ": traded without a customer");
                     day.book(what, before.customers.get(merchant), merchant, offer, bundles);
                 }
+                if (settled < 0 && Ledger.worth(offer.getResult()) > 0 && !isSwap(offer) && before.customers.containsKey(merchant)) day.pay(what, before.customers.get(merchant), merchant, Ledger.worth(offer.getResult()) * bundles);
                 ItemStack goods = vanilla ? offer.getResult().copyWithCount(Math.min(offer.getResult().getCount(), offer.getResult().getMaxStackSize())) : offer.getResult();
                 booked.add(new Ledger.Booked(before.price(offer), offer.getCostB(), goods, bundles));
                 gained += offer.getXp() * bundles;
             }
             if (merchant instanceof Villager) same(merchant.getVillagerXp() - before.experience.get(merchant), gained, what + ": experience of the villager");
+        }
+        if (settled > 0) for (Merchant merchant : merchants) if (settledWith == merchant) day.pay(what, settledBy, merchant, settled);
+        if (DayLedger.hasFunds()) for (Bot bot : bots) if (bot.online() && bot.player().containerMenu instanceof net.minecraft.world.inventory.MerchantMenu menu && menu.trader instanceof Entity && merchants.contains(menu.trader)) {
+            same(com.drehverschluss.tradescope.limit.MerchantFunds.of(bot.player(), menu.trader).money(), com.drehverschluss.tradescope.trade.Fraction.of(day.left(bot.player().getUUID(), menu.trader)), what + ": the money that is left");
         }
         String wrong = Ledger.compare(before.ledger, count(false), booked, named);
         // Another mod may have put items into a box: then the sum with all content is the same.
@@ -302,14 +379,19 @@ final class Scene implements AutoCloseable {
         for (TradeLine line : request.lines()) for (SlotUse use : line.slots()) named.add(use.item().copyWithCount(1), use.count());
         for (Ledger.Booked one : matched(list, request)) named.add(one.result(), one.bundles()); // they are booked one by one
         List<Ledger.Booked> found = found(bot, request), matched = matched(list, request);
+        Payout payout = payout(bot, list, request);
+        Merchant with = bot.player().containerMenu instanceof net.minecraft.world.inventory.MerchantMenu menu ? menu.trader : null;
+        int learned = with == null ? 0 : with.getVillagerXp(), experience = payout == null ? 0 : experience(bot);
         TradeReason[] reason = new TradeReason[1];
         Before before = before();
         step(what, null, () -> {
             reason[0] = bot.answer(request);
             if (reason[0].ok()) foreign.addAll(found);
             if (reason[0].ok()) foreign.addAll(matched);
+            if (reason[0].ok()) settle(what, list, request, with, bot, payout);
             return reason[0];
         });
+        if (payout != null && (with.getVillagerXp() > learned || experience(bot) > experience)) check(reason[0].ok() && (payout.paid > 0 || payout.goods), what + ": experience for nothing");
         if (reason[0].ok()) for (TradeLine line : request.lines()) {
             MerchantOffer offer = list.get(line.offer());
             if (Deals.matching(offer) < 0) continue;
@@ -324,6 +406,7 @@ final class Scene implements AutoCloseable {
         if (reason[0].ok()) for (TradeLine line : request.lines()) expected.merge(list.get(line.offer()), line.pieces() / Deals.bundle(list.get(line.offer())), Integer::sum);
         List<Ledger.Booked> booked = new ArrayList<>(reason[0].ok() ? found : List.of());
         if (reason[0].ok()) booked.addAll(matched);
+        if (reason[0].ok() && payout != null && payout.paid < payout.full) booked.add(new Ledger.Booked(ItemStack.EMPTY, ItemStack.EMPTY, payout.none(), (int) (payout.paid - payout.full)));
         for (Merchant merchant : merchants) for (MerchantOffer offer : merchant.getOffers()) {
             int bundles = before.bundles(offer);
             if (bundles != 0) booked.add(new Ledger.Booked(before.price(offer), offer.getCostB(), offer.getResult(), bundles));
@@ -344,9 +427,14 @@ final class Scene implements AutoCloseable {
         var session = com.drehverschluss.tradescope.server.MerchantSession.of(bot.player(), menu);
         int before = session.revision();
         List<Ledger.Booked> found = found(bot, request);
-        found.addAll(matched(List.copyOf(menu.trader.getOffers()), request));
+        List<MerchantOffer> offers = List.copyOf(menu.trader.getOffers());
+        found.addAll(matched(offers, request));
+        Payout payout = payout(bot, offers, request);
         bot.send(request);
-        if (session.revision() > before) foreign.addAll(found);
+        if (session.revision() > before) {
+            foreign.addAll(found);
+            settle("sent again", offers, request, menu.trader, bot, payout);
+        }
     }
 
     void trade(String what, Bot bot, TradeReason expected, TradeLine... lines) {

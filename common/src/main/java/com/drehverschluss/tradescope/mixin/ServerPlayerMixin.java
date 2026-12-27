@@ -1,8 +1,10 @@
 package com.drehverschluss.tradescope.mixin;
 
 import com.drehverschluss.tradescope.limit.Bought;
+import com.drehverschluss.tradescope.limit.Funds;
 import com.drehverschluss.tradescope.limit.Limit;
 import com.drehverschluss.tradescope.limit.Limits;
+import com.drehverschluss.tradescope.limit.MerchantFunds;
 import com.drehverschluss.tradescope.network.TradeNetwork;
 import com.drehverschluss.tradescope.stall.Handed;
 import com.drehverschluss.tradescope.stall.StallMenu;
@@ -14,7 +16,9 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.trading.Merchant;
 import net.minecraft.world.item.trading.MerchantOffers;
 import org.spongepowered.asm.mixin.Mixin;
@@ -49,6 +53,16 @@ abstract class ServerPlayerMixin implements Handed, Bought.Holder {
         tradescope$bought.take(((Bought.Holder) old).tradescope$bought());
     }
 
+    /** Money another mod gives for a trade that is just being booked, see {@link MerchantFunds#withExtra}. */
+    @WrapMethod(method = "drop(Lnet/minecraft/world/item/ItemStack;ZZ)Lnet/minecraft/world/entity/item/ItemEntity;")
+    private ItemEntity tradescope$dropFromFunds(ItemStack stack, boolean around, boolean trace, Operation<ItemEntity> drop) {
+        int payable = MerchantFunds.payable((ServerPlayer) (Object) this, stack);
+        if (payable < 0) return drop.call(stack, around, trace);
+        ItemEntity dropped = payable == 0 ? null : drop.call(stack.copyWithCount(payable), around, trace);
+        if (dropped != null) MerchantFunds.added(stack, payable);
+        return dropped;
+    }
+
     @Override
     public Bought tradescope$bought() {
         return tradescope$bought;
@@ -64,14 +78,15 @@ abstract class ServerPlayerMixin implements Handed, Bought.Holder {
         tradescope$handed = mark;
     }
 
-    /** The vanilla window gets locked offers as used up ones, and those the player has had enough of. A client with Tradescope gets the real ones and the reasons right behind. */
+    /** The vanilla window gets locked offers as used up ones, and those the player has had enough of or the merchant cannot pay for. A client with Tradescope gets the real ones and the reasons right behind. */
     @WrapMethod(method = "sendMerchantOffers")
     private void tradescope$showLocks(int containerId, MerchantOffers offers, int level, int xp, boolean showProgress, boolean canRestock, Operation<Void> send) {
         ServerPlayer self = (ServerPlayer) (Object) this;
         Merchant merchant = self.containerMenu instanceof MerchantMenu menu && !(menu instanceof StallMenu) && menu.containerId == containerId ? menu.trader : null;
         Map<Integer, Limit> limits = merchant == null ? Map.of() : Limits.of(self, merchant, offers);
         Map<Integer, OfferInfo> infos = merchant == null ? Map.of() : OfferLocks.infos(self, merchant, offers, limits);
-        send.call(containerId, OfferInfo.forVanilla(Limits.shown(offers, limits), infos, merchant == null ? null : Limits.refill(self.server, merchant)), level, xp, showProgress, canRestock);
+        Funds funds = merchant == null ? null : MerchantFunds.of(self, merchant);
+        send.call(containerId, OfferInfo.forVanilla(Limits.shown(offers, limits), infos, merchant == null ? null : Limits.refill(self.server, merchant), funds), level, xp, showProgress, canRestock);
         if (merchant != null && Limits.isShown(merchant) || offers.stream().anyMatch(offer -> OfferMark.of(offer) != null)) TradeNetwork.sendUpdate(self); // also if the last lock is gone
     }
 }

@@ -214,17 +214,22 @@ final class FoundTests {
         same(value("weaponsmith", Items.MACE), "4", "the own entry comes before the one of a data pack");
         same(value("toolsmith", Items.WOODEN_HOE), "0.123", "a tag in a data pack");
         same(value("fletcher", Items.BOW), "-", "0 means never");
-        listed("iron_ingot", "0.25", "merchant buys");
-        listed("coal", "0.066", "merchant buys");
+        listed("iron_ingot", "0.25", "trader buys");
+        listed("coal", "0.066", "trader buys");
         listed("iron_sword", "0.425", "recipe");
         listed("diamond_sword", "1.625", "recipe");
         listed("iron_block", "1.8", "recipe");
         listed("chainmail_chestplate", generated("chainmail_chestplate").get("value").getAsString(), "estimated");
         check(generated("chainmail_chestplate").get("check").getAsBoolean(), "a guess has to be checked");
-        listed("bell", "18", "merchant sells");
+        listed("bell", "18", "trader sells");
         check(generated("bell").get("check").getAsBoolean(), "what merchants only sell has to be checked");
         check(generated("dirt") == null && generated("bedrock") == null, "no value out of nothing");
         same(value("weaponsmith", Items.IRON_SWORD), "0.425", "iron sword");
+        // A list from before the word was changed still says that nobody buys it.
+        write("generated.json", read("generated.json").replace("trader sells", "merchant sells"));
+        check(read("generated.json").contains("merchant sells"), "an old list");
+        Values.apply(scene.level.getServer(), false);
+        same(Mods.call(Mods.call(Values.class, "entry", Items.BELL), "source"), "trader sells", "in an old list");
     }
 
     private static void rarities(Scene scene) {

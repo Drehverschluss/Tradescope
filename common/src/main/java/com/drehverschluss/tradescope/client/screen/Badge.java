@@ -35,7 +35,7 @@ final class Badge {
     }
 
     static void draw(GuiGraphics graphics, Font font, Style style, int x, int y, Component word, StyleColor color, StyleColor text) {
-        ground(graphics, style, x, y, width(font, word), color);
+        if (style.color(color) >>> 24 != 0) ground(graphics, style, x, y, width(font, word), color);
         if (TinyFont.canWrite(word.getString())) TinyFont.draw(graphics, word.getString(), x + 2, y + 1, style.color(text));
         else graphics.drawString(font, word, x + 2, y, style.color(text), false);
     }

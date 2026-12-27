@@ -2,15 +2,19 @@ package com.drehverschluss.tradescope.client.editor;
 
 import com.drehverschluss.tradescope.trader.DraftReader;
 import com.drehverschluss.tradescope.trader.EditorFile;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
@@ -26,6 +30,8 @@ import org.apache.commons.lang3.StringUtils;
  */
 public final class Draft {
     private static final int LEVELS = 5;
+    private static final String FUNDS = "funds";
+    private static final int MAX_FUNDS = 1_000_000;
 
     HolderLookup.Provider registries;
     final EditorFile file;
@@ -34,6 +40,9 @@ public final class Draft {
     private final List<DraftPool> pools = new ArrayList<>();
     /** Names of the pools that were in the file, or would be, and are deleted. */
     private final Set<String> deleted = new HashSet<>();
+    /** The money of the trader for each player and day, as it stands in the file. Null if it says nothing. */
+    @Nullable
+    private JsonElement funds;
     /** Replaces the state it was made from if somebody else has changed the file and the player wants to go on anyway. */
     private String base;
 
@@ -44,6 +53,7 @@ public final class Draft {
         root = file.json().isEmpty() ? new JsonObject() : JsonParser.parseString(file.json()).getAsJsonObject();
         JsonObject normal = file.normal().isEmpty() ? new JsonObject() : JsonParser.parseString(file.normal()).getAsJsonObject();
         boolean isNew = file.json().isEmpty();
+        funds = root.get(FUNDS);
         if (isNew) {
             root.addProperty("trader", file.trader().toString());
             root.addProperty("mode", "replace");
@@ -113,11 +123,70 @@ public final class Draft {
     }
 
     public boolean isChanged() {
-        return !deleted.isEmpty() || pools.stream().anyMatch(DraftPool::isChanged);
+        return !deleted.isEmpty() || isFundsChanged() || pools.stream().anyMatch(DraftPool::isChanged);
     }
 
     public String base() {
         return base;
+    }
+
+    // ---------------------------------------------------------------- the money of the trader
+
+    /** Is there an end to its money at all? */
+    public boolean hasFunds() {
+        return !file.funds().isEmpty();
+    }
+
+    /** Professions have a number for each level, all others a single one, whatever pool is shown. */
+    private int fundsPlace(DraftPool pool) {
+        return hasLevels() ? Integer.parseInt(pool.name()) - 1 : 0;
+    }
+
+    /** What the file says, null where it says nothing. */
+    private Integer[] ownFunds(@Nullable JsonElement written) {
+        Integer[] own = new Integer[hasLevels() ? LEVELS : 1];
+        for (int i = 0; i < own.length; i++) {
+            JsonElement one = !(written instanceof JsonArray list) ? written : hasLevels() && i < list.size() ? list.get(i) : null;
+            if (one instanceof JsonPrimitive number && number.isNumber() && number.getAsDouble() == Math.rint(number.getAsDouble()) && number.getAsDouble() >= 0 && number.getAsDouble() <= MAX_FUNDS) own[i] = number.getAsInt();
+        }
+        return own;
+    }
+
+    /** Emeralds for each player and day. Only with {@link #hasFunds}. */
+    public int funds(DraftPool pool) {
+        Integer own = ownFunds(funds)[fundsPlace(pool)];
+        return own != null ? own : file.funds().get(fundsPlace(pool));
+    }
+
+    public boolean isUsualFunds(DraftPool pool) {
+        return ownFunds(funds)[fundsPlace(pool)] == null;
+    }
+
+    /** Null for the usual number. */
+    public void setFunds(DraftPool pool, @Nullable Integer emeralds) {
+        Integer[] own = ownFunds(funds);
+        own[fundsPlace(pool)] = emeralds == null ? null : Math.clamp(emeralds, 0, MAX_FUNDS);
+        List<Integer> all = Arrays.asList(own);
+        if (all.equals(Arrays.asList(ownFunds(root.get(FUNDS))))) funds = root.get(FUNDS); // exactly as it was
+        else if (all.stream().allMatch(Objects::isNull)) funds = null;
+        else if (all.stream().distinct().count() == 1) funds = new JsonPrimitive(own[0]);
+        else {
+            JsonArray list = new JsonArray();
+            for (int i = 0, end = own.length; i < end; i++) {
+                if (all.subList(i, end).stream().allMatch(Objects::isNull)) break;
+                list.add(own[i]);
+            }
+            funds = list;
+        }
+    }
+
+    private boolean isFundsChanged() {
+        return !Objects.equals(funds, root.get(FUNDS));
+    }
+
+    /** Is something on the page of this pool not saved yet? */
+    public boolean isChanged(DraftPool pool) {
+        return pool.isChanged() || isFundsChanged() && !Objects.equals(ownFunds(funds)[fundsPlace(pool)], ownFunds(root.get(FUNDS))[fundsPlace(pool)]);
     }
 
     /** From now on the draft replaces that state of the file. */
@@ -153,8 +222,9 @@ public final class Draft {
     /** The whole file with the changes. Only levels that are changed or stand in it already are written, the others stay normal. */
     public JsonObject write() {
         List<DraftPool> used = pools.stream().filter(pool -> !hasLevels() || pool.isInFile() || pool.isChanged()).toList();
-        if (used.stream().allMatch(DraftPool::isEmpty)) used = pools; // or nothing at all would be left in the file, and it would not count
-        JsonObject out = root.deepCopy();
+        if (funds != null && deleted.isEmpty() && pools.stream().noneMatch(pool -> pool.isInFile() || pool.isChanged())) used = List.of(); // only about the funds, all offers stay normal
+        else if (used.stream().allMatch(DraftPool::isEmpty)) used = pools; // or nothing at all would be left in the file, and it would not count
+        JsonObject out = withFunds();
         if (deleted.contains("")) DraftPool.clear(out); // it stands right in the file
         Map<DraftEntry, JsonElement> written = new IdentityHashMap<>();
         Map<String, JsonObject> named = new LinkedHashMap<>();
@@ -175,6 +245,19 @@ public final class Draft {
             out.add(key, all);
         }
         nameEntries(out, written);
+        return out;
+    }
+
+    /** A copy of the file. The funds stand in front of everything long. */
+    private JsonObject withFunds() {
+        JsonObject out = new JsonObject();
+        for (Map.Entry<String, JsonElement> one : root.entrySet()) {
+            boolean head = one.getKey().equals("trader") || one.getKey().equals("mode");
+            if (!head && !out.has(FUNDS) && !root.has(FUNDS) && funds != null) out.add(FUNDS, funds.deepCopy());
+            if (!one.getKey().equals(FUNDS)) out.add(one.getKey(), one.getValue().deepCopy());
+            else if (funds != null) out.add(FUNDS, funds.deepCopy());
+        }
+        if (funds != null && !out.has(FUNDS)) out.add(FUNDS, funds.deepCopy());
         return out;
     }
 

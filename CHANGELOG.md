@@ -10,31 +10,39 @@ NeoForge 1.21.1 · client & server
 
 **The trade window**
 
-- A new window for every merchant: buy, sell and swap items, and settle everything in one single trade. What you sell lowers the price, and if it is worth more than what you buy, you get the difference.
+- A new window for every trader: buy, sell and swap items, and settle everything in one single trade. What you sell lowers the price, and if it is worth more than what you buy, you get the difference.
 - Every offer is one row with its price, the old price if it changed, the remaining stock and your discount or surcharge.
-- Merchants can want everything with certain properties, for example any weapon with sharpness 3 or better. Point at such an offer to see what is asked for and which of your items fit. They only go on the table when you click them.
-- Search the goods by name, see in the "Wants" section what the merchant takes, or point at an item in your inventory to see which offers take it.
+- Traders can want everything with certain properties, for example any weapon with sharpness 3 or better. Point at such an offer to see what is asked for and which of your items fit. They only go on the table when you click them.
+- Search the goods by name, see in the "Wants" section what the trader takes, or point at an item in your inventory to see which offers take it.
 - When something is not possible, the window tells you why.
 - Your items stay in your inventory until you confirm the trade. The server checks and settles every trade, all or nothing.
 - Nothing is taken from your hotbar by itself, only money and what you click there.
-- Roll new offers for a villager nobody has traded with yet. Only this one villager changes, all others keep their offers. Servers can turn this off or exclude merchants.
-- If somebody else is trading with a merchant, a click tells you who it is, and the other player sees that you are waiting.
+- Roll new offers for a villager nobody has traded with yet. Only this one villager changes, all others keep their offers. Servers can turn this off or exclude traders.
+- If somebody else is trading with a trader, a click tells you who it is, and the other player sees that you are waiting.
 - Three styles: Vanilla, Hudscope and Ashen. Choose one in the settings with a preview, or go back to the window of the game. Every style looks the same, whatever resource packs you use, only items, tooltips and the font come from them. Resource packs can add their own styles.
 
 **Selling what you find** (off by default)
 
 - Weaponsmiths, armorers, toolsmiths, fletchers and clerics buy the gear you find: weapons, armor, tools, bows, jewelry and relics. What they pay depends on the material, the rarity and the durability.
-- A row "Found items" in the trade window shows what each item in your inventory is worth. Only the merchant tells you, so you will not see it anywhere else.
+- A row "Found items" in the trade window shows what each item in your inventory is worth. Only the trader tells you, so you will not see it anywhere else.
 - Pay for goods with what you have found, the rest comes in emeralds.
 - Nothing is sold by mistake: found items only go on the table when you click them, the window warns you if there is still a gem in one, and legendary, mythical and unique items, parts of a set and whatever a pack adds to a tag need a second click.
 
 **A limit for each day** (off by default)
 
-- Every player has an own amount of everything for each day, so nobody can buy it away from you. All merchants with the same profession in a village count together: ten farmers do not bring ten times as much.
+- Every player has an own amount of everything for each day, so nobody can buy it away from you. All traders with the same profession in a village count together: ten farmers do not bring ten times as much.
 - Each offer shows how much is left for you today. When you have had enough, the row says so, and the hint tells you when there is more and why the next farmer has nothing left either.
 - Everything is new at sunrise, however long a day is in your world. Sleep through the night as usual, only skipping day after day brings nothing.
 - Wandering traders and goblins have one amount for you for as long as they stay.
 - Prices never go up because somebody has bought a lot, and all discounts together end at 50 percent.
+
+**Funds of the traders** (off by default)
+
+- Traders only have so much money for you each day: 16 emeralds at a novice, up to 64 at a master. It stands small below your own money, for example "Funds 60/64". All traders with the same profession in a village share it, and everybody has an own amount.
+- Only money that is really paid out counts. When a trader has none left, your things still pay for goods.
+- If the money is not quite enough, you can sell anyway: the window tells you what you get and what it is worth, and asks before you agree. It never lets you give something away that brings you nothing.
+- Shift-click only puts as much on the table as the trader can pay for.
+- In up to three villages a day traders of the same profession pay you money. The window tells you before the last one, and in the next village it tells you why.
 
 **Trading with other players**
 
@@ -82,27 +90,29 @@ NeoForge 1.21.1 · client & server
 
 **For modpacks and servers**
 
-- Let merchants buy found items with one setting: `preset = "rpg"` or `buyFoundItems` in the server settings. Tradescope works out the values itself from merchants, recipes and stats, so nobody can buy something and sell it for more. Change every value, surcharge and buyer with a small file, and choose which items need a second click. See [docs/values.md](docs/values.md).
+- Let traders buy found items with one setting: `preset = "rpg"` or `buyFoundItems` in the server settings. Tradescope works out the values itself from traders, recipes and stats, so nobody can buy something and sell it for more. Change every value, surcharge and buyer with a small file, and choose which items need a second click. See [docs/values.md](docs/values.md).
 - Give every player an own amount for each day with the same setting or with `dailyLimit`. Change how much it is, how large a village is, when a new day begins and where discounts end in the server settings, or set the amount of a single offer with `per_day` in a trader file or "Daily" in the editor. The limit also counts in the window of the game.
-- `/tradescope limits show` and `/tradescope limits reset` tell you what a player has traded today and give it back. `/tradescope village` shows the village you are in and its merchants.
-- `/tradescope values show` tells you what the item in your hand is worth and why. `/tradescope check` finds goods in your pack that cost less at one merchant than another one pays.
-- Edit merchants in the game: in creative mode a pencil in the trade window opens the editor. It shows the whole list a kind of merchant draws its offers from, not only what this one has right now. Change goods, prices, stock and chances, press Save, and it counts for this kind of merchant in all your worlds, for example for all farmers. Merchants that are there already keep the goods they have, until you roll new offers for this one or, as an operator, for all merchants of its kind. Only levels that have changed are rolled again, and it reaches merchants in places nobody has loaded too. A changed price, count or stock reaches them too, but only in offers they have rolled from your saved list. The last 10 versions are kept as a backup, and servers can allow the editor only for operators.
-- Let merchants buy everything with certain properties instead of one exact item: put an example into the editor, choose what it stands for (this item, swords, weapons, everything) and tick what matters, like durability, enchantments, attack damage or armor. Your inventory shows at once what fits. Lists only show enchantments and affixes these items can have, and they tell you which ones can never be on one item together. Choose the picture of the offer too: the items that fit one after the other, a fixed one, or one veiled in violet. Keep conditions as a template and use them again at the next merchant.
+- Decide how much money traders have for each player and day, with the same setting or with `funds`: by level, for traders without levels, and in how many villages they pay. `funds` in a trader file or "Funds" in the editor sets it for one kind of trader, and 0 means it never pays money. Emeralds that other mods add to a sale come out of the funds as well.
+- `/tradescope limits show` and `/tradescope limits reset` tell you what a player has traded today and how much money the traders have paid, and give it back. `/tradescope village` shows the village you are in and its traders.
+- `/tradescope values show` tells you what the item in your hand is worth and why. `/tradescope check` finds goods in your pack that cost less at one trader than another one pays.
+- Edit traders in the game: in creative mode a pencil in the trade window opens the editor. It shows the whole list a kind of trader draws its offers from, not only what this one has right now. Change goods, prices, stock and chances, press Save, and it counts for this kind of trader in all your worlds, for example for all farmers. Traders that are there already keep the goods they have, until you roll new offers for this one or, as an operator, for all traders of its kind. Only levels that have changed are rolled again, and it reaches traders in places nobody has loaded too. A changed price, count or stock reaches them too, but only in offers they have rolled from your saved list. The last 10 versions are kept as a backup, and servers can allow the editor only for operators.
+- Let traders buy everything with certain properties instead of one exact item: put an example into the editor, choose what it stands for (this item, swords, weapons, everything) and tick what matters, like durability, enchantments, attack damage or armor. Your inventory shows at once what fits. Lists only show enchantments and affixes these items can have, and they tell you which ones can never be on one item together. Choose the picture of the offer too: the items that fit one after the other, a fixed one, or one veiled in violet. Keep conditions as a template and use them again at the next trader.
 - The editor also finds what other mods write on an item: whatever you can see in the tooltip is there to choose, with names and lists from the language file where they are clear. A small pencil gives such a value your own name for everybody. Packs and mods can add more properties with a small file. `/tradescope lists scan` writes the lists the editor offers, so you can hide what nobody should choose. Players at their stalls cannot use it either: whatever asks for it stops until you allow it again, and nothing in it is lost. See [docs/properties.md](docs/properties.md).
-- Merchants without levels, like the wandering trader and the goblins of Goblin Traders, draw their offers from pools. Add your own pools with a click, each with its own name, goods and chance.
-- Trader files: one small JSON file for each trader, in `config/tradescope/traders` or in a data pack, with random goods, item tags, goods only for villagers of some biomes and goods that need an advancement. Without files every merchant keeps the normal offers. See [docs/trader-files.md](docs/trader-files.md).
-- `/tradescope export` writes ready-made files with everything a kind of merchant can offer now, as a start for your own.
+- Traders without levels, like the wandering trader and the goblins of Goblin Traders, draw their offers from pools. Add your own pools with a click, each with its own name, goods and chance.
+- Trader files: one small JSON file for each trader, in `config/tradescope/traders` or in a data pack, with random goods, item tags, goods only for villagers of some biomes and goods that need an advancement. Without files every trader keeps the normal offers. See [docs/trader-files.md](docs/trader-files.md).
+- `/tradescope export` writes ready-made files with everything a kind of trader can offer now, as a start for your own.
 - `/tradescope stalls release all` counts the villagers at market stalls. With `confirm` behind it, it lets them out, also in places nobody has loaded, and shows which stalls still have something in them. Use it before you remove Tradescope: villagers, goods and earnings that are still in a stall are gone together with the mod.
 
 **Mod compatibility** (all optional)
 
-- Apotheosis and RarityCore: rarities make found items worth more, and rare gear without a recipe has a value too. Merchants can ask for a rarity, affixes, sockets and gems.
-- Dungeon Difficulty: merchants can ask for a power level.
-- FTB Filter System: put a Smart Filter into the merchant editor, and the merchant buys whatever it lets through.
+- Apotheosis and RarityCore: rarities make found items worth more, and rare gear without a recipe has a value too. Traders can ask for a rarity, affixes, sockets and gems.
+- Dungeon Difficulty: traders can ask for a power level.
+- FTB Filter System: put a Smart Filter into the trader editor, and the trader buys whatever it lets through.
 - Statscope: the value of a found item stands in the footer of its tooltip.
-- JEI, REI and EMI: the keys for recipes and uses work in the trade window. Drag items from the list into the merchant editor and into your own stall.
-- More Villagers and Goblin Traders: the trade window, trader files and the editor work with their merchants.
+- JEI, REI and EMI: the keys for recipes and uses work in the trade window. Drag items from the list into the trader editor and into your own stall.
+- More Villagers and Goblin Traders: the trade window, trader files and the editor work with their traders.
 - Villager API: offers changed by its packs stay as they are, and the editor and exported files take them over. If something cannot be taken over, the editor tells you before you save.
+- Reliquified Artifacts: the Villager Hat still multiplies the goods you buy. With funds, the emeralds it adds to a sale end where the money of the trader ends.
 - Easy Villagers: right-click an empty stall with a villager you have picked up, and it moves in.
 - FTB Chunks: stalls can only be placed on your own claim or on a marketplace, and everybody can buy at them there. Servers can change where stalls can be placed.
 - FTB Teams: your stall gains no experience when members of your own party trade there. Servers can change that.

@@ -157,7 +157,7 @@ public final class RollOrders extends SavedData {
             if (outcome == LevelRolls.Outcome.UNCLEAR) unclear++;
         }
         for (ServerPlayer one : customers) if (fresh.contains(((MerchantMenu) one.containerMenu).trader)) Reroll.shown(one, (MerchantMenu) one.containerMenu);
-        Constants.LOG.info("{} has ordered new offers for all merchants of the kind {}, {}: {} have them already, {} keep theirs because it is not clear which ones are meant, all others get them as soon as they are loaded",
+        Constants.LOG.info("{} has ordered new offers for all traders of the kind {}, {}: {} have them already, {} keep theirs because it is not clear which ones are meant, all others get them as soon as they are loaded",
             player.getGameProfile().getName(), trader, pools.isEmpty() ? "whatever is not in the file any more" : (Traders.isProfession(trader) ? "levels " : "groups ") + String.join(", ", pools), rolled, unclear);
         return new Done(pools, rolled, unclear);
     }

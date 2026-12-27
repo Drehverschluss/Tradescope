@@ -94,6 +94,7 @@ public final class TestList {
         WantedTests.register();
         RollTests.register();
         LimitTests.register();
+        FundsTests.register();
         TemplateTests.register();
         StallStaffTests.register();
         CopyTests.register();

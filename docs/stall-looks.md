@@ -7,7 +7,7 @@ There are two ways:
 - **[Different colors](#different-colors-in-5-minutes):** the market stall made of other blocks. This takes 5 minutes.
 - **[Your own model](#your-own-model):** a stall you build in Blockbench.
 
-A look only changes the picture. It is for the stalls of players, not for stalls with a merchant. For those see [Stalls for professions](#stalls-for-professions).
+A look only changes the picture. It is for the stalls of players, not for stalls with a trader. For those see [Stalls for professions](#stalls-for-professions).
 
 ## Different colors in 5 minutes
 
@@ -159,7 +159,7 @@ A villager profession of a mod can get its own stall. Take the id of the profess
 /tradescope look import baker my_mod:baker
 ```
 
-All steps stay the same. Every merchant with this profession then has this stall. It needs no name, no hint and nothing to unlock, so there is no file for that.
+All steps stay the same. Every trader with this profession then has this stall. It needs no name, no hint and nothing to unlock, so there is no file for that.
 
 Only different colors work too. Copy [market.json](../common/src/main/resources/data/tradescope/tradescope/stall_form/market.json) to `data/my_mod/tradescope/stall_form/baker.json` and write the colors to `assets/my_mod/tradescope/stall_looks/baker.json`. Then open the world again.
 
