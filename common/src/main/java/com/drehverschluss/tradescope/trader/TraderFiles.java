@@ -24,6 +24,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.trading.Merchant;
+import net.minecraft.world.item.trading.MerchantOffer;
 
 /**
  * The trader files in use. They are in {@code config/tradescope/traders} and in data packs
@@ -214,6 +215,14 @@ public final class TraderFiles {
         ResourceLocation trader = Traders.idOf(merchant);
         Active found = trader == null ? null : active.get(trader);
         return found == null ? null : found.entries().get(mark.entry());
+    }
+
+    /** How many trades a day the file sets for this offer, null if it says nothing. */
+    @Nullable
+    public static Integer perDay(Merchant merchant, MerchantOffer offer) {
+        OfferMark mark = active.isEmpty() ? null : OfferMark.of(offer);
+        TraderEntry entry = mark == null ? null : entry(merchant, mark);
+        return entry == null ? null : entry.perDay();
     }
 
     /** Is an entry missing for another reason than that somebody has taken it out? Its file has a mistake, or is gone as a whole. */

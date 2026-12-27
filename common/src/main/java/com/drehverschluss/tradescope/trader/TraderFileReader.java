@@ -56,7 +56,7 @@ public final class TraderFileReader {
     private static final Set<String> FILE_KEYS = Set.of("trader", "mode", "levels", "groups"),
         POOL_KEYS = Set.of("name", "group_chance", "pick", "pick_sells", "pick_buys", "sells", "buys"),
         LEVEL_KEYS = Set.of("name", "group_chance", "pick", "pick_sells", "pick_buys", "sells", "buys", "groups", "max_offers"),
-        ENTRY_KEYS = Set.of("id", "item", "tag", "original", "match", "with", "count", "components", "price", "extra", "limit", "xp", "price_multiplier", "chance", "types", "except_types", "name", "tooltip", "requires", "requires_text", "icon"),
+        ENTRY_KEYS = Set.of("id", "item", "tag", "original", "match", "with", "count", "components", "price", "extra", "limit", "per_day", "xp", "price_multiplier", "chance", "types", "except_types", "name", "tooltip", "requires", "requires_text", "icon"),
         COST_KEYS = Set.of("item", "count", "components");
     static final Map<String, Integer> CHANCES = Map.of("rare", 1, "normal", 4, "often", 12);
     /** Instead of a word. */
@@ -334,7 +334,7 @@ public final class TraderFileReader {
                 String base = id;
                 for (int n = 2; !ids.add(id); n++) id = base + "#" + n;
             }
-            entries.add(new TraderEntry(id, entry.buys(), entry.goods(), entry.count(), entry.price(), entry.extra(), entry.limit(), entry.xp(), entry.priceMultiplier(), entry.weight(), entry.kinds(),
+            entries.add(new TraderEntry(id, entry.buys(), entry.goods(), entry.count(), entry.price(), entry.extra(), entry.limit(), entry.xp(), entry.priceMultiplier(), entry.perDay(), entry.weight(), entry.kinds(),
                 entry.name(), entry.tooltip(), entry.requires(), entry.requiresText(), entry.icon(), entry.raw()));
         }
         return entries;
@@ -416,6 +416,7 @@ public final class TraderFileReader {
             json.has("limit") ? (Integer) whole(json, "limit", 1, MAX_NUMBER) : original ? null : (Integer) Defaults.limit(buys),
             json.has("xp") ? (Integer) whole(json, "xp", 0, MAX_NUMBER) : original ? null : (Integer) defaults.xp(buys),
             json.has("price_multiplier") ? (Float) decimal(json, "price_multiplier") : original ? null : (Float) defaults.priceMultiplier(),
+            json.has("per_day") ? (Integer) whole(json, "per_day", 1, MAX_NUMBER) : null,
             weight, new VillagerKinds(types(json, "types", place), types(json, "except_types", place)), name, List.copyOf(lines), requires, requiresText, matching && json.has("icon") ? icon(json.get("icon")) : TraderEntry.Icon.USUAL, json);
         return new Draft(entry, place, id != null, "" + sorted(json.get("count")) + sorted(json.get("price")) + sorted(json.get("extra")));
     }

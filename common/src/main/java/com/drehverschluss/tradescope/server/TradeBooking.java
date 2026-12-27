@@ -1,6 +1,8 @@
 package com.drehverschluss.tradescope.server;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.limit.LimitedOffer;
+import com.drehverschluss.tradescope.limit.Limits;
 import com.drehverschluss.tradescope.trade.TradePlan.Booking;
 import com.drehverschluss.tradescope.trade.WantedOffer;
 import java.util.List;
@@ -21,21 +23,32 @@ import net.minecraft.world.item.trading.MerchantOffers;
 final class TradeBooking {
     private TradeBooking() {}
 
+    /** The offer the merchant has, not the look at it a plan was made with. */
+    static MerchantOffer source(Booking booking) {
+        return booking.offer() instanceof WantedOffer wanted ? wanted.source() : booking.offer() instanceof LimitedOffer limited ? limited.source() : booking.offer();
+    }
+
+    /** Whatever limits these trades has counted them already. */
     static void book(ServerPlayer player, Merchant trader, List<Booking> bookings) {
+        Limits.booking(() -> bookAll(player, trader, bookings));
+    }
+
+    private static void bookAll(ServerPlayer player, Merchant trader, List<Booking> bookings) {
         int failed = 0;
         Throwable first = null;
         for (Booking booking : bookings) {
-            MerchantOffer offer = booking.offer() instanceof WantedOffer wanted ? wanted.source() : booking.offer();
+            MerchantOffer offer = source(booking);
             for (int i = 0; i < booking.bundles(); i++) {
                 int uses = offer.getUses();
                 try {
-                    if (offer == booking.offer()) bookBundle(player, trader, booking);
+                    if (!(booking.offer() instanceof WantedOffer)) bookBundle(player, trader, booking, offer);
                     else bookWithoutSlot(player, trader, offer);
                 } catch (Exception | LinkageError e) {
                     // A listener of another mod failed. The player has paid and has the goods, so the trade stands.
                     if (offer.getUses() == uses) offer.increaseUses();
                     if (failed++ == 0) first = e;
                 }
+                Limits.booked(trader, offer);
             }
         }
         if (failed > 0) {
@@ -45,8 +58,7 @@ final class TradeBooking {
         }
     }
 
-    private static void bookBundle(ServerPlayer player, Merchant trader, Booking booking) {
-        MerchantOffer offer = booking.offer();
+    private static void bookBundle(ServerPlayer player, Merchant trader, Booking booking, MerchantOffer offer) {
         PaymentContainer container = new PaymentContainer(trader);
         MerchantResultSlot slot = new MerchantResultSlot(player, trader, container, 2, 0, 0);
         int index = indexOf(trader.getOffers(), offer); // the bundle before may have sorted the list or added offers

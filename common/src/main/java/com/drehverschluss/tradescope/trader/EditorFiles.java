@@ -228,8 +228,12 @@ public final class EditorFiles {
         Message wrong = found.unreadable != null ? found.unreadable : found.rejected().isEmpty() ? null : found.rejected().getFirst().message();
         if (wrong == null && found.read != null && found.read.file == null && !found.read.report.details().isEmpty()) wrong = found.read.report.details().getFirst().message();
         return new Result(kind, Optional.ofNullable(message), Optional.of(new EditorFile(trader, found.source, found.dataPack, found.base, json, normal.toString(), samples(player, trader, keys),
-            Optional.ofNullable(wrong).map(Message::component), found.source.isEmpty() ? Optional.ofNullable(seen.warning).map(Message::component) : Optional.empty())), rollNeeded,
+            Optional.ofNullable(wrong).map(Message::component), found.source.isEmpty() ? Optional.ofNullable(seen.warning).map(Message::component) : Optional.empty(), daily(trader))), rollNeeded,
             (rollNeeded || others) && mayRollEverybody(player) ? Optional.of(RollOrders.changed(player.server, trader)) : Optional.empty());
+    }
+
+    private static Optional<EditorFile.Daily> daily(ResourceLocation trader) {
+        return Services.CONFIG.limitsTrades() ? Optional.of(new EditorFile.Daily(Services.CONFIG.buyPerDay(), Services.CONFIG.sellPerDay(), !Traders.isProfession(trader))) : Optional.empty();
     }
 
     /** What the trader offers without a file, as far as the file says nothing about it. */

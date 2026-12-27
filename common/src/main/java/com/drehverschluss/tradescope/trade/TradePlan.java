@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.trade;
 
 import com.drehverschluss.tradescope.inventory.InventoryDraft;
+import com.drehverschluss.tradescope.limit.Limit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -39,19 +40,20 @@ public record TradePlan(TradeReason reason, int culprit, Fraction bought, Fracti
     public record Found(SlotUse use, Fraction value) {}
 
     public static TradePlan create(Currency currency, MerchantOffers offers, Set<Integer> locked, List<ItemStack> inventory, List<TradeLine> lines) {
-        return create(currency, offers, locked, inventory, lines, List.of());
+        return create(currency, offers, locked, Map.of(), inventory, lines, List.of());
     }
 
     /**
      * @param offers    the offers of the merchant as they are now
      * @param locked    positions of offers this player cannot trade yet
+     * @param limits    how much this player can still trade, by position; offers about the same goods share it. Those without one only have their stock
      * @param inventory the 36 slots the player trades with
      * @param found     they are taken last. A refused one counts behind the lines as the culprit
      */
-    public static TradePlan create(Currency currency, MerchantOffers offers, Set<Integer> locked, List<ItemStack> inventory, List<TradeLine> lines, List<Found> found) {
+    public static TradePlan create(Currency currency, MerchantOffers offers, Set<Integer> locked, Map<Integer, Limit> limits, List<ItemStack> inventory, List<TradeLine> lines, List<Found> found) {
         InventoryDraft slots = new InventoryDraft(inventory, Inventory.getSelectionSize()); // the hotbar stays as it is as long as there is room elsewhere
         try {
-            return calculate(currency, offers, locked, slots, lines, found);
+            return calculate(currency, offers, locked, limits, slots, lines, found);
         } catch (ArithmeticException e) {
             return refused(TradeReason.AMOUNT_TOO_LARGE, -1, slots);
         }
@@ -61,7 +63,7 @@ public record TradePlan(TradeReason reason, int culprit, Fraction bought, Fracti
         return new TradePlan(reason, line, Fraction.ZERO, Fraction.ZERO, Fraction.ZERO, Fraction.ZERO, slots, List.of());
     }
 
-    private static TradePlan calculate(Currency currency, MerchantOffers offers, Set<Integer> locked, InventoryDraft slots, List<TradeLine> lines, List<Found> found) {
+    private static TradePlan calculate(Currency currency, MerchantOffers offers, Set<Integer> locked, Map<Integer, Limit> limits, InventoryDraft slots, List<TradeLine> lines, List<Found> found) {
         if (lines.isEmpty() && found.isEmpty()) return refused(TradeReason.NOTHING_ON_TABLE, -1, slots);
         // First what everything costs, so a preview has the amounts even if a line is refused below.
         Fraction bought = Fraction.ZERO, sold = Fraction.ZERO;
@@ -88,6 +90,11 @@ public record TradePlan(TradeReason reason, int culprit, Fraction bought, Fracti
 
         if (!found.isEmpty() && balance.signum() == 0 && sum.signum() > 0 && bought.signum() == 0) return new TradePlan(TradeReason.FOUND_TOO_LITTLE, -1, bought, sold, balance, Fraction.ZERO, slots, List.of());
 
+        Map<Integer, Long> together = new HashMap<>();
+        for (int i = 0; i < lines.size(); i++) {
+            Limit limit = limits.get(lines.get(i).offer());
+            if (limit != null) together.merge(limit.pool(), Math.multiplyExact((long) lines.get(i).pieces() / allTerms.get(i).bundle(), limit.bundle()), Math::addExact);
+        }
         List<Booking> bookings = new ArrayList<>();
         Map<Item, Long> promised = new HashMap<>();
         for (int i = 0; i < lines.size(); i++) {
@@ -95,7 +102,9 @@ public record TradePlan(TradeReason reason, int culprit, Fraction bought, Fracti
             OfferTerms terms = allTerms.get(i);
             int bundles = line.pieces() / terms.bundle();
             ItemStack[] paid = {ItemStack.EMPTY, ItemStack.EMPTY};
-            TradeReason reason = locked.contains(line.offer()) ? TradeReason.LOCKED : terms.stock() <= 0 ? TradeReason.SOLD_OUT : bundles > terms.stock() ? TradeReason.NOT_ENOUGH_STOCK
+            Limit limit = limits.get(line.offer());
+            boolean tooMuch = bundles > terms.stock() || limit != null && together.get(limit.pool()) > limit.pieces();
+            TradeReason reason = locked.contains(line.offer()) ? TradeReason.LOCKED : terms.stock() <= 0 ? TradeReason.SOLD_OUT : tooMuch ? TradeReason.NOT_ENOUGH_STOCK
                 : takeItems(currency, terms, bundles, slots, line.slots(), paid);
             if (!reason.ok()) return new TradePlan(reason, i, bought, sold, balance, Fraction.ZERO, slots, List.of());
 

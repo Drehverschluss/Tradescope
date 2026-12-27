@@ -90,9 +90,8 @@ final class ModTests {
         same(Ledger.of(bot.player()).count(Items.CAKE), 1L, "cakes");
     }
 
-    /** Discount, saved stock and bonus items from the hat of Reliquified Artifacts, all of them turned up. */
-    private static void villagerHat(Scene scene) {
-        Bot bot = scene.bot();
+    /** Rank 5, everything unlocked: half of the trades use no stock, and up to 3 results more. */
+    static ItemStack hat(Bot bot, double discount) {
         ItemStack hat = new ItemStack(Mods.item("artifacts:villager_hat"));
         Object data = Mods.call(hat.getItem(), "getRelicData", bot.player(), hat);
         Mods.call(Mods.call(data, "getLevelingData"), "setRank", 5);
@@ -101,9 +100,16 @@ final class ModTests {
         Mods.call(Mods.call(ability, "getResearchData"), "setLockOpen", true);
         Mods.call(Mods.call(ability, "getResearchData"), "setResearched", true);
         for (String part : new String[] {"preserve", "multicast"}) Mods.call(Mods.call(ability, "getRankModifierData", part), "setEnabled", true);
-        Mods.call(Mods.call(ability, "getStatData", "discount"), "setOverrideValue", 0.5);
+        Mods.call(Mods.call(ability, "getStatData", "discount"), "setOverrideValue", discount);
         Mods.call(Mods.call(ability, "getStatData", "preserve_chance"), "setOverrideValue", 0.5);
         Mods.call(Mods.call(ability, "getStatData", "multicast"), "setOverrideValue", 3.0);
+        return hat;
+    }
+
+    /** Discount, saved stock and bonus items from the hat of Reliquified Artifacts, all of them turned up. */
+    private static void villagerHat(Scene scene) {
+        Bot bot = scene.bot();
+        ItemStack hat = hat(bot, 0.5);
         Object curios = ((java.util.Optional<?>) Mods.call(Mods.type("top.theillusivec4.curios.api.CuriosApi"), "getCuriosInventory", bot.player())).orElseThrow();
         Mods.call(curios, "setEquippedCurio", "head", 0, hat);
         int saved = 0;

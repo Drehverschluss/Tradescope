@@ -71,6 +71,7 @@ final class EditorClientTests {
         parts.put("templates", () -> ConditionClientTests.templates(s));
         parts.put("everybody", () -> ConditionClientTests.everybody(s));
         parts.put("texts", () -> TextFitTests.script(s));
+        parts.put("per_day", () -> { LimitClientTests.editor(s); LimitClientTests.editorPictures(s); });
         for (String hand : List.of("empty", "full")) parts.put("clicks_" + hand, () -> everythingAnywhere(hand.equals("full")));
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
         parts.forEach((name, part) -> { if (only.stream().anyMatch(name::startsWith)) part.run(); });

@@ -1,10 +1,11 @@
 package com.drehverschluss.tradescope.server;
 
+import com.drehverschluss.tradescope.limit.Limits;
 import com.drehverschluss.tradescope.mixin.AbstractVillagerAccessor;
 import com.drehverschluss.tradescope.network.RerollRequest;
+import com.drehverschluss.tradescope.network.TradeNetwork;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.trade.TradeReason;
-import com.drehverschluss.tradescope.network.TradeNetwork;
 import com.drehverschluss.tradescope.trader.OfferLocks;
 import com.drehverschluss.tradescope.trader.Rerollable;
 import com.drehverschluss.tradescope.trader.RollOrders;
@@ -34,6 +35,7 @@ public final class Reroll {
         if (excluded.contains(BuiltInRegistries.VILLAGER_PROFESSION.getKey(profession).toString())
             || excluded.contains(BuiltInRegistries.ENTITY_TYPE.getKey(villager.getType()).toString())) return TradeReason.REROLL_EXCLUDED;
         if (villager.getVillagerXp() > 0) return TradeReason.REROLL_HAS_EXPERIENCE;
+        if (Limits.hasTraded(villager)) return TradeReason.REROLL_OFFER_USED; // with limits no offer is ever used up
         // With offers that give no experience a villager stays at 0 forever, so a used offer counts as well.
         return villager.getOffers().stream().anyMatch(offer -> offer.getUses() > 0) ? TradeReason.REROLL_OFFER_USED : TradeReason.OK;
     }

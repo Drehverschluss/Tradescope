@@ -58,6 +58,7 @@ final class ClientTests {
         parts.put("items", () -> { followsItems(); missingItems(); fullInventory(); hotbar(); });
         parts.put("found", () -> FoundClientTests.script(s));
         parts.put("wanted", () -> ConditionClientTests.merchant(s));
+        parts.put("limits", () -> LimitClientTests.script(s));
         parts.put("clicks", ClientTests::everyClick);
         parts.put("keys", ClientTests::everyKey);
         parts.put("styles", ClientTests::styles);
@@ -157,6 +158,12 @@ final class ClientTests {
 
     static void shot(String name) {
         s.pause(6);
+        // No heading is ever cut, in no window. Names of merchants, players, groups and properties can be.
+        s.act("headings", () -> {
+            if (!(MC.screen instanceof com.drehverschluss.tradescope.client.screen.ItemWindow<?> window)) return;
+            for (Object label : (List<?>) Mods.get(window, "shortened"))
+                if (Mods.call(label, "full") instanceof net.minecraft.network.chat.Component text && text.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents heading && heading.getKey().startsWith("tradescope.") && !heading.getKey().startsWith("tradescope.property.") && heading.getArgs().length == 0) s.check(name + ": \"" + text.getString() + "\" is cut", false);
+        });
         s.act("picture", () -> Screenshot.grab(MC.gameDirectory, name + ".png", MC.getMainRenderTarget(), message -> {}));
         s.pause(3);
     }

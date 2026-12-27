@@ -64,6 +64,7 @@ final class RandomTests {
                 new RandomTests(scene).run();
             } finally {
                 FoundTests.off();
+                LimitTests.off(scene);
                 TestList.usualPickup();
             }
         });
@@ -74,6 +75,7 @@ final class RandomTests {
                 tests.run();
             } finally {
                 FoundTests.off();
+                LimitTests.off(scene);
                 TestList.usualPickup();
                 StallTests.sweep(scene.level, tests.stall);
             }
@@ -150,6 +152,11 @@ final class RandomTests {
             log.clear();
             random = new Random(SEED + i);
             TestList.pickup(i);
+            // Two of four sequences with limits: every step is checked for them as well then.
+            // In half of those hardly anything is allowed, so the limit is reached all the time.
+            LimitTests.off(scene);
+            if ((i & 2) != 0) LimitTests.on(scene);
+            if ((i & 4) != 0) LimitTests.little();
             try {
                 prepare();
                 for (int n = 0; n < STEPS; n++) step();
@@ -248,6 +255,13 @@ final class RandomTests {
         }
         if (random.nextInt(60) == 0) {
             everybody(bot);
+            return;
+        }
+        if (DayLedger.isOn() && random.nextInt(25) == 0) {
+            TradeRequest request = request(bot);
+            log.add("a new day");
+            LimitTests.sunrise(scene);
+            scene.trade("trade right after sunrise", bot, request);
             return;
         }
         int choice = random.nextInt(1000);

@@ -57,6 +57,9 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
     private static final int BUTTONS = LEVELS_SHOWN + 1;
     private static final int FIELD_X = 110, FIELD_WIDTH = 94, VALUES_X = 113, ITEM_Y = 34, GOODS_X = 113, EXTRA_X = 159;
     private static final int[] VALUES_Y = {55, 68, 81};
+    /** The same places a little closer together: with limits an entry has one number more. */
+    private static final int[] MORE_VALUES_Y = {53, 63, 73, 83};
+    private static final int MORE_SIZE = 10, MORE_CHANCE_Y = 94, MORE_CHANCE_HEIGHT = 11;
     private static final int MINUS_X = 154, PLUS_X = 190, STEP_SIZE = 11, NUMBER_X = 165, NUMBER_WIDTH = 25, NUMBER_MIDDLE = 178;
     private static final int CHANCE_X = 152, CHANCE_Y = 93, CHANCE_WIDTH = 50, STATUS_Y = 107, MATCH_Y = 105, MATCH_HEIGHT = 10;
     private static final int WIDE_WIDTH = 88, MODE_Y = 34, RESTORE_Y = 97, NOTE_Y = 49, WHOLE_Y = 86;
@@ -112,7 +115,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
     @Nullable
     private Result missed;
 
-    private final StyledButton[] levels = new StyledButton[BUTTONS], minus = new StyledButton[VALUES_Y.length], plus = new StyledButton[VALUES_Y.length];
+    private final StyledButton[] levels = new StyledButton[BUTTONS], minus = new StyledButton[MORE_VALUES_Y.length], plus = new StyledButton[MORE_VALUES_Y.length];
     private StyledButton chance, match, together, restore, delete, save, back, edit, reroll;
     /** Open while a number is typed in. */
     @Nullable
@@ -212,10 +215,10 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
             int index = i;
             levels[i] = button(LEVELS_X + i * (LEVEL_SIZE + 1), LEVELS_Y + offsets.search(), LEVEL_SIZE, LEVEL_SIZE, Component.literal(""), null, 0, () -> level(index));
         }
-        for (int i = 0; i < VALUES_Y.length; i++) {
+        for (int i = 0; i < minus.length; i++) {
             int row = i;
-            minus[i] = button(MINUS_X, VALUES_Y[i], STEP_SIZE, STEP_SIZE, text("editor.less"), StyleSprite.ICON_MINUS, 5, () -> step(row, -1));
-            plus[i] = button(PLUS_X, VALUES_Y[i], STEP_SIZE, STEP_SIZE, text("editor.more"), StyleSprite.ICON_PLUS, 5, () -> step(row, 1));
+            minus[i] = button(MINUS_X, MORE_VALUES_Y[i], STEP_SIZE, STEP_SIZE, text("editor.less"), StyleSprite.ICON_MINUS, 5, () -> step(row, -1));
+            plus[i] = button(PLUS_X, MORE_VALUES_Y[i], STEP_SIZE, STEP_SIZE, text("editor.more"), StyleSprite.ICON_PLUS, 5, () -> step(row, 1));
         }
         chance = button(CHANCE_X, CHANCE_Y, CHANCE_WIDTH, LEVEL_SIZE, Component.literal(""), null, 0, () -> selected.nextChance());
         match = button(VALUES_X, MATCH_Y, WIDE_WIDTH, MATCH_HEIGHT, text("editor.match"), null, 0, this::openPage);
@@ -262,12 +265,18 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
             levels[i].active = !busy || !isPlus(i);
         }
         List<Value> values = values();
-        for (int i = 0; i < VALUES_Y.length; i++) {
+        for (int i = 0; i < minus.length; i++) {
+            for (StyledButton button : new StyledButton[] {minus[i], plus[i]}) {
+                if (i < values.size()) button.setY(top + valueY(i));
+                button.setHeight(valueSize());
+            }
             minus[i].visible = plus[i].visible = i < values.size() && page == null;
             minus[i].active = plus[i].active = i < values.size() && values.get(i).enabled() && !busy;
         }
         boolean readable = selected != null && selected.kind() != DraftEntry.Kind.BROKEN;
         chance.visible = readable && page == null;
+        chance.setY(top + chanceY());
+        chance.setHeight(hasPerDay() ? MORE_CHANCE_HEIGHT : LEVEL_SIZE);
         match.visible = readable && selected.canMatch() && page == null;
         match.active = !busy;
         delete.visible = save.visible = back.visible = page == null;
@@ -296,6 +305,28 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
 
     // ---------------------------------------------------------------- numbers
 
+    /** Does the present entry have a number for each day? */
+    private boolean hasPerDay() {
+        return selected != null && selected.perDay() != null;
+    }
+
+    private int valueY(int row) {
+        return hasPerDay() ? MORE_VALUES_Y[row] : VALUES_Y[row];
+    }
+
+    private int valueSize() {
+        return hasPerDay() ? MORE_SIZE : STEP_SIZE;
+    }
+
+    /** Where letters stand in such a row. */
+    private int textY(int row) {
+        return valueY(row) + (hasPerDay() ? 1 : 2);
+    }
+
+    private int chanceY() {
+        return hasPerDay() ? MORE_CHANCE_Y : CHANCE_Y;
+    }
+
     private List<Value> values() {
         if (selected == null) {
             List<Value> values = new ArrayList<>(pool.drawsTogether() ? List.of(pick(Side.BOTH, "editor.draws")) : List.of(pick(Side.SELLS, "editor.goods"), pick(Side.BUYS, "screen.wants")));
@@ -308,7 +339,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
         List<Component> steps = List.of(muted(text("editor.hint.steps")));
         List<Component> price = new ArrayList<>(List.of(text(entry.buys() ? "editor.hint.price_buys" : random ? "editor.hint.price_random" : "editor.hint.price")));
         price.addAll(steps);
-        return List.of(
+        List<Value> values = new ArrayList<>(List.of(
             new Value(text("editor.count"), random ? "-" : "" + entry.count(), item, false, by -> entry.setCount(entry.count() + by), typed -> number(typed, entry::setCount),
                 item ? steps : List.of(text(random ? "editor.hint.random" : "editor.hint.tag", entry.tag()))),
             new Value(text("editor.price"), entry.priceText(), true, entry.missing() != null, by -> price(() -> entry.stepPrice(by)), typed -> price(() -> {
@@ -318,7 +349,23 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
             new Value(text("editor.stock"), entry.limit() == 0 ? "..." : TradeScreen.number(entry.limit()), true, false, by -> entry.setLimit(entry.limit() + by), typed -> {
                 if (typed.isEmpty()) entry.resetLimit();
                 else number(typed, entry::setLimit);
-            }, List.of(text("editor.hint.stock"), steps.getFirst())));
+            }, List.of(text("editor.hint.stock"), steps.getFirst()))));
+        if (hasPerDay()) values.add(perDay(entry, steps.getFirst()));
+        return values;
+    }
+
+    /** In brackets as long as it follows from the stock. */
+    private Value perDay(DraftEntry entry, Component steps) {
+        boolean visitor = draft.file().daily().get().visitor(), usual = entry.isUsualPerDay();
+        String number = TradeScreen.number(entry.perDay()), shown = usual && font.width("(" + number + ")") <= NUMBER_WIDTH ? "(" + number + ")" : number;
+        List<Component> hint = new ArrayList<>(List.of(text(visitor ? "editor.hint.per_visit" : "editor.hint.per_day")));
+        if (usual) hint.add(text("editor.hint.per_day.automatic", entry.perDay()));
+        hint.add(muted(text("editor.hint.per_day.reset")));
+        hint.add(steps);
+        return new Value(text(visitor ? "editor.per_visit" : "editor.per_day"), shown, true, false, by -> entry.setPerDay(entry.perDay() + by), typed -> {
+            if (typed.isEmpty()) entry.setPerDay(0);
+            else number(typed, entry::setPerDay);
+        }, hint);
     }
 
     private Value pick(Side side, String name) {
@@ -395,7 +442,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
         Value value = values().get(row);
         if (!value.enabled()) return;
         numberRow = row;
-        number = addRenderableWidget(new SearchBox(font, left + NUMBER_X, top + VALUES_Y[row], NUMBER_WIDTH, STEP_SIZE, null));
+        number = addRenderableWidget(new SearchBox(font, left + NUMBER_X, top + valueY(row), NUMBER_WIDTH, valueSize(), null));
         number.style = this::style;
         number.setMaxLength(MAX_DIGITS);
         number.setFilter(typed -> typed.matches(selected == null ? "[\\d.,-]*" : "\\d*"));
@@ -871,7 +918,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
 
     private int valueAt(double x, double y) {
         if (page != null) return -1;
-        for (int i = 0; i < values().size(); i++) if (inside(x, y, VALUES_X, VALUES_Y[i], PLUS_X + STEP_SIZE - VALUES_X, STEP_SIZE)) return i;
+        for (int i = 0; i < values().size(); i++) if (inside(x, y, VALUES_X, valueY(i), PLUS_X + STEP_SIZE - VALUES_X, valueSize())) return i;
         return -1;
     }
 
@@ -1063,7 +1110,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
             List<ItemStack> extras = selected.extras();
             for (int i = 0; i < Math.max(selected.extraPlaces(), extras.size()); i++) slot(graphics, style, i < extras.size() ? extras.get(i) : ItemStack.EMPTY, EXTRA_X + i * 18, ITEM_Y, x, y);
         }
-        graphics.drawString(font, text("editor.chance"), VALUES_X, CHANCE_Y + 2, style.color(StyleColor.FIELD_TEXT));
+        graphics.drawString(font, text("editor.chance"), VALUES_X, chanceY() + 2, style.color(StyleColor.FIELD_TEXT));
         boolean swap = selected.price() != null && selected.price() == 0;
         if (selected.canMatch()) return; // the way to the conditions is there, and the row says what is missing
         if (selected.missing() != null) tiny(graphics, style, swap ? "editor.tiny.no_extra" : "editor.tiny.no_price", VALUES_X, STATUS_Y, StyleColor.FIELD_PROBLEM);
@@ -1109,7 +1156,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
 
     /** Below the last number. */
     private int moreY() {
-        return VALUES_Y[values().size() - 1] + STEP_SIZE + 4;
+        return valueY(values().size() - 1) + STEP_SIZE + 4;
     }
 
     /** Small capital letters. Their own dark ground makes them readable on every style. */
@@ -1128,11 +1175,11 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
         List<Value> values = values();
         for (int i = 0; i < values.size(); i++) {
             Value value = values.get(i);
-            graphics.drawString(font, fit(value.name(), VALUES_X, VALUES_Y[i] + 2, MINUS_X - VALUES_X - 2), VALUES_X, VALUES_Y[i] + 2, style.color(StyleColor.FIELD_TEXT));
+            graphics.drawString(font, fit(value.name(), VALUES_X, textY(i), MINUS_X - VALUES_X - 2), VALUES_X, textY(i), style.color(StyleColor.FIELD_TEXT));
             if (number != null && numberRow == i) continue;
             int color = style.color(value.problem() ? StyleColor.FIELD_PROBLEM : StyleColor.FIELD_TEXT);
-            if (font.width(value.shown()) <= NUMBER_WIDTH) graphics.drawString(font, value.shown(), NUMBER_MIDDLE - font.width(value.shown()) / 2, VALUES_Y[i] + 2, color);
-            else if (TinyFont.canWrite(value.shown())) TinyFont.draw(graphics, value.shown(), NUMBER_MIDDLE - TinyFont.width(value.shown()) / 2, VALUES_Y[i] + 3, color);
+            if (font.width(value.shown()) <= NUMBER_WIDTH) graphics.drawString(font, value.shown(), NUMBER_MIDDLE - font.width(value.shown()) / 2, textY(i), color);
+            else if (TinyFont.canWrite(value.shown())) TinyFont.draw(graphics, value.shown(), NUMBER_MIDDLE - TinyFont.width(value.shown()) / 2, textY(i) + 1, color);
         }
     }
 
@@ -1252,7 +1299,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
         }
         if (inside(x, y, RIGHT_X, 30, RIGHT_WIDTH, 24)) return List.of(text("editor.hint.for_all", draft.trader()), muted(draft.file().source().isEmpty() ? text("editor.hint.no_file") : text("editor.hint.file", draft.file().source())));
         if (selected != null && y >= ITEM_Y - 14 && y < ITEM_Y + 18 && x >= EXTRA_X && x < FIELD_X + FIELD_WIDTH && selected.kind() != DraftEntry.Kind.ORIGINAL && selected.kind() != DraftEntry.Kind.BROKEN) {
-            return List.of(text("editor.hint.extra"), muted(text("editor.hint.extra_use")));
+            return List.of(text(selected.buys() ? "editor.hint.extra_buys" : "editor.hint.extra"), muted(text("editor.hint.extra_use")));
         }
         if (selected == null && (pool.most() > 0 || !pool.groups().isEmpty()) && inside(x, y, VALUES_X - 1, moreY() - 1, WIDE_WIDTH, 7)) return moreHint();
         if (selected != null && selected.missing() == null && isForSome(selected) && inside(x, y, VALUES_X - 1, STATUS_Y - 1, WIDE_WIDTH, 7)) return types(selected);
@@ -1262,7 +1309,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
         if (match.visible && inside(x, y, VALUES_X, MATCH_Y, WIDE_WIDTH, MATCH_HEIGHT)) return selected.icon() == null ? List.of(text("editor.match.hint")) : wantedHint(selected);
         int value = valueAt(x, y);
         if (value >= 0) return values().get(value).hint();
-        if (chance.visible && inside(x, y, VALUES_X, CHANCE_Y, CHANCE_X + CHANCE_WIDTH - VALUES_X, LEVEL_SIZE)) return List.of(text("editor.hint.chance"), !chance.active ? muted(text("editor.hint.chance_all")) : selected.hasOwnChance() ? muted(text("editor.hint.chance_number", selected.chance())) : muted(text("editor.hint.chance_use")));
+        if (chance.visible && inside(x, y, VALUES_X, chanceY(), CHANCE_X + CHANCE_WIDTH - VALUES_X, LEVEL_SIZE)) return List.of(text("editor.hint.chance"), !chance.active ? muted(text("editor.hint.chance_all")) : selected.hasOwnChance() ? muted(text("editor.hint.chance_number", selected.chance())) : muted(text("editor.hint.chance_use")));
         if (selected != null && selected.problem() != null && inside(x, y, FIELD_X, ITEM_Y, FIELD_WIDTH, 80)) return List.of(bad(selected.problem()));
         if (selected == null && inside(x, y, VALUES_X, MODE_Y, WIDE_WIDTH, 14)) return List.of(text(pool.drawsTogether() ? "editor.hint.together" : "editor.hint.apart"));
         if (selected == null && inside(x, y, VALUES_X, WHOLE_Y, WIDE_WIDTH, RESTORE_Y + 14 - WHOLE_Y)) return List.of(text("editor.hint.restore"));

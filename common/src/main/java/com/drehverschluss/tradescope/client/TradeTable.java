@@ -1,14 +1,16 @@
 package com.drehverschluss.tradescope.client;
 
 import com.drehverschluss.tradescope.inventory.InventoryDraft;
+import com.drehverschluss.tradescope.limit.Limit;
+import com.drehverschluss.tradescope.limit.Refill;
 import com.drehverschluss.tradescope.network.FoundValues.Worth;
 import com.drehverschluss.tradescope.network.TradeRequest;
 import com.drehverschluss.tradescope.network.WantedItems.Fitting;
 import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.ExactOffer;
 import com.drehverschluss.tradescope.trade.Fraction;
-import com.drehverschluss.tradescope.trade.ItemPicker.Clicked;
 import com.drehverschluss.tradescope.trade.ItemPicker;
+import com.drehverschluss.tradescope.trade.ItemPicker.Clicked;
 import com.drehverschluss.tradescope.trade.OfferInfo;
 import com.drehverschluss.tradescope.trade.OfferTerms;
 import com.drehverschluss.tradescope.trade.SlotUse;
@@ -99,6 +101,11 @@ public final class TradeTable {
     private TradePlan plan;
     /** What a trader file says about single offers. */
     private Map<Integer, OfferInfo> infos = Map.of();
+    /** When there is more of what is used up, null if nothing is limited here. */
+    @Nullable
+    private Refill refill;
+    /** The kind of merchant, empty if it has none. */
+    private String trader = "";
     private UsualAmounts usual = new UsualAmounts(Fraction.ZERO, Fraction.ZERO);
     /** Items on the table that are in no slot any more. */
     private boolean incomplete;
@@ -112,6 +119,21 @@ public final class TradeTable {
 
     public boolean isStall() {
         return stall;
+    }
+
+    /** What the merchant says about its limits. */
+    public void limitedBy(@Nullable Refill refill, String trader) {
+        this.refill = refill;
+        this.trader = trader;
+    }
+
+    @Nullable
+    public Refill refill() {
+        return refill;
+    }
+
+    public String trader() {
+        return trader;
     }
 
     /**
@@ -285,7 +307,7 @@ public final class TradeTable {
         });
         if (chosen.keySet().stream().anyMatch(offer -> isWanted(offer) && terms(offer).itemsB() > 0)) lines = withSeconds();
         else seconds.clear();
-        plan = TradePlan.create(currency, offers, locked(), inventory, lines, found);
+        plan = TradePlan.create(currency, offers, locked(), limits(), inventory, lines, found);
         usual = UsualAmounts.of(currency, offers, lines, found, plan);
         version++;
     }
@@ -348,6 +370,27 @@ public final class TradeTable {
 
     private Set<Integer> locked() {
         return infos.keySet().stream().filter(i -> infos.get(i).isLocked()).collect(Collectors.toSet());
+    }
+
+    private Map<Integer, Limit> limits() {
+        Map<Integer, Limit> limits = new HashMap<>();
+        infos.forEach((offer, info) -> info.limit().ifPresent(limit -> limits.put(offer, limit)));
+        return limits;
+    }
+
+    /** Pieces that can still be added for this offer. Offers about the same goods share what is left. */
+    private long room(int offer) {
+        long bundle = isWanted(offer) ? terms(offer).bundle() : 1;
+        Limit limit = info(offer).limit().orElse(null);
+        if (limit == null) return terms(offer).stock() * bundle - bundles(offer);
+        long used = 0, least = limit.pieces();
+        for (int other : chosen.keySet()) {
+            Limit its = info(other).limit().orElse(limit);
+            if (its.pool() != limit.pool()) continue;
+            used += (long) bundles(other) * (isWanted(other) ? 1 : its.bundle());
+            least = Math.min(least, its.pieces());
+        }
+        return isWanted(offer) ? least / bundle * bundle - used : (least - used) / limit.bundle();
     }
 
     public List<TradeLine> lines() {
@@ -482,7 +525,7 @@ public final class TradeTable {
     private TradeReason refusal(int offer, OfferTerms terms) {
         if (info(offer).isLocked()) return TradeReason.LOCKED;
         if (terms.stock() <= 0) return TradeReason.SOLD_OUT;
-        if (bundles(offer) >= terms.stock()) return TradeReason.NOT_ENOUGH_STOCK;
+        if (room(offer) <= 0) return TradeReason.NOT_ENOUGH_STOCK;
         return bundles(offer) == 0 && chosen.size() >= TradeRequest.MAX_LINES ? TradeReason.AMOUNT_TOO_LARGE : null;
     }
 
@@ -517,7 +560,7 @@ public final class TradeTable {
         OfferTerms terms = terms(offer);
         TradeReason refusal = refusal(offer, terms);
         if (refusal != null) return Attempt.refused(offer, refusal, clicked);
-        long limit = Math.min(atMost, terms.stock() - bundles(offer));
+        long limit = Math.min(atMost, room(offer));
         if (terms.balance().signum() < 0) {
             Fraction funds = currency.owned(left).plus(plan.balance());
             limit = funds.signum() < 0 ? 0 : Math.min(limit, funds.dividedBy(terms.balance().negate()).floor());
@@ -554,7 +597,7 @@ public final class TradeTable {
     private TradePlan planWith(int offer, List<List<Part>> more) {
         Map<Integer, List<List<Part>>> all = new LinkedHashMap<>(chosen);
         all.merge(offer, more, (a, b) -> Stream.concat(a.stream(), b.stream()).toList());
-        return TradePlan.create(currency, offers, locked(), inventory, all.entrySet().stream().map(e -> line(e.getKey(), e.getValue())).toList(), found);
+        return TradePlan.create(currency, offers, locked(), limits(), inventory, all.entrySet().stream().map(e -> line(e.getKey(), e.getValue())).toList(), found);
     }
 
     /** Can the table be settled like this? If money is missing already, it is enough not to need more. */
@@ -649,7 +692,7 @@ public final class TradeTable {
         OfferTerms terms = terms(offer);
         if (info(offer).isLocked()) return Attempt.refused(offer, TradeReason.LOCKED, clicked);
         if (terms.stock() <= 0) return Attempt.refused(offer, TradeReason.SOLD_OUT, clicked);
-        long room = terms.stock() * terms.bundle() - bundles(offer);
+        long room = room(offer);
         if (room <= 0) return Attempt.refused(offer, TradeReason.NOT_ENOUGH_STOCK, clicked);
         if (bundles(offer) == 0 && chosen.size() >= TradeRequest.MAX_LINES) return Attempt.refused(offer, TradeReason.AMOUNT_TOO_LARGE, clicked);
         return new Attempt(offer, TradeReason.OK, Collections.nCopies((int) Math.min(room, count(slot, amount)), List.of(new Part(new SlotUse(slot, 1, stack), stack))), clicked);

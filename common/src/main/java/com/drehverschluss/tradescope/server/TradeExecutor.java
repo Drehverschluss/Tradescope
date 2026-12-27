@@ -1,5 +1,7 @@
 package com.drehverschluss.tradescope.server;
 
+import com.drehverschluss.tradescope.limit.Limit;
+import com.drehverschluss.tradescope.limit.Limits;
 import com.drehverschluss.tradescope.network.TradeRequest;
 import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.Fraction;
@@ -11,9 +13,9 @@ import com.drehverschluss.tradescope.trade.WantedOffer;
 import com.drehverschluss.tradescope.trader.OfferLocks;
 import com.drehverschluss.tradescope.trader.Traders;
 import com.drehverschluss.tradescope.value.FoundItems;
-import com.drehverschluss.tradescope.wanted.WantedOffers;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -32,7 +34,9 @@ public final class TradeExecutor {
         TradeReason reason = MerchantSession.check(player, request.containerId(), request.revision());
         if (!reason.ok()) return reason;
         MerchantMenu menu = (MerchantMenu) player.containerMenu;
-        MerchantOffers own = menu.trader.getOffers(), offers = WantedOffers.view(own);
+        MerchantOffers own = menu.trader.getOffers();
+        Map<Integer, Limit> limits = Limits.of(player, menu.trader, own);
+        MerchantOffers offers = Limits.view(own, limits);
         for (TradeLine line : request.lines()) {
             boolean known = line.offer() >= 0 && line.offer() < offers.size();
             if (known && !line.matches(offers.get(line.offer()), player.registryAccess())) return TradeReason.OFFERS_CHANGED;
@@ -57,13 +61,15 @@ public final class TradeExecutor {
             found.add(new TradePlan.Found(use, value));
         }
 
-        TradePlan plan = TradePlan.create(Currency.current(), offers, locked(menu.trader, own), inventory.items, request.lines(), found);
+        TradePlan plan = TradePlan.create(Currency.current(), offers, locked(menu.trader, own), limits, inventory.items, request.lines(), found);
         if (!plan.reason().ok()) return plan.reason();
 
         // Found items are no offer: nothing is booked for them, neither side gets experience and no other mod adds anything.
         // The inventory is complete before the first booking: listeners of other mods may add items or change the offers.
         MerchantSession.of(player, menu).advance();
         plan.slots().writeTo(inventory);
+        for (TradePlan.Booking booking : plan.bookings()) Limits.count(player, menu.trader, TradeBooking.source(booking), booking.bundles());
+        MerchantSession.of(player, menu).merchantChanged();
         TradeBooking.book(player, menu.trader, plan.bookings());
         refresh(player, menu);
         return TradeReason.OK;

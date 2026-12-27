@@ -1,10 +1,12 @@
 package com.drehverschluss.tradescope.client.screen;
 
-import com.drehverschluss.tradescope.client.TradeTable.Attempt;
-import com.drehverschluss.tradescope.client.TradeTable.Entry;
 import com.drehverschluss.tradescope.client.TagNames;
 import com.drehverschluss.tradescope.client.TradeTable;
+import com.drehverschluss.tradescope.client.TradeTable.Attempt;
+import com.drehverschluss.tradescope.client.TradeTable.Entry;
 import com.drehverschluss.tradescope.client.style.Styles;
+import com.drehverschluss.tradescope.limit.Limit;
+import com.drehverschluss.tradescope.limit.Refill;
 import com.drehverschluss.tradescope.network.FoundValues;
 import com.drehverschluss.tradescope.network.WantedItems;
 import com.drehverschluss.tradescope.trade.Fraction;
@@ -24,9 +26,11 @@ import java.util.Set;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.trading.MerchantOffer;
 
@@ -139,9 +143,26 @@ final class Hints {
         List<Component> lines = new ArrayList<>();
         if (terms.kind() == OfferTerms.Kind.SELL && terms.itemsA() > 0 && price.now() != price.base()) lines.add(text("hint.pieces", price.now(), price.base()));
         lines.addAll(reasons(reasons, offer.getSpecialPriceDiff()));
+        if (table.info(attempt.offer()).stopped() > 0) lines.add(stopped(table.info(attempt.offer()).stopped()));
         if (price.usual() > price.base()) lines.add(bad(text("price.demand")));
         lines.add(attempt.reason().ok() ? muted(text("hint.click")) : bad(refused(table, attempt)));
+        if (!table.info(attempt.offer()).isLocked()) lines.addAll(limit(table, attempt.offer()));
         return lines;
+    }
+
+    private static Component stopped(int percent) {
+        return muted(text("price.stopped", percent));
+    }
+
+    /** How much of it there is for this player, and why another merchant has nothing left either. */
+    static List<Component> limit(TradeTable table, int offer) {
+        Limit limit = table.info(offer).limit().orElse(null);
+        Refill refill = table.refill();
+        if (limit == null || refill == null) return List.of();
+        if (refill.kind() == Refill.Kind.NEVER) return List.of(muted(text("limit.visit", limit.most(), limit.left())));
+        ResourceLocation trader = ResourceLocation.tryParse(table.trader());
+        String plural = trader == null ? "" : "tradescope.plural." + trader.toLanguageKey();
+        return List.of(muted(text("limit.day", limit.most(), limit.left()).append(" ").append(I18n.exists(plural) ? text("limit.everybody", Component.translatable(plural)) : text("limit.everybody.kind"))));
     }
 
     /** Reasons for a lower (negative difference) or higher price. */
@@ -161,6 +182,8 @@ final class Hints {
 
     /** At the stall of a player some reasons have another text. */
     static Component message(TradeTable table, TradeReason reason) {
+        if (table.refill() != null && reason == TradeReason.SOLD_OUT) return table.refill().message();
+        if (table.refill() != null && reason == TradeReason.NOT_ENOUGH_STOCK) return text("limit.fewer");
         return table.isStall() ? reason.stallMessage() : reason.message();
     }
 
@@ -170,7 +193,7 @@ final class Hints {
         TradeTable.Need need = attempt.reason() == TradeReason.ITEMS_MISSING ? table.need(attempt.offer(), attempt.clicked()) : null;
         if (need != null) return text("hint.missing_items", need.needed() - need.left(), need.item().getHoverName());
         if (attempt.reason() == TradeReason.CLICK_IN_HOTBAR && !Styles.showsHotbar()) return TradeReason.ONLY_IN_HOTBAR.message();
-        return attempt.reason() == TradeReason.NOT_ENOUGH_STOCK ? text(table.isStall() ? "stall.hint.no_more" : "hint.no_more") : message(table, attempt.reason());
+        return attempt.reason() == TradeReason.NOT_ENOUGH_STOCK ? text(table.isStall() ? "stall.hint.no_more" : table.refill() != null ? "limit.no_more" : "hint.no_more") : message(table, attempt.reason());
     }
 
     /** Why the table cannot be settled. */
@@ -211,10 +234,12 @@ final class Hints {
         Component change = Component.literal(Badge.text(percent)).withStyle(percent < 0 == buying ? ChatFormatting.GREEN : ChatFormatting.RED);
         lines.add(text("hint.change", change, decimal(buying ? plan.bought() : plan.sold()), text("money.many", decimal(buying ? table.usual().bought() : table.usual().sold()))));
         boolean cheaper = false, dearer = false;
+        int stopped = 0;
         for (TradeLine line : table.lines()) {
             OfferTerms terms = table.terms(line.offer());
             int difference = terms.offer().getSpecialPriceDiff();
             if (difference == 0 || terms.balance().signum() == 0 || terms.balance().signum() < 0 != buying) continue;
+            stopped = Math.max(stopped, table.info(line.offer()).stopped());
             cheaper |= difference < 0;
             dearer |= difference > 0;
             PriceComparison price = PriceComparison.of(terms.offer());
@@ -223,6 +248,7 @@ final class Hints {
             }
         }
         if (cheaper) lines.addAll(reasons(reasons, -1));
+        if (stopped > 0) lines.add(stopped(stopped));
         if (dearer) lines.addAll(reasons(reasons, 1));
         return lines;
     }

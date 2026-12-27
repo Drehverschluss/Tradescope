@@ -12,6 +12,51 @@ public class NeoForgeConfigHelper implements IConfigHelper {
     }
 
     @Override
+    public boolean limitsTrades() {
+        return ServerConfig.DAILY_LIMIT.get().isOn(ServerConfig.PRESET.get());
+    }
+
+    @Override
+    public double buyPerDay() {
+        return ServerConfig.BUY_PER_DAY.get();
+    }
+
+    @Override
+    public double sellPerDay() {
+        return ServerConfig.SELL_PER_DAY.get();
+    }
+
+    @Override
+    public int awakeTicks() {
+        return ServerConfig.AWAKE_TICKS.get();
+    }
+
+    @Override
+    public int villageRadius() {
+        return ServerConfig.VILLAGE_RADIUS.get();
+    }
+
+    @Override
+    public boolean steadyPrices() {
+        return ServerConfig.STEADY_PRICES.get().isOn(ServerConfig.PRESET.get());
+    }
+
+    @Override
+    public boolean limitsDiscounts() {
+        return ServerConfig.DISCOUNT_LIMIT.get().isOn(ServerConfig.PRESET.get());
+    }
+
+    @Override
+    public int mostDiscount() {
+        return ServerConfig.MOST_DISCOUNT.get();
+    }
+
+    @Override
+    public int mostBonus() {
+        return ServerConfig.MOST_BONUS.get();
+    }
+
+    @Override
     public boolean rerollEnabled() {
         return ServerConfig.REROLL_ENABLED.get();
     }

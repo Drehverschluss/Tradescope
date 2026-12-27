@@ -33,6 +33,7 @@ public final class TestList {
             } finally {
                 com.drehverschluss.tradescope.config.ServerConfig.TRADE_FULL_BOXES.set(false);
                 com.drehverschluss.tradescope.config.ServerConfig.USE_FTB_CHUNKS.set(true);
+                LimitTests.off(null);
                 TestMod.onTrade = event -> {};
             }
             TestMod.LOG.info("[OK] {} ({} ms)", name, (System.nanoTime() - start) / 1_000_000);
@@ -92,6 +93,7 @@ public final class TestList {
         FoundTests.register();
         WantedTests.register();
         RollTests.register();
+        LimitTests.register();
         TemplateTests.register();
         StallStaffTests.register();
         CopyTests.register();

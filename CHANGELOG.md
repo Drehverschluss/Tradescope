@@ -28,6 +28,14 @@ NeoForge 1.21.1 · client & server
 - Pay for goods with what you have found, the rest comes in emeralds.
 - Nothing is sold by mistake: found items only go on the table when you click them, the window warns you if there is still a gem in one, and legendary, mythical and unique items, parts of a set and whatever a pack adds to a tag need a second click.
 
+**A limit for each day** (off by default)
+
+- Every player has an own amount of everything for each day, so nobody can buy it away from you. All merchants with the same profession in a village count together: ten farmers do not bring ten times as much.
+- Each offer shows how much is left for you today. When you have had enough, the row says so, and the hint tells you when there is more and why the next farmer has nothing left either.
+- Everything is new at sunrise, however long a day is in your world. Sleep through the night as usual, only skipping day after day brings nothing.
+- Wandering traders and goblins have one amount for you for as long as they stay.
+- Prices never go up because somebody has bought a lot, and all discounts together end at 50 percent.
+
 **Trading with other players**
 
 - Sneak and right-click another player to ask for a trade. Talk in the window and swap everything in one step.
@@ -75,6 +83,8 @@ NeoForge 1.21.1 · client & server
 **For modpacks and servers**
 
 - Let merchants buy found items with one setting: `preset = "rpg"` or `buyFoundItems` in the server settings. Tradescope works out the values itself from merchants, recipes and stats, so nobody can buy something and sell it for more. Change every value, surcharge and buyer with a small file, and choose which items need a second click. See [docs/values.md](docs/values.md).
+- Give every player an own amount for each day with the same setting or with `dailyLimit`. Change how much it is, how large a village is, when a new day begins and where discounts end in the server settings, or set the amount of a single offer with `per_day` in a trader file or "Daily" in the editor. The limit also counts in the window of the game.
+- `/tradescope limits show` and `/tradescope limits reset` tell you what a player has traded today and give it back. `/tradescope village` shows the village you are in and its merchants.
 - `/tradescope values show` tells you what the item in your hand is worth and why. `/tradescope check` finds goods in your pack that cost less at one merchant than another one pays.
 - Edit merchants in the game: in creative mode a pencil in the trade window opens the editor. It shows the whole list a kind of merchant draws its offers from, not only what this one has right now. Change goods, prices, stock and chances, press Save, and it counts for this kind of merchant in all your worlds, for example for all farmers. Merchants that are there already keep the goods they have, until you roll new offers for this one or, as an operator, for all merchants of its kind. Only levels that have changed are rolled again, and it reaches merchants in places nobody has loaded too. A changed price, count or stock reaches them too, but only in offers they have rolled from your saved list. The last 10 versions are kept as a backup, and servers can allow the editor only for operators.
 - Let merchants buy everything with certain properties instead of one exact item: put an example into the editor, choose what it stands for (this item, swords, weapons, everything) and tick what matters, like durability, enchantments, attack damage or armor. Your inventory shows at once what fits. Lists only show enchantments and affixes these items can have, and they tell you which ones can never be on one item together. Choose the picture of the offer too: the items that fit one after the other, a fixed one, or one veiled in violet. Keep conditions as a template and use them again at the next merchant.

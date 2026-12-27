@@ -1,7 +1,11 @@
 package com.drehverschluss.tradescope.mixin;
 
+import com.drehverschluss.tradescope.limit.Bought;
+import com.drehverschluss.tradescope.limit.Limit;
+import com.drehverschluss.tradescope.limit.Limits;
 import com.drehverschluss.tradescope.network.TradeNetwork;
 import com.drehverschluss.tradescope.stall.Handed;
+import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.trade.OfferInfo;
 import com.drehverschluss.tradescope.trader.OfferLocks;
 import com.drehverschluss.tradescope.trader.OfferMark;
@@ -11,6 +15,7 @@ import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.item.trading.Merchant;
 import net.minecraft.world.item.trading.MerchantOffers;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -19,24 +24,34 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ServerPlayer.class)
-abstract class ServerPlayerMixin implements Handed {
+abstract class ServerPlayerMixin implements Handed, Bought.Holder {
     @Unique
     private Mark tradescope$handed;
+    @Unique
+    private final Bought tradescope$bought = new Bought();
 
     @Inject(method = "addAdditionalSaveData", at = @At("TAIL"))
     private void tradescope$save(CompoundTag tag, CallbackInfo info) {
         Mark.save(tradescope$handed, tag);
+        tradescope$bought.write(tag);
     }
 
     @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
     private void tradescope$load(CompoundTag tag, CallbackInfo info) {
         tradescope$handed = Mark.load(tag);
+        tradescope$bought.load(tag.getCompound(Bought.KEY));
     }
 
     /** After dying the player is another object. */
     @Inject(method = "restoreFrom", at = @At("TAIL"))
     private void tradescope$keep(ServerPlayer old, boolean everything, CallbackInfo info) {
         tradescope$handed = ((Handed) old).tradescope$handed();
+        tradescope$bought.take(((Bought.Holder) old).tradescope$bought());
+    }
+
+    @Override
+    public Bought tradescope$bought() {
+        return tradescope$bought;
     }
 
     @Override
@@ -49,12 +64,14 @@ abstract class ServerPlayerMixin implements Handed {
         tradescope$handed = mark;
     }
 
-    /** The vanilla window gets locked offers as used up ones. A client with Tradescope gets the real ones and the reasons right behind. */
+    /** The vanilla window gets locked offers as used up ones, and those the player has had enough of. A client with Tradescope gets the real ones and the reasons right behind. */
     @WrapMethod(method = "sendMerchantOffers")
     private void tradescope$showLocks(int containerId, MerchantOffers offers, int level, int xp, boolean showProgress, boolean canRestock, Operation<Void> send) {
         ServerPlayer self = (ServerPlayer) (Object) this;
-        Map<Integer, OfferInfo> infos = self.containerMenu instanceof MerchantMenu menu && menu.containerId == containerId ? OfferLocks.infos(self, menu.trader, offers) : Map.of();
-        send.call(containerId, OfferInfo.forVanilla(offers, infos), level, xp, showProgress, canRestock);
-        if (offers.stream().anyMatch(offer -> OfferMark.of(offer) != null)) TradeNetwork.sendUpdate(self); // also if the last lock is gone
+        Merchant merchant = self.containerMenu instanceof MerchantMenu menu && !(menu instanceof StallMenu) && menu.containerId == containerId ? menu.trader : null;
+        Map<Integer, Limit> limits = merchant == null ? Map.of() : Limits.of(self, merchant, offers);
+        Map<Integer, OfferInfo> infos = merchant == null ? Map.of() : OfferLocks.infos(self, merchant, offers, limits);
+        send.call(containerId, OfferInfo.forVanilla(Limits.shown(offers, limits), infos, merchant == null ? null : Limits.refill(self.server, merchant)), level, xp, showProgress, canRestock);
+        if (merchant != null && Limits.isShown(merchant) || offers.stream().anyMatch(offer -> OfferMark.of(offer) != null)) TradeNetwork.sendUpdate(self); // also if the last lock is gone
     }
 }

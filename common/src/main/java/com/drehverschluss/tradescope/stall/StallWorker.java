@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.limit.Villages;
 import com.drehverschluss.tradescope.mixin.VillagerAccessor;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -202,6 +203,7 @@ public final class StallWorker {
             stall.workerSettledIn();
         }
         remember(level);
+        Villages.look(villager);
         if (villager.isTrading()) stall.setChanged(); // stock and experience can change with every click
         else if (access.tradescope$levelTimer() > 0) {
             access.tradescope$levelTimer(access.tradescope$levelTimer() - 1);

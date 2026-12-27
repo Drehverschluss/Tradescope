@@ -1,9 +1,12 @@
 package com.drehverschluss.tradescope.trade;
 
+import com.drehverschluss.tradescope.limit.Limit;
+import com.drehverschluss.tradescope.limit.Refill;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import javax.annotation.Nullable;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -21,35 +24,50 @@ import net.minecraft.world.item.trading.MerchantOffers;
  * @param lock  why this player cannot trade it yet, empty if it is open
  * @param lines own lines below the item tooltip in the trade window
  * @param wanted the offer is for everything with certain properties
+ * @param limit  how much this player can still trade, empty if nothing is limited
+ * @param stopped the discount would be even larger without the limit of so many percent, 0 if it is as large as it should be
  */
-public record OfferInfo(Optional<Component> lock, List<Component> lines, Optional<WantedInfo> wanted) {
+public record OfferInfo(Optional<Component> lock, List<Component> lines, Optional<WantedInfo> wanted, Optional<Limit> limit, int stopped) {
     public static final OfferInfo NONE = new OfferInfo(Optional.empty(), List.of());
     public static final StreamCodec<RegistryFriendlyByteBuf, OfferInfo> STREAM_CODEC = StreamCodec.composite(
         ByteBufCodecs.optional(ComponentSerialization.STREAM_CODEC), OfferInfo::lock, ComponentSerialization.STREAM_CODEC.apply(ByteBufCodecs.list()), OfferInfo::lines,
-        ByteBufCodecs.optional(WantedInfo.STREAM_CODEC), OfferInfo::wanted, OfferInfo::new);
+        ByteBufCodecs.optional(WantedInfo.STREAM_CODEC), OfferInfo::wanted, ByteBufCodecs.optional(Limit.STREAM_CODEC), OfferInfo::limit, ByteBufCodecs.VAR_INT, OfferInfo::stopped, OfferInfo::new);
 
     public OfferInfo(Optional<Component> lock, List<Component> lines) {
         this(lock, lines, Optional.empty());
+    }
+
+    /** Without limits. */
+    public OfferInfo(Optional<Component> lock, List<Component> lines, Optional<WantedInfo> wanted) {
+        this(lock, lines, wanted, Optional.empty(), 0);
     }
 
     public boolean isLocked() {
         return lock.isPresent();
     }
 
+    /** The player has had enough of it for now. */
+    public boolean isUsedUp() {
+        return limit.isPresent() && limit.get().left() == 0;
+    }
+
     /**
-     * The offers for the vanilla window, which knows no locks: a locked offer looks used up, and its goods name the reason. Only
+     * The offers for the vanilla window, which knows no locks: a locked offer looks used up, and its goods name the reason. The same for what the player has had enough of. Only
      * copies to look at, the merchant never hands them out.
+     *
+     * @param refill when there is more, null if nothing is limited
      */
-    public static MerchantOffers forVanilla(MerchantOffers offers, Map<Integer, OfferInfo> infos) {
-        if (infos.values().stream().noneMatch(OfferInfo::isLocked)) return offers;
+    public static MerchantOffers forVanilla(MerchantOffers offers, Map<Integer, OfferInfo> infos, @Nullable Refill refill) {
+        if (infos.values().stream().noneMatch(info -> info.isLocked() || refill != null && info.isUsedUp())) return offers;
         MerchantOffers shown = new MerchantOffers();
         for (int i = 0; i < offers.size(); i++) {
             OfferInfo info = infos.getOrDefault(i, NONE);
             MerchantOffer offer = offers.get(i);
-            if (info.isLocked()) {
+            if (info.isLocked() || refill != null && info.isUsedUp() && info.wanted().isEmpty()) {
+                Component why = info.isLocked() ? info.lock().get() : refill.message();
                 ItemStack goods = offer.getResult().copy();
                 List<Component> lore = new ArrayList<>(goods.getOrDefault(DataComponents.LORE, ItemLore.EMPTY).lines());
-                if (lore.size() < ItemLore.MAX_LINES) lore.add(info.lock().get().copy().withStyle(style -> style.withColor(0xFF5555).withItalic(false)));
+                if (lore.size() < ItemLore.MAX_LINES) lore.add(why.copy().withStyle(style -> style.withColor(0xFF5555).withItalic(false)));
                 goods.set(DataComponents.LORE, new ItemLore(lore));
                 MerchantOffer locked = new MerchantOffer(offer.getItemCostA(), offer.getItemCostB(), goods, offer.getUses(), offer.getMaxUses(), offer.getXp(), offer.getPriceMultiplier(), offer.getDemand());
                 locked.setSpecialPriceDiff(offer.getSpecialPriceDiff());

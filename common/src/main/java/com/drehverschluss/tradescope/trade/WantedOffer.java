@@ -24,6 +24,11 @@ public final class WantedOffer extends MerchantOffer {
         return source;
     }
 
+    /** The same with another number of trades that are possible. */
+    public WantedOffer withStock(int left) {
+        return new WantedOffer(source, left, fits);
+    }
+
     /** Is a single piece something the merchant wants here? */
     public boolean fits(ItemStack stack) {
         return fits.test(stack);

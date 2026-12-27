@@ -298,6 +298,26 @@ public final class DraftEntry {
         refresh();
     }
 
+    /** Trades of one player a day, null if nothing is limited. */
+    @Nullable
+    public Integer perDay() {
+        if (draft.file.daily().isEmpty() || read == null) return null;
+        return read.perDay() != null ? read.perDay() : draft.file.daily().get().of(limit(), buys);
+    }
+
+    /** It follows from the stock, the file says nothing about it. */
+    public boolean isUsualPerDay() {
+        return read == null || read.perDay() == null;
+    }
+
+    /** One step below 1 is the usual number again. */
+    public void setPerDay(int trades) {
+        if (kind == Kind.BROKEN) return;
+        if (trades < 1) object().remove("per_day");
+        else object().addProperty("per_day", Math.min(trades, MAX_LIMIT));
+        refresh();
+    }
+
     /** "rare", "normal", "often" or a number. */
     public String chance() {
         return json instanceof JsonObject object ? DraftReader.chance(object) : "normal";

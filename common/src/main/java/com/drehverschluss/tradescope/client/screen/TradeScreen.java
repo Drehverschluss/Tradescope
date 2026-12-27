@@ -269,6 +269,7 @@ public class TradeScreen extends MerchantWindow {
             if (answer != null && !answer.reason().ok()) refuse(answer.reason());
             else if (answer != null && !answer.update()) refusal = null;
         }
+        table.limitedBy(state == null ? null : state.refill().orElse(null), state == null ? "" : state.trader());
         MerchantOffers before = table.offers();
         boolean boughtFound = !table.foundPicture().isEmpty();
         if (!table.update(menu.getOffers(), state == null ? Map.of() : state.infos(), ClientFound.of(menu), ClientWanted.of(menu), minecraft.player.getInventory().items, minecraft.player.registryAccess()) && refusal == null) refuse(TradeReason.OFFERS_CHANGED);
@@ -441,7 +442,7 @@ public class TradeScreen extends MerchantWindow {
         if (table.currency().isMoney(table.left(slot))) return text("hint.is_money");
         if (demands[slot].isEmpty()) {
             return demands[slot].closed().isEmpty() ? text(table.isStall() ? "stall.hint.not_wanted" : "hint.not_wanted")
-                : demands[slot].closed().stream().flatMap(offer -> table.info(offer).lock().stream()).findFirst().orElse(Hints.message(table, TradeReason.SOLD_OUT));
+                : demands[slot].closed().stream().flatMap(offer -> table.info(offer).lock().stream()).findFirst().orElseGet(() -> Hints.message(table, TradeReason.SOLD_OUT));
         }
         return text("hint.choose");
     }
@@ -728,11 +729,12 @@ public class TradeScreen extends MerchantWindow {
         Attempt attempt = hoverAttempt;
         long left = table.terms(offer).stock();
         if (table.info(offer).isLocked()) lines.add(bad(table.info(offer).lock().get()));
-        else if (left == 0) lines.add(bad(TradeReason.SOLD_OUT.message()));
+        else if (left == 0) lines.add(bad(Hints.message(table, TradeReason.SOLD_OUT)));
         else {
-            lines.add(muted(text("screen.stock", number(left))));
+            if (table.info(offer).limit().isEmpty()) lines.add(muted(text("screen.stock", number(left))));
             lines.add(attempt != null && !attempt.reason().ok() ? bad(Hints.refused(table, attempt)) : muted(text(attempt != null ? "hint.click" : wantedPinned == offer ? "hint.wanted.hide" : "hint.wanted.show")));
         }
+        if (!table.info(offer).isLocked()) lines.addAll(Hints.limit(table, offer));
         aboveInventory(graphics, lines, mouseX, mouseY);
     }
 

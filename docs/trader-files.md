@@ -35,7 +35,7 @@ Without any JSON: in creative mode a merchant shows a small pencil at the top ri
 - **Goods:** take an item from your inventory and put it into the empty place with the "+". Its count is used too. A left click puts in everything, a right click one, dragging works as well, and Shift and a click makes new goods at once. The item is only a pattern, your inventory never changes. Potions, books, names and other data are kept.
 - **From JEI, REI or EMI:** drag an item from the list or the bookmarks into any place that takes one. The places light up. A single item from a list only means the item: if it replaces something, the old count stays. Fluids are not taken. In the cheat mode of these mods a click that would give you an item puts a pattern at the mouse pointer instead, so no real item appears while the editor is open. The recipe keys work on every item in the editor, and afterwards you are back at the same place.
 - **Conditions:** "Conditions ..." below a purchase opens a page for everything with certain properties. Put in an example item, choose what it stands for (only this item, swords, weapons, all items) and tick what matters: its values are filled in already. Your inventory shows at once what fits. An item with data of its own, like an enchanted sword, opens the page by itself. A click on the example chooses the picture of the row. With FTB Filter System there is a place for a Smart Filter, only its text is copied.
-- **Numbers:** count, price, stock and chance are in the middle. Hold Shift for steps of 10, or click a number to type it in. The price 0 is a swap: the player gives the items at "Extra" and no emeralds.
+- **Numbers:** count, price, stock and chance are in the middle, and the number for each day if [it is limited](#a-limit-for-each-day). Hold Shift for steps of 10, or click a number to type it in. The price 0 is a swap: the player gives the items at "Plus" and no emeralds. "Plus" is what the player pays on top of the price, in the file it is called `extra`.
 - **Levels:** click the number of a level to set how many offers are drawn, or to restore the default for the whole merchant.
 - **Pools:** merchants without levels have pools instead, for goblins from common to legendary. Their page also shows the chance that a merchant has offers from this pool at all, this is `group_chance` in the file.
 - **Your own pools:** the "+" behind the pools of the wandering trader and the goblins makes a new one. Click its name to change it, only the editor shows it. "Delete" on the page of a pool deletes all of it, one always has to stay. An empty pool can be saved, it just does not count.
@@ -124,6 +124,7 @@ Every entry has exactly one of `item`, `tag`, `original` or `match`.
 | `price` | Always in emeralds. In `sells` what the player pays, in `buys` what the trader pays. 1 to 64, in `sells` without `extra` up to 128. | required, except for a swap |
 | `extra` | Something the player also has to give: `"minecraft:book"` or `{ "item": "minecraft:gold_ingot", "count": 2 }` | nothing |
 | `limit` | Trades until the stock is used up | 12 in `sells`, 16 in `buys` |
+| `per_day` | Only with a [limit for each day](#a-limit-for-each-day): how often one player can trade this in a day. For merchants without levels it counts for as long as they stay. | follows from `limit` |
 | `xp` | Experience for the villager | like the game: 1, 5, 10, 15, 30 by level in `sells`, 2, 10, 20, 30, 30 in `buys`; 1 for traders without levels |
 | `price_multiplier` | How much demand and reputation change the price | 0.05, for goblins 0 |
 | `chance` | How often it is drawn: `"rare"`, `"normal"` or `"often"`. Normal is 4 times as likely as rare, often is 12 times as likely. A whole number works as well, compared to rare = 1, normal = 4 and often = 12. | `"normal"` |
@@ -133,6 +134,20 @@ Every entry has exactly one of `item`, `tag`, `original` or `match`.
 | `requires` | An advancement the player needs, for example `"minecraft:nether/root"`. Until then the entry is visible but locked, in the vanilla window as well. | open |
 | `requires_text` | Your own reason for the lock. Text or a translation key. | name of the advancement |
 | `id` | A lasting name for the entry, any text that is used only once in the file | made from level, list and item |
+
+### A limit for each day
+
+With `preset = "rpg"` or `dailyLimit = "on"` in `tradescope-server.toml` every player has an own amount of everything for each day, and the stock of the merchants does not matter any more. Without it nothing in this section has an effect.
+
+- **How much:** 4 times `limit` when the player buys or swaps, once `limit` when the trader pays, because that is where money comes from. Both numbers can be changed (`buyPerDay`, `sellPerDay`). `per_day` sets it for one entry, in trades and without any of these factors.
+- **Who shares it:** all villagers with the same profession in a village. A village reaches 128 blocks from the first villager somebody has traded with (`villageRadius`), no bell is needed. Villagers remember their village, so carrying one away brings nothing on the same day.
+- **What counts as the same:** the item with its data, bought or sold. Price, count and discounts do not matter, so a new price in the file does not start again. For purchases with conditions `match` and `with` count.
+- **When it is new:** at sunrise, if the sun has moved at least 10000 of 24000 ticks since the last time (`awakeTicks`). Time that is skipped in bed does not count, so it fits every length of a day.
+- **Wandering traders and goblins** have one amount for each player for as long as they stay: `per_day` or `limit`, without a factor.
+- Prices do not rise with the demand then (`steadyPrices`), and all discounts together end at 50 percent (`discounts`).
+- In the editor the number is called "Daily", or "In total" for merchants that leave again. In brackets it follows from the stock.
+- The limit counts in the window of the game as well. Machines that trade without a player, like the Auto Trader, are not limited.
+- Operators: `/tradescope limits show <player>`, `/tradescope limits reset <player>` or `all`, and `/tradescope village`.
 
 ### Swaps without emeralds
 

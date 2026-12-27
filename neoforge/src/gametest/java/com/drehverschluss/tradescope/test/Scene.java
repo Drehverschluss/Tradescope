@@ -44,6 +44,8 @@ final class Scene implements AutoCloseable {
     private final AABB area;
     private int players;
     private boolean vanilla;
+    /** With limits: nobody gets more of anything than a day allows, whatever happens in between. */
+    final DayLedger day = new DayLedger();
 
     /** Time passes for everything that counts ticks. The world stands still meanwhile. */
     void pass(int ticks) {
@@ -170,9 +172,9 @@ final class Scene implements AutoCloseable {
     /** Stock and first price of an offer. The price is the one before: when a player leaves, the merchant takes back all discounts. */
     private record State(int uses, ItemStack price, boolean locked) {}
 
-    private record Before(Ledger ledger, Ledger unpacked, Map<MerchantOffer, State> offers, Map<Merchant, Integer> experience) {
+    private record Before(Ledger ledger, Ledger unpacked, Map<MerchantOffer, State> offers, Map<Merchant, Integer> experience, Map<Merchant, java.util.UUID> customers) {
         int bundles(MerchantOffer offer) {
-            return offer.getUses() - (offers.containsKey(offer) ? offers.get(offer).uses : 0);
+            return booked(offer) - (offers.containsKey(offer) ? offers.get(offer).uses : 0);
         }
 
         /** Nobody ever pays with the sign that stands for everything with certain properties, see {@link #matched}. */
@@ -182,14 +184,21 @@ final class Scene implements AutoCloseable {
         }
     }
 
+    /** With limits the stock is full again after every trade. */
+    private static int booked(MerchantOffer offer) {
+        return ((Booked) offer).tests$booked();
+    }
+
     private Before before() {
+        Map<Merchant, java.util.UUID> customers = new IdentityHashMap<>();
+        for (Merchant merchant : merchants) if (merchant.getTradingPlayer() != null) customers.put(merchant, merchant.getTradingPlayer().getUUID());
         Map<MerchantOffer, State> uses = new IdentityHashMap<>();
         Map<Merchant, Integer> experience = new IdentityHashMap<>();
         for (Merchant merchant : merchants) {
-            for (MerchantOffer offer : merchant.getOffers()) uses.put(offer, new State(offer.getUses(), offer.getCostA(), Files.isLocked(merchant, offer)));
+            for (MerchantOffer offer : merchant.getOffers()) uses.put(offer, new State(booked(offer), offer.getCostA(), Files.isLocked(merchant, offer)));
             experience.put(merchant, merchant.getVillagerXp());
         }
-        return new Before(count(false), count(true), uses, experience);
+        return new Before(count(false), count(true), uses, experience, customers);
     }
 
     private <T> T step(String what, Ledger named, Supplier<T> action) {
@@ -206,6 +215,11 @@ final class Scene implements AutoCloseable {
                 check(!before.offers.containsKey(offer) || !before.offers.get(offer).locked, what + ": traded a locked offer: " + Deals.text(offer));
                 int most = Deals.matching(offer) >= 0 ? Deals.matching(offer) : offer.getMaxUses();
                 check(bundles > 0 && offer.getUses() <= most, what + ": stock " + offer.getUses() + " of " + most);
+                if (DayLedger.isOn()) {
+                    same(offer.getUses(), 0, what + ": the stock is full again");
+                    check(before.customers.containsKey(merchant), what + ": traded without a customer");
+                    day.book(what, before.customers.get(merchant), merchant, offer, bundles);
+                }
                 ItemStack goods = vanilla ? offer.getResult().copyWithCount(Math.min(offer.getResult().getCount(), offer.getResult().getMaxStackSize())) : offer.getResult();
                 booked.add(new Ledger.Booked(before.price(offer), offer.getCostB(), goods, bundles));
                 gained += offer.getXp() * bundles;

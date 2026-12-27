@@ -112,6 +112,12 @@ public class NeoForgePlatformHelper implements IPlatformHelper {
     }
 
     @Override
+    public double dayTimePerTick(net.minecraft.server.level.ServerLevel level) {
+        float speed = level.getDayTimePerTick();
+        return speed < 0 ? 1 : speed; // nobody has set one
+    }
+
+    @Override
     public boolean isDevelopmentEnvironment() {
         return !FMLLoader.isProduction();
     }

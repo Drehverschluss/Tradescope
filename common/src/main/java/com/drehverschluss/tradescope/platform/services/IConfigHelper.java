@@ -8,6 +8,33 @@ public interface IConfigHelper {
     /** Do merchants buy gear the player has found? */
     boolean buysFoundItems();
 
+    /** Does every player have an own amount of all goods for each day, and not only the merchant a stock? */
+    boolean limitsTrades();
+
+    /** Trades a day when players buy or swap, as a multiple of the stock of an offer. */
+    double buyPerDay();
+
+    /** The same when the merchant pays. */
+    double sellPerDay();
+
+    /** How far the sun has to move until a new day can begin, in ticks out of 24000, without the time that was skipped. */
+    int awakeTicks();
+
+    /** How far a village reaches from its middle, in blocks. */
+    int villageRadius();
+
+    /** Does demand never make anything more expensive? */
+    boolean steadyPrices();
+
+    /** Is there an end to discounts, however many come together? */
+    boolean limitsDiscounts();
+
+    /** How much less players pay at most, in percent. */
+    int mostDiscount();
+
+    /** How much more players get at most for what they sell, in percent. */
+    int mostBonus();
+
     boolean rerollEnabled();
 
     /** Ids of professions and entity types whose offers cannot be rolled again. */

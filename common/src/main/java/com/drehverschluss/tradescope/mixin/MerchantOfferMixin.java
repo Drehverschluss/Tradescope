@@ -1,9 +1,13 @@
 package com.drehverschluss.tradescope.mixin;
 
+import com.drehverschluss.tradescope.limit.PriceRules;
 import com.drehverschluss.tradescope.trader.OfferMark;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.serialization.Codec;
 import javax.annotation.Nullable;
+import net.minecraft.world.item.trading.ItemCost;
 import net.minecraft.world.item.trading.MerchantOffer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -32,6 +36,13 @@ abstract class MerchantOfferMixin implements OfferMark.Holder {
     @Inject(method = "<init>(Lnet/minecraft/world/item/trading/MerchantOffer;)V", at = @At("RETURN"))
     private void tradescope$copyMark(MerchantOffer other, CallbackInfo info) {
         tradescope$mark = OfferMark.of(other);
+    }
+
+    /** Everything that is about the first price asks this method, for both windows. */
+    @WrapMethod(method = "getModifiedCostCount")
+    private int tradescope$priceRules(ItemCost cost, Operation<Integer> normal) {
+        PriceRules rules = PriceRules.current();
+        return rules == null ? normal.call(cost) : rules.count((MerchantOffer) (Object) this, cost, normal.call(cost));
     }
 
     @ModifyExpressionValue(method = "<clinit>", at = @At(value = "INVOKE",

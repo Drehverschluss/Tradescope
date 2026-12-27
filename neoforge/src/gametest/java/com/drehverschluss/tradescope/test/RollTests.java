@@ -282,6 +282,7 @@ final class RollTests {
         everybody(bot);
         // Whatever is in the memory is gone, the file of the world counts.
         Map<?, ?> cache = (Map<?, ?>) Mods.get(scene.level.getServer().overworld().getDataStorage(), "cache");
+        net.neoforged.neoforge.common.IOUtilities.waitUntilIOWorkerComplete(); // the file is written in another thread
         check(cache.remove("tradescope_rolls") != null, "it was not there");
         RollOrders.stopped();
         RollOrders.ready(scene.level.getServer());

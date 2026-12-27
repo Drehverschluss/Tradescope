@@ -50,6 +50,9 @@ public interface IPlatformHelper {
     @Nullable
     java.util.function.BiPredicate<String, String> together(net.minecraft.resources.ResourceLocation component, net.minecraft.core.HolderLookup.Provider registries);
 
+    /** How far the time of day usually moves in a tick: 1 in the game, other mods can make days longer. */
+    double dayTimePerTick(net.minecraft.server.level.ServerLevel level);
+
     /** Running in a development environment (Gradle run). */
     boolean isDevelopmentEnvironment();
 

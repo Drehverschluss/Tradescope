@@ -1,6 +1,8 @@
 package com.drehverschluss.tradescope.trader;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.limit.Limits;
+import io.netty.buffer.ByteBuf;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -22,12 +24,28 @@ import net.minecraft.world.item.ItemStack;
  * @param normal    what the trader offers without a file, written like a start file; only the levels that are not in the file
  * @param originals examples for everything random that is mentioned in one of the two, by key
  * @param broken    the file cannot be read or parts of it are wrong, with the first reason
+ * @param daily     how much a player can trade in a day if an entry says nothing, empty if nothing is limited
  * @param warning   something the trader offers now is not in here, and is gone after saving
  */
-public record EditorFile(ResourceLocation trader, String source, boolean dataPack, String base, String json, String normal, Map<String, Sample> originals, Optional<Component> broken, Optional<Component> warning) {
+public record EditorFile(ResourceLocation trader, String source, boolean dataPack, String base, String json, String normal, Map<String, Sample> originals, Optional<Component> broken, Optional<Component> warning, Optional<Daily> daily) {
     /** Largest trader file the editor opens and saves, in bytes. */
     public static final int MAX_SIZE = 1 << 19;
     static final String FOLDER = Constants.MOD_ID + "/backup";
+
+    /**
+     * How the usual number of trades a day comes about.
+     *
+     * @param buy     so many times the stock when players buy, @param sell the same when the merchant pays
+     * @param visitor the merchant leaves again, so this is for its whole stay
+     */
+    public record Daily(double buy, double sell, boolean visitor) {
+        static final StreamCodec<ByteBuf, Daily> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.DOUBLE, Daily::buy, ByteBufCodecs.DOUBLE, Daily::sell, ByteBufCodecs.BOOL, Daily::visitor, Daily::new);
+
+        /** @param wanted the merchant pays for it */
+        public int of(int stock, boolean wanted) {
+            return visitor ? stock : Limits.perDay(stock, wanted ? sell : buy);
+        }
+    }
 
     /**
      * An example of an offer that is random.
@@ -44,11 +62,13 @@ public record EditorFile(ResourceLocation trader, String source, boolean dataPac
 
     private static final StreamCodec<RegistryFriendlyByteBuf, Map<String, Sample>> ORIGINALS = ByteBufCodecs.map(HashMap::new, ByteBufCodecs.STRING_UTF8, Sample.STREAM_CODEC);
     private static final StreamCodec<RegistryFriendlyByteBuf, Optional<Component>> TEXT = ComponentSerialization.OPTIONAL_STREAM_CODEC;
+    private static final StreamCodec<ByteBuf, Optional<Daily>> DAILY = ByteBufCodecs.optional(Daily.STREAM_CODEC);
     public static final StreamCodec<RegistryFriendlyByteBuf, EditorFile> STREAM_CODEC = StreamCodec.of((buffer, file) -> {
         buffer.writeResourceLocation(file.trader).writeUtf(file.source).writeBoolean(file.dataPack);
         buffer.writeUtf(file.base).writeUtf(file.json, MAX_SIZE).writeUtf(file.normal, MAX_SIZE);
         ORIGINALS.encode(buffer, file.originals);
         TEXT.encode(buffer, file.broken);
         TEXT.encode(buffer, file.warning);
-    }, buffer -> new EditorFile(buffer.readResourceLocation(), buffer.readUtf(), buffer.readBoolean(), buffer.readUtf(), buffer.readUtf(MAX_SIZE), buffer.readUtf(MAX_SIZE), ORIGINALS.decode(buffer), TEXT.decode(buffer), TEXT.decode(buffer)));
+        DAILY.encode(buffer, file.daily);
+    }, buffer -> new EditorFile(buffer.readResourceLocation(), buffer.readUtf(), buffer.readBoolean(), buffer.readUtf(), buffer.readUtf(MAX_SIZE), buffer.readUtf(MAX_SIZE), ORIGINALS.decode(buffer), TEXT.decode(buffer), TEXT.decode(buffer), DAILY.decode(buffer)));
 }

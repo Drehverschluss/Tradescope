@@ -972,7 +972,7 @@ final class StallSellPage extends StallPage {
         }
         Note note = entry.note;
         window.label(graphics, style, text(entry.buys ? "stall.window.wanted" : "stall.window.goods"), FIELD_X + 1, headings, PRICE_X - FIELD_X - 4);
-        window.label(graphics, style, text(entry.buys ? "stall.window.you_pay" : "stall.window.price"), PRICE_X, headings, FIELD_X + FIELD_WIDTH - PRICE_X);
+        window.label(graphics, style, text("stall.window.price"), PRICE_X, headings, FIELD_X + FIELD_WIDTH - PRICE_X);
         if (note.wish == null) place(graphics, style, note.item, note.amount, GOODS_X, x, y);
         else {
             place(graphics, style, ItemStack.EMPTY, 0, GOODS_X, HIDDEN, HIDDEN);
