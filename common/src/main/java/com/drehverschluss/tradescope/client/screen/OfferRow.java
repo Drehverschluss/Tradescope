@@ -58,7 +58,7 @@ record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting co
         if (wanted != null) {
             item = wanted.icon().now().copyWithCount(terms.itemsA());
             if (!offer.getCostB().isEmpty()) prices.add(price("", "+", offer.getCostB(), StyleColor.PRICE));
-            prices.add(price("", offer.getCostB().isEmpty() ? "" : "=", offer.getResult(), StyleColor.PRICE));
+            for (ItemStack pay : ExactOffer.resultsOf(offer)) prices.add(price("", offer.getCostB().isEmpty() ? "" : "=", pay, StyleColor.PRICE)); // a stall can pay with two things
         } else if (terms.kind() == OfferTerms.Kind.SELL) {
             boolean first = terms.itemsA() > 0;
             item = first ? offer.getCostA() : offer.getCostB();

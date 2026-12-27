@@ -30,8 +30,14 @@ final class Dropdown {
      * @param small  in tiny letters behind the name, empty for nothing
      * @param hint   more about it, for the mouse
      * @param first  stands above all others
+     * @param aside  can be chosen, but not together with the others: gray
+     * @param more   no option but the way to more of them: below a line at the end, whatever somebody searches
      */
-    record Option(String id, Component name, String small, List<Component> hint, boolean first) {
+    record Option(String id, Component name, String small, List<Component> hint, boolean first, boolean aside, boolean more) {
+        Option(String id, Component name, String small, List<Component> hint, boolean first) {
+            this(id, name, small, hint, first, false, false);
+        }
+
         Option(String id, Component name) {
             this(id, name, "", List.of(), false);
         }
@@ -71,6 +77,19 @@ final class Dropdown {
         }
 
         default void remove(String id) {}
+
+        /** Why this option cannot be chosen yet, in tiny letters behind it. Empty if it can. */
+        default String lock(String id) {
+            return "";
+        }
+
+        /** Somebody wants one that is locked. */
+        default void refused(String id) {}
+
+        /** Beside {@link #more}, empty for nothing. */
+        default String count() {
+            return "";
+        }
 
         /** One more thing to do, below a line at the end. Null for nothing. */
         @Nullable
@@ -128,6 +147,11 @@ final class Dropdown {
         search.setFocused(true);
     }
 
+    /** The same list again with other options, whatever was typed. */
+    Dropdown with(Choice other) {
+        return new Dropdown(other, style, anchorX, anchorY, anchorWidth, width);
+    }
+
     private static Font font() {
         return Minecraft.getInstance().font;
     }
@@ -142,8 +166,8 @@ final class Dropdown {
         List<Option> all = new ArrayList<>(choice.options());
         Map<String, Integer> names = new HashMap<>();
         all.forEach(option -> names.merge(option.name.getString(), 1, Integer::sum));
-        all.replaceAll(option -> names.get(option.name.getString()) > 1 && option.small.isEmpty() ? new Option(option.id, option.name, option.id.substring(option.id.lastIndexOf(':') + 1).replace('_', ' '), option.hint, option.first) : option);
-        all.removeIf(option -> !(option.name.getString() + " " + option.id).toLowerCase(Locale.ROOT).contains(wanted));
+        all.replaceAll(option -> names.get(option.name.getString()) > 1 && option.small.isEmpty() ? new Option(option.id, option.name, option.id.substring(option.id.lastIndexOf(':') + 1).replace('_', ' '), option.hint, option.first, option.aside, option.more) : option);
+        all.removeIf(option -> !option.more && !(option.name.getString() + " " + option.id).toLowerCase(Locale.ROOT).contains(wanted));
         if (choice.takesAnything() && !wanted.isEmpty() && all.stream().noneMatch(option -> option.id.equals(typed()))) all.addFirst(new Option(typed(), Component.literal("\"" + typed() + "\"")));
         return all;
     }
@@ -218,13 +242,22 @@ final class Dropdown {
             removing = option.id.equals(removing) ? null : option.id;
             return true;
         }
+        if (!choice.lock(option.id).isEmpty()) {
+            choice.refused(option.id);
+            return true;
+        }
         int right = x + width - 9;
         if (choice.ticks() && choice.isOn(option.id) && choice.number(option.id) != null && mouseX >= right - STEPPER) {
             choice.step(option.id, (mouseX < right - STEPPER + FieldParts.SMALL + 4 ? -1 : mouseX >= right - FieldParts.SMALL - 4 ? 1 : 0) * (large ? 10 : 1));
             return true;
         }
+        int place = options.indexOf(option) - scroll;
         choice.click(option.id);
-        return choice.ticks();
+        if (!choice.ticks()) return false;
+        // Others may have moved, but not the one under the mouse.
+        List<Option> now = options();
+        for (int i = 0; i < now.size(); i++) if (now.get(i).id.equals(option.id)) scroll = Math.clamp(i - place, 0, mostScroll(now.size()));
+        return true;
     }
 
     /** Right edge of the options. */
@@ -260,6 +293,10 @@ final class Dropdown {
     boolean key(int keyCode, int scanCode, int modifiers) {
         List<Option> options = options();
         if ((keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) && !typed().isEmpty() && !options.isEmpty()) {
+            if (!choice.lock(options.getFirst().id).isEmpty()) {
+                choice.refused(options.getFirst().id);
+                return true;
+            }
             choice.click(options.getFirst().id);
             search.setValue("");
             return choice.ticks();
@@ -295,8 +332,18 @@ final class Dropdown {
             Option option = options.get(row + scroll);
             int rowY = rowsTop() + row * LINE, textX = x + (choice.ticks() ? 16 : 5), end = x + width - (mostScroll(options.size()) > 0 ? 9 : 4);
             boolean on = choice.isOn(option.id);
+            if (option.more && row + scroll > 0) graphics.fill(x + 3, rowY, end - 1, rowY + 1, style.color(StyleColor.FIELD_MUTED));
             if (on || option == hovered) graphics.fill(x + 2, rowY, end, rowY + LINE, style.color(on ? StyleColor.FIELD_CHOSEN : StyleColor.FIELD_ROW));
-            if (choice.ticks()) FieldParts.check(graphics, style, x + 4, rowY + 1, on, option == hovered);
+            String lock = choice.lock(option.id);
+            if (!lock.isEmpty()) {
+                textX = x + 16;
+                FieldParts.lock(graphics, style, x + 5, rowY + 1);
+                if (TinyFont.canWrite(lock) && TinyFont.width(lock) < (end - textX) * 2 / 3) {
+                    end -= TinyFont.width(lock) + 3;
+                    TinyFont.draw(graphics, lock, end + 1, rowY + 4, style.color(StyleColor.MORE));
+                }
+            } else if (option.more) textX = x + 5;
+            else if (choice.ticks()) FieldParts.check(graphics, style, x + 4, rowY + 1, on, option == hovered);
             String number = on && choice.ticks() ? choice.number(option.id) : null;
             if (number != null) {
                 int right = x + width - 9;
@@ -307,7 +354,7 @@ final class Dropdown {
                 boolean room = font.width(option.name.getString()) + font.width(from) + 6 <= end - textX;
                 number(graphics, style, room ? number : number + "+", right - STEPPER / 2, rowY + 2);
                 if (room) graphics.drawString(font, from, (end -= font.width(from) + 3) + 1, rowY + 2, style.color(StyleColor.FIELD_MUTED));
-            } else if (!option.small.isEmpty() && TinyFont.canWrite(option.small) && TinyFont.width(option.small) < (end - textX) / 2) {
+            } else if (lock.isEmpty() && !option.small.isEmpty() && TinyFont.canWrite(option.small) && TinyFont.width(option.small) < (end - textX) * 3 / 5) {
                 end -= TinyFont.width(option.small) + 3;
                 TinyFont.draw(graphics, option.small, end + 1, rowY + 4, style.color(option.first ? StyleColor.MORE : StyleColor.FIELD_MUTED));
             }
@@ -315,7 +362,7 @@ final class Dropdown {
             if (option == hovered && choice.canRemove(option.id)) cross(graphics, end -= CROSS, rowY + 3, style.color(goes || mouseX >= end ? StyleColor.FIELD_PROBLEM : StyleColor.FIELD_MUTED));
             String name = goes ? text("editor.match.template.delete").getString() : option.name.getString().replace("[", "").replace("]", "");
             if (font.width(name) > end - textX - 1) name = font.plainSubstrByWidth(name, end - textX - 1 - font.width("...")) + "...";
-            graphics.drawString(font, name, textX, rowY + 2, style.color(goes ? StyleColor.FIELD_PROBLEM : StyleColor.FIELD_TEXT));
+            graphics.drawString(font, name, textX, rowY + 2, style.color(goes ? StyleColor.FIELD_PROBLEM : lock.isEmpty() && (!option.aside || on) ? StyleColor.FIELD_TEXT : StyleColor.FIELD_MUTED));
         }
         if (options.isEmpty()) graphics.drawString(font, font.plainSubstrByWidth((typed().isEmpty() ? choice.nothing() : text("editor.match.nothing")).getString(), width - 10), x + 5, rowsTop() + 2, style.color(StyleColor.FIELD_MUTED));
         FieldParts.scroller(graphics, style, x + width - 7, rowsTop(), shown() * LINE, scroll, mostScroll(options.size()));
@@ -324,6 +371,7 @@ final class Dropdown {
             graphics.fill(x + 3, footer, x + width - 3, footer + 1, style.color(StyleColor.FIELD_MUTED));
             if (isOnMore(mouseX, mouseY) && choice.canDoMore()) graphics.fill(x + 2, footer + 2, x + width - 4, footer + 2 + LINE, style.color(StyleColor.FIELD_ROW));
             graphics.drawString(font, font.plainSubstrByWidth(choice.more().getString(), width - 10), x + 5, footer + 4, style.color(choice.canDoMore() ? StyleColor.FIELD_TEXT : StyleColor.BUTTON_TEXT_DISABLED));
+            graphics.drawString(font, choice.count(), x + width - 5 - font.width(choice.count()), footer + 4, style.color(StyleColor.FIELD_MUTED));
         }
         if (choice.least() > 0) {
             int footer = rowsTop() + shown() * LINE + 2;

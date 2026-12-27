@@ -10,9 +10,9 @@ import net.minecraft.resources.ResourceLocation;
 /**
  * Client to server: the settings of the player for trades with others. Sent after joining and whenever they change.
  */
-public record SwapChoice(boolean requests, boolean showInventory) implements CustomPacketPayload {
+public record SwapChoice(boolean requests, boolean agrees) implements CustomPacketPayload {
     public static final Type<SwapChoice> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "swap_settings"));
-    public static final StreamCodec<RegistryFriendlyByteBuf, SwapChoice> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.BOOL, SwapChoice::requests, ByteBufCodecs.BOOL, SwapChoice::showInventory, SwapChoice::new);
+    public static final StreamCodec<RegistryFriendlyByteBuf, SwapChoice> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.BOOL, SwapChoice::requests, ByteBufCodecs.BOOL, SwapChoice::agrees, SwapChoice::new);
 
     @Override
     public Type<SwapChoice> type() {

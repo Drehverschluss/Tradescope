@@ -18,8 +18,8 @@ import net.minecraft.util.FormattedCharSequence;
 
 /** The client settings of Tradescope: the style of the trade window and whether it is used at all. Everything applies and is saved at once. */
 public final class SettingsScreen extends Screen {
-    private static final int LIST_TOP = 32, FOOTER_HEIGHT = 80, MAX_ROW_WIDTH = 340, CARD_HEIGHT = 72, PREVIEW_WIDTH = 96;
-    private static final int BUTTON_WIDTH = 152, GAP = 4, MAX_LINES = 4;
+    private static final int LIST_TOP = 32, ROW = 22, FOOTER_HEIGHT = 4 * ROW + 8, MAX_ROW_WIDTH = 340, CARD_HEIGHT = 72, PREVIEW_WIDTH = 96;
+    private static final int BUTTON_WIDTH = 152, GAP = 4, MESSAGES_WIDTH = 228, MAX_LINES = 4;
 
     private final Screen parent;
     private List<Style> styles = List.of();
@@ -37,21 +37,34 @@ public final class SettingsScreen extends Screen {
         int y = height - FOOTER_HEIGHT + 6;
         addSwitch(0, y, "screen", ClientServices.CLIENT.screenEnabled(), ClientServices.CLIENT::setScreenEnabled);
         addSwitch(1, y, "hotbar", ClientServices.CLIENT.hotbarShown(), ClientServices.CLIENT::setHotbarShown);
-        addSwitch(0, y + 24, "requests", ClientServices.CLIENT.tradeRequests(), ClientServices.CLIENT::setTradeRequests);
-        addSwitch(1, y + 24, "inventory", ClientServices.CLIENT.showsInventory(), ClientServices.CLIENT::setShowsInventory);
+        addSwitch(0, y + ROW, "requests", ClientServices.CLIENT.tradeRequests(), ClientServices.CLIENT::setTradeRequests);
+        addSwitch(1, y + ROW, "inventory", ClientServices.CLIENT.agreesAtOnce(), ClientServices.CLIENT::setAgreesAtOnce);
+        // The words for the messages need more room than one half.
+        addRenderableWidget(CycleButton.<StallToasts.Mode>builder(mode -> Component.translatable(key(mode))).withValues(StallToasts.Mode.values()).withInitialValue(ClientServices.CLIENT.stallMessages())
+            .withTooltip(mode -> Tooltip.create(Component.translatable(key(mode) + ".hint")))
+            .create(column(0), y + 2 * ROW, MESSAGES_WIDTH, 20, Component.translatable("tradescope.settings.messages"), (button, mode) -> ClientServices.CLIENT.setStallMessages(mode)));
+        addSwitch(column(0) + MESSAGES_WIDTH + GAP, y + 2 * ROW, 2 * BUTTON_WIDTH - MESSAGES_WIDTH, "sound", ClientServices.CLIENT.stallMessageSound(), ClientServices.CLIENT::setStallMessageSound);
         addRenderableWidget(Button.builder(Component.translatable("tradescope.settings.all"), button -> minecraft.setScreen(ClientServices.CLIENT.allSettings(this)))
-            .tooltip(Tooltip.create(Component.translatable("tradescope.settings.all.hint"))).bounds(column(0), y + 48, BUTTON_WIDTH, 20).build());
-        addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).bounds(column(1), y + 48, BUTTON_WIDTH, 20).build());
+            .tooltip(Tooltip.create(Component.translatable("tradescope.settings.all.hint"))).bounds(column(0), y + 3 * ROW, BUTTON_WIDTH, 20).build());
+        addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).bounds(column(1), y + 3 * ROW, BUTTON_WIDTH, 20).build());
     }
 
     private int column(int column) {
         return width / 2 + (column == 0 ? -BUTTON_WIDTH - GAP / 2 : GAP / 2);
     }
 
+    private static String key(StallToasts.Mode mode) {
+        return "tradescope.settings.messages." + mode.name().toLowerCase(java.util.Locale.ROOT);
+    }
+
     private void addSwitch(int column, int y, String name, boolean on, Consumer<Boolean> change) {
+        addSwitch(column(column), y, BUTTON_WIDTH, name, on, change);
+    }
+
+    private void addSwitch(int x, int y, int width, String name, boolean on, Consumer<Boolean> change) {
         Tooltip hint = Tooltip.create(Component.translatable("tradescope.settings." + name + ".hint"));
         addRenderableWidget(CycleButton.onOffBuilder(on).withTooltip(now -> hint)
-            .create(column(column), y, BUTTON_WIDTH, 20, Component.translatable("tradescope.settings." + name), (button, now) -> change.accept(now)));
+            .create(x, y, width, 20, Component.translatable("tradescope.settings." + name), (button, now) -> change.accept(now)));
     }
 
     /** Resource packs were reloaded or the config file has changed. */

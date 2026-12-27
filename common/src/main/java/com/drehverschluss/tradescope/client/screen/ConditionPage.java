@@ -12,6 +12,7 @@ import com.drehverschluss.tradescope.client.editor.MatchDraft.Mark;
 import com.drehverschluss.tradescope.client.editor.MatchDraft.Names;
 import com.drehverschluss.tradescope.client.editor.MatchDraft.Numbers;
 import com.drehverschluss.tradescope.client.editor.MatchDraft.Row;
+import com.drehverschluss.tradescope.client.editor.Possible;
 import com.drehverschluss.tradescope.client.items.ItemTarget;
 import com.drehverschluss.tradescope.client.screen.Dropdown.Choice;
 import com.drehverschluss.tradescope.client.screen.Dropdown.Option;
@@ -50,7 +51,9 @@ final class ConditionPage {
     private static final int LEFT = X + 3, RIGHT = X + WIDTH - 4, SAMPLE_Y = Y + 1, GROUP_X = 176, GROUP_Y = Y + 3, LINE_Y = Y + 19, ROWS_Y = Y + 21, ROWS_HEIGHT = 51, ROW = 13, FILTER_ROW = 19;
     private static final int DONE_Y = Y + HEIGHT - 13, DONE_HEIGHT = 12, NAMES_WIDTH = 68, LIST_WIDTH = 116, TEMPLATES_WIDTH = 64, TEMPLATE_LIST = 128, PENCIL = 7, DONE_SHORT = 50;
     private static final int PICKER_X = X + 2, PICKER_Y = Y + 20, PICKER_WIDTH = 106, PICKER_ROW = 19, PICKER_HEIGHT = 13 + 3 * PICKER_ROW + 3;
-    private static final String ANY = "\u0000any", NONE = "\u0000none", MORE_TAGS = "\u0000tags";
+    private static final String ANY = "\u0000any", NONE = "\u0000none", MORE_TAGS = "\u0000tags", MORE_NAMES = "\u0000more";
+    /** Properties whose lists show what the items cannot have as well. */
+    private final Set<String> whole = new HashSet<>();
 
     /** The rows of the list, with the two lines that are none: add something, and show the rest. */
     private record Line(@Nullable Row row, boolean adds, int y, int height) {}
@@ -98,11 +101,11 @@ final class ConditionPage {
     /** What was looked at last and whether it fits: with many mods it takes too long to ask in every frame. */
     private List<ItemStack> looked = List.of();
     private boolean[] fits = {};
-    private Object lookedFor;
+    private int lookedFor = -1;
 
     int fitting(List<ItemStack> inventory) {
-        if (lookedFor != draft.wanted() || !ItemStack.listMatches(looked, inventory)) {
-            lookedFor = draft.wanted();
+        if (lookedFor != draft.version() || !ItemStack.listMatches(looked, inventory)) {
+            lookedFor = draft.version();
             looked = inventory.stream().map(ItemStack::copy).toList();
             fits = new boolean[looked.size()];
             for (int i = 0; i < fits.length; i++) fits[i] = draft.fits(looked.get(i));
@@ -227,6 +230,11 @@ final class ConditionPage {
                 });
             }
 
+            @Override
+            public String count() {
+                return templates.most() < 0 ? "" : text("editor.match.some_of", templates.all().size(), templates.most()).getString();
+            }
+
             private Optional<Template> find(String id) {
                 return templates.all().stream().filter(one -> one.id().equals(id)).findFirst();
             }
@@ -256,7 +264,10 @@ final class ConditionPage {
             public void doMore() {
                 com.google.gson.JsonObject with = draft.with();
                 naming = new NameBox(text("editor.match.template.name"), "", MatchDraft.lines(with, draft.properties()), style, X, Y, WIDTH,
-                    name -> templates.all().stream().anyMatch(one -> one.name().equalsIgnoreCase(name)), (name, overwrite) -> templates.save(name, with, overwrite));
+                    name -> templates.all().stream().anyMatch(one -> one.name().equalsIgnoreCase(name)), (name, overwrite) -> {
+                        if (!overwrite && templates.most() >= 0 && templates.all().size() >= templates.most()) refuse(text("stall.answer.templates_full", templates.most()));
+                        else templates.save(name, with, overwrite);
+                    });
             }
 
             @Override
@@ -282,6 +293,11 @@ final class ConditionPage {
 
     private boolean isOnTemplates(double x, double y) {
         return ItemWindow.inside(x, y, X + WIDTH - TEMPLATES_WIDTH, templatesY(), TEMPLATES_WIDTH, 12);
+    }
+
+    /** Nothing about it can be asked at this stall yet. What is ticked already can still be taken away. */
+    private boolean isLocked(Row row) {
+        return !row.isOn() && draft.locked(row) > 0;
     }
 
     /** Left edge of the pencil of a row nobody has a file for. */
@@ -317,7 +333,30 @@ final class ConditionPage {
                 if (id.equals(MORE_TAGS)) open = new Dropdown(tags(), style, GROUP_X, GROUP_Y, RIGHT - GROUP_X, WIDTH - 6);
                 else choose(draft.groups(), id);
             }
+
+            @Override
+            public String lock(String id) {
+                return isOn(id) ? "" : lockText(level(id));
+            }
+
+            private int level(String id) {
+                return draft.groups().stream().filter(group -> group.match().equals(id)).findFirst().map(draft::locked).orElse(0);
+            }
+
+            @Override
+            public void refused(String id) {
+                refuseLevel(level(id));
+            }
         };
+    }
+
+    /** "AB STUFE 4" */
+    private static String lockText(int level) {
+        return level == 0 ? "" : text("stall.match.level", level).getString();
+    }
+
+    private void refuseLevel(int level) {
+        refuse(text("stall.match.level.why", level));
     }
 
     private Choice tags() {
@@ -362,34 +401,61 @@ final class ConditionPage {
         };
     }
 
-    /** Everything a property can be: "any" and "none" first, then what the example has, then the rest. */
-    private Choice names(Row row, Names names) {
+    /** Everything a property can be on the chosen items: "any" and "none" first, then what the example has, then the rest, and at the end what cannot be together with what is ticked. */
+    private List<Option> options(Row row, Names names, Set<String> kept) {
         Property property = row.property;
         Map<String, Double> onItem = draft.onItem(property);
         Map<String, List<String>> entries = property.entries();
         Set<String> hidden = draft.properties().hidden().getOrDefault(property.key(), Set.of());
-        // Asked for once: with hundreds of entries nobody wants to do that in every frame. What is ticked later is in it already.
         List<Option> all = new ArrayList<>();
         if (names.several) {
             all.add(new Option(ANY, text("wanted.any"), "", List.of(muted(text("editor.match.any.hint"))), false));
             all.add(new Option(NONE, text("wanted.none"), "", List.of(muted(text("editor.match.none.hint"))), false));
         }
+        kept.addAll(names.chosen.keySet());
         Set<String> ids = new HashSet<>(entries.keySet());
-        ids.removeIf(id -> hidden.contains(id) && !names.chosen.containsKey(id) && !onItem.containsKey(id));
-        ids.addAll(names.chosen.keySet());
-        ids.addAll(onItem.keySet());
-        Set<String> there = property.isRaw() ? new HashSet<>(names.chosen.keySet()) : onItem.keySet();
+        ids.removeIf(id -> hidden.contains(id) && !kept.contains(id) && (draft.isAtStall() || !onItem.containsKey(id)));
+        ids.addAll(kept);
+        onItem.keySet().stream().filter(id -> !draft.isHidden(property, id)).forEach(ids::add);
+        Set<String> there = property.isRaw() ? kept : onItem.keySet();
         String mark = text("editor.match.on_item").getString();
+        Possible possible = draft.possible(property);
+        boolean more = !whole.contains(property.key()) && ids.removeIf(id -> !possible.canHave(id) && !there.contains(id) && !kept.contains(id));
+        Set<String> chosen = row.isOn() && names.several && !names.none ? names.chosen.keySet() : Set.of();
         ids.stream().map(id -> {
             List<String> meant = entries.getOrDefault(id, List.of(id));
-            List<Component> hint = !property.shortNames() ? List.of() : meant.stream().limit(8).<Component>map(one -> muted(Component.literal(one))).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
-            if (meant.size() > 8) hint.add(muted(text("hint.and_more", meant.size() - 8)));
-            return new Option(id, property.nameOf(meant.getFirst()), there.contains(id) ? mark : "", hint, there.contains(id));
-        }).sorted(java.util.Comparator.comparing((Option option) -> !option.first()).thenComparing(option -> option.name().getString().toLowerCase(java.util.Locale.ROOT)).thenComparing(Option::id)).forEach(all::add);
+            List<Component> hint = new ArrayList<>();
+            boolean fits = there.contains(id) || possible.canHave(id);
+            String against = chosen.contains(id) ? null : possible.against(chosen, id);
+            Component other = against == null ? null : property.nameOf(entries.getOrDefault(against, List.of(against)).getFirst());
+            if (!fits) hint.add(kept.contains(id) ? bad(text("editor.match.impossible.hint")) : muted(text("editor.match.impossible.hint")));
+            if (other != null) hint.add(muted(text("editor.match.or.hint", other)));
+            if (property.shortNames()) meant.stream().limit(8).forEach(one -> hint.add(muted(Component.literal(one))));
+            if (property.shortNames() && meant.size() > 8) hint.add(muted(text("hint.and_more", meant.size() - 8)));
+            String small = other != null ? text("editor.match.or").getString() : there.contains(id) ? mark : fits ? "" : text("editor.match.impossible").getString();
+            return new Option(id, property.nameOf(meant.getFirst()), small, hint, other == null && (there.contains(id) || !fits && kept.contains(id)), other != null, false);
+        }).sorted(java.util.Comparator.comparing((Option option) -> !option.first()).thenComparing(Option::aside).thenComparing(option -> option.name().getString().toLowerCase(java.util.Locale.ROOT)).thenComparing(Option::id)).forEach(all::add);
+        if (more && !draft.isAtStall()) all.add(new Option(MORE_NAMES, text("editor.match.more_names"), "", List.of(muted(text("editor.match.more_names.hint"))), false, false, true));
+        return all;
+    }
+
+    private Choice names(Row row, Names names) {
+        Property property = row.property;
+        Map<String, Double> onItem = draft.onItem(property);
+        Map<String, List<String>> entries = property.entries();
+        Set<String> kept = new HashSet<>();
         return new Choice() {
+            /** With hundreds of entries nobody wants to do that in every frame. */
+            private List<Option> all = List.of();
+            @Nullable
+            private Set<String> with;
+
             @Override
             public List<Option> options() {
-                return all;
+                Set<String> now = row.isOn() && !names.none ? names.chosen.keySet() : Set.of();
+                if (now.equals(with)) return all;
+                with = Set.copyOf(now);
+                return all = ConditionPage.this.options(row, names, kept);
             }
 
             @Override
@@ -404,6 +470,11 @@ final class ConditionPage {
 
             @Override
             public void click(String id) {
+                if (id.equals(MORE_NAMES)) {
+                    whole.add(property.key());
+                    if (open != null) open = open.with(names(row, names));
+                    return;
+                }
                 change(() -> {
                     if (!row.isOn() && !names.none && !id.equals(ANY) && !id.equals(NONE)) { // filled in from the example, but nobody has chosen it yet
                         names.chosen.clear();
@@ -413,10 +484,28 @@ final class ConditionPage {
                         names.none = id.equals(NONE);
                         names.chosen.clear();
                         names.min = 1;
-                    } else names.toggle(id, onItem.get(id));
+                    } else draft.tick(row, id, onItem.get(id));
                     draft.changed(row);
                 });
-                if (takesAnything() && all.stream().noneMatch(option -> option.id().equals(id))) all.add(new Option(id, Component.literal(id)));
+            }
+
+            /** What is ticked can always go away. One more needs a higher level for some properties. */
+            private int level(String id) {
+                if (isOn(id)) return 0;
+                if (id.equals(ANY) || id.equals(NONE)) return draft.lockedAt(property.stallLevel().any());
+                int one = draft.lockedAt(property.stallLevel().one());
+                return one > 0 || !row.isOn() || names.none || names.chosen.isEmpty() ? one : draft.lockedAt(property.stallLevel().several());
+            }
+
+            @Override
+            public String lock(String id) {
+                return draft.isHidden(property, id) && !isOn(id) ? text("screen.locked").getString() : lockText(level(id));
+            }
+
+            @Override
+            public void refused(String id) {
+                if (draft.isHidden(property, id)) ConditionPage.this.refuse(text("stall.wish.hidden", property.nameOf(entries.getOrDefault(id, List.of(id)).getFirst())));
+                else refuseLevel(level(id));
             }
 
             @Nullable
@@ -441,7 +530,14 @@ final class ConditionPage {
 
             @Override
             public void stepLeast(int by) {
-                if (by != 0) change(() -> { names.min = Math.clamp(least() + by, 1, names.mostMin()); draft.changed(row); });
+                int several = draft.lockedAt(property.stallLevel().several());
+                if (by > 0 && names.chosen.isEmpty() && several > 0) {
+                    refuseLevel(several);
+                    return;
+                }
+                int most = draft.mostTogether(row);
+                if (by > 0 && least() >= most) refuse(text(most == 1 ? "editor.match.least.one" : "editor.match.least.most", most));
+                else if (by != 0) change(() -> { names.min = Math.clamp(least() + by, 1, most); draft.changed(row); });
             }
 
             @Override
@@ -471,7 +567,7 @@ final class ConditionPage {
         if (open != null || number != null || naming != null) return List.of();
         if (picker) return List.of(new ItemTarget(left + PICKER_X, top + PICKER_Y, PICKER_WIDTH, PICKER_HEIGHT, true, (stack, amount) -> change(() -> draft.setPicture(stack))));
         List<ItemTarget> targets = new ArrayList<>(List.of(new ItemTarget(left + LEFT, top + SAMPLE_Y, 18, 18, !draft.sample().isEmpty(), (stack, amount) -> sample(stack))));
-        for (Line line : lines()) if (line.row != null && line.row.asked instanceof Filter filter && top(line) >= ROWS_Y - 1 && top(line) + 18 <= ROWS_Y + ROWS_HEIGHT + 1) {
+        for (Line line : lines()) if (line.row != null && line.row.asked instanceof Filter filter && !isLocked(line.row) && top(line) >= ROWS_Y - 1 && top(line) + 18 <= ROWS_Y + ROWS_HEIGHT + 1) {
             targets.add(new ItemTarget(left + end() - 18, top + top(line), 18, 18, !filter.text.isEmpty(), (stack, amount) -> filter(stack)));
         }
         return targets;
@@ -479,7 +575,7 @@ final class ConditionPage {
 
     /** Also for a click with Shift in the inventory. */
     void sample(ItemStack stack) {
-        if (com.drehverschluss.tradescope.wanted.FtbFilter.isFilter(stack) && !isFine(stack)) return;
+        if (!draft.isAtStall() && com.drehverschluss.tradescope.wanted.FtbFilter.isFilter(stack) && !isFine(stack)) return;
         change(() -> draft.setSample(stack));
         scroll = Math.min(scroll, mostScroll());
     }
@@ -562,6 +658,10 @@ final class ConditionPage {
             }
             return;
         }
+        if (isLocked(row)) {
+            refuseLevel(draft.locked(row));
+            return;
+        }
         if (isOnPencil(row, x)) {
             name(row);
             return;
@@ -598,7 +698,7 @@ final class ConditionPage {
             return true;
         }
         if (picker || !ItemWindow.inside(x, y, X, Y - 1, WIDTH, HEIGHT + 1)) return false;
-        if (number == null && lineAt(x, y) instanceof Line line && line.row != null && line.row.asked instanceof Numbers numbers && places(line.row, numbers).at(x) >= 0) step(line.row, numbers, places(line.row, numbers).at(x) > 2, by);
+        if (number == null && lineAt(x, y) instanceof Line line && line.row != null && !isLocked(line.row) && line.row.asked instanceof Numbers numbers && places(line.row, numbers).at(x) >= 0) step(line.row, numbers, places(line.row, numbers).at(x) > 2, by);
         else {
             closeNumber(true);
             scroll = Math.clamp(scroll - by * ROW, 0, mostScroll());
@@ -750,6 +850,15 @@ final class ConditionPage {
             graphics.drawString(font(), window.fit(label, LEFT + 12, textY, end() - LEFT - 12), LEFT + 12, textY, style.color(hovered ? StyleColor.FIELD_TEXT : StyleColor.FIELD_MUTED));
             return;
         }
+        if (isLocked(row)) {
+            if (row.asked instanceof Filter) textY = (y += 3) + 2;
+            FieldParts.lock(graphics, style, LEFT + 1, y + 1);
+            String level = lockText(draft.locked(row));
+            int end = end();
+            if (TinyFont.canWrite(level)) TinyFont.draw(graphics, level, end -= TinyFont.width(level) + 1, textY + 1, style.color(StyleColor.MORE));
+            graphics.drawString(font(), window.fit(row.title(), LEFT + 12, textY, end - LEFT - 15), LEFT + 12, textY, style.color(StyleColor.FIELD_MUTED));
+            return;
+        }
         if (row.asked instanceof Filter) textY = (y += 3) + 2;
         FieldParts.check(graphics, style, LEFT, y + 1, row.isOn(), hovered && mouseX < end() - NAMES_WIDTH && !isOnPencil(row, mouseX));
         int color = style.color(row.isOn() ? StyleColor.FIELD_TEXT : StyleColor.FIELD_MUTED), right = end() - NAMES_WIDTH;
@@ -782,7 +891,7 @@ final class ConditionPage {
                 else window.item(graphics, draft.filterItem(), 1, null, end() - 17, y - 2);
             }
             case MatchDraft.Other other -> {
-                String same = text("editor.match.as_written").getString();
+                String same = text(row.isLost() ? "stall.match.lost" : "editor.match.as_written").getString();
                 if (TinyFont.canWrite(same)) TinyFont.draw(graphics, same, right + 3, textY + 1, color);
             }
         }
@@ -840,12 +949,12 @@ final class ConditionPage {
         if (open != null) return open.contains(x, y) ? open.hint(x, y) : null; // nothing may cover the list
         if (picker && covers(x, y)) {
             int row = (int) Math.floor((y - PICKER_Y - 13) / (double) PICKER_ROW);
-            return row < 0 || row > 2 ? List.of(text("editor.match.picture.hint"), muted(text("editor.match.picture.put"))) : List.of(text("editor.match.picture." + WantedIcon.Style.values()[row].key()), muted(text("editor.match.picture." + WantedIcon.Style.values()[row].key() + ".hint")));
+            return row < 0 || row > 2 ? List.of(text(draft.isAtStall() ? "stall.match.picture.hint" : "editor.match.picture.hint"), muted(text("editor.match.picture.put"))) : List.of(text("editor.match.picture." + WantedIcon.Style.values()[row].key()), muted(text("editor.match.picture." + WantedIcon.Style.values()[row].key() + ".hint")));
         }
-        if (isOnTemplates(x, y)) return List.of(text("editor.match.templates"), muted(text("editor.match.templates.hint")), muted(text("editor.match.templates.copy")));
+        if (isOnTemplates(x, y)) return List.of(text("editor.match.templates"), muted(text(draft.isAtStall() ? "stall.match.templates.hint" : "editor.match.templates.hint")), muted(text(draft.isAtStall() ? "stall.match.templates.copy" : "editor.match.templates.copy")));
         if (!ItemWindow.inside(x, y, X, Y - 1, WIDTH, HEIGHT + 1)) return null;
         if (picker) return List.of();
-        if (ItemWindow.inside(x, y, LEFT, SAMPLE_Y, 18, 18)) return List.of(text("editor.match.sample"), muted(text("editor.match.sample.put")));
+        if (ItemWindow.inside(x, y, LEFT, SAMPLE_Y, 18, 18)) return List.of(text("editor.match.sample"), muted(text(draft.isAtStall() ? "stall.match.sample.put" : "editor.match.sample.put")));
         if (y < LINE_Y) return x < GROUP_X ? List.of(text("editor.match.for.hint"), muted(text("editor.match.sample.click"))) : groupHint();
         if (taken != null && ItemWindow.inside(x, y, LEFT, DONE_Y, doneX() - LEFT, DONE_HEIGHT)) {
             List<Component> lines = new ArrayList<>(List.of(takenText()));
@@ -862,6 +971,7 @@ final class ConditionPage {
 
     private List<Component> groupHint() {
         Group group = draft.chosen();
+        if (draft.isExact()) return List.of(group.name(), muted(text("stall.match.exactly.hint")));
         List<Component> lines = new ArrayList<>(List.of(group.name()));
         if (group.match().startsWith("#")) lines.add(muted(Component.literal(group.match())));
         if (group.size() != 1) lines.add(muted(text(group.size() == 0 ? "editor.match.items.all" : "editor.match.items", group.size())));
@@ -869,11 +979,19 @@ final class ConditionPage {
     }
 
     private List<Component> hint(Row row, int x) {
+        if (isLocked(row)) {
+            List<Component> why = new ArrayList<>(List.of(row.title()));
+            if (row.property.hint() != null) why.add(muted(Component.translatable(row.property.hint())));
+            why.add(text("stall.match.level.why", draft.locked(row)));
+            return why;
+        }
+        if (row.isLost()) return List.of(row.title(), bad(text("stall.match.lost.hint")));
         if (isOnPencil(row, x)) return List.of(text("editor.match.name.hint"), muted(Component.literal(row.where())), muted(text("editor.match.name.file")));
         if (row.asked instanceof Numbers numbers && x >= places(row, numbers).first) return isOpen(row, numbers) ? List.of(muted(text("editor.hint.steps"))) : List.of(muted(text("editor.hint.steps")), muted(text("editor.match.open.hint")));
         List<Component> lines = new ArrayList<>(List.of(row.title()));
         if (row.property.hint() != null) lines.add(muted(Component.translatable(row.property.hint())));
         if (row.isRaw()) lines.add(muted(Component.literal(row.where())));
+        if (draft.isImpossible(row)) lines.add(text("editor.match.not_together").withStyle(net.minecraft.ChatFormatting.YELLOW));
         switch (row.asked) {
             case Numbers numbers -> {
             }

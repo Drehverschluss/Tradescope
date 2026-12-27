@@ -9,6 +9,11 @@ public interface TemplateStore {
     /** By name. */
     List<Template> all();
 
+    /** How many there can be, below 0 without an end. Another one can always take the place of one that is there. */
+    default int most() {
+        return -1;
+    }
+
     /** @param overwrite the player knows that there is one with this name */
     void save(String name, JsonObject with, boolean overwrite);
 

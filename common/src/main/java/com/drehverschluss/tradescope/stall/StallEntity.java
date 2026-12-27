@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.look.LookUnlocks;
 import com.drehverschluss.tradescope.look.Looks;
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.wanted.StallFilters;
 import com.drehverschluss.tradescope.server.FtbTeams;
 import com.mojang.authlib.GameProfile;
 import java.nio.charset.StandardCharsets;
@@ -50,6 +51,8 @@ public class StallEntity extends BlockEntity {
     }
 
     private Look look = new Look(StallData.NEW, false);
+    /** The last {@link #version} its owner was told about. */
+    private int told = -1;
     /** Server only, and never sent to everybody nearby: what lies in it, and what the owner has reached by selling. */
     private StallShop shop = new StallShop(this::contentChanged);
     /** Null: the start of the level it shows. */
@@ -163,6 +166,17 @@ public class StallEntity extends BlockEntity {
     /** Rows of the list this stall may have. */
     public int places() {
         return places(progress().tier());
+    }
+
+    /** What the stall can ask for when it buys something. @param free an operator in creative mode can do everything */
+    public StallFilters filters(boolean free) {
+        return new StallFilters(!free && Services.CONFIG.stallFilterLevels(), progress().tier(), Services.CONFIG.stallGroupLevel(), Services.CONFIG.stallEverythingLevel());
+    }
+
+    /** Templates the owner can have in front of this stall. */
+    int templates() {
+        List<? extends Integer> templates = Services.CONFIG.stallTemplates();
+        return templates.isEmpty() ? 0 : templates.get(Math.min(progress().tier(), templates.size()) - 1);
     }
 
     public static int places(int tier) {
@@ -365,6 +379,10 @@ public class StallEntity extends BlockEntity {
             return;
         }
         long time = level.getGameTime() + pos.asLong();
+        if (stall.told != stall.version || time % 100 == 0) {
+            stall.told = stall.version;
+            StallNews.look(stall);
+        }
         if (stall.looks != Looks.version() && stall.isWhole()) stall.refreshLook();
         if (stall.worker != null) stall.worker.tick((ServerLevel) level);
         if (time % 20 == 0 && candlesWanted(level) != stall.look.candles && stall.isWhole()) {

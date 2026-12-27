@@ -50,7 +50,7 @@ import net.minecraft.world.item.trading.ItemCost;
  * Reads one trader file. Whatever is wrong is reported with its place and what was expected, the entry is left out and the rest
  * counts. Nothing in here ever fails.
  */
-final class TraderFileReader {
+public final class TraderFileReader {
     static final int MAX_PRICE = 64;
     private static final int MAX_NUMBER = 1_000_000;
     private static final Set<String> FILE_KEYS = Set.of("trader", "mode", "levels", "groups"),
@@ -444,6 +444,16 @@ final class TraderFileReader {
     }
 
     // ---------------------------------------------------------------- items
+
+    /** The same picture for somebody who has no file, the usual one if it cannot be read. */
+    public static TraderEntry.Icon icon(@Nullable JsonElement json, HolderLookup.Provider registries, PropertySet properties) {
+        if (json == null) return TraderEntry.Icon.USUAL;
+        try {
+            return new TraderFileReader("", registries, properties, id -> true, new Report()).icon(json);
+        } catch (Wrong | MissingMod | RuntimeException e) {
+            return TraderEntry.Icon.USUAL;
+        }
+    }
 
     private TraderEntry.Icon icon(JsonElement json) throws Wrong, MissingMod {
         if (!(json instanceof JsonObject icon) || !Set.of("item", "components", "style").containsAll(icon.keySet())) throw new Wrong("icon", "\"icon\": expected { \"item\": \"minecraft:bow\", \"style\": \"cycling\", \"fixed\" or \"veiled\" }, found %s", json);

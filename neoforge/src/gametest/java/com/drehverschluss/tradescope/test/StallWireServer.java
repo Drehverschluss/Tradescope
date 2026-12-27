@@ -83,6 +83,11 @@ final class StallWireServer {
         return (everything() + " " + everything().money()).replaceAll("@[0-9a-f]+", "");
     }
 
+    /** The stall wants everything with certain properties, and the payment for it lies ready. */
+    private static void wish(StallShop shop, String wish, ItemStack example, int amount, int emeralds) {
+        Mods.call(shop, "add", true, example, amount, List.of(new ItemStack(Items.EMERALD, emeralds)), List.of(new ItemStack(Items.EMERALD, 64)), Mods.call(Mods.type("com.drehverschluss.tradescope.stall.Wish"), "saved", wish, false));
+    }
+
     private static void script() {
         SCRIPT.step("two clients", 240_000, () -> {}, StallWireServer::both);
         SCRIPT.act("a stall and items", () -> {
@@ -108,6 +113,12 @@ final class StallWireServer {
             b.setItem(9, new ItemStack(Items.GOLD_INGOT, 64));
             b.setItem(10, new ItemStack(Items.EMERALD, 64));
             b.setItem(11, new ItemStack(Items.WHEAT, 64));
+            b.setItem(12, WantedTests.worn(Items.IRON_SWORD, 200));
+            b.setItem(13, WantedTests.worn(Items.STONE_SWORD, 100));
+            b.setItem(14, new ItemStack(Items.ARROW, 64));
+            StallShop shop = stall().shop();
+            wish(shop, "{\"match\":\"#tradescope:groups/swords\",\"with\":{\"durability\":\"10+\"}}", new ItemStack(Items.IRON_SWORD), 1, 3);
+            wish(shop, "{\"match\":\"minecraft:arrow\"}", new ItemStack(Items.ARROW), 2, 1);
             before = everything();
             Wire.write("go", "");
         });
@@ -138,7 +149,16 @@ final class StallWireServer {
         SCRIPT.step("and comes back", 120_000, () -> {}, () -> Wire.has("back_Dev2") && both());
         SCRIPT.pause(30);
         SCRIPT.act("counted", () -> SCRIPT.check("connection lost right after a trade, " + stall().shop().earnings() + ", " + (wrong == null ? "nothing made or lost" : wrong), wrong == null && Ledger.compare(before, everything(), List.of(), null) == null));
-        // The server dies in the tick of a trade: everything is as it was saved the last time, on both sides.
+        // The server dies in the tick of a trade: everything is as it was saved the last time, on both sides. This time the stall buys what fits.
+        SCRIPT.act("swords for the rest", () -> {
+            StallShop shop = stall().shop();
+            for (StallShop.Row row : List.copyOf(shop.rows())) Mods.call(shop, "hold", row, List.of());
+            for (StallShop.Row row : List.copyOf(shop.rows())) Mods.call(shop, "remove", row);
+            Mods.call(shop, "setEarnings", List.of());
+            wish(shop, "{\"match\":\"#tradescope:groups/swords\",\"with\":{\"durability\":\"10+\"}}", new ItemStack(Items.IRON_SWORD), 1, 3);
+            player("Dev2").getInventory().clearContent();
+            for (int i = 0; i < 4; i++) player("Dev2").getInventory().setItem(9 + i, WantedTests.worn(i % 2 == 0 ? Items.IRON_SWORD : Items.DIAMOND_SWORD, 200 - i));
+        });
         SCRIPT.act("save", () -> {
             server.saveEverything(true, true, true);
             Wire.write(EXPECTED, text());

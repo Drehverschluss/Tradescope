@@ -36,7 +36,9 @@ public record StallRequest(int containerId, int number, Action action, int row, 
         /** Back to the trade window. */
         TRADE,
         /** For operators in creative mode: a merchant out of nothing, another one, the form before or after this one, the level ({@code row}). */
-        HIRE, ANOTHER, FORM_BEFORE, FORM_AFTER, TIER
+        HIRE, ANOTHER, FORM_BEFORE, FORM_AFTER, TIER,
+        /** Earnings of a mod that is not there: the owner does not want to wait for it any longer. */
+        THROW_AWAY
     }
 
     public static final Type<StallRequest> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall_request"));

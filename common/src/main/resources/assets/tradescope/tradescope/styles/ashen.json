@@ -46,7 +46,8 @@
     "icon_plus": "tradescope:icon/plus",
     "icon_minus": "tradescope:icon/minus",
     "panel": "tradescope:style/ashen/panel",
-    "dropdown": "tradescope:style/ashen/dropdown"
+    "dropdown": "tradescope:style/ashen/dropdown",
+    "toast": "tradescope:style/ashen/toast"
   },
   "colors": {
     "text": "#EDEBE4",

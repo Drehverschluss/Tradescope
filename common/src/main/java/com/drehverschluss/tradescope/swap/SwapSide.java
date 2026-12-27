@@ -22,6 +22,10 @@ final class SwapSide {
     /** Every item in here is a copy that never changes. */
     List<SlotUse> offer = List.of();
     boolean ready;
+    /** Has ticked that both see the inventory of the other one. Only for this trade. */
+    boolean agreed;
+    /** How often the tick can still change at once; one comes back after a while. */
+    int turns = Swap.MAX_BREATH;
     /** The last offer of the client that was looked at. */
     int number;
     /** Something the client does not know yet. */

@@ -13,6 +13,8 @@ import com.drehverschluss.tradescope.value.Values;
 import com.drehverschluss.tradescope.wanted.PropertyFiles;
 import com.drehverschluss.tradescope.wanted.TemplateFiles;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 import javax.annotation.Nullable;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -22,7 +24,10 @@ import net.minecraft.world.inventory.MerchantMenu;
 /** Requests of the clients, handled on the server thread one after the other. Every request gets an answer. */
 public final class TradeNetwork {
     /** Raise it when a packet changes. */
-    public static final String VERSION = "18";
+    public static final String VERSION = "19";
+
+    /** Which properties a client has got, by {@link PropertyFiles#version}. */
+    private static final Map<ServerPlayer, Integer> TOLD = new WeakHashMap<>();
 
     private TradeNetwork() {}
 
@@ -46,7 +51,13 @@ public final class TradeNetwork {
 
     /** Before a window in which this player can choose properties of items. */
     static void sendProperties(ServerPlayer player) {
+        TOLD.put(player, PropertyFiles.version());
         Services.NETWORK.sendToPlayer(player, PropertyList.of(PropertyFiles.current()));
+    }
+
+    /** The same if this player does not know them already: a stall is opened far more often than an editor. */
+    public static void sendNewProperties(ServerPlayer player) {
+        if (!Integer.valueOf(PropertyFiles.version()).equals(TOLD.get(player))) sendProperties(player);
     }
 
     public static void onTemplate(ServerPlayer player, TemplateRequest request) {

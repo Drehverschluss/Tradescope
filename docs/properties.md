@@ -109,15 +109,41 @@ Now a trader can want `{ "match": "#minecraft:swords", "with": { "blessing": "ho
 | `name`, `hint` | What it is called, and one more sentence. Text or translation key. | the name of the file, nothing |
 | `for` | Items and item tags it makes sense for. The editor uses it for the list behind "+ Property". | all items |
 | `order` | Smaller numbers come first in the editor and at the merchant | 100 |
-| `stall_level` | From 1 to 5, not used yet | 1 |
+| `stall_level` | The level a player's market stall needs to ask for it, from 1 to 5: one number, or `{ "any": 3, "one": 5, "several": 5 }`, see [below](#market-stalls-of-players) | 1 |
 | `requires` | The mod it belongs to. Without that mod the file is ignored without a message. | |
 | `built_in` | Instead of `component`: `"durability"`, `"rarity"`, `"attributes"` or `"ftb_filter"`. These cannot be read from a component. | |
 
 What is wrong with a file is in the log, and operators see how many problems there are after `/reload`.
 
+**What the lists show:** for enchantments and the affixes of Apotheosis only what at least one of the chosen items can have. The game and the mods say it themselves, so it is also right if a mod changes the rules. For "All items" and books everything is there. What is on the example or already ticked always stays, with a note if none of the items can have it. The merchant editor has "More ..." at the end of the list for the rest, because loot and commands can do more.
+
+What can never be together on one item, like Sharpness and Smite, moves to the end of the list with "or" behind it. Point at it to see what it cannot be together with. If you tick it anyway, one of the two is enough. "At least" never goes higher than what fits on one item. All of this only helps you choose: files are read as they are, and the server refuses nothing because of it.
+
+## Market stalls of players
+
+Players can buy with conditions at their own stall too: "Conditions ..." below something the stall wants. It is the same page and the same check as for merchants, only simpler: there are no values without a file and only groups of Tradescope instead of all item tags. What a player can ask for grows with the level of the stall:
+
+| Level | New |
+|---|---|
+| 1 | Only this item, durability, potions, trims, goat horns |
+| 2 | Enchantments: any, none, or a single one with its level, also on books |
+| 3 | Groups like "Swords", rarity, any affix or none |
+| 4 | Several enchantments at once, attack damage and other values, power level, sockets, gems |
+| 5 | "All items", single affixes, filters of FTB Filter System |
+
+Whatever comes with a higher level is in the list with a lock and the level. Packs can change all of it:
+
+- `stall_level` in the file of a property. One number counts for everything. `{ "any": 3, "one": 5, "several": 5 }` makes a difference between "any" or "none", a single entry or number, and more than one entry at once. What is left out is the same as the one before it, `any` is 1.
+- `groupLevel` and `everythingLevel` in the server settings for groups and "All items". `filterLevels = false` turns the whole rule off.
+- Operators in creative mode can use everything on every level, and what they have made goes on without them.
+
+**When something is not possible any more:** the same is true for every row, also without conditions: if the goods, a part of the price, a payment or earnings belong to a mod that is not there, they stay in the stall as they were saved, and the row stops. An owner who does not want to wait can throw them away in the window of the stall, after a question. If you hide an entry in [the lists](#shorter-lists), raise a level, or a mod or a property is gone, rows of players that ask for it stop at once. They are never deleted, and they never go on without the condition. Customers see such a row in grey, the owner sees the reason and can change the row or take out what was paid in. As soon as it is possible again, the row goes on by itself.
+
+Players keep templates too. They belong to the player and are saved with the world, so they are the same at all of their stalls, and nobody else sees them. The level of the stall in front of the player decides how many there can be, 2, 4, 6, 8 or 10 (`stallTemplates` in the server settings). Nobody loses one at a stall with a lower level. If a template has something this stall cannot do yet, that part is left out and the window says from which level on it works.
+
 ## Templates
 
-In the editor "Templates" above the conditions keeps what you have ticked under a name, so you can use it at the next merchant. A template is only copied: changing or deleting it later changes no merchant. Item, price, count and picture are not part of it. If the chosen items cannot have something (bread has no affixes) or a mod is missing, that part is left out and the editor says so.
+In the editor for merchants "Templates" above the conditions keeps what you have ticked under a name, so you can use it at the next merchant. A template is only copied: changing or deleting it later changes no merchant. Item, price, count and picture are not part of it. If the chosen items cannot have something (bread has no affixes) or a mod is missing, that part is left out and the editor says so.
 
 Each template is a small file on the server, `config/tradescope/templates/<name>.json`:
 
@@ -145,7 +171,7 @@ The lists in the editor always show what is really in the game. To hide entries 
 }
 ```
 
-Write `false` behind everything you want to hide and type `/reload`. A new scan only adds what is new and never changes your settings. Entries of a mod that is missing right now stay in the file. Trader files with a hidden entry still work, and the editor still shows it where it is ticked.
+Write `false` behind everything you want to hide and type `/reload`. A new scan only adds what is new and never changes your settings. Entries of a mod that is missing right now stay in the file. Trader files with a hidden entry still work, and the editor still shows it where it is ticked. Players cannot use it at their market stalls any more, see [above](#market-stalls-of-players).
 
 ## Groups
 

@@ -75,7 +75,7 @@ final class StallWire {
         if (!owner) {
             s.pause(40);
             open();
-            tradeOnce();
+            sellOnce();
         }
         s.step("the server dies", 120_000, () -> {}, () -> MC.level == null);
         join();
@@ -87,7 +87,7 @@ final class StallWire {
         if (!owner) {
             s.pause(40);
             open();
-            tradeOnce();
+            sellOnce();
             s.step("answer", 30_000, () -> {}, ClientTests::ready);
             s.act("traded", () -> { s.check("the trade after the restart is settled", ClientTrading.state(((TradeScreen) MC.screen).getMenu()).orElseThrow().revision() == 1); Wire.write("traded_Dev2", ""); });
         }
@@ -177,6 +177,13 @@ final class StallWire {
         StallClientTests.turnWheel(StallClientTests.PRICE, -39);
         StallClientTests.press(StallClientTests.SAVE);
         StallClientTests.press(StallClientTests.FILL);
+    }
+
+    /** What fits is never on the table by itself: one click on the item, one on the button. */
+    private static void sellOnce() {
+        ClientTests.clickAt(() -> ClientInput.slot(9), 0);
+        s.pause(10);
+        ClientTests.clickAt(StallClientTests.TRADE, 0);
     }
 
     private static void tradeOnce() {

@@ -30,7 +30,8 @@
   ],
   "client": [
     "client.ClientLanguageAccessor",
-    "client.RenderSectionMixin"
+    "client.RenderSectionMixin",
+    "client.ToastComponentAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

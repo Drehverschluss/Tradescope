@@ -45,7 +45,8 @@
     "icon_plus": "tradescope:icon/plus",
     "icon_minus": "tradescope:icon/minus",
     "panel": "tradescope:game/popup/background",
-    "dropdown": "tradescope:game/widget/text_field"
+    "dropdown": "tradescope:game/widget/text_field",
+    "toast": "tradescope:toast"
   },
   "colors": {
     "text": "#404040",

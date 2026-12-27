@@ -51,6 +51,8 @@ public final class Swap {
         this.id = id;
         this.a = new SwapSide(a);
         this.b = new SwapSide(b);
+        this.a.agreed = Swaps.settings(a).agrees();
+        this.b.agreed = Swaps.settings(b).agrees();
     }
 
     void open() {
@@ -125,7 +127,10 @@ public final class Swap {
         if (!goesOn()) return;
         look();
         check();
-        for (SwapSide side : new SwapSide[] {a, b}) if (Swaps.now() % BREATH == 0 && side.breath < MAX_BREATH) side.breath++;
+        if (Swaps.now() % BREATH == 0) for (SwapSide side : new SwapSide[] {a, b}) {
+            side.breath = Math.min(MAX_BREATH, side.breath + 1);
+            side.turns = Math.min(MAX_BREATH, side.turns + 1);
+        }
         // The clients count the seconds themselves. When it is time they get the word of the server.
         if (urgent || Swaps.now() == quietFrom) update(true);
         else if (Swaps.now() % UPDATE == 0) update(false);
@@ -157,7 +162,10 @@ public final class Swap {
     private void change(SwapSide side, List<SlotUse> offer, List<Follow.Changed> byItself) {
         List<Places.Change> changes = Places.changes(side.offer, offer);
         if (changes.isEmpty()) {
-            if (!sameSlots(side.offer, offer)) a.outdated = b.outdated = true; // moved, that starts nothing again
+            if (!sameSlots(side.offer, offer)) { // moved, that starts nothing again
+                side.outdated = true;
+                other(side).outdated |= isShown();
+            }
             side.offer = offer;
             return;
         }
@@ -253,22 +261,36 @@ public final class Swap {
         for (SwapSide side : new SwapSide[] {a, b}) {
             side.tellLocked();
             SwapSide other = other(side);
-            boolean shown = Swaps.settings(other.player).showInventory();
+            boolean shown = isShown();
             if (shown) {
                 Map<Integer, ItemStack> news = side.news(other);
                 if (!news.isEmpty()) send(side, new SwapInventory(id, news));
             }
             if (!all && !side.outdated) continue;
-            List<SlotUse> theirs = shown ? other.offer : other.offer.stream().map(use -> new SlotUse(-1, use.count(), use.item())).toList();
-            send(side, new SwapView(id, side.number, state, side.offer, theirs, side.ready, other.ready, (int) waiting(), !blocked, side.trouble, other.trouble, side.restless, other.restless, side.locked, other.locked, shown));
+            List<SlotUse> theirs = shown ? other.offer : Places.of(other.offer).stream().map(place -> new SlotUse(-1, place.getCount(), place.copyWithCount(1))).toList(); // not even in how many slots it lies
+            send(side, new SwapView(id, side.number, state, side.offer, theirs, side.ready, other.ready, (int) waiting(), !blocked, side.trouble, other.trouble, side.restless, other.restless, side.locked, other.locked, side.agreed, other.agreed));
             side.outdated = false;
         }
         urgent = false;
     }
 
-    void settingsChanged(SwapSide side) {
-        other(side).seesNothing();
-        other(side).outdated = true;
+    /** Only as long as both want it. Until then nothing about the other inventory leaves the server. */
+    private boolean isShown() {
+        return a.agreed && b.agreed;
+    }
+
+    /** That is no change of the trade: who has agreed to it still does, and the time runs on. */
+    void show(SwapSide side, boolean agreed) {
+        if (!goesOn()) return;
+        side.outdated = true; // also if it was too often: then the tick jumps back
+        if (side.agreed != agreed && (side.turns > 0 || !agreed)) { // hiding always works
+            side.turns = Math.max(0, side.turns - 1);
+            side.agreed = agreed;
+            for (SwapSide each : new SwapSide[] {a, b}) {
+                each.seesNothing();
+                each.outdated = true;
+            }
+        }
         update(true);
     }
 
@@ -299,12 +321,12 @@ public final class Swap {
     }
 
     /** The client only names a slot, what is in it says the server. */
-    void point(SwapSide side, int slot) {
+    void point(SwapSide side, boolean own, int slot) {
         if (!goesOn()) return;
-        SwapSide other = other(side);
-        if (!Swaps.settings(other.player).showInventory() || slot < 0 || slot >= other.inventory().size()) return;
-        ItemStack stack = other.inventory().get(slot).copy();
+        SwapSide where = own ? side : other(side);
+        if (!own && !isShown() || slot < 0 || slot >= where.inventory().size()) return;
+        ItemStack stack = where.inventory().get(slot).copy();
         if (stack.isEmpty() || outOfBreath(side)) return;
-        for (SwapSide each : new SwapSide[] {a, b}) send(each, new SwapTalk(id, Kind.POINTED, each == side, "", stack, stack.getCount(), slot));
+        for (SwapSide each : new SwapSide[] {a, b}) send(each, new SwapTalk(id, own ? Kind.SHOWN : Kind.POINTED, each == side, "", stack, stack.getCount(), each == where || isShown() ? slot : -1));
     }
 }

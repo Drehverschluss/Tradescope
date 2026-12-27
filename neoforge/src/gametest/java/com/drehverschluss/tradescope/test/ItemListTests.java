@@ -140,6 +140,21 @@ final class ItemListTests {
         see("nothing has changed", ItemListTests::notes, "sells 1 iron_ingot for [3 diamond_block]; wants 1 diamond for [1 diamond_sword];");
         s.act("nothing real", () -> s.same("everything real after cheating", StallClientTests.everything(), real[0]));
         s.act("off", () -> cheat(false));
+        // Conditions: a sword opens the page, and the example and the picture come out of the list too
+        search("diamond");
+        drag(inList(Items.DIAMOND_SWORD), StallClientTests.line("wish"));
+        Supplier<Object> page = () -> Mods.get(StallClientTests.sellPage(), "page");
+        Supplier<String> wish = () -> page.get() == null ? "no page" : String.valueOf(((com.drehverschluss.tradescope.client.editor.MatchDraft) Mods.get(page.get(), "draft")).wish()).replace('"', '\'');
+        see("exactly this sword", wish::get, "null");
+        clickAt(() -> new int[] {118, 52 + 13 * (int) ((List<?>) Mods.call(page.get(), "lines")).stream().takeWhile(line -> !((com.drehverschluss.tradescope.client.editor.MatchDraft.Row) Mods.call(line, "row")).property.isDurability()).count() + 5}, 0);
+        see("with a condition", wish::get, "{'match':'minecraft:diamond_sword','with':{'durability':'100+'}}");
+        drag(inList(Items.DIAMOND_PICKAXE), ConditionClientTests.SAMPLE);
+        see("another example", wish::get, "{'match':'minecraft:diamond_pickaxe','with':{'durability':'100+'}}");
+        shot("list_stall_conditions_" + mod);
+        clickAt(ConditionClientTests.SAMPLE, 0);
+        drag(inList(Items.DIAMOND), () -> new int[] {150, 70});
+        see("another picture", wish::get, "{'icon':{'item':'minecraft:diamond'},'match':'minecraft:diamond_pickaxe','with':{'durability':'100+'}}");
+        s.act("nothing real", () -> s.same("everything real after choosing conditions", StallClientTests.everything(), real[0]));
     }
 
     // ---------------------------------------------------------------- the three mods

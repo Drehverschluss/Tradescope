@@ -94,6 +94,15 @@ final class Market {
         return shop().row(row.id());
     }
 
+    /** Wants everything with certain properties, and pays in what is needed. */
+    StallShop.Row wish(String wish, ItemStack example, int amount, List<ItemStack> price, ItemStack... paidIn) {
+        done(owner.stallWish(0, 0, example.copyWithCount(1), amount, wish, price.toArray(ItemStack[]::new)), "wanting " + wish);
+        StallShop.Row row = shop().rows().getLast();
+        for (int i = 0; i < paidIn.length; i++) owner.set(9 + i, paidIn[i]);
+        if (paidIn.length > 0) done(owner.stall(Action.FILL, row.id(), -1, 0), "paying in");
+        return shop().row(row.id());
+    }
+
     // ---------------------------------------------------------------- customers
 
     static StallTrade.Line line(StallShop.Row row, int bundles, int... slotsAndCounts) {
@@ -120,7 +129,9 @@ final class Market {
             StallGoods.Shown row = bot.client.goods == null ? null : shown(bot, line.mark());
             if (row == null) continue;
             ItemStack item = bot.client.stallItems.get(line.mark());
-            add(expected, item, (row.buys() ? -1L : 1L) * row.amount() * line.bundles());
+            // With conditions the item is only an example, what goes away is what the player has chosen.
+            if (row.wanted().isPresent()) for (StallTrade.Use use : line.slots()) add(expected, use.slot() < 0 || use.slot() > 35 ? ItemStack.EMPTY : bot.item(use.slot()), -use.count());
+            else add(expected, item, (row.buys() ? -1L : 1L) * row.amount() * line.bundles());
             for (ItemStack pay : row.price()) add(expected, pay, (row.buys() ? 1L : -1L) * pay.getCount() * line.bundles());
         }
         Map<Ledger.Kind, Long> unchanged = of(bot);

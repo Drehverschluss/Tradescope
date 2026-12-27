@@ -1,16 +1,27 @@
 package com.drehverschluss.tradescope.platform;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.compat.apotheosis.PossibleAffixes;
 import com.drehverschluss.tradescope.platform.services.IPlatformHelper;
 import com.drehverschluss.tradescope.stall.NeoForgeStalls;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiPredicate;
+import java.util.stream.Collectors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.level.Level;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLLoader;
@@ -22,6 +33,8 @@ import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.items.IItemHandler;
 
 public class NeoForgePlatformHelper implements IPlatformHelper {
+    private static final ResourceLocation ENCHANTMENTS = ResourceLocation.withDefaultNamespace("enchantments");
+
     @Override
     public String getPlatformName() {
         return "NeoForge";
@@ -74,6 +87,28 @@ public class NeoForgePlatformHelper implements IPlatformHelper {
             Constants.LOG.warn("Nobody can look into {}, so it is not traded between players: {}", stack.getItem(), e.toString());
             return true;
         }
+    }
+
+    /** The item is asked and not the enchantment: other mods change the answer there. */
+    @Override
+    public Set<String> possible(ResourceLocation component, ItemStack item, HolderLookup.Provider registries) {
+        if (component.toString().equals(PossibleAffixes.COMPONENT)) return isModLoaded(PossibleAffixes.MOD) ? PossibleAffixes.of(item) : null;
+        if (!component.equals(ENCHANTMENTS)) return null;
+        try {
+            return registries.lookupOrThrow(Registries.ENCHANTMENT).listElements().filter(item::supportsEnchantment).map(one -> one.key().location().toString()).collect(Collectors.toSet());
+        } catch (RuntimeException | LinkageError e) {
+            Constants.LOG.warn("Nobody can say which enchantments {} can have, lists show all of them: {}", item.getItem(), e.toString());
+            return null;
+        }
+    }
+
+    @Override
+    public BiPredicate<String, String> together(ResourceLocation component, HolderLookup.Provider registries) {
+        if (component.toString().equals(PossibleAffixes.COMPONENT)) return isModLoaded(PossibleAffixes.MOD) ? PossibleAffixes::together : null;
+        if (!component.equals(ENCHANTMENTS)) return null;
+        Map<String, Holder.Reference<Enchantment>> all = new HashMap<>();
+        registries.lookupOrThrow(Registries.ENCHANTMENT).listElements().forEach(one -> all.put(one.key().location().toString(), one));
+        return (one, other) -> !all.containsKey(one) || !all.containsKey(other) || Enchantment.areCompatible(all.get(one), all.get(other));
     }
 
     @Override

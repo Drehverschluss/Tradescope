@@ -46,7 +46,7 @@ public final class Wanted {
         }
     }
 
-    private record Asked(Property property, Condition condition) {}
+    record Asked(Property property, Condition condition) {}
 
     private final JsonObject json;
     private final PropertySet set;
@@ -228,6 +228,16 @@ public final class Wanted {
     }
 
     // ---------------------------------------------------------------- writing
+
+    /** What stands behind "match": an item, a tag, or {@link #EVERYTHING}. A list as JSON. */
+    String match() {
+        JsonElement match = json.get("match");
+        return match instanceof JsonPrimitive one ? one.getAsString() : match.toString();
+    }
+
+    List<Asked> asked() {
+        return asked;
+    }
 
     /** "match" and "with" as they were written, in a lasting order. */
     public String text() {

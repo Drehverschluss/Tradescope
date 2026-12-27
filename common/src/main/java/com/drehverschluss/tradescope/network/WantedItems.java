@@ -16,16 +16,16 @@ import net.minecraft.world.entity.player.Inventory;
  */
 public record WantedItems(int containerId, List<Fitting> items) implements CustomPacketPayload {
     /**
-     * @param offers  positions of the offers
+     * @param offers  positions of the offers, at the stall of a player the marks of the rows
      * @param special the player is asked before selling it
      * @param gems    there are gems in it, which go away with it
      * @param box     there is something in it, so nobody can sell it like this
      */
-    public record Fitting(int slot, List<Integer> offers, boolean special, boolean gems, boolean box) {
+    public record Fitting(int slot, List<Long> offers, boolean special, boolean gems, boolean box) {
         private static final StreamCodec<FriendlyByteBuf, Fitting> STREAM_CODEC = StreamCodec.of((buffer, one) -> {
-            buffer.writeVarInt(one.slot).writeCollection(one.offers, FriendlyByteBuf::writeVarInt);
+            buffer.writeVarInt(one.slot).writeCollection(one.offers, FriendlyByteBuf::writeVarLong);
             buffer.writeBoolean(one.special).writeBoolean(one.gems).writeBoolean(one.box);
-        }, buffer -> new Fitting(buffer.readVarInt(), buffer.readList(FriendlyByteBuf::readVarInt), buffer.readBoolean(), buffer.readBoolean(), buffer.readBoolean()));
+        }, buffer -> new Fitting(buffer.readVarInt(), buffer.readList(FriendlyByteBuf::readVarLong), buffer.readBoolean(), buffer.readBoolean(), buffer.readBoolean()));
     }
 
     public static final Type<WantedItems> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "wanted_items"));

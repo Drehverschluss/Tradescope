@@ -46,7 +46,9 @@ public enum StyleSprite {
     /** Behind a question of the editor. It lies over the window, its text has the color "field_text". */
     PANEL("tradescope:game/popup/background"),
     /** Behind a list that opens out of a field. A style without it uses its "panel". */
-    DROPDOWN("tradescope:game/widget/text_field");
+    DROPDOWN("tradescope:game/widget/text_field"),
+    /** Behind messages about the own stalls, at the edge of the screen. Its text is white, gold and "field_muted". */
+    TOAST("tradescope:toast");
 
     private static final String GAME = "game/";
     private static final java.util.Set<ResourceLocation> REPORTED = new java.util.HashSet<>();
@@ -80,7 +82,7 @@ public enum StyleSprite {
             case SLOT_LIST -> SLOT;
             case TEXT_FIELD -> SEARCH;
             case TEXT_FIELD_FOCUSED -> SEARCH_FOCUSED;
-            case DROPDOWN -> PANEL;
+            case DROPDOWN, TOAST -> PANEL;
             default -> this;
         };
     }

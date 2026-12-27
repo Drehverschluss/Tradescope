@@ -45,11 +45,18 @@ final class SwapClientTests {
     static void script(Script script) {
         s = script;
         use(script);
+        s.act("both ticks from the beginning", () -> ClientConfig.AGREE_AT_ONCE.set(true));
         s.pause(60);
         Map<String, Runnable> parts = new LinkedHashMap<>();
         parts.put("trade", () -> { theWholeWay(); gift(); hiddenInventory(); half(); });
         parts.put("still", () -> { restless(); tight(); });
         parts.put("chat", () -> { writing(); reading(); noTrace(); });
+        for (String style : new String[] {"vanilla", "ashen", "hudscope"}) parts.put("ticks_" + style, () -> ticks(style));
+        parts.put("ticks_small", () -> {
+            s.act("small", () -> GLFW.glfwSetWindowSize(MC.getWindow().getWindow(), 640, 480));
+            s.pause(20);
+            ticks("vanilla");
+        });
         parts.put("clicks", SwapClientTests::everyClick);
         parts.put("boxes", SwapClientTests::boxes);
         parts.put("mods", () -> { reachable(); mods(); endings(); });
@@ -178,18 +185,25 @@ final class SwapClientTests {
 
     /** Both players in the open window, without the chat in between. */
     static void open() {
+        s.act("both ticks from the beginning", () -> ClientConfig.AGREE_AT_ONCE.set(true));
+        open(true);
+    }
+
+    private static void open(boolean shown) {
         meet();
         s.act("pause between two requests", () -> server(player -> { com.drehverschluss.tradescope.swap.Swaps.clear(); return null; }));
         s.act("settings again", () -> Mods.set(null, ClientSwap.class, "told", null));
+        waitFor("the settings have arrived", () -> server(player -> ((boolean) Mods.call(Mods.call(com.drehverschluss.tradescope.swap.Swaps.class, "settings", player), "agrees")) == ClientConfig.AGREE_AT_ONCE.get()));
         s.pause(10);
         onServer("ask and accept", player -> {
-            alex.settings(true, true);
+            alex.settings(true, shown);
             alex.ask(player);
             com.drehverschluss.tradescope.swap.Swaps.clicked(player, alex.player());
             alex.read();
         });
         waitFor("window", () -> MC.screen instanceof SwapScreen);
-        waitFor("the other inventory", () -> !swap().theirs(0).isEmpty());
+        if (shown) waitFor("the other inventory", () -> !swap().theirs(0).isEmpty());
+        else waitFor("the first word of the server", () -> swap().view().state() >= 0);
         s.pause(3);
         s.act("remember", () -> before = both());
     }
@@ -381,14 +395,75 @@ final class SwapClientTests {
     private static void hiddenInventory() {
         open();
         see("shown", () -> server(player -> { alex.read(); return alex.client.view.shown(); }), true);
-        s.act("hide mine", () -> ClientConfig.SHOW_INVENTORY.set(false));
+        shot("tick_under_a_notice"); // Trash Slot writes something there for some seconds
+        clickAt(SMALL_TICK, 0);
         waitFor("alex sees nothing any more", () -> server(player -> { alex.read(); return !alex.client.view.shown(); }));
-        s.act("show mine", () -> ClientConfig.SHOW_INVENTORY.set(true));
-        withAlex("alex hides", bot -> bot.settings(true, false));
+        s.act("show mine", () -> swap().agree(true));
+        withAlex("alex hides", bot -> bot.agree(false));
         waitFor("hidden", () -> !swap().view().shown());
         s.act("nothing left of it", () -> s.check("the client has forgotten the other inventory", java.util.stream.IntStream.range(0, 36).allMatch(i -> swap().theirs(i).isEmpty())));
         s.pause(3);
         shot("hidden");
+    }
+
+    /** In the question, and above the other inventory. */
+    private static final Supplier<int[]> MY_TICK = () -> new int[] {140, 50}, SMALL_TICK = () -> new int[] {266, 10};
+
+    /** Nobody sees the other inventory before both want it. */
+    private static void ticks(String style) {
+        String name = (isSmall() ? "small" : style) + "_ticks_";
+        s.act("style", () -> { ClientConfig.STYLE.set("tradescope:" + style); ClientConfig.AGREE_AT_ONCE.set(false); });
+        open(false);
+        onServer("a special item", player -> {
+            ItemStack sword = alex.item(0).copy();
+            sword.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, Component.literal("Oathkeeper"));
+            player.getInventory().setItem(11, sword);
+        });
+        waitFor("it is there", () -> !MC.player.getInventory().getItem(11).isEmpty());
+        see("covered", () -> swap().view().agreed() + " " + swap().view().theyAgreed() + " " + java.util.stream.IntStream.range(0, 36).allMatch(i -> swap().theirs(i).isEmpty()), "false false true");
+        withAlex("alex offers", bot -> bot.offer(35, 5));
+        waitFor("offer", () -> places(false).equals("[5 minecraft:diamond]"));
+        at(given(0, false));
+        s.act("tooltip of the offer", () -> s.check("with everything about it: " + tooltip, !tooltip.isEmpty() && tooltip.getFirst().contains("Diamant") | tooltip.getFirst().contains("Diamond")));
+        at(NOWHERE);
+        shot(name + "1_none");
+        clickAt(theirs(0), 0);
+        see("nothing under the question", () -> talk().stream().noneMatch(line -> line.contains("Sword") || line.contains("schwert")), true);
+        withAlex("alex wants to", bot -> bot.agree(true));
+        waitFor("alex agrees", () -> swap().view().theyAgreed());
+        shot(name + "2_alex");
+        withAlex("alex takes it back", bot -> bot.agree(false));
+        clickAt(MY_TICK, 0);
+        waitFor("I agree", () -> swap().view().agreed());
+        at(NOWHERE);
+        shot(name + "3_me");
+        see("still covered", () -> swap().view().shown(), false);
+        waitFor("quiet", () -> swap().mayConfirm());
+        withAlex("alex confirms", Bot::confirm);
+        waitFor("confirmed", () -> swap().view().theyReady());
+        withAlex("alex wants to again", bot -> bot.agree(true));
+        waitFor("both", () -> swap().view().shown() && !swap().theirs(0).isEmpty());
+        s.act("hold ctrl", () -> hold(GLFW.GLFW_KEY_LEFT_CONTROL));
+        clickAt(own(11), 0);
+        s.act("let go", () -> hold());
+        waitFor("in the chat", () -> talk().getLast().endsWith(": [Oathkeeper]"));
+        see("nothing is offered, and nothing starts again", () -> places(true) + " " + swap().view().theyReady() + " " + swap().seconds(), "[] true 0");
+        see("alex reads it as well", () -> server(player -> { alex.read(); var last = alex.client.talk.getLast(); return last.item().getHoverName().getString() + " " + last.own(); }), "Oathkeeper false");
+        at(() -> new int[] {60, 107 + (Math.min(((List<?>) Mods.get(MC.screen, "rows")).size(), (int) Mods.call(MC.screen, "chatRows")) - 1) * 11});
+        s.pause(3);
+        s.act("tooltip in the chat", () -> s.check("everything about it: " + tooltip, tooltip.getFirst().equals("Oathkeeper") && tooltip.stream().anyMatch(line -> line.endsWith(" IV"))));
+        shot(name + "4_both");
+        at(SMALL_TICK);
+        shot(name + "5_hint");
+        clickAt(SMALL_TICK, 0);
+        waitFor("covered again", () -> !swap().view().shown());
+        see("nothing is left of it", () -> java.util.stream.IntStream.range(0, 36).allMatch(i -> swap().theirs(i).isEmpty()) + " " + swap().view().theyReady(), "true true");
+        see("alex as well", () -> server(player -> { alex.read(); return alex.client.view.shown(); }), false);
+        s.act("back", () -> { ClientConfig.STYLE.set("tradescope:vanilla"); ClientConfig.AGREE_AT_ONCE.set(true); });
+    }
+
+    private static boolean isSmall() {
+        return System.getProperty("tradescope.only", "").contains("small");
     }
 
     // ---------------------------------------------------------------- writing and reading

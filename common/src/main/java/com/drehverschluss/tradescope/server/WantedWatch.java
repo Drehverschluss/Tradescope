@@ -24,9 +24,9 @@ import net.minecraft.world.item.trading.MerchantOffers;
  * Tells the client of an open merchant window which of its own items fit the offers for everything with certain properties. An item is only looked at again if it has
  * changed, and everything if the offers are others. Nothing at all while the merchant has no such offer.
  */
-final class WantedWatch {
-    /** One such offer: what is written in it and what that means right now. */
-    private record Row(int offer, Wanted wanted) {}
+public final class WantedWatch {
+    /** One such offer: how the client knows it, and what it asks for right now. */
+    public record Row(long offer, Wanted wanted) {}
 
     private final ItemStack[] seen = new ItemStack[Inventory.INVENTORY_SIZE];
     private final Fitting[] fitting = new Fitting[Inventory.INVENTORY_SIZE];
@@ -34,7 +34,10 @@ final class WantedWatch {
     private int version;
 
     void update(ServerPlayer player, MerchantMenu menu) {
-        List<Row> now = rows(menu.trader.getOffers());
+        update(player, menu, rows(menu.trader.getOffers()));
+    }
+
+    public void update(ServerPlayer player, MerchantMenu menu, List<Row> now) {
         if (now.isEmpty() && rows.isEmpty()) return;
         Values.prepare(player.server);
         boolean all = version != Values.version() || !isSame(now), changed = all;
@@ -78,7 +81,7 @@ final class WantedWatch {
     private Fitting look(int slot, ItemStack stack) {
         if (stack.isEmpty()) return null;
         ItemReading reading = new ItemReading(stack);
-        List<Integer> offers = rows.stream().filter(row -> row.wanted.isBought(reading)).map(Row::offer).toList();
+        List<Long> offers = rows.stream().filter(row -> row.wanted.isBought(reading)).map(Row::offer).toList();
         return offers.isEmpty() ? null : new Fitting(slot, offers, FoundItems.isSpecial(stack), Values.hasGems(stack), Boxes.isLocked(stack));
     }
 }

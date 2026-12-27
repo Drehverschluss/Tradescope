@@ -73,7 +73,7 @@ final class RequestTests {
         Bot[] bots = two(scene);
         scene.step("ask", () -> bots[0].ask(bots[1]));
         same(chat(bots[0]), List.of("Request sent to Bot2."), "who asks");
-        same(chat(bots[1]), List.of("Bot1 would like to trade with you.", "You will both see each other's inventory.", "[Accept] [Decline]", "Or: sneak + right-click Bot1"), "who is asked");
+        same(chat(bots[1]), List.of("Bot1 would like to trade with you.", "[Accept] [Decline]", "Or: sneak + right-click Bot1"), "who is asked");
         scene.step("a click on accept", () -> bots[1].run(bots[1].command(true)));
         check(bots[0].swapId() > 0 && bots[0].swapId() == bots[1].swapId(), "the trade is open");
         same(chat(bots[0]), List.of("Bot2 has accepted."), "accepted");
@@ -81,12 +81,11 @@ final class RequestTests {
         same(chat(bots[1]), List.of(EXPIRED), "it says so and does nothing");
         scene.step("leave", bots[0]::leave);
         same(SwapTests.end(bots[1]), SwapEnd.LEFT, "left");
-        // with the same click as for asking, and somebody hides the inventory
-        bots[0].settings(true, false);
+        // with the same click as for asking
         scene.pass(40);
         chat(bots[1]);
         scene.step("ask", () -> bots[0].ask(bots[1]));
-        same(chat(bots[1]).get(1), "Bot1 will see your inventory, but does not show theirs.", "it says whose inventory is seen");
+        same(chat(bots[1]).get(1), "[Accept] [Decline]", "nothing about inventories: nobody sees one without the ticks");
         scene.step("accept in the same way", () -> bots[1].ask(bots[0]));
         check(bots[0].swapId() > 0, "the trade is open");
     }
@@ -145,7 +144,7 @@ final class RequestTests {
         same(chat(bots[0]), List.of("Request sent to Bot2."), "asking again is fine");
         scene.step("clicking on and on", () -> { for (int i = 0; i < 20; i++) { bots[0].ask(bots[1]); scene.pass(4); } });
         same(chat(bots[0]), List.of("You have asked Bot2 already."), "the answer comes once");
-        same(chat(bots[1]).size(), 4, "and the other one is asked once");
+        same(chat(bots[1]).size(), 3, "and the other one is asked once");
     }
 
     private static void tooFar(Scene scene) {
@@ -206,7 +205,7 @@ final class RequestTests {
             wall(scene, bots, Blocks.GLASS);
             scene.pass(100);
             scene.step("ask through glass", () -> bots[0].ask(bots[1]));
-            same(chat(bots[1]).size(), 4, "glass is no wall");
+            same(chat(bots[1]).size(), 3, "glass is no wall");
             chat(bots[0]);
             String command = bots[1].command(true);
             bots[0].player().setYRot(180); // looks away
@@ -294,7 +293,7 @@ final class RequestTests {
         scene.pass(1);
         chat(bots[1]);
         scene.step("after 30 seconds", () -> bots[0].ask(bots[1]));
-        same(chat(bots[1]).size(), 4, "asked again");
+        same(chat(bots[1]).size(), 3, "asked again");
     }
 
     private static void refusals(Scene scene) {
@@ -317,7 +316,7 @@ final class RequestTests {
         same(chat(bots[1]), List.of(), "what is used in a fight keeps its click");
         bots[0].set(0, new ItemStack(Items.BREAD, 3));
         scene.step("food", () -> bots[0].ask(bots[1]));
-        same(chat(bots[1]).size(), 4, "food does not");
+        same(chat(bots[1]).size(), 3, "food does not");
         bots[0].player().openMenu(new net.minecraft.world.SimpleMenuProvider((id, inventory, player) -> net.minecraft.world.inventory.ChestMenu.threeRows(id, inventory), net.minecraft.network.chat.Component.literal("chest")));
         bots[1].run(bots[1].command(true));
         check(bots[1].client.swap == null && chat(bots[1]).getFirst().startsWith("Bot1 is busy"), "nobody is torn out of a chest");

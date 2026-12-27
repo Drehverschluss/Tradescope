@@ -1,10 +1,13 @@
 package com.drehverschluss.tradescope.network.stall;
 
+import com.drehverschluss.tradescope.network.TemplateList;
+import com.drehverschluss.tradescope.network.TradeNetwork;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.stall.OwnStallMenu;
 import com.drehverschluss.tradescope.stall.StallKeeping;
 import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.stall.StallShop.Row;
+import com.drehverschluss.tradescope.stall.StallTemplates;
 import com.drehverschluss.tradescope.stall.StallTrading;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import java.util.List;
@@ -34,6 +37,18 @@ public final class StallNetwork {
 
     public static void onSave(ServerPlayer player, StallSave request) {
         answer(player, request.containerId(), request.number(), StallKeeping.save(player, request));
+    }
+
+    /** The answer comes with the list as it is now. */
+    public static void onTemplate(ServerPlayer player, StallTemplate request) {
+        Component problem = StallKeeping.template(player, request);
+        if (problem == null) sendTemplates(player);
+        answer(player, request.containerId(), request.number(), problem);
+    }
+
+    /** Only the own ones, nobody else gets to know them. */
+    private static void sendTemplates(ServerPlayer player) {
+        Services.NETWORK.sendToPlayer(player, new TemplateList(StallTemplates.all(player.server, player.getUUID())));
     }
 
     public static void onLook(ServerPlayer player, LookChoice request) {
@@ -67,6 +82,8 @@ public final class StallNetwork {
     }
 
     private static void send(ServerPlayer player, OwnStallMenu menu, int number, @Nullable Component problem) {
+        if (menu.isNew()) sendTemplates(player);
+        TradeNetwork.sendNewProperties(player);
         items(player, menu.containerId, menu.known, menu.stall().shop().rows());
         StallKeeping.Around around = StallKeeping.around(player, menu);
         menu.sent(around);

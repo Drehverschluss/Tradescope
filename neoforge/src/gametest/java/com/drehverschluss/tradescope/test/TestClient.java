@@ -43,8 +43,11 @@ public final class TestClient {
         });
     }
 
+    /** For a test that is about them. */
+    static boolean keepsToasts;
+
     private void frame() {
-        MC.getToasts().clear();
+        if (!keepsToasts) MC.getToasts().clear();
         if (!started) {
             if (MC.getOverlay() == null && MC.screen instanceof AccessibilityOnboardingScreen) { // the very first start
                 MC.options.onboardingAccessibilityFinished();

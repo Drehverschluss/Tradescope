@@ -3,10 +3,13 @@ package com.drehverschluss.tradescope.client.screen;
 import static com.drehverschluss.tradescope.client.screen.Hints.bad;
 import static com.drehverschluss.tradescope.client.screen.Hints.muted;
 import static com.drehverschluss.tradescope.client.screen.Hints.text;
+import static com.drehverschluss.tradescope.client.screen.ItemWindow.HIDDEN;
 import static com.drehverschluss.tradescope.client.screen.ItemWindow.inside;
 
 import com.drehverschluss.tradescope.client.ClientBoxes;
 import com.drehverschluss.tradescope.client.ClientStall;
+import com.drehverschluss.tradescope.client.TagNames;
+import com.drehverschluss.tradescope.client.editor.MatchDraft;
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.items.ItemTarget;
 import com.drehverschluss.tradescope.client.items.ItemTarget.Amount;
@@ -21,12 +24,27 @@ import com.drehverschluss.tradescope.network.stall.StallView.Shown;
 import com.drehverschluss.tradescope.server.Boxes;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallShop;
+import com.drehverschluss.tradescope.stall.Wish;
 import com.drehverschluss.tradescope.trade.ExactOffer;
+import com.drehverschluss.tradescope.trade.WantedIcon;
+import com.drehverschluss.tradescope.trade.WantedInfo;
+import com.drehverschluss.tradescope.trader.TraderEntry;
+import com.drehverschluss.tradescope.trader.TraderFileReader;
+import com.drehverschluss.tradescope.wanted.ClientProperties;
+import com.drehverschluss.tradescope.wanted.PropertySet;
+import com.drehverschluss.tradescope.wanted.StallFilters;
+import com.drehverschluss.tradescope.wanted.Wanted;
+import com.drehverschluss.tradescope.wanted.WantedException;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -34,10 +52,12 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -46,19 +66,28 @@ import org.lwjgl.glfw.GLFW;
  */
 final class StallSellPage extends StallPage {
     private static final int GOODS_X = 113, PRICE_X = 165, ITEM_Y = 34, STOCK_Y = 60, FIELD_X = 110, FIELD_WIDTH = 94, FIELD_END = 201, BUTTON_X = 113, BUTTON_WIDTH = 88, FILL_Y = 73, TAKE_Y = 92, BUTTON_HEIGHT = 15;
-    private static final int RIGHT_X = 206, RIGHT_WIDTH = 66, EARNINGS_X = 212, EARNINGS_PLACES = 3, COLLECT_X = 210, COLLECT_Y = 55, COLLECT_WIDTH = 58, COLLECT_HEIGHT = 14, SAVE_Y = 76, SET_UP_Y = 97;
+    private static final int RIGHT_X = 206, RIGHT_WIDTH = 66, EARNINGS_X = 212, EARNINGS_PLACES = 3, COLLECT_X = 209, COLLECT_Y = 55, COLLECT_WIDTH = 60, COLLECT_HEIGHT = 14, SAVE_Y = 76, SET_UP_Y = 97;
+    /** With the button for the conditions there are three of them. */
+    private static final int WISH_STOCK_Y = 55, WISH_FILL_Y = 66, WISH_TAKE_Y = 82, WISH_MATCH_Y = 98, WISH_HEIGHT = 14;
     private static final int TEXT_X = 21, DOT_X = 80, GAP = 4, COUNT_END = 94, EXPERIENCE_X = 150, EXPERIENCE_MAX_X = 170, EXPERIENCE_Y = 9, EXPERIENCE_WIDTH = 102, EXPERIENCE_HEIGHT = 5;
     private static final int X = OfferList.X, Y = OfferList.Y, WIDTH = OfferList.WIDTH, ROW_X = OfferList.ROW_X, ROW_WIDTH = OfferRow.WIDTH, ROW_HEIGHT = OfferRow.HEIGHT;
     private static final int COLUMNS = 9, HOTBAR = 9, ROWS = 3, LARGE_STEP = 10, NOWHERE = -1, IN_LIST = -2, CLICK_DISTANCE = 4;
 
+    /**
+     * What a wish means for this client.
+     *
+     * @param wanted null if it cannot be read
+     */
+    private record Meaning(String wish, ItemStack item, PropertySet properties, @Nullable Wanted wanted, WantedIcon icon) {}
+
     /** Changes of one row that are not saved yet. The keys of new rows are negative, all others are the ids of the server. */
-    private record Note(ItemStack item, int amount, List<ItemStack> price, int sent) {
+    private record Note(ItemStack item, int amount, List<ItemStack> price, @Nullable String wish, int sent) {
         Note sent(int number) {
-            return new Note(item, amount, price, number);
+            return new Note(item, amount, price, wish, number);
         }
 
         boolean sameAs(Note other) {
-            return amount == other.amount && ItemStack.isSameItemSameComponents(item, other.item) && ItemStack.listMatches(price, other.price);
+            return amount == other.amount && ItemStack.isSameItemSameComponents(item, other.item) && ItemStack.listMatches(price, other.price) && Objects.equals(wish, other.wish);
         }
     }
 
@@ -74,6 +103,22 @@ final class StallSellPage extends StallPage {
         }
 
         /** How often the stall can still pay. */
+        /** Items in it that belong to a mod that is not there. */
+        int lost() {
+            return real == null ? 0 : real.lost();
+        }
+
+        /** Its item belongs to a mod that is not there: the picture is only a sign, nobody has laid in a barrier. */
+        boolean isUnknown() {
+            return real != null && trouble() != null && note.wish == null && note.item.is(Items.BARRIER);
+        }
+
+        /** Why the server has stopped this row, null if it goes on or if it was changed since then. */
+        @Nullable
+        Component trouble() {
+            return real == null || changed ? null : real.trouble().orElse(null);
+        }
+
         int uses() {
             return note.price.stream().mapToInt(pay -> count(pay) / pay.getCount()).min().orElse(0);
         }
@@ -92,6 +137,14 @@ final class StallSellPage extends StallPage {
     private List<Row> rows = List.of();
     private int divider, height, scroll;
     private boolean scrolling, saving;
+    /** By the key of the row. */
+    private final Map<Integer, Meaning> meanings = new HashMap<>();
+    /** The conditions of a wish, in the place of its numbers. Null if they are not open. */
+    @Nullable
+    private ConditionPage page;
+    private int pageKey;
+    @Nullable
+    private StallFilters lastFilters;
 
     /** At the mouse pointer, only a picture of what is in the inventory. */
     private ItemStack held = ItemStack.EMPTY;
@@ -100,7 +153,7 @@ final class StallSellPage extends StallPage {
     /** The hotbar in the place of the inventory, if the window has no room for both. */
     private boolean hotbar;
 
-    private StyledButton fill, take, collect, save;
+    private StyledButton fill, take, match, collect, save, setUp;
 
     StallSellPage(StallScreen window) {
         super(window);
@@ -130,7 +183,35 @@ final class StallSellPage extends StallPage {
     }
 
     private Note saved(Shown real) {
-        return new Note(item(real), real.amount(), real.price(), 0);
+        return new Note(item(real), real.amount(), real.price(), real.wish().orElse(null), 0);
+    }
+
+    /** Null for a row that is about exactly one item. */
+    @Nullable
+    private Meaning meaning(Entry entry) {
+        Note note = entry.note;
+        if (note.wish == null) return null;
+        Meaning known = meanings.get(entry.key);
+        PropertySet properties = ClientProperties.current();
+        if (known != null && known.wish.equals(note.wish) && known.properties == properties && ItemStack.isSameItemSameComponents(known.item, note.item)) return known;
+        Wanted wanted = null;
+        WantedIcon icon = new WantedIcon(WantedIcon.Style.FIXED, List.of(note.item));
+        try {
+            JsonObject json = JsonParser.parseString(note.wish).getAsJsonObject();
+            wanted = Wanted.read(json, properties);
+            TraderEntry.Icon chosen = TraderFileReader.icon(json.get("icon"), Minecraft.getInstance().level.registryAccess(), properties);
+            icon = wanted.icon(chosen.item().isEmpty() ? note.item : chosen.item(), chosen.style());
+        } catch (WantedException | RuntimeException e) {
+            // the server says why it stands still
+        }
+        Meaning now = new Meaning(note.wish, note.item, properties, wanted, icon);
+        meanings.put(entry.key, now);
+        return now;
+    }
+
+    /** Pieces somebody can ask for at once. */
+    private int most(ItemStack item, @Nullable String wish, @Nullable Meaning meaning) {
+        return wish == null ? item.getMaxStackSize() : StallShop.Row.most(item, meaning != null && meaning.wanted != null && meaning.wanted.isOneItem());
     }
 
     private int used() {
@@ -181,7 +262,12 @@ final class StallSellPage extends StallPage {
     }
 
     private void change(Entry entry, ItemStack item, int amount, List<ItemStack> price) {
-        Note note = new Note(item.copyWithCount(1), Math.clamp(amount, 1, item.getMaxStackSize()), List.copyOf(price), 0);
+        change(entry, item, amount, price, entry.note.wish);
+    }
+
+    private void change(Entry entry, ItemStack item, int amount, List<ItemStack> price, @Nullable String wish) {
+        Note asked = new Note(item.copyWithCount(1), amount, List.copyOf(price), wish, 0);
+        Note note = new Note(asked.item, Math.clamp(amount, 1, most(item, wish, meaning(new Entry(entry.key, entry.buys, entry.real, asked, true)))), asked.price, wish, 0);
         if (entry.real != null && note.sameAs(saved(entry.real))) notes.remove(entry.key);
         else notes.put(entry.key, note);
         arrange();
@@ -199,7 +285,7 @@ final class StallSellPage extends StallPage {
             Entry entry = entry(one.getKey());
             if (entry == null) continue;
             Note note = one.getValue();
-            int number = ClientStall.save(window.getMenu(), Math.max(0, entry.key), entry.real == null ? 0 : entry.real.mark(), entry.buys ? note.item : ItemStack.EMPTY, note.amount, note.price);
+            int number = ClientStall.save(window.getMenu(), Math.max(0, entry.key), entry.real == null ? 0 : entry.real.mark(), entry.buys ? note.item : ItemStack.EMPTY, note.amount, note.price, Optional.ofNullable(note.wish));
             notes.put(entry.key, note.sent(number));
             if (entry.key == selected && entry.key < 0) follows = true;
         }
@@ -244,9 +330,10 @@ final class StallSellPage extends StallPage {
         if (StallScreen.showsHotbar()) hotbar = false;
         fill = window.button(BUTTON_X, FILL_Y, BUTTON_WIDTH, BUTTON_HEIGHT, Component.empty(), () -> ClientStall.ask(window.getMenu(), Action.FILL, selected));
         take = window.button(BUTTON_X, TAKE_Y, BUTTON_WIDTH, BUTTON_HEIGHT, Component.empty(), this::takeOut);
-        collect = window.button(COLLECT_X, COLLECT_Y, COLLECT_WIDTH, COLLECT_HEIGHT, text("stall.window.collect"), () -> ClientStall.ask(window.getMenu(), Action.COLLECT, 0));
+        collect = window.button(COLLECT_X, COLLECT_Y, COLLECT_WIDTH, COLLECT_HEIGHT, text("stall.window.collect"), this::collect);
+        match = window.button(BUTTON_X, WISH_MATCH_Y, BUTTON_WIDTH, WISH_HEIGHT, text("editor.match"), () -> openPage(entry()));
         save = window.button(RIGHT_X, SAVE_Y, RIGHT_WIDTH, 16, text("editor.save"), this::save);
-        window.button(RIGHT_X, SET_UP_Y, RIGHT_WIDTH, 17, text("stall.window.set_up"), () -> window.show(true));
+        setUp = window.button(RIGHT_X, SET_UP_Y, RIGHT_WIDTH, 17, text("stall.window.set_up"), () -> window.show(true));
         arrange();
     }
 
@@ -254,11 +341,39 @@ final class StallSellPage extends StallPage {
         Entry entry = entry();
         if (entry == null) return;
         if (entry.count() > 0) ClientStall.ask(window.getMenu(), Action.TAKE_OUT, entry.key);
+        else if (entry.lost() > 0) askToThrowAway(entry.lost(), () -> ClientStall.ask(window.getMenu(), Action.REMOVE, entry.key));
         else {
             notes.remove(entry.key);
             if (entry.key > 0) ClientStall.ask(window.getMenu(), Action.REMOVE, entry.key);
             arrange();
         }
+    }
+
+    /** There is something in this row or in the earnings that cannot be taken out, because its mod is not there. */
+    private void askToThrowAway(int count, Runnable action) {
+        window.ask(lost("stall.window.ask.throw_away", count), new EditorDialog.Choice(text("stall.window.throw_away"), () -> {
+            window.closeDialog();
+            action.run();
+        }), new EditorDialog.Choice(text("editor.cancel"), window::closeDialog));
+    }
+
+    /** "1 item" or "3 items". */
+    private static Component lost(String key, int count) {
+        return text(count == 1 ? key + ".one" : key, count);
+    }
+
+    /** One place says how much belongs to a mod that is not there. */
+    private int earningPlaces() {
+        return window.view.lost() > 0 ? EARNINGS_PLACES - 1 : EARNINGS_PLACES;
+    }
+
+    private boolean isOnLost(int x, int y) {
+        return window.view.lost() > 0 && inside(x, y, EARNINGS_X + (EARNINGS_PLACES - 1) * 18, ITEM_Y, 18, 18);
+    }
+
+    private void collect() {
+        if (window.view.earnings().isEmpty()) askToThrowAway(window.view.lost(), () -> ClientStall.ask(window.getMenu(), Action.THROW_AWAY, 0));
+        else ClientStall.ask(window.getMenu(), Action.COLLECT, 0);
     }
 
     /** Why nothing can be paid in: what the stall pays with has to be known to the server first. */
@@ -270,13 +385,25 @@ final class StallSellPage extends StallPage {
     void update() {
         arrange();
         Entry entry = entry();
-        fill.visible = take.visible = entry != null;
+        StallFilters filters = window.view.filters();
+        if (page != null && (entry == null || entry.key != pageKey || !entry.buys)) page = null;
+        if (page != null && !filters.equals(lastFilters)) page.draft.levelChanged(); // the stall has got a higher level, or the player another game mode
+        lastFilters = filters;
+        fill.visible = take.visible = entry != null && page == null;
+        collect.visible = save.visible = setUp.visible = page == null;
+        match.visible = entry != null && entry.buys && page == null;
         if (entry != null) {
+            boolean three = entry.buys;
+            fill.setY(window.top + (three ? WISH_FILL_Y : FILL_Y));
+            take.setY(window.top + (three ? WISH_TAKE_Y : TAKE_Y));
+            fill.setHeight(three ? WISH_HEIGHT : BUTTON_HEIGHT);
+            take.setHeight(three ? WISH_HEIGHT : BUTTON_HEIGHT);
             fill.setMessage(text(entry.buys ? "stall.window.pay_in" : "stall.window.fill"));
             fill.active = entry.buys ? !isPriceOpen(entry) : entry.count() < entry.note.item.getMaxStackSize();
             take.setMessage(text(entry.count() > 0 ? "stall.window.take_out" : "stall.window.remove"));
         }
-        collect.active = !window.view.earnings().isEmpty();
+        collect.active = !window.view.earnings().isEmpty() || window.view.lost() > 0;
+        collect.setMessage(text(window.view.earnings().isEmpty() && window.view.lost() > 0 ? "stall.window.throw_away" : "stall.window.collect"));
         boolean changed = isChanged();
         save.color = changed ? StyleColor.FIELD_PROBLEM : StyleColor.FIELD_GAIN;
         save.setMessage(text(saving ? "editor.saving" : changed ? "editor.save" : "editor.saved"));
@@ -291,6 +418,62 @@ final class StallSellPage extends StallPage {
         else if (there.getCount() < held.getCount()) held.setCount(there.getCount());
     }
 
+    // ---------------------------------------------------------------- conditions
+
+    private MatchDraft draft(Entry entry) {
+        return MatchDraft.atStall(Minecraft.getInstance().level.registryAccess(), entry.note.wish, entry.note.item, () -> window.view.filters());
+    }
+
+    /** "What are you looking for?" for a wish. Every change counts at once, like all numbers here it only has to be saved. */
+    private void openPage(@Nullable Entry entry) {
+        if (entry == null || !entry.buys) return;
+        MatchDraft conditions = draft(entry);
+        selected = pageKey = entry.key;
+        page = new ConditionPage(window, window::style, conditions, ClientStall.templates(window.getMenu()), (row, name) -> {}, () -> pageChanged(conditions), () -> page = null);
+    }
+
+    private void pageChanged(MatchDraft conditions) {
+        Entry entry = entry(pageKey);
+        if (entry == null || conditions.problem() != null) return; // the page says what is missing
+        String wish = conditions.wish();
+        if (wish != null && !Wish.isSmall(wish)) window.refuse(text("stall.window.notice.large_wish"));
+        else change(entry, conditions.sample(), entry.note.amount, entry.note.price, wish);
+    }
+
+    @Override
+    void propertiesChanged() {
+        if (page == null) return;
+        page.closeOpen();
+        page.draft.propertiesChanged();
+    }
+
+    @Override
+    boolean isWriting() {
+        return page != null && page.isWriting();
+    }
+
+    @Override
+    boolean covers(double x, double y) {
+        return page != null && page.covers((int) Math.floor(x), (int) Math.floor(y));
+    }
+
+    @Override
+    void drawOpen(GuiGraphics graphics, int x, int y) {
+        if (page != null) page.drawOpen(graphics, x, y);
+    }
+
+    @Override
+    boolean type(char letter, int modifiers) {
+        return page != null && page.type(letter, modifiers);
+    }
+
+    /** The same picture as in the editor. A style without one gets a panel over its usual background. */
+    @Nullable
+    @Override
+    ResourceLocation background(Style style) {
+        return page == null ? null : StallScreen.showsHotbar() ? style.background().matchHotbar() : style.background().match();
+    }
+
     // ---------------------------------------------------------------- items
 
     private boolean newGoods;
@@ -300,7 +483,11 @@ final class StallSellPage extends StallPage {
     }
 
     /** @param real only for something out of the own inventory, never for a pattern */
-    private record Target(int x, int y, boolean filled, boolean real, Taker taker) {}
+    private record Target(int x, int y, boolean filled, boolean real, Taker taker, int width, int height) {
+        private Target(int x, int y, boolean filled, boolean real, Taker taker) {
+            this(x, y, filled, real, taker, 18, 18);
+        }
+    }
 
     /** Every place that takes the item at the pointer. */
     private List<Target> targets() {
@@ -313,6 +500,13 @@ final class StallSellPage extends StallPage {
             else targets.add(new Target(ROW_X, y, true, !row.entry.buys, (stack, amount) -> into(row.entry, stack, amount)));
         }
         Entry entry = entry();
+        if (page != null) {
+            for (ItemTarget one : page.targets(0, 0)) targets.add(new Target(one.x(), one.y(), one.filled(), false, (stack, amount) -> {
+                ItemStack pattern = Boxes.asPattern(stack);
+                if (!isTooLarge(pattern)) one.acceptor().put(pattern, amount);
+            }, one.width(), one.height()));
+            return targets;
+        }
         if (entry == null) return targets;
         targets.add(new Target(GOODS_X, ITEM_Y, true, !entry.buys, (stack, amount) -> into(entry, stack, amount)));
         for (int i = 0; i < StallShop.PRICES; i++) {
@@ -329,7 +523,7 @@ final class StallSellPage extends StallPage {
 
     @Override
     List<ItemTarget> patternPlaces() {
-        return targets().stream().filter(target -> !target.real).map(target -> new ItemTarget(target.x, target.y, 18, 18, target.filled, target.taker::take)).toList();
+        return targets().stream().filter(target -> !target.real).map(target -> new ItemTarget(target.x, target.y, target.width, target.height, target.filled, target.taker::take)).toList();
     }
 
     @Override
@@ -364,10 +558,12 @@ final class StallSellPage extends StallPage {
         stack = Boxes.asPattern(stack);
         if (isTooLarge(stack)) return;
         selected = --lastNew;
-        notes.put(selected, new Note(stack.copyWithCount(1), count(stack, amount), List.of(), 0));
+        notes.put(selected, new Note(stack.copyWithCount(1), count(stack, amount), List.of(), null, 0));
         arrange();
         reveal();
         window.click();
+        // Nobody has a second one with exactly this damage or these enchantments, so the player sees what else can be asked for. As long as nothing is chosen it is exactly this item.
+        if (stack.isDamageableItem()) openPage(entry());
     }
 
     private void into(Entry entry, ItemStack stack, Amount amount) {
@@ -376,8 +572,13 @@ final class StallSellPage extends StallPage {
             stack = Boxes.asPattern(stack);
             if (isTooLarge(stack)) return;
             boolean more = amount == Amount.ONE && ItemStack.isSameItemSameComponents(entry.note.item, stack);
-            boolean keeps = amount == Amount.LISTED && stack.getCount() == 1; // one from a list only means the item
-            change(entry, stack, more ? entry.note.amount + 1 : keeps ? entry.note.amount : count(stack, amount), entry.note.price);
+            boolean keeps = entry.note.wish != null || amount == Amount.LISTED && stack.getCount() == 1; // one from a list only means the item, and so does an example
+            if (entry.note.wish != null && !more) {
+                MatchDraft conditions = draft(entry);
+                conditions.setSample(stack);
+                if (conditions.problem() == null) change(entry, stack, entry.note.amount, entry.note.price, conditions.wish());
+                openPage(entry(entry.key));
+            } else change(entry, stack, more ? entry.note.amount + 1 : keeps ? entry.note.amount : count(stack, amount), entry.note.price);
         } else if (ExactOffer.fits(stack, entry.note.item)) {
             ClientStall.ask(window.getMenu(), Action.FILL, entry.key, heldFrom, count(stack, amount));
         } else if (entry.count() > 0) {
@@ -463,6 +664,11 @@ final class StallSellPage extends StallPage {
     private void send(int slot, boolean half) {
         ItemStack stack = inventory().getItem(slot);
         if (stack.isEmpty() || isLockedBox(slot)) return;
+        if (page != null) {
+            ItemStack pattern = Boxes.asPattern(stack);
+            if (!isTooLarge(pattern)) page.sample(pattern);
+            return;
+        }
         int count = half ? Math.ceilDiv(stack.getCount(), 2) : stack.getCount();
         Entry entry = entry();
         boolean goods = entry != null && !entry.buys && ExactOffer.fits(stack, entry.note.item) && entry.count() < stack.getMaxStackSize();
@@ -546,6 +752,7 @@ final class StallSellPage extends StallPage {
 
     @Override
     void click(double x, double y, int button) {
+        if (page != null && held.isEmpty() && page.click(x, y, button)) return;
         if (button != 0 && button != 1) return;
         if (button == 0 && maxScroll() > 0 && inside(x, y, TradeScreen.SCROLLER_X, TradeScreen.SCROLLER_Y, TradeScreen.SCROLLER_WIDTH, track())) {
             scrolling = true;
@@ -559,13 +766,14 @@ final class StallSellPage extends StallPage {
         }
         if (window.isBusy()) return;
         if (!held.isEmpty()) {
-            Target target = openTargets().stream().filter(place -> inside(x, y, place.x, place.y, 18, 18)).findFirst().orElse(null);
+            Target target = openTargets().stream().filter(place -> inside(x, y, place.x, place.y, place.width, place.height)).findFirst().orElse(null);
             if (target != null) drop(target, button == 1);
             else if (slot >= 0 && slot != heldFrom) take(slot, button == 1);
             else putBack();
             return;
         }
         if (slot >= 0) {
+            if (page != null) page.closeOpen();
             if (Screen.hasShiftDown()) {
                 send(slot, button == 1);
                 return;
@@ -583,7 +791,7 @@ final class StallSellPage extends StallPage {
             }
             return;
         }
-        int price = priceAt(x, y);
+        int price = page != null ? -1 : priceAt(x, y);
         if (price >= 0) changePrice(entry(), price, 0);
     }
 
@@ -594,6 +802,7 @@ final class StallSellPage extends StallPage {
 
     @Override
     boolean drag(double x, double y) {
+        if (page != null) page.drag(y);
         if (scrolling) dragScroller(y);
         return scrolling;
     }
@@ -602,18 +811,20 @@ final class StallSellPage extends StallPage {
     @Override
     void release(double x, double y, int button) {
         scrolling = false;
+        if (page != null) page.release();
         int from = pressedSlot;
         pressedSlot = NOWHERE;
         if (from == NOWHERE || button != pressedButton || held.isEmpty() || (from == IN_LIST ? Math.hypot(x - pressedX, y - pressedY) < CLICK_DISTANCE : slotAt(x, y) == from)) return;
-        openTargets().stream().filter(place -> inside(x, y, place.x, place.y, 18, 18)).findFirst().ifPresent(target -> drop(target, false));
+        openTargets().stream().filter(place -> inside(x, y, place.x, place.y, place.width, place.height)).findFirst().ifPresent(target -> drop(target, false));
         putBack();
     }
 
     @Override
     void wheel(double x, double y, double notches) {
+        if (page != null && page.wheel(x, y, notches > 0 ? 1 : -1)) return;
         int by = (notches > 0 ? 1 : -1) * (Screen.hasShiftDown() ? LARGE_STEP : 1), price = priceAt(x, y);
         if (inside(x, y, 0, 0, TradeScreen.SCROLLER_X + TradeScreen.SCROLLER_WIDTH + 1, window.windowHeight())) scrollTo(scroll - (int) Math.round(notches * ROW_HEIGHT));
-        else if (window.isBusy() || entry() == null) return;
+        else if (window.isBusy() || entry() == null || page != null) return;
         else if (price >= 0) changePrice(entry(), price, by);
         else if (inside(x, y, GOODS_X, ITEM_Y, 18, 18)) change(entry(), entry().note.item, entry().note.amount + by, entry().note.price);
     }
@@ -623,6 +834,13 @@ final class StallSellPage extends StallPage {
         if (keyCode == GLFW.GLFW_KEY_ESCAPE && !held.isEmpty()) {
             putBack();
             return true;
+        }
+        if (page != null) {
+            if (page.key(keyCode, scanCode, modifiers)) return true;
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                page = null;
+                return true;
+            }
         }
         for (int i = 0; i < HOTBAR; i++) {
             if (!Minecraft.getInstance().options.keyHotbarSlots[i].matches(keyCode, scanCode)) continue;
@@ -641,8 +859,14 @@ final class StallSellPage extends StallPage {
         String count = used() + " / " + places();
         graphics.drawString(font(), count, COUNT_END - font().width(count), headings, style.color(StyleColor.STOCK), style.textShadow());
         list(graphics, style, rowAt(x, y));
-        middle(graphics, style, headings, x, y);
-        earnings(graphics, style, headings, x, y);
+        if (page != null) {
+            if (background(style) == null) graphics.blitSprite(style.sprite(StyleSprite.PANEL), ConditionPage.X, ConditionPage.Y - 1, ConditionPage.WIDTH, ConditionPage.HEIGHT + 1);
+            window.label(graphics, style, text("stall.match.title"), FIELD_X + 1, headings, ConditionPage.headingWidth());
+            page.draw(graphics, x, y);
+        } else {
+            middle(graphics, style, headings, x, y);
+            earnings(graphics, style, headings, x, y);
+        }
         inventory(graphics, style, x, y);
     }
 
@@ -707,18 +931,28 @@ final class StallSellPage extends StallPage {
         Entry entry = row.entry;
         Note note = entry.note;
         int x = ROW_X + 1, y = row.y + 1, left = ROW_X + TEXT_X;
-        window.item(graphics, note.item, note.amount, null, x, y);
+        Meaning meaning = meaning(entry);
+        picture(graphics, note, meaning, x, y);
         for (ItemStack pay : note.price) {
             ItemWindow.smallItem(graphics, pay, left, y);
             graphics.drawString(font(), "" + pay.getCount(), left + 9, y + 1, style.color(StyleColor.PRICE), style.textShadow());
             left += 9 + font().width("" + pay.getCount()) - 1 + GAP;
         }
-        boolean closed = isLocked(entry) || hasFullBox(entry), problem = note.price.isEmpty() || entry.count() == 0 || closed;
-        Component status = closed ? text("screen.locked") : note.price.isEmpty() ? text("stall.window.tiny.no_price") : entry.buys ? text("screen.stock", entry.uses())
+        boolean halted = entry.trouble() != null, closed = isLocked(entry) || hasFullBox(entry), problem = note.price.isEmpty() || entry.count() == 0 || closed || halted;
+        // What is asked for matters more than how often it can be paid, as long as nothing is wrong.
+        String asked = problem || entry.uses() == 0 || meaning == null || meaning.wanted == null ? "" : OfferRow.brief(meaning.wanted.conditions(), (entry.changed ? DOT_X - 2 : ROW_WIDTH) - TEXT_X);
+        if (halted) graphics.renderOutline(ROW_X, row.y, ROW_WIDTH, ROW_HEIGHT, style.color(StyleColor.PRICE_WORSE));
+        Component status = halted ? text("stall.window.tiny.halted") : !asked.isEmpty() ? Component.literal(asked) : closed ? text("screen.locked") : note.price.isEmpty() ? text("stall.window.tiny.no_price") : entry.buys ? text("screen.stock", entry.uses())
             : entry.count() == 0 ? text("stall.window.tiny.empty") : text("stall.window.tiny.stock", entry.count());
         if (closed) ItemWindow.locked(graphics, style, x, y);
-        tiny(graphics, status, ROW_X + TEXT_X, note.price.isEmpty() ? y + 6 : y + 11, style.color(problem || entry.buys && entry.uses() == 0 ? StyleColor.PRICE_WORSE : StyleColor.STOCK));
+        tiny(graphics, status, ROW_X + TEXT_X, note.price.isEmpty() ? y + 6 : halted ? y + 10 : y + 11, style.color(problem || entry.buys && entry.uses() == 0 ? StyleColor.PRICE_WORSE : asked.isEmpty() ? StyleColor.STOCK : StyleColor.CONDITION));
         if (entry.changed) EditorList.dot(graphics, style, ROW_X + DOT_X, row.y + 7);
+    }
+
+    /** Of a wish with conditions only a sign for everything that fits. */
+    private void picture(GuiGraphics graphics, Note note, @Nullable Meaning meaning, int x, int y) {
+        if (meaning != null) window.icon(graphics, meaning.icon, note.amount, x, y);
+        else window.item(graphics, note.item, note.amount, null, x, y);
     }
 
     /** Other alphabets have no small letters, the number alone says enough then. */
@@ -739,25 +973,31 @@ final class StallSellPage extends StallPage {
         Note note = entry.note;
         window.label(graphics, style, text(entry.buys ? "stall.window.wanted" : "stall.window.goods"), FIELD_X + 1, headings, PRICE_X - FIELD_X - 4);
         window.label(graphics, style, text(entry.buys ? "stall.window.you_pay" : "stall.window.price"), PRICE_X, headings, FIELD_X + FIELD_WIDTH - PRICE_X);
-        place(graphics, style, note.item, note.amount, GOODS_X, x, y);
+        if (note.wish == null) place(graphics, style, note.item, note.amount, GOODS_X, x, y);
+        else {
+            place(graphics, style, ItemStack.EMPTY, 0, GOODS_X, HIDDEN, HIDDEN);
+            picture(graphics, note, meaning(entry), GOODS_X + 1, ITEM_Y + 1);
+            if (inside(x, y, GOODS_X, ITEM_Y, 18, 18)) ItemWindow.highlight(graphics, GOODS_X + 1, ITEM_Y + 1);
+        }
+        int stockY = entry.buys ? WISH_STOCK_Y : STOCK_Y;
         for (int i = 0; i < StallShop.PRICES; i++) {
             ItemStack pay = i < note.price.size() ? note.price.get(i) : ItemStack.EMPTY;
             place(graphics, style, pay, pay.getCount(), PRICE_X + i * 18, x, y);
         }
-        graphics.drawString(font(), window.fit(text(entry.buys ? "stall.window.paid_in" : "stall.window.stock"), GOODS_X, STOCK_Y, 52), GOODS_X, STOCK_Y, style.color(StyleColor.FIELD_TEXT));
+        graphics.drawString(font(), window.fit(text(entry.buys ? "stall.window.paid_in" : "stall.window.stock"), GOODS_X, stockY, 52), GOODS_X, stockY, style.color(StyleColor.FIELD_TEXT));
         List<ItemStack> paidIn = entry.real == null ? List.of() : entry.real.paidIn();
         int right = FIELD_END;
         if (!entry.buys || paidIn.size() < 2) {
             String count = entry.buys ? "" + entry.count() : entry.count() + " / " + note.item.getMaxStackSize();
-            graphics.drawString(font(), count, right - font().width(count), STOCK_Y, style.color(entry.count() == 0 ? StyleColor.FIELD_PROBLEM : StyleColor.FIELD_TEXT));
+            graphics.drawString(font(), count, right - font().width(count), stockY, style.color(entry.count() == 0 ? StyleColor.FIELD_PROBLEM : StyleColor.FIELD_TEXT));
             return;
         }
         for (ItemStack stack : paidIn.reversed()) {
             String count = "" + stack.getCount();
             right -= font().width(count);
-            graphics.drawString(font(), count, right, STOCK_Y, style.color(StyleColor.FIELD_TEXT));
+            graphics.drawString(font(), count, right, stockY, style.color(StyleColor.FIELD_TEXT));
             right -= 9;
-            ItemWindow.smallItem(graphics, stack, right, STOCK_Y - 1);
+            ItemWindow.smallItem(graphics, stack, right, stockY - 1);
             right -= 3;
         }
     }
@@ -779,25 +1019,36 @@ final class StallSellPage extends StallPage {
         return kinds;
     }
 
-    private static int shownKinds(List<ItemStack> kinds) {
-        return kinds.size() > EARNINGS_PLACES ? EARNINGS_PLACES - 1 : kinds.size();
+    private int shownKinds(List<ItemStack> kinds) {
+        return kinds.size() > earningPlaces() ? earningPlaces() - 1 : kinds.size();
     }
 
     private void earnings(GuiGraphics graphics, Style style, int headings, int x, int y) {
         window.label(graphics, style, text("stall.window.earnings"), RIGHT_X + 1, headings, RIGHT_WIDTH);
         List<ItemStack> kinds = kinds();
+        if (window.view.lost() > 0) {
+            int lostX = EARNINGS_X + (EARNINGS_PLACES - 1) * 18;
+            window.item(graphics, new ItemStack(Items.BARRIER), window.view.lost(), null, lostX + 1, ITEM_Y + 1);
+            if (isOnLost(x, y)) ItemWindow.highlight(graphics, lostX + 1, ITEM_Y + 1);
+        }
         for (int i = 0; i < shownKinds(kinds); i++) {
             window.item(graphics, kinds.get(i), kinds.get(i).getCount(), null, EARNINGS_X + i * 18 + 1, ITEM_Y + 1);
             if (inside(x, y, EARNINGS_X + i * 18, ITEM_Y, 18, 18)) ItemWindow.highlight(graphics, EARNINGS_X + i * 18 + 1, ITEM_Y + 1);
         }
-        if (kinds.size() <= EARNINGS_PLACES) return;
+        if (kinds.size() <= earningPlaces()) return;
         String more = "+" + (kinds.size() - shownKinds(kinds));
-        graphics.drawString(font(), more, EARNINGS_X + (EARNINGS_PLACES - 1) * 18 + 9 - font().width(more) / 2, ITEM_Y + 5, style.color(StyleColor.FIELD_TEXT));
+        graphics.drawString(font(), more, EARNINGS_X + (earningPlaces() - 1) * 18 + 9 - font().width(more) / 2, ITEM_Y + 5, style.color(StyleColor.FIELD_TEXT));
     }
 
     private void inventory(GuiGraphics graphics, Style style, int x, int y) {
         boolean both = StallScreen.showsHotbar();
         if (both) window.label(graphics, style, text("editor.inventory"), TradeScreen.INVENTORY_X + 1, tabsY(), 160);
+        boolean shows = page != null && page.draft.canFit();
+        if (shows) {
+            int fitting = page.fitting(inventory().items);
+            String fit = fitting == 1 ? text("editor.match.fit_one").getString() : text("editor.match.fit", fitting).getString();
+            graphics.drawString(font(), fit, TradeScreen.INVENTORY_X + COLUMNS * 18 - font().width(fit), tabsY(), style.color(fitting == 0 ? StyleColor.PRICE_WORSE : StyleColor.PRICE_BETTER), style.textShadow());
+        }
         for (int tab = 0; tab < 2 && !both; tab++) {
             boolean shown = hotbar == (tab == 1);
             graphics.drawString(font(), text(tab == 0 ? "editor.inventory" : "editor.hotbar"), tab == 0 ? TradeScreen.INVENTORY_X + 1 : tabX(), tabsY(), style.color(shown || tabAt(x, y) == tab ? StyleColor.TEXT : StyleColor.PRICE_OLD), style.textShadow());
@@ -808,6 +1059,10 @@ final class StallSellPage extends StallPage {
             ItemStack stack = inventory(slot);
             if (!stack.isEmpty()) window.item(graphics, stack, stack.getCount(), null, slotX(slot) + 1, slotY(slot) + 1);
             if (!stack.isEmpty() && ClientBoxes.isLocked(slot)) ItemWindow.locked(graphics, style, slotX(slot) + 1, slotY(slot) + 1);
+            else if (shows && !stack.isEmpty()) {
+                if (page.fits(slot)) ItemWindow.frame(graphics, style, slotX(slot) + 1, slotY(slot) + 1);
+                else ItemWindow.dim(graphics, style, slotX(slot) + 1, slotY(slot) + 1);
+            }
             if (inside(x, y, slotX(slot), slotY(slot), 18, 18)) ItemWindow.highlight(graphics, slotX(slot) + 1, slotY(slot) + 1);
         }
     }
@@ -815,7 +1070,7 @@ final class StallSellPage extends StallPage {
     /** The places the item at the pointer fits into. */
     @Override
     void drawFront(GuiGraphics graphics, Style style, int x, int y) {
-        if (!held.isEmpty() || ItemLists.isDragging()) ItemTarget.glow(graphics, (held.isEmpty() ? targets().stream().filter(place -> !place.real).toList() : openTargets()).stream().map(place -> new ItemTarget(place.x, place.y, 18, 18, place.filled, (stack, amount) -> {})).toList(), x, y);
+        if (!held.isEmpty() || ItemLists.isDragging()) ItemTarget.glow(graphics, (held.isEmpty() ? targets().stream().filter(place -> !place.real).toList() : openTargets()).stream().map(place -> new ItemTarget(place.x, place.y, place.width, place.height, place.filled, (stack, amount) -> {})).toList(), x, y);
     }
 
     @Override
@@ -834,16 +1089,17 @@ final class StallSellPage extends StallPage {
     @Nullable
     @Override
     ShownItem itemAt(int x, int y) {
-        if (scrolling) return null;
+        if (scrolling || covers(x, y)) return null;
         int slot = slotAt(x, y);
         if (slot >= 0) return new ShownItem(inventory(slot), slotX(slot), slotY(slot));
         Row row = rowAt(x, y);
-        if (row != null) return row.entry == null || x >= ROW_X + 18 ? null : new ShownItem(row.entry.note.item.copyWithCount(row.entry.note.amount), ROW_X, row.y - scroll);
+        if (row != null) return row.entry == null || row.entry.note.wish != null || row.entry.isUnknown() || x >= ROW_X + 18 ? null : new ShownItem(row.entry.note.item.copyWithCount(row.entry.note.amount), ROW_X, row.y - scroll);
+        if (page != null) return page.itemAt(x, y) instanceof ShownItem shown ? new ShownItem(shown.stack(), shown.x() - window.margin - 1, shown.y() - window.margin - 1) : null;
         List<ItemStack> kinds = kinds();
         for (int i = 0; i < shownKinds(kinds); i++) if (inside(x, y, EARNINGS_X + i * 18, ITEM_Y, 18, 18)) return new ShownItem(kinds.get(i), EARNINGS_X + i * 18, ITEM_Y);
         Entry entry = entry();
         if (entry == null) return null;
-        if (inside(x, y, GOODS_X, ITEM_Y, 18, 18)) return new ShownItem(entry.note.item.copyWithCount(entry.note.amount), GOODS_X, ITEM_Y);
+        if (entry.note.wish == null && !entry.isUnknown() && inside(x, y, GOODS_X, ITEM_Y, 18, 18)) return new ShownItem(entry.note.item.copyWithCount(entry.note.amount), GOODS_X, ITEM_Y);
         int price = priceAt(x, y);
         return price < 0 ? null : new ShownItem(entry.note.price.get(price), PRICE_X + price * 18, ITEM_Y);
     }
@@ -851,29 +1107,37 @@ final class StallSellPage extends StallPage {
     @Nullable
     @Override
     List<Component> hint(int x, int y) {
+        if (page != null && page.hint(x, y) instanceof List<Component> lines) return lines;
+        if (covers(x, y)) return null;
         Row row = rowAt(x, y);
         if (row != null) return rowHint(row);
         StallView.Level level = window.view.level();
         if (level.to() > 0 && inside(x, y, experienceX(name()), EXPERIENCE_Y - 1, EXPERIENCE_WIDTH, EXPERIENCE_HEIGHT + 2)) return List.of(text("hint.experience", level.experience() - level.from(), level.to() - level.from()));
         if (inside(x, y, COUNT_END - 40, window.headings() - 1, 40, 10)) return List.of(text("stall.window.hint.places", used(), places()));
+        if (page != null) return tabAt(x, y) == 1 ? List.of(text("editor.hint.hotbar")) : null;
         List<ItemStack> kinds = kinds();
-        if (kinds.size() > EARNINGS_PLACES && inside(x, y, EARNINGS_X + (EARNINGS_PLACES - 1) * 18, ITEM_Y, 18, 18)) {
+        if (kinds.size() > earningPlaces() && inside(x, y, EARNINGS_X + (earningPlaces() - 1) * 18, ITEM_Y, 18, 18)) {
             List<Component> lines = new ArrayList<>();
             for (ItemStack kind : kinds) lines.add(text("hint.amount", kind.getCount(), kind.getHoverName()));
             return lines;
         }
+        if (isOnLost(x, y) || kinds.isEmpty() && window.view.lost() > 0 && inside(x, y, COLLECT_X, COLLECT_Y, COLLECT_WIDTH, COLLECT_HEIGHT)) return List.of(lost("stall.window.hint.lost_earnings", window.view.lost()), muted(text("stall.window.hint.lost_earnings.stay")), muted(text(kinds.isEmpty() ? "stall.window.hint.lost_earnings.throw" : "stall.window.hint.lost_earnings.throw_later")));
         if (inside(x, y, COLLECT_X, COLLECT_Y, COLLECT_WIDTH, COLLECT_HEIGHT)) return List.of(text(kinds.isEmpty() ? "stall.window.hint.no_earnings" : "stall.window.hint.collect"));
         if (inside(x, y, RIGHT_X, SAVE_Y, RIGHT_WIDTH, 16)) return isChanged() ? List.of(text("stall.window.hint.save")) : null;
         Entry entry = entry();
         if (entry == null) return tabAt(x, y) == 1 ? List.of(text("editor.hint.hotbar")) : null;
         boolean top = y >= ITEM_Y - 14 && y < ITEM_Y + 18;
         if (top && x >= PRICE_X && x < FIELD_X + FIELD_WIDTH) return pattern(text(entry.buys ? "stall.window.hint.you_pay" : "stall.window.hint.price"), muted(text("editor.hint.extra_use")));
+        if (top && x >= FIELD_X && x < GOODS_X + 28 && entry.note.wish != null) return conditions(entry, true);
         if (top && x >= FIELD_X && x < GOODS_X + 28) return entry.buys ? pattern(text("stall.window.hint.wanted"), muted(text("stall.window.hint.wheel"))) : List.of(text("stall.window.hint.amount"), muted(text("stall.window.hint.wheel")));
-        if (inside(x, y, BUTTON_X, FILL_Y, BUTTON_WIDTH, BUTTON_HEIGHT)) {
+        if (entry.isUnknown() && top && x >= GOODS_X && x < GOODS_X + 18) return List.of(text("stall.window.hint.lost_earnings.one"));
+        if (match.visible && inside(x, y, BUTTON_X, WISH_MATCH_Y, BUTTON_WIDTH, WISH_HEIGHT)) return List.of(text("stall.window.hint.match"));
+        if (inside(x, y, BUTTON_X, entry.buys ? WISH_FILL_Y : FILL_Y, BUTTON_WIDTH, fill.getHeight())) {
             if (entry.buys) return isPriceOpen(entry) ? List.of(bad(text(entry.note.price.isEmpty() ? "stall.answer.price_first" : "stall.window.hint.save_first"))) : List.of(text("stall.window.hint.pay_in"), muted(text("stall.window.hint.shift")));
             return entry.count() >= entry.note.item.getMaxStackSize() ? List.of(bad(text("stall.answer.row_full"))) : List.of(text("stall.window.hint.fill"), muted(text("stall.window.hint.shift")));
         }
-        if (inside(x, y, BUTTON_X, TAKE_Y, BUTTON_WIDTH, BUTTON_HEIGHT)) return List.of(text(entry.count() > 0 ? "stall.window.hint.take_out" : "stall.window.hint.remove"));
+        if (inside(x, y, BUTTON_X, entry.buys ? WISH_TAKE_Y : TAKE_Y, BUTTON_WIDTH, take.getHeight()) && entry.lost() > 0) return List.of(bad(lost("stall.window.hint.lost", entry.lost())), muted(lost(entry.count() > 0 ? "stall.window.hint.lost.throw_later" : "stall.window.hint.lost.throw", entry.lost())));
+        if (inside(x, y, BUTTON_X, entry.buys ? WISH_TAKE_Y : TAKE_Y, BUTTON_WIDTH, take.getHeight())) return List.of(text(entry.count() > 0 ? "stall.window.hint.take_out" : "stall.window.hint.remove"));
         if (tabAt(x, y) == 1) return List.of(text("editor.hint.hotbar"));
         return null;
     }
@@ -885,13 +1149,30 @@ final class StallSellPage extends StallPage {
         return all;
     }
 
+    /** Everything a wish asks for. */
+    private List<Component> conditions(Entry entry, boolean wheel) {
+        Meaning meaning = meaning(entry);
+        List<Component> lines = new ArrayList<>();
+        if (meaning == null || meaning.wanted == null) lines.add(text("stall.window.wanted"));
+        else lines.addAll(Hints.wanted(new WantedInfo(entry.uses(), meaning.wanted.group(), meaning.wanted.conditions(), meaning.icon), entry.note.amount));
+        if (wheel) lines.add(muted(text("stall.window.hint.wheel")));
+        return lines;
+    }
+
     private List<Component> rowHint(Row row) {
         if (row.tier > 0) return List.of(text("stall.window.hint.tier", row.tier));
         Entry entry = row.entry;
         if (entry == null) return row.buys ? pattern(text("stall.window.hint.new_wish")) : List.of(text("stall.window.hint.new_goods"));
-        List<Component> lines = new ArrayList<>(List.of(entry.note.item.getHoverName()));
+        List<Component> lines = new ArrayList<>(entry.note.wish != null ? conditions(entry, false) : List.of(entry.isUnknown() ? text("stall.window.hint.lost_earnings.one") : entry.note.item.getHoverName()));
+        if (entry.trouble() != null) lines.add(bad(TagNames.of(entry.trouble())));
+        if (entry.trouble() != null && entry.lost() == 0) lines.add(bad(text("stall.window.hint.halted")));
+        if (entry.lost() > 0) {
+            lines.add(bad(lost("stall.window.hint.lost", entry.lost())));
+            lines.add(muted(lost(entry.count() > 0 ? "stall.window.hint.lost.throw_later" : "stall.window.hint.lost.throw", entry.lost())));
+        }
         if (isLocked(entry)) lines.add(bad(text("stall.window.hint.locked")));
         if (hasFullBox(entry)) lines.add(bad(text("stall.window.hint.full_box")));
+        if (entry.lost() > 0 && entry.trouble() != null) return lines; // everything else is not the reason
         if (entry.note.price.isEmpty()) lines.add(bad(text(entry.buys ? "stall.window.hint.no_payment" : "stall.window.hint.no_price")));
         else if (entry.buys && entry.uses() == 0) lines.add(bad(text("stall.window.hint.nothing_paid_in")));
         else if (!entry.buys && entry.count() == 0) lines.add(bad(text("stall.window.hint.empty")));

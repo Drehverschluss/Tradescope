@@ -184,7 +184,7 @@ final class TextFitTests {
     private static void messages(String where) {
         int looked = 0, two = 0;
         List<String> cut = new java.util.ArrayList<>();
-        Stream<Component> plain = java.util.stream.Stream.of("tradescope.editor.answer.", "tradescope.editor.notice.", "tradescope.editor.match.", "tradescope.hint.gone", "tradescope.stall.answer.")
+        Stream<Component> plain = java.util.stream.Stream.of("tradescope.editor.answer.", "tradescope.editor.notice.", "tradescope.editor.match.", "tradescope.hint.gone", "tradescope.stall.answer.", "tradescope.stall.window.notice.", "tradescope.stall.match.", "tradescope.stall.wish.")
             .flatMap(start -> ((com.drehverschluss.tradescope.mixin.client.ClientLanguageAccessor) Language.getInstance()).tradescope$texts().keySet().stream().filter(key -> key.startsWith(start) && !key.endsWith(".hint")).sorted()).map(key -> Component.translatable(key, "12", "12", "12"));
         for (Component message : Stream.concat(Stream.of(everybody(true), everybody(false)), plain).toList()) {
             Mods.call(MC.screen, "showNotice", message, net.minecraft.ChatFormatting.GREEN);

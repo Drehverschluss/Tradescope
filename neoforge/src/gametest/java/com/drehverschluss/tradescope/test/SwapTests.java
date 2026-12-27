@@ -70,6 +70,8 @@ final class SwapTests {
         TestList.add("j8_box_too_large_for_a_packet", SwapTests::hugeBox);
         TestList.add("j9_nothing_and_gifts", SwapTests::gifts);
         TestList.add("j10_hidden_inventory", SwapTests::hidden);
+        TestList.add("j10_ticks_change_nothing", SwapTests::harmlessTicks);
+        TestList.add("j10_showing_an_item", SwapTests::showing);
         TestList.add("j11_chat", SwapTests::chat);
         TestList.add("j11_chat_leaves_no_trace", SwapTests::noTrace);
         TestList.add("j15_hotbar", SwapTests::hotbar);
@@ -582,27 +584,71 @@ final class SwapTests {
         same(bots[1].player().getInventory().countItem(Items.DIAMOND), 5, "given");
     }
 
+    /** Nothing about the other inventory arrives before both want it: no items, no slots, not even in how many slots an offer lies. */
+    private static void secret(Bot reader, int packets, String what) {
+        reader.read();
+        same(reader.client.inventoryPackets + " " + reader.client.view.shown(), packets + " false", what + ": the other inventory");
+        check(reader.client.view.theirs().stream().allMatch(use -> use.slot() == -1), what + ": slots of the offer: " + reader.client.view.theirs());
+        check(reader.client.talk.stream().allMatch(line -> line.slot() == -1 || line.kind() == Kind.SHOWN && line.own()), what + ": a slot in the chat");
+    }
+
+    private static void both(Bot a, Bot b) {
+        a.read();
+        b.read();
+    }
+
     private static void hidden(Scene scene) {
         Bot a = scene.bot(), b = scene.bot();
-        a.settings(true, true);
-        b.settings(true, false);
-        b.set(9, new ItemStack(Items.EMERALD, 40)).set(20, InventoryTests.named("B"));
+        for (Bot bot : new Bot[] {a, b}) bot.settings(true, false);
+        b.set(9, new ItemStack(Items.EMERALD, 40)).set(10, new ItemStack(Items.EMERALD, 9)).set(11, new ItemStack(Items.EMERALD, 5)).set(20, InventoryTests.named("B"));
+        a.set(30, new ItemStack(Items.BREAD, 2));
         open(scene, a, b);
         b.set(21, new ItemStack(Items.DIAMOND, 3));
         scene.pass(40);
-        same(a.client.inventoryPackets + " " + a.client.view.shown(), "0 false", "the hidden inventory was never sent");
-        scene.step("offer", () -> b.offer(20, 1));
-        same(Places.of(a.client.view.theirs()).getFirst().getHoverName().getString() + " " + a.client.view.theirs().getFirst().slot(), "B -1", "the offer is shown, without its slot");
+        secret(a, 0, "at the beginning");
+        scene.step("offer", () -> b.offer(List.of(new SlotUse(9, 40, new ItemStack(Items.EMERALD)), new SlotUse(10, 9, new ItemStack(Items.EMERALD)), new SlotUse(11, 5, new ItemStack(Items.EMERALD)), new SlotUse(20, 1, b.item(20).copyWithCount(1)))));
+        same(a.client.view.theirs().size() + " " + a.client.view.theirs().getFirst().count(), "2 54", "the offer, not in how many slots it lies");
+        same(Places.of(a.client.view.theirs()).getLast().getHoverName().getString(), "B", "with everything about the items");
+        int views = a.client.swapViews;
+        b.set(22, b.item(9));
+        b.set(9, ItemStack.EMPTY);
+        scene.pass(1);
+        a.read();
+        same(a.client.swapViews, views, "moving something inside of the inventory is not told");
         scene.step("point into the dark", () -> { for (int i = 0; i < 36; i++) a.point(i); });
         check(a.client.talk.stream().noneMatch(line -> line.kind() == Kind.POINTED), "no way to find out what is there");
-        b.settings(true, true);
-        a.read();
-        check(a.client.view.shown() && a.client.theirs[21].getCount() == 3, "shown from now on");
-        b.settings(true, false);
-        int packets = a.client.inventoryPackets;
-        b.set(22, new ItemStack(Items.NETHER_STAR));
+        a.agree(true);
+        both(a, b);
         scene.pass(20);
-        same(a.client.inventoryPackets + " " + a.client.view.shown(), packets + " false", "hidden again");
+        secret(a, 0, "only the one who is curious");
+        secret(b, 0, "only one tick");
+        same(b.client.view.agreed() + " " + b.client.view.theyAgreed() + " " + a.client.view.agreed(), "false true true", "both know who wants it");
+        b.agree(true);
+        both(a, b);
+        for (Bot bot : new Bot[] {a, b}) check(bot.client.inventoryPackets == 1 && bot.client.view.shown(), "both see it at once");
+        same(a.client.theirs[21].getCount(), 3, "with what is in it");
+        check(a.client.view.theirs().stream().allMatch(use -> use.slot() >= 0), "and where the offer lies");
+        a.agree(false);
+        both(a, b);
+        int[] packets = {a.client.inventoryPackets, b.client.inventoryPackets};
+        b.set(23, new ItemStack(Items.NETHER_STAR));
+        a.set(23, new ItemStack(Items.NETHER_STAR));
+        scene.pass(20);
+        same(a.client.inventoryPackets + " " + a.client.view.shown() + " " + b.client.inventoryPackets + " " + b.client.view.shown(), packets[0] + " false " + packets[1] + " false", "one tick less hides both");
+        // Again and again: hiding always works, showing not too often.
+        scene.step("on and off", () -> { for (int i = 0; i < 200; i++) a.agree(i % 2 == 0); });
+        check(a.client.inventoryPackets - packets[0] <= 6 && !a.client.view.shown(), "too many packets: " + (a.client.inventoryPackets - packets[0]));
+        // The setting counts for the next trade, and that one begins without the ticks of the last one.
+        b.agree(true);
+        both(a, b);
+        scene.pass(200);
+        a.settings(true, true);
+        same(a.client.view.agreed(), false, "the setting changes nothing in a trade that is running");
+        a.leave();
+        scene.pass(40);
+        int before = a.client.inventoryPackets;
+        open(scene, a, b);
+        same(a.client.view.agreed() + " " + a.client.view.theyAgreed() + " " + (a.client.inventoryPackets - before), "true false 0", "the next trade");
         // a client that has not said anything yet: nothing is shown
         Bot c = scene.bot(), d = scene.bot();
         d.set(9, new ItemStack(Items.EMERALD, 4));
@@ -610,6 +656,100 @@ final class SwapTests {
         scene.pass(40);
         scene.step("ask and accept", () -> { c.ask(d); d.ask(c); });
         same(c.client.inventoryPackets, 0, "not before the client has said that it is fine");
+    }
+
+    /** The ticks and showing an item are no change of the trade. A changed offer still is one. */
+    private static void harmlessTicks(Scene scene) {
+        Bot a = scene.bot(), b = scene.bot();
+        for (Bot bot : new Bot[] {a, b}) bot.settings(true, false);
+        a.set(9, new ItemStack(Items.DIAMOND, 20)).set(0, new ItemStack(Items.DIAMOND_SWORD));
+        b.set(9, new ItemStack(Items.EMERALD, 40));
+        open(scene, a, b);
+        scene.step("offers", () -> { a.offer(9, 5); b.offer(9, 7); });
+        scene.pass(QUIET / 2);
+        int quiet = a.client.view.quiet(), state = a.client.view.state();
+        a.agree(true);
+        b.agree(true);
+        a.show(0);
+        both(a, b);
+        scene.pass(QUIET / 2 + 1);
+        a.read();
+        same(a.client.view.quiet() + " " + a.client.view.state(), "0 " + state, "the time runs on, it was " + quiet);
+        b.confirm();
+        both(a, b);
+        for (int i = 0; i < 4; i++) {
+            a.agree(i % 2 == 1);
+            a.show(9);
+            b.show(9);
+            both(a, b);
+        }
+        a.read();
+        check(a.client.view.theyReady() && b.client.view.ready(), "the confirmation is gone");
+        scene.step("the other one confirms", a::confirm);
+        check(traded(a) && traded(b), "traded");
+        same(a.client.view.agreed() + " " + b.client.view.agreed(), "true true", "the ticks stay for more in the same window");
+        scene.step("one more offer", () -> a.offer(9, 1));
+        scene.pass(QUIET);
+        b.confirm();
+        both(a, b);
+        scene.step("a changed offer", () -> a.offer(9, 2));
+        same(b.client.view.ready() + " " + (b.client.view.quiet() > QUIET - 3), "false true", "a change still starts everything again");
+    }
+
+    /** Ctrl + click: both read what it is, nothing is offered. The client only names a slot. */
+    private static void showing(Scene scene) {
+        Bot a = scene.bot(), b = scene.bot();
+        for (Bot bot : new Bot[] {a, b}) bot.settings(true, false);
+        a.set(0, InventoryTests.named("Hotbar")).set(9, InventoryTests.named("Mine")).set(10, Deals.box(new ItemStack(Items.DIAMOND, 7))).set(11, new ItemStack(Items.BREAD, 3));
+        open(scene, a, b);
+        String before = owned(a) + owned(b);
+        a.show(9);
+        both(a, b);
+        SwapTalk own = a.client.talk.getLast(), other = b.client.talk.getLast();
+        same(own.kind() + " " + own.own() + " " + own.item().getHoverName().getString() + " " + own.slot(), "SHOWN true Mine 9", "who shows it");
+        same(other.kind() + " " + other.own() + " " + other.item().getHoverName().getString() + " " + other.slot(), "SHOWN false Mine -1", "the other one, without the slot");
+        check(ItemStack.matches(other.item(), a.item(9)), "with everything about it");
+        a.show(0);
+        both(a, b);
+        same(b.client.talk.getLast().item().getHoverName().getString(), "Hotbar", "from the hotbar");
+        a.show(10);
+        both(a, b);
+        check(ItemStack.matches(b.client.talk.getLast().item(), a.item(10)), "a full box can be shown");
+        check(a.client.view.isEmpty() && b.client.view.isEmpty(), "nothing is offered");
+        scene.pass(200);
+        int lines = b.client.talk.size();
+        for (int slot : new int[] {-1, 12, 36, 38, 40, 41, 100, Integer.MIN_VALUE, Integer.MAX_VALUE}) a.show(slot);
+        b.read();
+        same(b.client.talk.size(), lines, "slots that are empty or not there");
+        a.set(11, ItemStack.EMPTY); // in the same tick
+        a.show(11);
+        both(a, b);
+        b.read();
+        same(b.client.talk.size(), lines, "gone before the click arrives");
+        a.set(11, InventoryTests.named("Another"));
+        a.show(11);
+        both(a, b);
+        b.read();
+        same(b.client.talk.getLast().item().getHoverName().getString(), "Another", "what is really there");
+        a.set(11, ItemStack.EMPTY);
+        a.agree(true);
+        b.agree(true);
+        a.show(9);
+        both(a, b);
+        b.read();
+        same(b.client.talk.getLast().slot(), 9, "with the slot as soon as the inventory can be seen");
+        scene.step("everything all the time", () -> { for (int i = 0; i < 300; i++) a.show(i % 36); });
+        check(b.client.talk.size() - lines <= 8 && a.client.talk.getLast().kind() == Kind.TOO_FAST, "not too often");
+        a.set(9, a.item(9));
+        check(!before.isEmpty(), "something to count");
+        // Without a trade nothing happens.
+        int swap = a.swapId();
+        a.leave();
+        lines = b.client.talk.size();
+        a.packet(com.drehverschluss.tradescope.network.swap.SwapPoint.STREAM_CODEC, new com.drehverschluss.tradescope.network.swap.SwapPoint(swap, true, 9));
+        a.packet(com.drehverschluss.tradescope.network.swap.SwapShow.STREAM_CODEC, new com.drehverschluss.tradescope.network.swap.SwapShow(swap, true));
+        b.read();
+        same(b.client.talk.size(), lines, "after the end");
     }
 
     private static List<String> said(Bot bot) {

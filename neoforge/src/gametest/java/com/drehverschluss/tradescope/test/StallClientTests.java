@@ -58,6 +58,8 @@ final class StallClientTests {
         parts.put("staff", () -> StallStaffClientTests.script(script));
         parts.put("boxes", StallClientTests::boxes);
         parts.put("land", StallClientTests::land);
+        for (String which : new String[] {"vanilla", "ashen", "hudscope", "small", "lost"}) parts.put("wish_" + which, () -> StallWishClientTests.script(script, which));
+        for (String which : new String[] {"vanilla", "ashen", "hudscope", "small", "settings", "beside", "real"}) parts.put("toast_" + which, () -> StallToastClientTests.script(script, which));
         parts.put("mods", StallClientTests::mods);
         parts.put("clicks", StallClientTests::everyClick);
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
@@ -406,10 +408,10 @@ final class StallClientTests {
         turnWheel(PRICE, -29);
         press(SAVE);
         s.act("rows", () -> s.check("the wish is saved: " + text(), text().contains("wants 20 wheat for [1 emerald] with []")));
-        press(FILL);
+        press(() -> new int[] {157, 73});
         s.act("rows", () -> s.check("30 emeralds are paid in: " + text(), text().contains("wants 20 wheat for [1 emerald] with [30 emerald]")));
-        press(TAKE);
-        press(TAKE);
+        press(() -> new int[] {157, 89});
+        press(() -> new int[] {157, 89});
         s.act("rows", () -> s.check("taken back and deleted: " + text(), !text().contains("wheat")));
         noGhosts("buying");
     }

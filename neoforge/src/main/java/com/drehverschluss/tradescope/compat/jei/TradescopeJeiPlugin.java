@@ -1,10 +1,12 @@
 package com.drehverschluss.tradescope.compat.jei;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.TradescopeNeoForgeClient;
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.items.ItemTargetScreen;
 import com.drehverschluss.tradescope.client.screen.ItemWindow;
 import com.drehverschluss.tradescope.platform.Services;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import mezz.jei.api.IModPlugin;
@@ -12,11 +14,13 @@ import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.builder.IClickableIngredientFactory;
 import mezz.jei.api.gui.handlers.IGhostIngredientHandler;
+import mezz.jei.api.gui.handlers.IGlobalGuiHandler;
 import mezz.jei.api.gui.handlers.IGuiContainerHandler;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.registration.IGuiHandlerRegistration;
 import mezz.jei.api.runtime.IClickableIngredient;
 import mezz.jei.api.runtime.IJeiRuntime;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.Rect2i;
@@ -52,6 +56,13 @@ public class TradescopeJeiPlugin implements IModPlugin {
     @Override
     public void registerGuiHandlers(IGuiHandlerRegistration registration) {
         if (isReplaced()) return;
+        registration.addGlobalGuiHandler(new IGlobalGuiHandler() {
+            /** The list makes room for the message about the own stalls. */
+            @Override
+            public Collection<Rect2i> getGuiExtraAreas() {
+                return TradescopeNeoForgeClient.message(Minecraft.getInstance().screen).stream().toList();
+            }
+        });
         registration.addGuiContainerHandler(windows(), new IGuiContainerHandler<ItemWindow<?>>() {
             @Override
             public Optional<? extends IClickableIngredient<?>> getClickableIngredientUnderMouse(IClickableIngredientFactory factory, ItemWindow<?> screen, double mouseX, double mouseY) {

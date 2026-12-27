@@ -4,17 +4,24 @@ import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.inventory.InventoryDraft;
 import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.ExactOffer;
+import com.drehverschluss.tradescope.wanted.StallFilters;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.RegistryOps;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /**
  * What lies in a stall: the goods, what was paid in for buying, and the earnings. Server only. All of it is real, prices and wanted items are only patterns, and
@@ -35,10 +42,12 @@ public final class StallShop {
      * @param item   a pattern of one piece
      * @param amount pieces for each trade
      * @param price  patterns, up to two different things; empty: not for sale yet
+     * @param wish   buys everything with certain properties, {@code item} is only an example then. Null: exactly this item
+     * @param unread what cannot be read right now, null if there is nothing of that
      * @param held   real items: the goods (at most one stack), or what was paid in for buying (at most one stack of each thing). One thing can be in several
      *               parts if other mods have written something into it, see {@link ExactOffer#fits}.
      */
-    public record Row(int id, long mark, boolean buys, ItemStack item, int amount, List<ItemStack> price, List<ItemStack> held) {
+    public record Row(int id, long mark, boolean buys, ItemStack item, int amount, List<ItemStack> price, List<ItemStack> held, @Nullable Wish wish, @Nullable Unread unread) {
         public int count() {
             return held.stream().mapToInt(ItemStack::getCount).sum();
         }
@@ -57,12 +66,75 @@ public final class StallShop {
         }
 
         Row holding(List<ItemStack> now) {
-            return new Row(id, mark, buys, item, amount, price, now.stream().filter(stack -> !stack.isEmpty()).toList());
+            return new Row(id, mark, buys, item, amount, price, now.stream().filter(stack -> !stack.isEmpty()).toList(), wish, unread);
+        }
+
+        /** Pieces somebody can ask for at once. */
+        int most() {
+            return most(item, wish);
+        }
+
+        /** Rings do not stack, but three of them for a gem are fine as long as the stall has places for them. */
+        static int most(ItemStack item, @Nullable Wish wish) {
+            return wish == null ? item.getMaxStackSize() : most(item, wish.isOneItem());
+        }
+
+        /** The same for conditions, on both sides. */
+        public static int most(ItemStack item, boolean oneItem) {
+            return oneItem ? Math.max(EARNINGS, item.getMaxStackSize()) : EARNINGS;
+        }
+
+        /** Why this row stands still, null if it works. Everything in it stays, and it goes on by itself. */
+        @Nullable
+        public Component trouble(StallFilters filters) {
+            if (unread != null && unread.isRow()) return unread.why();
+            return wish == null ? null : wish.trouble(filters);
+        }
+
+        /** Items in it that belong to a mod that is not there. The owner cannot take them out, only throw them away. */
+        public int lost() {
+            return unread == null ? 0 : unread.held.stream().mapToInt(StallShop::count).sum();
+        }
+
+        public boolean hasLost() {
+            return lost() > 0;
         }
 
         public ExactOffer offer(int uses) {
             ItemStack bundle = item.copyWithCount(amount);
-            return buys ? ExactOffer.wants(mark, bundle, price, uses) : ExactOffer.sells(mark, bundle, price, uses);
+            if (!buys) return ExactOffer.sells(mark, bundle, price, uses);
+            ExactOffer offer = ExactOffer.wants(mark, bundle, price, uses);
+            return wish == null ? offer : offer.taking(wish.takes());
+        }
+    }
+
+    /**
+     * Parts of a row that cannot be read, because their mod is not there. They are written back just like this, so everything is right again when it comes back.
+     *
+     * @param item  the example or the goods, @param price all of the price; null if they are fine
+     * @param parts of the price: one could have been lost before
+     * @param held  what was paid in
+     */
+    public record Unread(@Nullable Tag item, @Nullable ListTag price, int parts, ListTag held) {
+        boolean isRow() {
+            return item != null || price != null;
+        }
+
+        /** What the owner has written anew counts, what lies in it stays. */
+        @Nullable
+        Unread withoutRow() {
+            return held.isEmpty() ? null : new Unread(null, null, 0, held);
+        }
+
+        Component why() {
+            ListTag all = new ListTag();
+            if (item != null) all.add(item);
+            if (price != null) all.addAll(price);
+            for (Tag one : all) {
+                ResourceLocation id = one instanceof CompoundTag stack ? ResourceLocation.tryParse(stack.getString("id")) : null;
+                if (id != null && !BuiltInRegistries.ITEM.containsKey(id)) return Wish.text("missing_mod", id.getNamespace());
+            }
+            return Wish.text("missing_data");
         }
     }
 
@@ -76,6 +148,8 @@ public final class StallShop {
     private final Runnable changed;
     private List<Row> rows = List.of();
     private List<ItemStack> earnings = List.of();
+    /** Earnings of a mod that is not there, as they were saved. They still need their places, or not everything would fit when it is back. */
+    private ListTag lost = new ListTag();
     private int lastId;
     private long lastMark;
 
@@ -86,6 +160,26 @@ public final class StallShop {
 
     public List<Row> rows() {
         return rows;
+    }
+
+    /** Places for earnings that are not taken by something that cannot be read. */
+    int earningPlaces() {
+        return Math.max(0, EARNINGS - lost.size());
+    }
+
+    /** Items in the earnings that belong to a mod that is not there. */
+    int lostEarnings() {
+        return lost.stream().mapToInt(StallShop::count).sum();
+    }
+
+    private static int count(Tag item) {
+        return item instanceof CompoundTag stack && stack.contains("count") ? Math.max(1, stack.getInt("count")) : 1;
+    }
+
+    /** The owner does not want to wait for the mod any longer. */
+    void throwLostEarningsAway() {
+        lost = new ListTag();
+        changed.run();
     }
 
     /** Real items, never more than fit into {@link #EARNINGS} places. */
@@ -100,7 +194,7 @@ public final class StallShop {
 
     /** Nothing in here that would be lost. A row without goods is only a note. */
     public boolean isEmpty() {
-        return earnings.isEmpty() && rows.stream().allMatch(row -> row.held.isEmpty());
+        return earnings.isEmpty() && lost.isEmpty() && rows.stream().allMatch(row -> row.held.isEmpty() && !row.hasLost());
     }
 
     // ---------------------------------------------------------------- changes by the owner
@@ -110,9 +204,14 @@ public final class StallShop {
         changed.run();
     }
 
-    /** A new row at the end. */
+    /** Goods, or exactly this item. */
     Row add(boolean buys, ItemStack item, int amount, List<ItemStack> price, List<ItemStack> held) {
-        Row row = new Row(++lastId, ++lastMark, buys, item.copyWithCount(1), amount, copy(price), copy(held));
+        return add(buys, item, amount, price, held, null);
+    }
+
+    /** A new row at the end. */
+    Row add(boolean buys, ItemStack item, int amount, List<ItemStack> price, List<ItemStack> held, @Nullable Wish wish) {
+        Row row = new Row(++lastId, ++lastMark, buys, item.copyWithCount(1), amount, copy(price), copy(held), wish, null);
         List<Row> now = new ArrayList<>(rows);
         now.add(row);
         set(now);
@@ -123,10 +222,16 @@ public final class StallShop {
         set(rows.stream().map(old -> old.id == row.id ? row : old).toList());
     }
 
-    /** Other goods, another amount or another price: whoever has seen the old ones cannot trade with them any more. */
+    /** The conditions stay as they are, if there are any. */
     void change(Row row, ItemStack item, int amount, List<ItemStack> price) {
-        if (ItemStack.isSameItemSameComponents(row.item, item) && row.amount == amount && ItemStack.listMatches(row.price, price)) return;
-        replace(new Row(row.id, ++lastMark, row.buys, item.copyWithCount(1), amount, copy(price), row.held));
+        change(row, item, amount, price, row.wish);
+    }
+
+    /** Other goods, other conditions, another amount or another price: whoever has seen the old ones cannot trade with them any more. */
+    void change(Row row, ItemStack item, int amount, List<ItemStack> price, @Nullable Wish wish) {
+        boolean same = ItemStack.isSameItemSameComponents(row.item, item) && row.amount == amount && ItemStack.listMatches(row.price, price) && Objects.equals(row.wish, wish) && (row.unread == null || !row.unread.isRow());
+        if (same && (wish == null || wish.isGranted() == row.wish.isGranted())) return;
+        replace(new Row(row.id, same ? row.mark : ++lastMark, row.buys, item.copyWithCount(1), amount, copy(price), row.held, wish, row.unread == null ? null : row.unread.withoutRow()));
     }
 
     void hold(Row row, List<ItemStack> held) {
@@ -159,7 +264,7 @@ public final class StallShop {
     After after(List<Sale> sales) {
         List<Row> now = new ArrayList<>(rows);
         List<ItemStack> places = new ArrayList<>(earnings);
-        while (places.size() < EARNINGS) places.add(ItemStack.EMPTY);
+        while (places.size() < earningPlaces()) places.add(ItemStack.EMPTY);
         InventoryDraft income = new InventoryDraft(places);
         for (Sale sale : sales) {
             Row row = sale.row;
@@ -167,7 +272,7 @@ public final class StallShop {
             List<ItemStack> held = new ArrayList<>(copy(row.held));
             if (row.buys) {
                 for (ItemStack pay : row.price) take(held, pay, pay.getCount() * sale.bundles);
-                if (sale.handed == null && !income.insert(row.item, (long) row.amount * sale.bundles)) return null;
+                if (sale.handed == null && !(row.wish == null ? income.insert(row.item, (long) row.amount * sale.bundles) : hasRoom(income, row, row.amount * sale.bundles))) return null;
             } else {
                 take(held, row.item, row.amount * sale.bundles);
                 for (ItemStack pay : row.price) {
@@ -180,6 +285,13 @@ public final class StallShop {
             now.set(now.indexOf(row), row.holding(held));
         }
         return new After(now, income.contents());
+    }
+
+    /** Nobody knows what customers will bring: every piece needs a place of its own. Only those of a single kind usually lie together. */
+    private static boolean hasRoom(InventoryDraft income, Row row, int pieces) {
+        int free = 0;
+        for (int i = 0; i < income.size(); i++) if (income.get(i).isEmpty()) free++;
+        return free >= (row.wish.isOneItem() ? Math.ceilDiv(pieces, row.item.getMaxStackSize()) : pieces);
     }
 
     /** What really leaves the stall, without money: always the items that lie there, never copies of a pattern. The same ones that {@link #after} takes out. */
@@ -216,10 +328,12 @@ public final class StallShop {
     void adopt(StallShop other) {
         rows = other.rows;
         earnings = other.earnings;
+        lost = other.lost;
         lastId = other.lastId;
         lastMark = other.lastMark;
         other.rows = List.of();
         other.earnings = List.of();
+        other.lost = new ListTag();
         changed.run();
     }
 
@@ -230,11 +344,17 @@ public final class StallShop {
         return all;
     }
 
+    /** Everything that belongs to a mod that is not there, as it was saved. */
+    List<CompoundTag> lost() {
+        return Stream.concat(lost.stream(), rows.stream().filter(Row::hasLost).flatMap(row -> row.unread.held.stream())).map(one -> (CompoundTag) one.copy()).toList();
+    }
+
     /** The same, and afterwards nothing is in here any more. */
     List<ItemStack> takeAll() {
         List<ItemStack> all = all();
         rows = List.of();
         earnings = List.of();
+        lost = new ListTag();
         changed.run();
         return all;
     }
@@ -254,12 +374,34 @@ public final class StallShop {
             one.put("price", save(row.price, ops));
             one.putInt("price_parts", row.price.size());
             one.put("held", save(row.held, ops));
+            if (row.wish != null) {
+                one.putString("wish", row.wish.text());
+                if (row.wish.isGranted()) one.putBoolean("granted", true);
+            }
+            if (row.unread != null) putBack(one, row.unread);
             list.add(one);
         }
         tag.put("rows", list);
-        tag.put("earnings", save(earnings, ops));
+        ListTag income = save(earnings, ops);
+        for (Tag one : lost) income.add(one.copy());
+        tag.put("earnings", income);
         tag.putInt("last_id", lastId);
         return tag;
+    }
+
+    private static void putBack(CompoundTag row, Unread unread) {
+        if (unread.item != null) {
+            ListTag item = new ListTag();
+            item.add(unread.item.copy());
+            row.put("item", item);
+        }
+        if (unread.price != null) {
+            row.put("price", unread.price.copy());
+            row.putInt("price_parts", unread.parts);
+        }
+        ListTag held = row.getList("held", Tag.TAG_COMPOUND);
+        for (Tag one : unread.held) held.add(one.copy());
+        row.put("held", held);
     }
 
     private static ListTag save(List<ItemStack> stacks, RegistryOps<Tag> ops) {
@@ -274,34 +416,62 @@ public final class StallShop {
         return list;
     }
 
-    /** An item of a mod that is gone is lost, like in a chest. The rest of the stall stays. */
+    /**
+     * What belongs to a mod that is not there is kept as it is, in every row and in the earnings, until the mod is back. Nothing takes its place meanwhile: without its data an
+     * enchanted sword would be a plain one, for the price of the other.
+     */
     void load(CompoundTag tag, HolderLookup.Provider registries) {
         RegistryOps<Tag> ops = registries.createSerializationContext(NbtOps.INSTANCE);
         List<Row> read = new ArrayList<>();
         lastId = tag.getInt("last_id");
         for (Tag entry : tag.getList("rows", Tag.TAG_COMPOUND)) {
-            CompoundTag one = (CompoundTag) entry;
-            List<ItemStack> item = load(one, "item", ops), price = load(one, "price", ops), held = load(one, "held", ops);
-            boolean buys = one.getBoolean("buys");
-            int id = one.getInt("id"), amount = one.getInt("amount");
-            // Never cheaper than the owner wanted: without one part of the price it has none.
-            if (price.size() != one.getInt("price_parts") || price.size() > PRICES) price = List.of();
-            if (item.isEmpty()) {
-                if (held.isEmpty()) continue;
-                item = List.of(held.getFirst().copyWithCount(1)); // what was paid in can still be taken out
-                price = List.of();
-            }
-            amount = Math.clamp(amount, 1, Math.max(1, item.getFirst().getMaxStackSize()));
-            lastId = Math.max(lastId, id);
-            read.add(new Row(id, ++lastMark, buys, item.getFirst(), amount, price, held));
+            Row row = loadRow((CompoundTag) entry, ops);
+            lastId = Math.max(lastId, row.id);
+            read.add(row);
         }
         rows = List.copyOf(read);
-        earnings = load(tag, "earnings", ops);
+        lost = new ListTag();
+        earnings = load(tag.getList("earnings", Tag.TAG_COMPOUND), lost, ops);
+        if (!lost.isEmpty()) Constants.LOG.warn("{} stacks in the earnings of a stall belong to a mod that is not there, they are kept", lost.size());
     }
 
-    private static List<ItemStack> load(CompoundTag from, String key, RegistryOps<Tag> ops) {
+    /** Never cheaper than the owner wanted, never without its conditions, never with another item, and never away: whatever is missing stops the row. */
+    private Row loadRow(CompoundTag one, RegistryOps<Tag> ops) {
+        ListTag item = one.getList("item", Tag.TAG_COMPOUND), price = one.getList("price", Tag.TAG_COMPOUND), kept = new ListTag();
+        ItemStack sample = item.isEmpty() ? null : loadWhole(item.getFirst(), ops);
+        ListTag missing = new ListTag();
+        List<ItemStack> pays = load(price, missing, ops), held = load(one.getList("held", Tag.TAG_COMPOUND), kept, ops);
+        boolean isPriceFine = missing.isEmpty() && price.size() == one.getInt("price_parts") && price.size() <= PRICES;
+        boolean buys = one.getBoolean("buys");
+        Wish wish = buys && one.contains("wish") ? Wish.saved(one.getString("wish"), one.getBoolean("granted")) : null;
+        // An item that could not even be saved is not there either, whatever was the reason.
+        boolean isItemFine = sample != null || wish != null && item.isEmpty();
+        Unread unread = isItemFine && isPriceFine && kept.isEmpty() ? null : new Unread(isItemFine ? null : item.isEmpty() ? new CompoundTag() : item.getFirst().copy(), isPriceFine ? null : price.copy(), one.getInt("price_parts"), kept);
+        if (unread != null) Constants.LOG.warn("Something in row {} of a stall belongs to a mod that is not there, it is kept", one.getInt("id"));
+        if (sample == null) sample = new ItemStack(Items.BARRIER);
+        int amount = one.getInt("amount");
+        amount = unread == null && wish == null ? Math.clamp(amount, 1, sample.getMaxStackSize()) : Math.max(1, amount);
+        return new Row(one.getInt("id"), ++lastMark, buys, sample, amount, isPriceFine ? pays : List.of(), held, wish, unread);
+    }
+
+    /** @param missing gets what cannot be read */
+    private static List<ItemStack> load(ListTag from, ListTag missing, RegistryOps<Tag> ops) {
         List<ItemStack> stacks = new ArrayList<>();
-        for (Tag tag : from.getList(key, Tag.TAG_COMPOUND)) ItemStack.CODEC.parse(ops, tag).resultOrPartial(error -> Constants.LOG.error("An item in a stall cannot be read: {}", error)).ifPresent(stacks::add);
+        for (Tag tag : from) {
+            ItemStack stack = loadWhole(tag, ops);
+            if (stack != null) stacks.add(stack);
+            else missing.add(tag.copy());
+        }
         return List.copyOf(stacks);
+    }
+
+    /** Null if anything about it cannot be read. */
+    @Nullable
+    private static ItemStack loadWhole(Tag tag, RegistryOps<Tag> ops) {
+        try {
+            return ItemStack.CODEC.parse(ops, tag).result().orElse(null);
+        } catch (RuntimeException e) { // a component of another mod
+            return null;
+        }
     }
 }

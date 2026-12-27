@@ -19,6 +19,7 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
 
 /** I and R: random sequences at a stall, two customers while the owner does everything possible in between. Seeds as in {@link RandomTests}. */
 final class RandomStalls {
@@ -37,7 +38,133 @@ final class RandomStalls {
     private Random random;
     private int trades, refused, steps;
 
-    private RandomStalls(Scene scene) {
+    /** Conditions at the stall, with entries that are hidden and allowed again and levels that go up and down in between. */
+    private final boolean wishes;
+    private boolean hidden;
+    private int halted, wished;
+
+    /**
+     * One kind of conditions, and in the simplest words what it means: that never asks the code that is tested.
+     *
+     * @param level  the stall needs
+     * @param flame  it names the enchantment that is hidden now and then
+     * @param fits   for a single piece
+     */
+    private record Asked(String wish, Item example, int most, int level, boolean flame, java.util.function.Predicate<ItemStack> fits) {}
+
+    private static int enchantments(ItemStack stack) {
+        return stack.getEnchantments().size();
+    }
+
+    private static boolean has(ItemStack stack, net.minecraft.resources.ResourceKey<net.minecraft.world.item.enchantment.Enchantment> key) {
+        return stack.getEnchantments().keySet().stream().anyMatch(one -> one.is(key));
+    }
+
+    private static double left(ItemStack stack) {
+        return stack.isDamageableItem() ? 1.0 * (stack.getMaxDamage() - stack.getDamageValue()) / stack.getMaxDamage() : 1;
+    }
+
+    private static final List<Asked> ASKED = List.of(
+        new Asked("{'match':'minecraft:iron_sword'}", Items.IRON_SWORD, 3, 1, false, stack -> stack.is(Items.IRON_SWORD) && left(stack) > 0),
+        new Asked("{'match':'minecraft:iron_sword','with':{'durability':100}}", Items.IRON_SWORD, 3, 1, false, stack -> stack.is(Items.IRON_SWORD) && !stack.isDamaged()),
+        new Asked("{'match':'minecraft:iron_sword','with':{'durability':'0+'}}", Items.IRON_SWORD, 3, 1, false, stack -> stack.is(Items.IRON_SWORD)),
+        new Asked("{'match':'minecraft:wheat'}", Items.WHEAT, 40, 1, false, stack -> stack.is(Items.WHEAT)),
+        new Asked("{'match':'minecraft:bow','with':{'enchantments':'flame'}}", Items.BOW, 2, 2, true, stack -> stack.is(Items.BOW) && left(stack) > 0 && has(stack, Enchantments.FLAME)),
+        new Asked("{'match':'#tradescope:groups/swords','with':{'enchantments':'none'}}", Items.DIAMOND_SWORD, 3, 3, false, stack -> (stack.is(Items.IRON_SWORD) || stack.is(Items.DIAMOND_SWORD)) && left(stack) > 0 && enchantments(stack) == 0),
+        new Asked("{'match':'#tradescope:found/ranged','with':{'enchantments':{'min':2,'of':['flame','punch','power']}}}", Items.BOW, 2, 4, true, stack -> stack.is(Items.BOW) && left(stack) > 0 && enchantments(stack) >= 2),
+        new Asked("{'match':'*','with':{'durability':'50+','enchantments':'none'}}", Items.BOW, 3, 5, false, stack -> !(stack.getComponentsPatch().isEmpty() && (stack.is(Items.EMERALD) || stack.is(Items.EMERALD_BLOCK))) && left(stack) >= 0.5 && enchantments(stack) == 0));
+
+    @SuppressWarnings("unchecked")
+    private ItemStack gear() {
+        ItemStack stack = new ItemStack(List.of(Items.IRON_SWORD, Items.IRON_SWORD, Items.DIAMOND_SWORD, Items.BOW, Items.BOW, Items.BOW).get(random.nextInt(6)));
+        if (random.nextInt(2) == 0) stack.setDamageValue(List.of(1, stack.getMaxDamage() / 3, stack.getMaxDamage() - 1, stack.getMaxDamage()).get(random.nextInt(4)));
+        if (stack.is(Items.BOW)) for (var key : List.of(Enchantments.FLAME, Enchantments.PUNCH, Enchantments.POWER)) if (random.nextInt(2) == 0) stack.enchant(WantedTests.enchantment(scene, key), 1);
+        if (random.nextInt(6) == 0) stack.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("G" + random.nextInt(3)));
+        return stack;
+    }
+
+    private static Asked asked(StallShop.Row row) {
+        String wish = row.wish().toString();
+        return ASKED.stream().filter(one -> com.drehverschluss.tradescope.stall.Wish.write(com.google.gson.JsonParser.parseString(one.wish.replace('\'', '"')).getAsJsonObject()).equals(wish)).findFirst().orElseThrow();
+    }
+
+    /** Can anybody sell something here right now? */
+    private boolean isOpen(Asked asked) {
+        return market.stall().progress().tier() >= asked.level && !(hidden && asked.flame);
+    }
+
+    private void hide(boolean now) {
+        hidden = now;
+        java.nio.file.Path file = Files.folder().resolve("lists").resolve("enchantments.json");
+        try {
+            java.nio.file.Files.createDirectories(file.getParent());
+            if (now) java.nio.file.Files.writeString(file, "{\"minecraft:flame\": false}");
+            else java.nio.file.Files.deleteIfExists(file);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        com.drehverschluss.tradescope.wanted.PropertyFiles.apply(scene.level.getServer());
+    }
+
+    /** Null if the owner does something else. */
+    private String wish(StallEntity stall, List<StallShop.Row> rows) {
+        int choice = random.nextInt(100);
+        if (choice < 3) {
+            hide(!hidden);
+            return hidden ? "an entry is hidden" : "everything is allowed again";
+        }
+        if (choice < 9) {
+            int tier = 1 + random.nextInt(5);
+            Mods.call(stall, "setProgress", new com.drehverschluss.tradescope.stall.StallProgress(tier, com.drehverschluss.tradescope.stall.StallProgress.needed(tier)));
+            return "the stall is on level " + tier + " now";
+        }
+        if (choice > 40) return null;
+        Asked asked = ASKED.get(random.nextInt(ASKED.size()));
+        List<StallShop.Row> buying = rows.stream().filter(StallShop.Row::buys).toList();
+        StallShop.Row row = buying.isEmpty() || random.nextInt(3) == 0 ? null : buying.get(random.nextInt(buying.size()));
+        int amount = 1 + random.nextInt(asked.most);
+        ItemStack[] price = price();
+        Object answer = owner.stallWish(row == null ? 0 : row.id(), row == null ? 0 : row.mark(), new ItemStack(asked.example), amount, asked.wish, price);
+        if (answer == null) {
+            Scene.check(isOpen(asked), "saved although it is not possible here: " + asked.wish);
+            wished++;
+            StallShop.Row now = row == null ? rows(stall).getLast() : stall.shop().row(row.id());
+            if (random.nextInt(3) > 0) owner.stall(Action.FILL, now.id(), -1, 0);
+        }
+        return "asks for " + amount + " " + asked.wish + " in " + row + (answer == null ? "" : ": " + answer);
+    }
+
+    private static List<StallShop.Row> rows(StallEntity stall) {
+        return stall.shop().rows();
+    }
+
+    /** Every single piece again, with the simple words from above. */
+    private void checkPieces(Bot bot, StallTrade request, List<ItemStack> before, java.util.Map<Long, StallShop.Row> rows, TradeReason reason) {
+        for (StallTrade.Line line : request.lines()) {
+            StallShop.Row row = rows.get(line.mark());
+            if (row == null || row.wish() == null) continue;
+            Asked asked = asked(row);
+            if (!isOpen(asked)) {
+                halted++;
+                Scene.check(!reason.ok(), "a trade with a row that stands still: " + asked.wish);
+            }
+            if (reason.ok()) for (StallTrade.Use use : line.slots()) Scene.check(asked.fits.test(before.get(use.slot())), "the stall has taken " + before.get(use.slot()) + " " + before.get(use.slot()).getComponentsPatch() + " for " + asked.wish);
+        }
+    }
+
+    private TradeReason checked(Bot bot, java.util.function.Supplier<TradeReason> trade, StallTrade request) {
+        List<ItemStack> before = bot.player().getInventory().items.stream().map(ItemStack::copy).toList();
+        java.util.Map<Long, StallShop.Row> rows = new java.util.HashMap<>();
+        if (market.stall() != null) market.shop().rows().forEach(row -> rows.put(row.mark(), row));
+        TradeReason reason = trade.get();
+        if (wishes) checkPieces(bot, request, before, rows, reason);
+        return reason;
+    }
+
+    private static int missing;
+
+    private RandomStalls(Scene scene, boolean wishes) {
+        this.wishes = wishes;
         this.scene = scene;
         market = new Market(scene, 5);
         owner = market.owner;
@@ -45,14 +172,20 @@ final class RandomStalls {
     }
 
     static void register() {
-        TestList.add("i_random_stalls", scene -> {
+        register("i_random_stalls", false);
+        register("i_random_wishes", true);
+    }
+
+    private static void register(String name, boolean wishes) {
+        TestList.add(name, scene -> {
             ServerConfig.STALL_LOG.set(false);
             ServerConfig.USUAL_CUSTOM_DATA.set(UsualDataTests.LEVEL_ONE);
-            RandomStalls test = new RandomStalls(scene);
+            RandomStalls test = new RandomStalls(scene, wishes);
             try {
                 test.run();
             } finally {
                 test.market.end();
+                if (test.hidden) test.hide(false);
                 ServerConfig.STALL_LOG.set(true);
                 ServerConfig.USUAL_CUSTOM_DATA.set(List.of());
                 TestList.usualPickup();
@@ -74,6 +207,10 @@ final class RandomStalls {
                     if (random.nextInt(6) == 0) fillOrEmpty();
                     // Mostly a tick has passed since the last step, sometimes everything happens in the same one.
                     if (random.nextInt(4) > 0) for (Bot bot : scene.bots) if (!bot.player().containerMenu.stillValid(bot.player())) bot.player().closeContainer();
+                    if (random.nextInt(12) == 0) {
+                        withoutTheMod(n);
+                        continue;
+                    }
                     int choice = random.nextInt(100);
                     market.step("step " + n, () -> { if (choice < 45) own(); else customer(random.nextInt(2)); });
                 }
@@ -84,10 +221,54 @@ final class RandomStalls {
             }
         }
         TestMod.LOG.info("[INFO] {} random sequences at a stall with {} steps, {} finished and {} refused trades, first seed {}", SEQUENCES, steps, trades, refused, SEED);
+        TestMod.LOG.info("[INFO] {} times a mod was not there for a while", missing);
+        if (wishes) TestMod.LOG.info("[INFO] {} times conditions were saved, {} times somebody tried to sell where the row stood still", wished, halted);
         Scene.check(trades >= SEQUENCES, "too few finished trades to prove anything: " + trades);
     }
 
+    /** The mod of one kind of item is not there for a while, and somebody goes on at the stall meanwhile. Afterwards everything is there once. */
+    private void withoutTheMod(int n) {
+        if (market.stall() == null) return;
+        Item gone = KINDS[random.nextInt(KINDS.length)];
+        if (gone == Items.EMERALD) return;
+        String id = '"' + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(gone).toString() + '"';
+        String real = id.substring(1, id.length() - 1);
+        market.step("without " + real, () -> {
+            log.add("the mod of " + real + " is gone");
+            missing++;
+            StallWishTests.replace(market, StallWishTests.renamed(CopyTests.saved(market.stall()), real, "gone:thing"));
+            for (int i = random.nextInt(5); i > 0 && market.stall() != null; i--) {
+                StallShop shop = market.shop();
+                int row = shop.rows().isEmpty() ? 0 : shop.rows().get(random.nextInt(shop.rows().size())).id();
+                boolean lost = shop.row(row) != null && shop.row(row).hasLost();
+                switch (random.nextInt(7)) {
+                    case 0 -> owner.stall(Action.COLLECT, 0, -1, 0);
+                    case 1 -> owner.stall(Action.TAKE_OUT, row, -1, 0);
+                    case 2 -> { if (!lost) owner.stall(Action.REMOVE, row, -1, 0); } // only on purpose, after a question
+                    case 3 -> owner.stall(Action.FILL, row, -1, 0);
+                    case 4 -> owner.stall(Action.TURN, 0, -1, 0);
+                    case 5 -> owner.stall(Action.PUT, row, 9 + random.nextInt(27), 5);
+                    default -> StallWishTests.replace(market, CopyTests.saved(market.stall())); // saved and loaded once more
+                }
+                for (Bot bot : customers) {
+                    bot.close();
+                    bot.openStall(market.stall());
+                    for (StallShop.Row one : List.copyOf(market.shop().rows())) if (one.unread() != null && (one.unread().item() != null || one.unread().price() != null)) {
+                        int slot = random.nextInt(36);
+                        TradeReason reason = bot.stallTrade(Market.line(one, 1, one.buys() ? new int[] {slot, one.amount()} : new int[0]));
+                        Scene.check(!reason.ok(), "a row trades without its mod: " + one);
+                    }
+                }
+            }
+            if (market.stall() == null) return;
+            log.add("and it is back");
+            StallWishTests.replace(market, StallWishTests.renamed(CopyTests.saved(market.stall()), "gone:thing", real));
+            for (Bot bot : customers) bot.close();
+        });
+    }
+
     private ItemStack item() {
+        if (wishes && random.nextInt(3) == 0) return gear();
         ItemStack stack = switch (random.nextInt(10)) {
             case 0 -> box();
             case 1 -> InventoryTests.named("N" + random.nextInt(2));
@@ -146,6 +327,7 @@ final class RandomStalls {
         Bot bot = customers[random.nextInt(2)];
         // One of all the things that are asked for
         for (StallShop.Row one : rows) for (ItemStack need : one.buys() ? List.of(one.item().copyWithCount(one.amount())) : one.price()) if (random.nextInt(3) == 0) bot.set(random.nextInt(36), maybeUsual(need.copyWithCount(Math.min(need.getMaxStackSize(), need.getCount() * 8))));
+        if (wishes) for (int i = 0; i < 3; i++) bot.set(random.nextInt(36), gear());
         StallShop.Row row = rows.get(random.nextInt(rows.size()));
         for (ItemStack need : row.buys() ? List.of(row.item().copyWithCount(row.amount())) : row.price()) bot.set(slot++, maybeUsual(need.copyWithCount(Math.min(need.getMaxStackSize(), need.getCount() * (1 + random.nextInt(8))))));
         for (ItemStack need : row.buys() ? row.price() : List.of(row.item())) owner.set(slot++, maybeUsual(need.copyWithCount(1 + random.nextInt(need.getMaxStackSize()))));
@@ -181,6 +363,11 @@ final class RandomStalls {
         if (stall.seller() == null) owner.stall(Action.SELL_MYSELF, 0, -1, 0);
         List<StallShop.Row> rows = stall.shop().rows();
         StallShop.Row row = rows.isEmpty() ? null : rows.get(random.nextInt(rows.size()));
+        String wish = wishes ? wish(stall, rows) : null;
+        if (wish != null) {
+            log.add("the owner: " + wish);
+            return;
+        }
         int id = row == null ? 0 : row.id(), choice = random.nextInt(100), slot = slot(owner);
         Object answer;
         String what;
@@ -280,16 +467,16 @@ final class RandomStalls {
             // The customer has decided, then the owner is faster.
             if (random.nextInt(5) == 0) {
                 own();
-                TradeReason reason = bot.stallTrade(request);
+                TradeReason reason = checked(bot, () -> bot.stallTrade(request), request);
                 log.add("customer " + number + " a moment later: " + request.lines() + ": " + reason);
                 return;
             }
-            TradeReason reason = market.trade(bot, lines);
+            TradeReason reason = checked(bot, () -> market.trade(bot, lines), request);
             log.add("customer " + number + ": " + List.of(lines) + ": " + reason);
             if (reason.ok()) trades++;
             else refused++;
         } else if (choice < 84 && old[number] != null) {
-            TradeReason reason = bot.stallTrade(old[number]);
+            TradeReason reason = checked(bot, () -> bot.stallTrade(old[number]), old[number]);
             log.add("customer " + number + " with something old: " + old[number] + ": " + reason);
         } else if (choice < 90) {
             int slot = random.nextInt(39);
@@ -321,12 +508,27 @@ final class RandomStalls {
             int bundles = Math.max(1, random.nextInt(3) == 0 ? row.uses() : random.nextInt(3));
             List<StallTrade.Use> uses = new ArrayList<>();
             ItemStack item = bot.client.stallItems.get(row.mark());
-            if (row.buys()) collect(bot, item, row.amount() * bundles, used, uses);
+            if (row.wanted().isPresent()) fitting(bot, row, row.amount() * bundles, used, uses);
+            else if (row.buys()) collect(bot, item, row.amount() * bundles, used, uses);
             else for (ItemStack pay : row.price()) if (!pay.is(Items.EMERALD)) collect(bot, pay, pay.getCount() * bundles, used, uses);
             if (random.nextInt(25) == 0) uses.add(new StallTrade.Use(random.nextInt(40) - 2, random.nextInt(70) - 2));
             lines.add(new StallTrade.Line(row.mark(), random.nextInt(40) == 0 ? random.nextInt() : bundles, uses));
         }
         return lines.toArray(StallTrade.Line[]::new);
+    }
+
+    /** What the server has said about the items of this customer, now and then something else. */
+    private void fitting(Bot bot, StallGoods.Shown row, int count, int[] used, List<StallTrade.Use> uses) {
+        List<Integer> slots = new ArrayList<>();
+        if (!bot.client.wanted.isEmpty()) bot.client.wanted.getLast().items().stream().filter(one -> !one.box() && one.offers().contains(row.mark())).forEach(one -> slots.add(one.slot()));
+        if (random.nextInt(12) == 0) slots.addFirst(random.nextInt(36));
+        for (int slot : slots) {
+            int taken = Math.min(bot.item(slot).getCount() - used[slot], count);
+            if (taken <= 0) continue;
+            used[slot] += taken;
+            count -= taken;
+            uses.add(new StallTrade.Use(slot, taken));
+        }
     }
 
     private static void collect(Bot bot, ItemStack like, int count, int[] used, List<StallTrade.Use> uses) {

@@ -8,6 +8,7 @@ import java.util.List;
 import javax.annotation.Nullable;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
 /** One page of {@link StallScreen}. All places are relative to the window. It keeps what is not saved yet while another page is shown. */
@@ -20,6 +21,12 @@ abstract class StallPage {
 
     /** Its background in a style file, without the end for the hotbar. */
     abstract String picture();
+
+    /** Another background than the one of {@link #picture}, null for none. */
+    @Nullable
+    ResourceLocation background(Style style) {
+        return null;
+    }
 
     abstract void init();
 
@@ -41,6 +48,22 @@ abstract class StallPage {
 
     /** In front of the buttons. */
     void drawFront(GuiGraphics graphics, Style style, int x, int y) {}
+
+    /** Is something open there that lies over everything else? */
+    boolean covers(double x, double y) {
+        return false;
+    }
+
+    /** What is open, in front of everything else. */
+    void drawOpen(GuiGraphics graphics, int x, int y) {}
+
+    /** A letter for something this page writes itself. */
+    boolean type(char letter, int modifiers) {
+        return false;
+    }
+
+    /** The server knows other properties of items now. */
+    void propertiesChanged() {}
 
     /** An item at the mouse pointer, in coordinates of the screen. True: there is one, so no tooltip. */
     boolean drawPointer(GuiGraphics graphics, int mouseX, int mouseY) {

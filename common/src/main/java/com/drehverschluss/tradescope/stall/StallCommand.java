@@ -10,6 +10,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
+import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -98,6 +99,8 @@ public final class StallCommand {
         StallTrouble trouble = Stalls.takeDown(context.getSource().getPlayerOrException(), stall);
         if (trouble != null) {
             context.getSource().sendFailure(trouble.text());
+            if (trouble.reason() == StallTrouble.Reason.NOT_EMPTY && !stall.shop().lost().isEmpty()) // what cannot simply be taken out
+                for (String line : new String[] {"tradescope.stall.hint.lost", "tradescope.stall.hint.lost.throw"}) context.getSource().sendSystemMessage(Component.translatable(line).withStyle(ChatFormatting.GRAY));
             return 0;
         }
         context.getSource().sendSuccess(() -> Component.translatable("tradescope.stall.command.removed"), false);

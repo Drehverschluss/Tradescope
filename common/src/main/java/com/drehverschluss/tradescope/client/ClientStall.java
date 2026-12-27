@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.client;
 
+import com.drehverschluss.tradescope.client.editor.TemplateStore;
 import com.drehverschluss.tradescope.client.screen.StallScreen;
 import com.drehverschluss.tradescope.network.StallAccess;
 import com.drehverschluss.tradescope.network.TraderState;
@@ -9,6 +10,7 @@ import com.drehverschluss.tradescope.network.stall.StallItem;
 import com.drehverschluss.tradescope.network.stall.StallRequest;
 import com.drehverschluss.tradescope.network.stall.StallRequest.Action;
 import com.drehverschluss.tradescope.network.stall.StallSave;
+import com.drehverschluss.tradescope.network.stall.StallTemplate;
 import com.drehverschluss.tradescope.network.stall.StallTrade;
 import com.drehverschluss.tradescope.network.stall.StallView;
 import com.drehverschluss.tradescope.network.stall.StallWriting;
@@ -22,6 +24,9 @@ import com.drehverschluss.tradescope.trade.OfferInfo;
 import com.drehverschluss.tradescope.trade.SlotUse;
 import com.drehverschluss.tradescope.trade.TradeLine;
 import com.drehverschluss.tradescope.trade.TradeReason;
+import com.drehverschluss.tradescope.wanted.ClientProperties;
+import com.drehverschluss.tradescope.wanted.Template;
+import com.google.gson.JsonObject;
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -75,7 +80,7 @@ public final class ClientStall {
         for (StallGoods.Shown row : goods.rows()) {
             ItemStack item = stall.known.get(row.mark()).copyWithCount(row.amount());
             marks.add(row.mark());
-            if (!row.closed().ok()) infos.put(offers.size(), new OfferInfo(Optional.of(row.closed().message()), List.of()));
+            if (!row.closed().ok() || row.wanted().isPresent()) infos.put(offers.size(), new OfferInfo(row.closed().ok() ? Optional.empty() : Optional.of(row.closed().message()), List.of(), row.wanted()));
             offers.add(row.buys() ? ExactOffer.wants(row.mark(), item, row.price(), row.uses()) : ExactOffer.sells(row.mark(), item, row.price(), row.uses()));
         }
         stall.known.keySet().retainAll(marks);
@@ -119,6 +124,10 @@ public final class ClientStall {
         if (screen != null && screen.getMenu() == own) screen.receive(now);
     }
 
+    public static void propertiesChanged() {
+        if (window.get() instanceof StallScreen screen) screen.propertiesChanged();
+    }
+
     /** Null until the server has sent something for this window. */
     @Nullable
     public static StallView view(OwnStallMenu of) {
@@ -147,9 +156,38 @@ public final class ClientStall {
     }
 
     /** Amount, price and wanted item of one row. Returns the number of the request. */
-    public static int save(OwnStallMenu with, int row, long mark, ItemStack item, int amount, List<ItemStack> price) {
-        Services.NETWORK.sendToServer(new StallSave(with.containerId, ++asked, row, mark, item, amount, price));
+    public static int save(OwnStallMenu with, int row, long mark, ItemStack item, int amount, List<ItemStack> price, Optional<String> wish) {
+        Services.NETWORK.sendToServer(new StallSave(with.containerId, ++asked, row, mark, item, amount, price, wish));
         return asked;
+    }
+
+    /** The own templates, the server keeps them. */
+    public static TemplateStore templates(OwnStallMenu with) {
+        return new TemplateStore() {
+            @Override
+            public List<Template> all() {
+                return ClientProperties.templates();
+            }
+
+            @Override
+            public int most() {
+                return view == null ? 0 : view.templates();
+            }
+
+            private void ask(StallTemplate.Action action, String name, String conditions) {
+                Services.NETWORK.sendToServer(new StallTemplate(with.containerId, ++asked, action, name, conditions));
+            }
+
+            @Override
+            public void save(String name, JsonObject conditions, boolean overwrite) {
+                ask(overwrite ? StallTemplate.Action.OVERWRITE : StallTemplate.Action.SAVE, name, conditions.toString());
+            }
+
+            @Override
+            public void delete(Template template) {
+                ask(StallTemplate.Action.DELETE, template.id(), "");
+            }
+        };
     }
 
     public static void chooseLook(OwnStallMenu with, ResourceLocation look) {

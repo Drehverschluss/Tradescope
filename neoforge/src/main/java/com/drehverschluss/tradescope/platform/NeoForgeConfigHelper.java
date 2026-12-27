@@ -97,6 +97,26 @@ public class NeoForgeConfigHelper implements IConfigHelper {
     }
 
     @Override
+    public boolean stallFilterLevels() {
+        return ServerConfig.STALL_FILTER_LEVELS.get();
+    }
+
+    @Override
+    public int stallGroupLevel() {
+        return ServerConfig.STALL_GROUP_LEVEL.get();
+    }
+
+    @Override
+    public int stallEverythingLevel() {
+        return ServerConfig.STALL_EVERYTHING_LEVEL.get();
+    }
+
+    @Override
+    public List<? extends Integer> stallTemplates() {
+        return ServerConfig.STALL_TEMPLATES.get();
+    }
+
+    @Override
     public int stallMost() {
         return ServerConfig.STALL_MOST.get();
     }

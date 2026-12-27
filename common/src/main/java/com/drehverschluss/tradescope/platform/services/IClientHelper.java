@@ -28,11 +28,11 @@ public interface IClientHelper {
     /** Saves it as well. */
     void setTradeRequests(boolean allowed);
 
-    /** Does the other player see the own inventory during a trade? */
-    boolean showsInventory();
+    /** Is the own tick for showing the inventories there from the beginning of every trade? */
+    boolean agreesAtOnce();
 
     /** Saves it as well. */
-    void setShowsInventory(boolean shown);
+    void setAgreesAtOnce(boolean agrees);
 
     /** Show where a stall in the hand would stand? */
     boolean stallPreview();
@@ -63,6 +63,23 @@ public interface IClientHelper {
 
     /** Does a stall that gets another look build itself up from the bottom to the top? */
     boolean stallBuildAnimation();
+
+    /** Which messages about the own stalls somebody wants to read. */
+    com.drehverschluss.tradescope.client.screen.StallToasts.Mode stallMessages();
+
+    /** Saves it as well. */
+    void setStallMessages(com.drehverschluss.tradescope.client.screen.StallToasts.Mode mode);
+
+    boolean stallMessageSound();
+
+    /** Saves it as well. */
+    void setStallMessageSound(boolean on);
+
+    /** Where they slide in at the edge of the screen, from 0 at the top to 100 at the bottom. */
+    int stallMessageHeight();
+
+    /** The same for the small box. */
+    int stallBoxHeight();
 
     /** For what moves at the stalls in the world: looks like the chunk, and everything in it is drawn at once. @param cutout for pictures with clear pixels */
     RenderType movingLayer(boolean cutout);

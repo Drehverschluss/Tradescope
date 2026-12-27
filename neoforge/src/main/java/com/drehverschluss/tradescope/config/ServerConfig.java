@@ -41,6 +41,10 @@ public final class ServerConfig {
     public static final ModConfigSpec.IntValue STALL_EXPERIENCE_PER_TRADE;
     public static final ModConfigSpec.IntValue STALL_TRADES_PER_CUSTOMER;
     public static final ModConfigSpec.BooleanValue STALL_PARTY_WITHOUT_EXPERIENCE;
+    public static final ModConfigSpec.BooleanValue STALL_FILTER_LEVELS;
+    public static final ModConfigSpec.IntValue STALL_GROUP_LEVEL;
+    public static final ModConfigSpec.IntValue STALL_EVERYTHING_LEVEL;
+    public static final ModConfigSpec.ConfigValue<List<? extends Integer>> STALL_TEMPLATES;
     public static final ModConfigSpec.IntValue STALL_MOST;
     public static final ModConfigSpec.ConfigValue<String> STALL_LIMIT_HINT;
     public static final ModConfigSpec.BooleanValue STALL_LOG;
@@ -141,6 +145,19 @@ public final class ServerConfig {
         STALL_PARTY_WITHOUT_EXPERIENCE = builder
             .comment("Members of the owner's party bring no experience, like the owner. They can trade as usual. Only has an effect with FTB Teams.")
             .define("partyWithoutExperience", true);
+        STALL_FILTER_LEVELS = builder
+            .comment("The level of a stall decides what its owner can ask for when buying with conditions. The level of each property stands in its file (\"stall_level\"),",
+                "see docs/properties.md. Off: everything from the first level on. Operators in creative mode can always use everything.")
+            .define("filterLevels", true);
+        STALL_GROUP_LEVEL = builder
+            .comment("From which level on a stall can buy whole groups like \"Bows\".")
+            .defineInRange("groupLevel", 3, 1, 5);
+        STALL_EVERYTHING_LEVEL = builder
+            .comment("From which level on a stall can buy \"All items\" with certain properties.")
+            .defineInRange("everythingLevel", 5, 1, 5);
+        STALL_TEMPLATES = builder
+            .comment("How many templates for conditions a player can have, by the level of the stall in front of the player. They count for all own stalls together. Nobody loses one.")
+            .defineList("stallTemplates", List.of(2, 4, 6, 8, 10), () -> 2, o -> o instanceof Integer templates && templates >= 0 && templates <= 100);
         STALL_MOST = builder
             .comment("At how many stalls one player can sell. Empty stalls do not count. If the number goes down, all stalls go on selling. -1: no limit.",
                 "The permission tradescope.stalls.max (a number) replaces it for single players, /tradescope stalls add gives more on top.")

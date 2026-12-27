@@ -44,8 +44,7 @@ import net.minecraft.server.packs.resources.Resource;
 public final class PropertyFiles {
     private static final String FOLDER = "tradescope/properties";
     private static final Set<String> KEYS = Set.of("component", "built_in", "path", "list", "text", "names", "numbers", "several", "name", "hint", "for", "order", "stall_level", Requires.WORD);
-    /** Levels of a market stall. */
-    private static final int MOST_LEVELS = 5;
+    private static final Set<String> STALL_WAYS = Set.of("any", "one", "several");
     private static final int PROBLEMS_IN_CHAT = 3;
 
     @Nullable
@@ -228,14 +227,27 @@ public final class PropertyFiles {
         Map<String, String> names = new LinkedHashMap<>();
         if (json.get("names") instanceof JsonObject own) own.asMap().forEach((name, shown) -> names.put(name, shown.getAsString()));
         else if (json.has("names")) problems.accept("names", "expected { \"entry\": \"its name\" }");
-        int level = 1;
-        if (json.has("stall_level")) {
-            if (json.get("stall_level") instanceof JsonPrimitive number && number.isNumber() && number.getAsString().matches("[1-" + MOST_LEVELS + "]")) level = number.getAsInt();
-            else problems.accept("stall_level", "expected a number from 1 to " + MOST_LEVELS);
-        }
         return new Property(key, List.copyOf(components), List.copyOf(texts(json.get("path"))), builtIn, known, text(json, "text"), Map.copyOf(names), flag(json, "numbers", true), flag(json, "several", builtIn == Property.BuiltIn.ATTRIBUTES), list != null && list.indexOf(':') < 0,
             text(json, "name"), text(json, "hint"), List.copyOf(texts(json.get("for"))),
-            json.get("order") instanceof JsonPrimitive number && number.isNumber() ? Math.max(0, number.getAsInt()) : Property.USUAL_ORDER, level);
+            json.get("order") instanceof JsonPrimitive number && number.isNumber() ? Math.max(0, number.getAsInt()) : Property.USUAL_ORDER, stallLevel(json.get("stall_level"), problems));
+    }
+
+    /** One number for everything, or one for each way to ask. */
+    private static StallLevel stallLevel(@Nullable JsonElement json, BiConsumer<String, String> problems) {
+        if (json == null) return StallLevel.FIRST;
+        Integer all = level(json);
+        if (all != null) return StallLevel.all(all);
+        if (json instanceof JsonObject ways && !ways.isEmpty() && STALL_WAYS.containsAll(ways.keySet()) && ways.asMap().values().stream().allMatch(one -> level(one) != null)) {
+            int any = ways.has("any") ? level(ways.get("any")) : 1, one = ways.has("one") ? level(ways.get("one")) : any;
+            return new StallLevel(any, one, ways.has("several") ? level(ways.get("several")) : one);
+        }
+        problems.accept("stall_level", "expected a number from 1 to " + StallLevel.MOST + " or { \"any\": 3, \"one\": 5, \"several\": 5 }");
+        return StallLevel.all(StallLevel.MOST); // a mistake never opens anything
+    }
+
+    @Nullable
+    private static Integer level(JsonElement json) {
+        return json instanceof JsonPrimitive number && number.isNumber() && number.getAsString().matches("[1-" + StallLevel.MOST + "]") ? number.getAsInt() : null;
     }
 
     /** All entries of a registry of the game ("minecraft:enchantment"), or all files of a folder in the data packs ("affixes"). */

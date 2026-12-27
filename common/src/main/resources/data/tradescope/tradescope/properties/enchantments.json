@@ -11,5 +11,9 @@
   "name": "tradescope.property.enchantments",
   "several": true,
   "order": 40,
-  "stall_level": 2
+  "stall_level": {
+    "any": 2,
+    "one": 2,
+    "several": 4
+  }
 }

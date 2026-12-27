@@ -25,6 +25,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -340,6 +341,7 @@ public final class Stalls {
                 turned.moveFrom(stall);
                 then.accept(turned);
             } catch (RuntimeException e) { // another mod that listens: whatever happens to the blocks, nothing real gets lost
+                Clearing.keep(stall, stall.shop().lost());
                 drop(level, front, stall.shop().takeAll());
                 StallStaff.setFree(stall);
                 throw e;
@@ -430,6 +432,7 @@ public final class Stalls {
             BlockPos main = StallSpace.mainOf(pos, facing, state.getValue(StallBlock.PART));
             StallEntity stall = level.getBlockEntity(main) instanceof StallEntity found && found.facing() == facing && !found.isStale() ? found : null;
             ItemStack left = stall == null ? ItemStack.EMPTY : toItem(stall);
+            List<CompoundTag> lost = stall == null ? List.of() : stall.shop().lost();
             List<ItemStack> content = stall == null ? List.of() : stall.shop().takeAll();
             if (stall != null) StallList.forget(stall);
             if (stall != null) StallStaff.sendCustomerAway(stall);
@@ -441,6 +444,7 @@ public final class Stalls {
             if (moving != null && moving.contains(main)) return; // the stall stands at its new place with everything in it
             drop(level, pos, List.of(left));
             drop(level, pos, content); // never into the item
+            if (stall != null) Clearing.keep(stall, lost);
             if (stall != null) StallStaff.setFree(stall);
         } finally {
             working = false;

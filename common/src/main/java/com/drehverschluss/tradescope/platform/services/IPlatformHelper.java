@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.platform.services;
 
 import java.nio.file.Path;
 import java.util.UUID;
+import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -40,6 +41,14 @@ public interface IPlatformHelper {
 
     /** Server only: does the game load this data pack file, or do the conditions in it say that it needs a mod or something else that is not there? */
     boolean isLoaded(MinecraftServer server, com.google.gson.JsonObject file);
+
+    /** What this item can have in a component, by the names that stand in it: enchantments, or affixes of another mod. Null if nobody can say it. */
+    @Nullable
+    java.util.Set<String> possible(net.minecraft.resources.ResourceLocation component, ItemStack item, net.minecraft.core.HolderLookup.Provider registries);
+
+    /** Whether two of these names can be on the same item. Null if nobody can say it. */
+    @Nullable
+    java.util.function.BiPredicate<String, String> together(net.minecraft.resources.ResourceLocation component, net.minecraft.core.HolderLookup.Provider registries);
 
     /** Running in a development environment (Gradle run). */
     boolean isDevelopmentEnvironment();

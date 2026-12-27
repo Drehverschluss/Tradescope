@@ -9,13 +9,16 @@ public final class ClientConfig {
     public static final ModConfigSpec.ConfigValue<String> STYLE;
     public static final ModConfigSpec.BooleanValue HOTBAR_SHOWN;
     public static final ModConfigSpec.BooleanValue TRADE_REQUESTS;
-    public static final ModConfigSpec.BooleanValue SHOW_INVENTORY;
+    public static final ModConfigSpec.BooleanValue AGREE_AT_ONCE;
     public static final ModConfigSpec.BooleanValue STALL_PREVIEW;
     public static final ModConfigSpec.BooleanValue MARKET_AREAS;
     public static final ModConfigSpec.IntValue STALL_NAME_DISTANCE;
     public static final ModConfigSpec.IntValue STALL_FIGURE_DISTANCE;
     public static final ModConfigSpec.IntValue STALL_MOTION_DISTANCE;
     public static final ModConfigSpec.BooleanValue STALL_BUILD_ANIMATION;
+    public static final ModConfigSpec.EnumValue<com.drehverschluss.tradescope.client.screen.StallToasts.Mode> STALL_MESSAGES;
+    public static final ModConfigSpec.BooleanValue STALL_MESSAGE_SOUND;
+    public static final ModConfigSpec.IntValue STALL_MESSAGE_HEIGHT, STALL_BOX_HEIGHT;
     public static final ModConfigSpec.BooleanValue STALL_VILLAGERS_LOOK;
     public static final ModConfigSpec.BooleanValue STALL_VILLAGERS_TALK;
 
@@ -40,10 +43,10 @@ public final class ClientConfig {
         TRADE_REQUESTS = builder
             .comment("Other players can ask you to trade.")
             .define("tradeRequests", true);
-        SHOW_INVENTORY = builder
-            .comment("The other player sees your inventory during a trade, and you can talk about the items in it. Off: only what you offer is shown, the server",
-                "does not even send the rest.")
-            .define("showInventory", true);
+        AGREE_AT_ONCE = builder
+            .comment("Both players see the inventory of the other one as soon as both have ticked \"Show inventories?\" in the window. On: your tick is there from the beginning of",
+                "every trade. Until both ticks are there the server sends nothing of your inventory.")
+            .define("showInventoriesAtOnce", false);
         builder.pop();
         builder.comment("How market stalls look for you").push("stalls");
         STALL_PREVIEW = builder
@@ -71,6 +74,21 @@ public final class ClientConfig {
         STALL_VILLAGERS_TALK = builder
             .comment("Villagers behind the counter make their usual sounds now and then.")
             .define("stallVillagersTalk", true);
+        builder.pop();
+        builder.comment("Messages about your own market stalls").push("stall_messages");
+        STALL_MESSAGES = builder
+            .comment("ALL: every sale, and what you should do something about. SUMMARY: only what happened while you were away. OFF: nothing.")
+            .defineEnum("stallMessages", com.drehverschluss.tradescope.client.screen.StallToasts.Mode.ALL);
+        STALL_MESSAGE_SOUND = builder
+            .comment("A quiet sound comes with them.")
+            .define("stallMessageSound", true);
+        STALL_MESSAGE_HEIGHT = builder
+            .comment("Where they slide in at the right edge of the screen, from 0 at the top to 100 at the bottom. They stay below the toasts of the game and above the hotbar.",
+                "Useful if there is a minimap.")
+            .defineInRange("stallMessageHeight", 0, 0, 100);
+        STALL_BOX_HEIGHT = builder
+            .comment("Where the small box with the red ! is at the right edge, until you have clicked the message away in a window with an inventory.")
+            .defineInRange("stallBoxHeight", 50, 0, 100);
         builder.pop();
         SPEC = builder.build();
     }

@@ -80,6 +80,7 @@ public final class Clearing {
             if (tag == null) return text("failed");
             saved.add(tag);
         }
+        saved.addAll(stall.shop().lost()); // waits until its mod is back
         if (!kept.add(stall.id(), new Bundle(market == null ? "" : market, saved, villagers))) return text("failed");
 
         // From here on it is in the storage, whatever happens to the stall.
@@ -99,6 +100,15 @@ public final class Clearing {
         if (kept == null || !kept.add(stall.id(), new Bundle("", List.of(), List.of(stall.worker().save().getCompound("villager"))))) return false;
         Constants.LOG.warn("The stall at {} is gone, and its villager cannot be read. It waits for {} until it can", stall.getBlockPos().toShortString(), stall.look().data().ownerName().getString());
         return true;
+    }
+
+    /** The same for items that cannot be read right now: nothing could fall down of them. @param lost see {@link StallShop#lost} */
+    static void keep(StallEntity stall, List<CompoundTag> lost) {
+        if (lost.isEmpty()) return;
+        UUID owner = stall.owner();
+        KeptStalls kept = owner == null || !(stall.getLevel() instanceof ServerLevel level) ? null : KeptStalls.findOrCreate(level.getServer(), owner);
+        if (kept != null && kept.add(stall.id(), new Bundle("", lost, List.of()))) Constants.LOG.warn("The stall at {} is gone. {} stacks in it cannot be read, they wait for {} until they can", stall.getBlockPos().toShortString(), lost.size(), stall.look().data().ownerName().getString());
+        else Constants.LOG.error("The stall at {} is gone, and nobody can keep what cannot be read in it: {}", stall.getBlockPos().toShortString(), lost);
     }
 
     @Nullable
@@ -207,7 +217,10 @@ public final class Clearing {
         for (Bundle bundle : kept.bundles()) {
             List<CompoundTag> left = new ArrayList<>();
             for (CompoundTag tag : bundle.items()) {
-                ItemStack stack = ItemStack.CODEC.parse(level.registryAccess().createSerializationContext(NbtOps.INSTANCE), tag).resultOrPartial(error -> Constants.LOG.error("A kept item cannot be read, it goes on waiting: {}", error)).orElse(ItemStack.EMPTY);
+                // All of it or nothing: without the data of a mod that is not there it would be another item for ever.
+                var read = ItemStack.CODEC.parse(level.registryAccess().createSerializationContext(NbtOps.INSTANCE), tag);
+                read.ifError(error -> Constants.LOG.warn("A kept item cannot be read, it goes on waiting: {}", error.message()));
+                ItemStack stack = read.result().orElse(ItemStack.EMPTY);
                 int rest = stack.isEmpty() ? 0 : (int) draft.insertSome(stack, stack.getCount());
                 CompoundTag saved = stack.isEmpty() || rest == stack.getCount() ? tag : rest == 0 ? null : save(stack.copyWithCount(rest), level.registryAccess());
                 if (saved != tag) items = true;

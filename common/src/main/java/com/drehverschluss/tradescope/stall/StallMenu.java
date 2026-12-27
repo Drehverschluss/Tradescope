@@ -2,6 +2,9 @@ package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.network.stall.StallNetwork;
 import com.drehverschluss.tradescope.server.BoxWatch;
+import com.drehverschluss.tradescope.server.WantedWatch;
+import com.drehverschluss.tradescope.wanted.PropertyFiles;
+import com.drehverschluss.tradescope.wanted.StallFilters;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import java.util.HashMap;
 import java.util.Map;
@@ -31,8 +34,11 @@ public final class StallMenu extends MerchantMenu {
     private final StallEntity stall;
     /** Items by the mark of their row: on the client what it has got, on the server what it has sent (the values are not used there). */
     public final Map<Long, ItemStack> known = new HashMap<>();
-    private int revision, sentVersion = -1;
+    private int revision, sentVersion = -1, sentProperties = -1;
+    @Nullable
+    private StallFilters sentFilters;
     private final BoxWatch boxes = new BoxWatch();
+    private final WantedWatch wanted = new WantedWatch();
 
     public StallMenu(int containerId, Inventory inventory) {
         super(containerId, inventory);
@@ -73,11 +79,14 @@ public final class StallMenu extends MerchantMenu {
         super.broadcastChanges();
         if (stall == null || !(trader.getTradingPlayer() instanceof ServerPlayer player) || player.containerMenu != this) return;
         boxes.update(player, containerId);
-        if (sentVersion != stall.version()) StallNetwork.update(player, this);
+        if (sentVersion != stall.version() || sentProperties != PropertyFiles.version() || !stall.filters(false).equals(sentFilters)) StallNetwork.update(player, this);
+        wanted.update(player, this, StallTrading.wanted(stall));
     }
 
     public void sent() {
         sentVersion = stall.version();
+        sentProperties = PropertyFiles.version();
+        sentFilters = stall.filters(false);
     }
 
     /** It has nothing to offer. */

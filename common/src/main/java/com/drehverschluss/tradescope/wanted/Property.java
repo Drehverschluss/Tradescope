@@ -32,10 +32,10 @@ import net.minecraft.world.item.ItemStack;
  * @param hint       one more sentence about it, text or translation key
  * @param kinds      items it fits, empty: all of them
  * @param order      smaller numbers come first in a window
- * @param stallLevel the level a market stall needs for it
+ * @param stallLevel the levels a market stall needs for it
  */
 public record Property(String key, List<ResourceLocation> components, List<String> path, @Nullable BuiltIn builtIn, List<String> known, @Nullable String text, Map<String, String> names, boolean numbers, boolean several, boolean shortNames,
-                       @Nullable String name, @Nullable String hint, List<String> kinds, int order, int stallLevel) {
+                       @Nullable String name, @Nullable String hint, List<String> kinds, int order, StallLevel stallLevel) {
     static final int USUAL_ORDER = 100;
     public enum BuiltIn {
         /** What is left in percent. */
@@ -59,9 +59,10 @@ public record Property(String key, List<ResourceLocation> components, List<Strin
         buffer.writeNullable(one.name, FriendlyByteBuf::writeUtf);
         buffer.writeNullable(one.hint, FriendlyByteBuf::writeUtf);
         buffer.writeCollection(one.kinds, FriendlyByteBuf::writeUtf);
-        buffer.writeVarInt(one.order).writeVarInt(one.stallLevel);
+        buffer.writeVarInt(one.order);
+        StallLevel.STREAM_CODEC.encode(buffer, one.stallLevel);
     }, buffer -> new Property(buffer.readUtf(), buffer.readList(FriendlyByteBuf::readResourceLocation), buffer.readList(FriendlyByteBuf::readUtf), builtIn(buffer.readVarInt()), buffer.readList(FriendlyByteBuf::readUtf), buffer.readNullable(FriendlyByteBuf::readUtf),
-        NAMES.decode(buffer), buffer.readBoolean(), buffer.readBoolean(), buffer.readBoolean(), buffer.readNullable(FriendlyByteBuf::readUtf), buffer.readNullable(FriendlyByteBuf::readUtf), buffer.readList(FriendlyByteBuf::readUtf), buffer.readVarInt(), buffer.readVarInt()));
+        NAMES.decode(buffer), buffer.readBoolean(), buffer.readBoolean(), buffer.readBoolean(), buffer.readNullable(FriendlyByteBuf::readUtf), buffer.readNullable(FriendlyByteBuf::readUtf), buffer.readList(FriendlyByteBuf::readUtf), buffer.readVarInt(), StallLevel.STREAM_CODEC.decode(buffer)));
 
     @Nullable
     private static BuiltIn builtIn(int number) {
@@ -70,7 +71,7 @@ public record Property(String key, List<ResourceLocation> components, List<Strin
 
     /** Only the name of a data component. */
     static Property raw(ResourceLocation component) {
-        return new Property(component.toString(), List.of(component), List.of(), null, List.of(), null, Map.of(), true, false, false, null, null, List.of(), USUAL_ORDER, 1);
+        return new Property(component.toString(), List.of(component), List.of(), null, List.of(), null, Map.of(), true, false, false, null, null, List.of(), USUAL_ORDER, StallLevel.FIRST);
     }
 
     /** The same with everything that can be chosen, for a window. */

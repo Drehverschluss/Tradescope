@@ -85,7 +85,11 @@ final class RandomSwaps {
         return stack;
     }
 
+    private final boolean[] wasHidden = new boolean[2];
+    private final int[] packets = new int[2];
+
     private void prepare() {
+        wasHidden[0] = wasHidden[1] = false;
         scene.clearGround();
         com.drehverschluss.tradescope.swap.Swaps.clear();
         for (Bot bot : bots) {
@@ -112,6 +116,7 @@ final class RandomSwaps {
         steps++;
         if (bots[0].swapId() < 0 || bots[1].swapId() < 0) {
             open();
+            secret(); // whoever has the ticks from the beginning has seen something by now
             return;
         }
         if (random.nextInt(12) == 0) fillOrEmpty();
@@ -128,7 +133,22 @@ final class RandomSwaps {
         else if (choice < 95) forged(bot);
         else if (choice < 97) scene.step("leave", () -> { log.add(name(bot) + " leaves"); bot.leave(); });
         else if (choice < 98) die(bot);
-        else scene.step("settings", () -> { log.add(name(bot) + " hides or shows"); bot.settings(true, random.nextBoolean()); });
+        else if (choice < 99) scene.step("tick", () -> { boolean agreed = random.nextInt(3) > 0; log.add(name(bot) + (agreed ? " wants to show" : " hides")); bot.agree(agreed); });
+        else scene.step("showing", () -> { log.add(name(bot) + " shows something"); bot.show(random.nextInt(40) - 2); });
+        secret();
+    }
+
+    /** As long as not both have ticked it, nothing of the other inventory arrives. */
+    private void secret() {
+        for (int i = 0; i < 2; i++) {
+            bots[i].read();
+            var client = bots[i].client;
+            boolean hidden = client.view == null || !client.view.shown();
+            if (hidden && client.view != null) Scene.check(client.view.theirs().stream().allMatch(use -> use.slot() == -1), "slots of an inventory that is hidden: " + client.view.theirs());
+            if (hidden && wasHidden[i]) Scene.same(client.inventoryPackets, packets[i], "packets with an inventory that is hidden");
+            wasHidden[i] = hidden;
+            packets[i] = client.inventoryPackets;
+        }
     }
 
     /** Somebody fills a backpack or empties it: the item stays the same. */

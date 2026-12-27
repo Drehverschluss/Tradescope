@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.client;
 
+import com.drehverschluss.tradescope.client.screen.StallToasts;
 import com.drehverschluss.tradescope.client.stall.StallMotions;
 import com.drehverschluss.tradescope.network.EditorAnswer;
 import com.drehverschluss.tradescope.network.FoundValues;
@@ -16,6 +17,8 @@ import com.drehverschluss.tradescope.network.stall.StallGoods;
 import com.drehverschluss.tradescope.network.market.MarketView;
 import com.drehverschluss.tradescope.network.market.PlaceAnswer;
 import com.drehverschluss.tradescope.network.stall.StallItem;
+import com.drehverschluss.tradescope.network.stall.StallMessages;
+import com.drehverschluss.tradescope.network.stall.StallSale;
 import com.drehverschluss.tradescope.network.stall.StallView;
 import com.drehverschluss.tradescope.network.swap.SwapEnded;
 import com.drehverschluss.tradescope.network.swap.SwapInventory;
@@ -38,12 +41,15 @@ public final class ClientPackets {
             case StallItem item -> ClientStall.receive(item);
             case StallGoods goods -> ClientStall.receive(goods);
             case StallView view -> ClientStall.receive(view);
+            case StallSale sale -> StallToasts.receive(sale);
+            case StallMessages messages -> StallToasts.receive(messages);
             case ControlMoved moved -> StallMotions.receive(moved);
             case LockedSlots locked -> ClientBoxes.receive(locked);
             case FoundValues values -> ClientFound.receive(values);
             case PropertyList list -> {
                 ClientProperties.receive(list, net.minecraft.client.Minecraft.getInstance().level.registryAccess());
                 ClientEditing.propertiesChanged();
+                ClientStall.propertiesChanged();
             }
             case TemplateList list -> ClientProperties.receive(list.templates());
             case WantedItems items -> ClientWanted.receive(items);

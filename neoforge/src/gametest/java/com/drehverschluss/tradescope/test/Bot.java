@@ -338,13 +338,24 @@ final class Bot {
     }
 
     void point(int slot) {
-        packet(SwapPoint.STREAM_CODEC, new SwapPoint(swapId(), slot));
+        packet(SwapPoint.STREAM_CODEC, new SwapPoint(swapId(), false, slot));
+    }
+
+    /** Shows an own item in the chat. */
+    void show(int slot) {
+        packet(SwapPoint.STREAM_CODEC, new SwapPoint(swapId(), true, slot));
+    }
+
+    /** The tick for showing the inventories. */
+    void agree(boolean agreed) {
+        packet(com.drehverschluss.tradescope.network.swap.SwapShow.STREAM_CODEC, new com.drehverschluss.tradescope.network.swap.SwapShow(swapId(), agreed));
     }
 
     void leave() {
         packet(SwapLeave.STREAM_CODEC, new SwapLeave(swapId()));
     }
 
+    /** @param showInventory the own tick is there from the beginning of every trade */
     void settings(boolean requests, boolean showInventory) {
         packet(SwapChoice.STREAM_CODEC, new SwapChoice(requests, showInventory));
     }
@@ -379,7 +390,25 @@ final class Bot {
     }
 
     Component stallSave(int id, long mark, ItemStack item, int amount, ItemStack... price) {
-        packet(StallSave.STREAM_CODEC, new StallSave(containerId(), ++stallRequests, id, mark, item, amount, List.of(price)));
+        return stallWish(id, mark, item, amount, null, price);
+    }
+
+    /** The same with conditions, single quotes for double ones. Nobody has to wait here, see {@link com.drehverschluss.tradescope.server.Brake}. */
+    Component stallWish(int id, long mark, ItemStack item, int amount, String wish, ItemStack... price) {
+        com.drehverschluss.tradescope.server.Brake.clear();
+        packet(StallSave.STREAM_CODEC, new StallSave(containerId(), ++stallRequests, id, mark, item, amount, List.of(price), java.util.Optional.ofNullable(wish).map(text -> text.replace('\'', '"'))));
+        return stallAnswer(stallRequests);
+    }
+
+    /** Without any help against the brake. */
+    Component stallWishNow(String wish, ItemStack item, ItemStack price) {
+        packet(StallSave.STREAM_CODEC, new StallSave(containerId(), ++stallRequests, 0, 0, item, 1, List.of(price), java.util.Optional.of(wish.replace('\'', '"'))));
+        return stallAnswer(stallRequests);
+    }
+
+    Component stallTemplate(com.drehverschluss.tradescope.network.stall.StallTemplate.Action action, String name, String with) {
+        com.drehverschluss.tradescope.server.Brake.clear();
+        packet(com.drehverschluss.tradescope.network.stall.StallTemplate.STREAM_CODEC, new com.drehverschluss.tradescope.network.stall.StallTemplate(containerId(), ++stallRequests, action, name, with.replace('\'', '"')));
         return stallAnswer(stallRequests);
     }
 

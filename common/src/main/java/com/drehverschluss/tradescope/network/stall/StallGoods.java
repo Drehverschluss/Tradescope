@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.network.stall;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.trade.TradeReason;
+import com.drehverschluss.tradescope.trade.WantedInfo;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -21,10 +22,17 @@ import net.minecraft.world.item.ItemStack;
  * @param look     what its owner has chosen, as long as it is there
  */
 public record StallGoods(int containerId, int revision, TradeReason reason, List<Shown> rows, boolean mayKeep, boolean update, Optional<ResourceLocation> look) implements CustomPacketPayload {
-    /** The item came with {@link StallItem}. {@code closed}: why nobody can trade here right now, or OK. */
-    public record Shown(long mark, boolean buys, int amount, List<ItemStack> price, int uses, TradeReason closed) {
-        static final StreamCodec<RegistryFriendlyByteBuf, Shown> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.VAR_LONG, Shown::mark, ByteBufCodecs.BOOL, Shown::buys, ByteBufCodecs.VAR_INT, Shown::amount, ItemStack.LIST_STREAM_CODEC, Shown::price, ByteBufCodecs.VAR_INT, Shown::uses, TradeReason.STREAM_CODEC, Shown::closed, Shown::new);
+    private static final StreamCodec<RegistryFriendlyByteBuf, Optional<WantedInfo>> WANTED = ByteBufCodecs.optional(WantedInfo.STREAM_CODEC);
+
+    /** The item came with {@link StallItem}. {@code closed}: why nobody can trade here right now, or OK. {@code wanted}: the row is for everything with certain properties. */
+    public record Shown(long mark, boolean buys, int amount, List<ItemStack> price, int uses, TradeReason closed, Optional<WantedInfo> wanted) {
+        static final StreamCodec<RegistryFriendlyByteBuf, Shown> STREAM_CODEC = StreamCodec.of((buffer, row) -> {
+            buffer.writeVarLong(row.mark).writeBoolean(row.buys).writeVarInt(row.amount);
+            ItemStack.LIST_STREAM_CODEC.encode(buffer, row.price);
+            buffer.writeVarInt(row.uses);
+            TradeReason.STREAM_CODEC.encode(buffer, row.closed);
+            WANTED.encode(buffer, row.wanted);
+        }, buffer -> new Shown(buffer.readVarLong(), buffer.readBoolean(), buffer.readVarInt(), ItemStack.LIST_STREAM_CODEC.decode(buffer), buffer.readVarInt(), TradeReason.STREAM_CODEC.decode(buffer), WANTED.decode(buffer)));
     }
 
     public static final Type<StallGoods> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall_goods"));

@@ -15,11 +15,16 @@ import net.minecraft.world.item.ItemStack;
  * @param text what was said, otherwise empty
  * @param item what it is about, otherwise empty
  * @param count how many of it
- * @param slot the slot that was pointed at, in the inventory of the one who did not point; -1 for none
+ * @param slot where it is, in the inventory of the one who did not point or of the one who shows it; -1 for none, or if this player must not know it
  */
 public record SwapTalk(int swap, Kind kind, boolean own, String text, ItemStack item, int count, int slot) implements CustomPacketPayload {
     public enum Kind {
-        SAID, POINTED, ADDED, REMOVED, CHANGED, DONE,
+        SAID,
+        /** Somebody means an item in the inventory of the other one. */
+        POINTED,
+        /** Somebody shows an item of the own inventory. It is no offer. */
+        SHOWN,
+        ADDED, REMOVED, CHANGED, DONE,
         /** The other one has turned the chat off, or what was said is not allowed here. */
         NOT_HEARD,
         TOO_FAST

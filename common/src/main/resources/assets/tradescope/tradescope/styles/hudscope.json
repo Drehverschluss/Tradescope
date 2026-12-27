@@ -51,7 +51,8 @@
     "icon_plus": "tradescope:icon/plus",
     "icon_minus": "tradescope:icon/minus",
     "panel": "tradescope:style/hudscope/panel",
-    "dropdown": "tradescope:style/hudscope/dropdown"
+    "dropdown": "tradescope:style/hudscope/dropdown",
+    "toast": "tradescope:style/hudscope/toast"
   },
   "colors": {
     "text": "#F0DCCB",

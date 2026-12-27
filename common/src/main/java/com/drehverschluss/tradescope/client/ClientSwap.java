@@ -13,6 +13,7 @@ import com.drehverschluss.tradescope.network.swap.SwapOffer;
 import com.drehverschluss.tradescope.network.swap.SwapOpened;
 import com.drehverschluss.tradescope.network.swap.SwapPoint;
 import com.drehverschluss.tradescope.network.swap.SwapSay;
+import com.drehverschluss.tradescope.network.swap.SwapShow;
 import com.drehverschluss.tradescope.network.swap.SwapTalk;
 import com.drehverschluss.tradescope.network.swap.SwapView;
 import com.drehverschluss.tradescope.platform.Services;
@@ -73,7 +74,7 @@ public final class ClientSwap {
         id = opened.swap();
         partner = opened.name();
         partnerId = opened.partner();
-        view = new SwapView(id, 0, 0, List.of(), List.of(), false, false, 0, true, SwapTrouble.NONE, SwapTrouble.NONE, 0, 0, 0, 0, true);
+        view = new SwapView(id, 0, 0, List.of(), List.of(), false, false, 0, true, SwapTrouble.NONE, SwapTrouble.NONE, 0, 0, 0, 0, false, false);
         Arrays.fill(theirs, ItemStack.EMPTY);
     }
 
@@ -155,6 +156,7 @@ public final class ClientSwap {
     private void hear(SwapTalk line) {
         if (line.kind() == SwapTalk.Kind.SAID && !line.own() && Minecraft.getInstance().isBlocked(partnerId)) return;
         if (line.kind() == SwapTalk.Kind.POINTED && line.slot() >= 0 && line.slot() < theirPointed.length) (line.own() ? theirPointed : ownPointed)[line.slot()] = Util.getMillis() + BLINK;
+        if (line.kind() == SwapTalk.Kind.SHOWN && line.slot() >= 0 && line.slot() < ownPointed.length) (line.own() ? ownPointed : theirPointed)[line.slot()] = Util.getMillis() + BLINK;
         SwapTalk last = lines.isEmpty() ? null : lines.getLast();
         boolean again = last != null && last.kind() == line.kind() && last.own() == line.own();
         // Sixteen clicks on iron are one line.
@@ -237,8 +239,19 @@ public final class ClientSwap {
         Services.NETWORK.sendToServer(new SwapSay(id, text));
     }
 
+    /** Means an item of the other inventory. */
     public void point(int slot) {
-        Services.NETWORK.sendToServer(new SwapPoint(id, slot));
+        Services.NETWORK.sendToServer(new SwapPoint(id, false, slot));
+    }
+
+    /** Shows an item of the own inventory in the chat of the window, without offering it. */
+    public void show(int slot) {
+        Services.NETWORK.sendToServer(new SwapPoint(id, true, slot));
+    }
+
+    /** The own tick for showing the inventories. */
+    public void agree(boolean agreed) {
+        Services.NETWORK.sendToServer(new SwapShow(id, agreed));
     }
 
     public void leave() {
@@ -257,7 +270,7 @@ public final class ClientSwap {
             told = null;
             return;
         }
-        SwapChoice settings = new SwapChoice(ClientServices.CLIENT.tradeRequests(), ClientServices.CLIENT.showsInventory());
+        SwapChoice settings = new SwapChoice(ClientServices.CLIENT.tradeRequests(), ClientServices.CLIENT.agreesAtOnce());
         if (!settings.equals(told) && Services.NETWORK.sendToServer(settings)) told = settings;
         if (current != null && isElsewhere(minecraft)) current.leave();
     }

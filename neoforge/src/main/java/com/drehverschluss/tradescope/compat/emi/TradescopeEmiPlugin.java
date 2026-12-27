@@ -1,10 +1,12 @@
 package com.drehverschluss.tradescope.compat.emi;
 
+import com.drehverschluss.tradescope.TradescopeNeoForgeClient;
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.items.ItemTargetScreen;
 import com.drehverschluss.tradescope.client.screen.ItemWindow;
 import dev.emi.emi.api.EmiEntrypoint;
 import dev.emi.emi.api.EmiPlugin;
+import dev.emi.emi.api.widget.Bounds;
 import dev.emi.emi.api.EmiRegistry;
 import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
@@ -30,6 +32,7 @@ public class TradescopeEmiPlugin implements EmiPlugin {
             return new EmiStackInteraction(answer, null, false); // a click on it belongs to the window
         });
         registry.addGenericDragDropHandler((screen, dragged, x, y) -> isFromList(dragged) && screen instanceof ItemTargetScreen window && ItemLists.drop(window, EmiList.item(dragged), x, y));
+        registry.addGenericExclusionArea((screen, areas) -> TradescopeNeoForgeClient.message(screen).ifPresent(area -> areas.accept(new Bounds(area.getX(), area.getY(), area.getWidth(), area.getHeight()))));
         ItemLists.add(new EmiList());
     }
 

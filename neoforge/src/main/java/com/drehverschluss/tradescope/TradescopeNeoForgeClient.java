@@ -1,18 +1,19 @@
 package com.drehverschluss.tradescope;
 
-import com.drehverschluss.tradescope.client.editor.ClientEyes;
-import com.drehverschluss.tradescope.client.editor.MatchDraft;
 import com.drehverschluss.tradescope.client.ClientLooks;
 import com.drehverschluss.tradescope.client.ClientMarkets;
 import com.drehverschluss.tradescope.client.ClientPackets;
 import com.drehverschluss.tradescope.client.ClientSwap;
 import com.drehverschluss.tradescope.client.TagNames;
 import com.drehverschluss.tradescope.client.TradeScreens;
+import com.drehverschluss.tradescope.client.editor.ClientEyes;
+import com.drehverschluss.tradescope.client.editor.MatchDraft;
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.screen.EditorScreen;
 import com.drehverschluss.tradescope.client.screen.ItemWindow;
 import com.drehverschluss.tradescope.client.screen.SettingsScreen;
 import com.drehverschluss.tradescope.client.screen.StallScreen;
+import com.drehverschluss.tradescope.client.screen.StallToasts;
 import com.drehverschluss.tradescope.client.screen.SwapScreen;
 import com.drehverschluss.tradescope.client.screen.TradeScreen;
 import com.drehverschluss.tradescope.client.screen.Veil;
@@ -20,6 +21,7 @@ import com.drehverschluss.tradescope.client.stall.GamePicture;
 import com.drehverschluss.tradescope.client.stall.LookPictures;
 import com.drehverschluss.tradescope.client.stall.MovingLayers;
 import com.drehverschluss.tradescope.client.stall.StallBuilding;
+import com.drehverschluss.tradescope.client.stall.StallIcon;
 import com.drehverschluss.tradescope.client.stall.StallLooks;
 import com.drehverschluss.tradescope.client.stall.StallModel;
 import com.drehverschluss.tradescope.client.stall.StallMotions;
@@ -40,7 +42,11 @@ import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.stall.Stalls;
 import com.drehverschluss.tradescope.wanted.ClientProperties;
 import com.mojang.blaze3d.platform.InputConstants;
+import java.util.Optional;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.world.inventory.MenuType;
@@ -51,6 +57,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
@@ -60,6 +67,7 @@ import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.event.RegisterSpriteSourceTypesEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
@@ -76,10 +84,14 @@ public class TradescopeNeoForgeClient {
         NeoForgeNetwork.setClientReceiver(ClientPackets::receive);
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> ClientSwap.tick());
         stalls(modEventBus);
+        toasts(modEventBus);
         modEventBus.addListener(RegisterClientReloadListenersEvent.class, event -> {
             event.registerReloadListener(new StyleLoader());
             event.registerReloadListener(new TagNames());
-            event.registerReloadListener((ResourceManagerReloadListener) manager -> Veil.clear());
+            event.registerReloadListener((ResourceManagerReloadListener) manager -> {
+                Veil.clear();
+                StallIcon.clear();
+            });
         });
         // Low priority: another mod may swap or cancel the window first.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOW, ScreenEvent.Opening.class, event -> {
@@ -89,6 +101,11 @@ public class TradescopeNeoForgeClient {
         // This event comes before everything else that reacts to a click, also before the mixins of EMI.
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, InputEvent.MouseButton.Pre.class, event -> {
             ItemLists.mouseDone(); // if the event after the last one never came
+            if (event.getAction() == GLFW.GLFW_PRESS && Minecraft.getInstance().screen instanceof AbstractContainerScreen<?> screen && StallToasts.click(screen, area(screen), ItemLists.mouseX(), ItemLists.mouseY(), event.getButton())
+                || event.getAction() == GLFW.GLFW_RELEASE && StallToasts.release()) {
+                event.setCanceled(true);
+                return;
+            }
             if (event.getAction() == GLFW.GLFW_PRESS && event.getButton() == GLFW.GLFW_MOUSE_BUTTON_RIGHT && Minecraft.getInstance().screen instanceof ItemWindow<?> window) window.hideBox();
             boolean caught = event.getAction() == GLFW.GLFW_PRESS ? ItemLists.mousePressed(event.getButton()) : event.getAction() == GLFW.GLFW_RELEASE && ItemLists.mouseReleased(event.getButton());
             if (caught) event.setCanceled(true);
@@ -126,6 +143,25 @@ public class TradescopeNeoForgeClient {
     private static void stallWindows(RegisterMenuScreensEvent event) {
         event.<MerchantMenu, TradeScreen>register((MenuType<MerchantMenu>) (MenuType<?>) StallMenu.type, TradeScreen::new);
         event.register(OwnStallMenu.type, StallScreen::new);
+    }
+
+    /** The window without what other mods add to it. */
+    public static Rect2i area(AbstractContainerScreen<?> screen) {
+        return new Rect2i(screen.getGuiLeft(), screen.getGuiTop(), screen.getXSize(), screen.getYSize());
+    }
+
+    /** Where a message about the own stalls is right now, for the lists of items beside a window. */
+    public static Optional<Rect2i> message(Screen screen) {
+        return screen instanceof AbstractContainerScreen<?> window ? StallToasts.area(window, area(window)) : Optional.empty();
+    }
+
+    private static void toasts(IEventBus modEventBus) {
+        // Not as a layer: each of them lies 200 in front of the last one, and in a large pack the top ones are so close that the game cuts items off.
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, RenderGuiEvent.Post.class, event -> StallToasts.hud(event.getGuiGraphics()));
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, ScreenEvent.Render.Post.class, event -> {
+            if (event.getScreen() instanceof AbstractContainerScreen<?> screen) StallToasts.window(event.getGuiGraphics(), screen, area(screen), event.getMouseX(), event.getMouseY());
+        });
+        NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> StallToasts.clear());
     }
 
     private static void stalls(IEventBus modEventBus) {

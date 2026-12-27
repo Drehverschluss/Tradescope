@@ -52,6 +52,10 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
     /** These are the places with the usual number of rows, see {@link #below}. */
     private static final int FIELD_Y = 148, OWN_Y = 176, OWN_HOTBAR_Y = 234, GIVE_X = 182, TRADE_Y = 216, CANCEL_Y = 235, BUTTON_HEIGHT = 17;
     private static final int GLOW = 0x5FFFCE5A;
+    /** The question whether both show their inventory lies over the other one. */
+    private static final int ASK_X = 119, ASK_Y = 26, ASK_WIDTH = 145, ASK_HEIGHT = 59, ASK_YOU_X = 136, ASK_THEY_X = 195, ASK_CHECK_Y = 46;
+    /** Afterwards the tick stays above it. */
+    private static final int TICK_X = 262, TICK_Y = 6;
     private static final String DOTS = "...";
 
     /** What the mouse is on. */
@@ -224,7 +228,7 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         int you = color(StyleColor.CHAT_YOU), other = color(StyleColor.CHAT_OTHER);
         return switch (line.kind()) {
             case SAID -> name(line.own()).append(": ").withColor(line.own() ? you : other).append(Component.literal(line.text()).withColor(color(StyleColor.CHAT_TEXT)));
-            case POINTED -> name(line.own()).append(": ").withColor(line.own() ? you : other).append(mentioned(line.item(), line.item().getDisplayName()));
+            case POINTED, SHOWN -> name(line.own()).append(": ").withColor(line.own() ? you : other).append(mentioned(line.item(), line.item().getDisplayName()));
             case ADDED -> change(line, "added").withColor(color(StyleColor.MORE));
             case REMOVED -> change(line, "removed").withColor(color(StyleColor.LESS));
             case CHANGED -> change(line, "changed").withColor(color(StyleColor.MORE));
@@ -302,9 +306,19 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
             dragBar(y);
             return true;
         }
+        if (button == 0 && isOnTick(x, y)) {
+            swap.agree(!swap.view().agreed());
+            play(SoundEvents.UI_BUTTON_CLICK.value());
+            return true;
+        }
         Target target = targetAt(x, y);
         if (target != null) {
-            if (button == 0) click(target, hasShiftDown() ? Integer.MAX_VALUE : 1);
+            if (button == 0 && hasControlDown() && target instanceof Target.OwnSlot own) { // Cmd on a Mac
+                clickProblem = null;
+                swap.show(own.slot());
+                scrollTo(0);
+                play(SoundEvents.UI_BUTTON_CLICK.value());
+            } else if (button == 0) click(target, hasShiftDown() ? Integer.MAX_VALUE : 1);
             else if (button == 1 && target instanceof Target.OwnSlot own) click(target, Math.ceilDiv(left(own.slot()), 2)); // half of the stack
             return true;
         }
@@ -335,6 +349,12 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (button == 0) dragging = false;
         return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    /** The own tick: in the question, or above the other inventory as soon as it can be seen. */
+    private boolean isOnTick(double x, double y) {
+        if (swap.view().shown()) return inside(x, y, TICK_X - 1, TICK_Y - 1, FieldParts.CHECK + 2, FieldParts.CHECK + 2);
+        return inside(x, y, ASK_YOU_X - 2, ASK_CHECK_Y - 2, FieldParts.CHECK + 7 + font.width(text("swap.you")), FieldParts.CHECK + 4);
     }
 
     private boolean isOnUnread(double x, double y) {
@@ -460,13 +480,14 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         picture(graphics, style);
         int headings = offsets.headings();
         label(graphics, style, text("swap.their_offer", swap.partner), LEFT_X + 1, 8 + headings, 94);
-        label(graphics, style, text("swap.their_inventory", swap.partner), THEIRS_X + 1, 8 + headings, 160);
+        label(graphics, style, text("swap.their_inventory", swap.partner), THEIRS_X + 1, 8 + headings, swap.view().shown() ? 148 : 160);
         label(graphics, style, text("swap.own_inventory"), LEFT_X + 1, below(166) + headings, 160);
         label(graphics, style, text("screen.give"), GIVE_X + 1, below(166) + headings, 88);
         for (int[] grid : new int[][] {{LEFT_X, TOP_Y, 5, 2}, {THEIRS_X, TOP_Y, 9, 3}, {THEIRS_X, TOP_HOTBAR_Y, 9, 1}, {LEFT_X, below(OWN_Y), 9, 3}, {LEFT_X, below(OWN_HOTBAR_Y), 9, 1}, {GIVE_X, below(OWN_Y), 5, 2}}) {
             slots(graphics, style, StyleSprite.SLOT, grid[0], grid[1], grid[2], grid[3]);
         }
         theirInventory(graphics, style);
+        shows(graphics, style, headings, mouseX - left, mouseY - top);
         offer(graphics, style, false, LEFT_X, TOP_Y);
         offer(graphics, style, true, GIVE_X, below(OWN_Y));
         state(graphics, style, Component.literal(swap.partner), swap.view().theyReady(), swap.view().theirTrouble(), STATE_Y + 5);
@@ -495,7 +516,6 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
 
     private void theirInventory(GuiGraphics graphics, Style style) {
         if (!swap.view().shown()) {
-            note(graphics, text("swap.hidden"), THEIRS_X + 81, TOP_Y + 27, 150, 0xFFFFFFFF);
             return;
         }
         for (int i = 0; i < SLOTS; i++) {
@@ -512,6 +532,35 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
             if (pointed) outline(graphics, x - 1, y - 1, 18, 18, style.color(StyleColor.MORE));
             if (hoverTarget instanceof Target.TheirSlot their && their.slot() == i) highlight(graphics, x, y);
         }
+    }
+
+    /** Whether both see the inventory of the other one. Nothing is shown before both of them want it. */
+    private void shows(GuiGraphics graphics, Style style, int headings, int x, int y) {
+        boolean agreed = swap.view().agreed(), theyAgreed = swap.view().theyAgreed(), hovered = isOnTick(x, y);
+        Component how = text(minecraft.ON_OSX ? "swap.show_item.mac" : "swap.show_item");
+        int end = LEFT_X + 9 * 18, room = 9 * 18 - 8 - font.width(text("swap.own_inventory"));
+        if (font.width(how) <= room) graphics.drawString(font, how, end - font.width(how), below(166) + headings, style.color(StyleColor.TEXT) & 0xFFFFFF | 0x90000000, false);
+        else TinyFont.draw(graphics, how.getString(), end - TinyFont.width(how.getString()), below(168) + headings, style.color(StyleColor.TEXT) & 0xFFFFFF | 0x90000000);
+        if (swap.view().shown()) {
+            FieldParts.check(graphics, style, TICK_X, TICK_Y, true, hovered);
+            return;
+        }
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 260); // in front of the places
+        graphics.fill(ASK_X, ASK_Y, ASK_X + ASK_WIDTH, ASK_Y + ASK_HEIGHT, 0xE6211F28);
+        int middle = ASK_X + ASK_WIDTH / 2;
+        Component question = text("swap.show");
+        graphics.drawString(font, question, middle - font.width(question) / 2, ASK_Y + 7, 0xFFFFFFFF);
+        FieldParts.check(graphics, style, ASK_YOU_X, ASK_CHECK_Y, agreed, hovered);
+        graphics.drawString(font, text("swap.you"), ASK_YOU_X + 15, ASK_CHECK_Y + 1, agreed || hovered ? 0xFFFFFFFF : 0xFFD0D0D0);
+        FieldParts.check(graphics, style, ASK_THEY_X, ASK_CHECK_Y, theyAgreed, false);
+        if (!theyAgreed) graphics.fill(ASK_THEY_X, ASK_CHECK_Y, ASK_THEY_X + FieldParts.CHECK, ASK_CHECK_Y + FieldParts.CHECK, 0x80211F28); // only to look at
+        graphics.drawString(font, fit(Component.literal(swap.partner), ASK_THEY_X + 15, ASK_CHECK_Y + 1, ASK_X + ASK_WIDTH - ASK_THEY_X - 18), ASK_THEY_X + 15, ASK_CHECK_Y + 1, theyAgreed ? 0xFFFFFFFF : 0xFF808080);
+        String key = agreed ? "swap.show.waiting" : theyAgreed ? "swap.show.they_agree" : "swap.show.both", name = swap.partner;
+        while (font.width(text(key, name + DOTS)) > ASK_WIDTH - 8 && !name.isEmpty()) name = name.substring(0, name.length() - 1);
+        Component state = text(key, name.equals(swap.partner) || font.width(text(key, swap.partner)) <= ASK_WIDTH - 8 ? swap.partner : name + DOTS);
+        graphics.drawString(font, state, middle - font.width(state) / 2, ASK_Y + 44, agreed || theyAgreed ? 0xFFFFCE5A : 0xFFA0A0A0);
+        graphics.pose().popPose();
     }
 
     /** In the middle of empty places, on a dark ground so that it can be read in every style. */
@@ -598,6 +647,8 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
 
     @Nullable
     private List<Component> fieldHint(int x, int y) {
+        if (isOnTick(x, y)) return List.of(text(swap.view().shown() ? "swap.hint.hide" : "swap.hint.show", swap.partner));
+        if (inside(x, y, LEFT_X, below(164), 9 * 18, 12)) return List.of(muted(text(minecraft.ON_OSX ? "swap.hint.show_item.mac" : "swap.hint.show_item", swap.partner)));
         if (inside(x, y, GIVE_X, below(OWN_Y), PLACE_COLUMNS * 18, 36)) return List.of(muted(text("swap.hint.offer")));
         return shortenedAt(x, y);
     }

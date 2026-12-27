@@ -152,20 +152,22 @@ public final class TradeTable {
         MerchantOffers view = new MerchantOffers();
         for (int i = 0; i < from.size(); i++) {
             int offer = i;
-            view.add(infos.getOrDefault(i, OfferInfo.NONE).wanted().<MerchantOffer>map(wanted -> new WantedOffer(from.get(offer), wanted.left(), stack -> fits(offer, stack))).orElse(from.get(i)));
+            if (infos.getOrDefault(i, OfferInfo.NONE).wanted().isEmpty()) view.add(from.get(i));
+            else if (from.get(i) instanceof ExactOffer exact) view.add(exact.taking(stack -> fits(exact.mark(), stack)));
+            else view.add(new WantedOffer(from.get(i), infos.get(i).wanted().get().left(), stack -> fits((long) offer, stack)));
         }
         return view;
     }
 
     /** Only the server knows it for sure, it has said so for every item of the inventory. */
-    private boolean fits(int offer, ItemStack stack) {
+    private boolean fits(long offer, ItemStack stack) {
         Fitting one = fitting.find(stack);
         return one != null && !one.box() && one.offers().contains(offer);
     }
 
     /** Is this offer for everything with certain properties? Every piece is chosen by a click then, nothing goes on the table by itself. */
     public boolean isWanted(int offer) {
-        return offer >= 0 && offer < offers.size() && offers.get(offer) instanceof WantedOffer;
+        return offer >= 0 && offer < offers.size() && (offers.get(offer) instanceof WantedOffer || offers.get(offer) instanceof ExactOffer exact && exact.isMatching());
     }
 
     private void valuesChanged(ClientFound.Known now) {
@@ -620,7 +622,7 @@ public final class TradeTable {
     @Nullable
     public Attempt use(int slot, Demand demand, Amount amount, boolean asFound, int pinned) {
         if (isWanted(pinned) && demand.offers().contains(pinned)) return piece(slot, pinned, amount);
-        List<Integer> wanted = demand.buys().stream().filter(this::isWanted).toList();
+        List<Integer> wanted = Stream.concat(demand.buys().stream(), demand.swaps().stream()).filter(this::isWanted).toList();
         // Every one of these pays something else for reasons of its own, so with more than one the player decides.
         if (!wanted.isEmpty() && !asFound) return demand.buys().size() + demand.swaps().size() + (demand.found() ? 1 : 0) > 1 ? null : piece(slot, wanted.getFirst(), amount);
         if (demand.found() && !demand.swaps().isEmpty() && demand.buys().isEmpty() && !asFound) return null;

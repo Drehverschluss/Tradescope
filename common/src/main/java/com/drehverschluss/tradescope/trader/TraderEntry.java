@@ -49,7 +49,7 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
                           @Nullable Float priceMultiplier, int weight, VillagerKinds kinds, @Nullable String name, List<String> tooltip, @Nullable ResourceLocation requires, @Nullable String requiresText, Icon icon, JsonObject raw) {
     /** @param item empty: one of those that are wanted, @param style null: the usual one */
     public record Icon(ItemStack item, @Nullable WantedIcon.Style style) {
-        static final Icon USUAL = new Icon(ItemStack.EMPTY, null);
+        public static final Icon USUAL = new Icon(ItemStack.EMPTY, null);
     }
 
     /** More items of a tag are not bought, the list of the trader would become endless. */

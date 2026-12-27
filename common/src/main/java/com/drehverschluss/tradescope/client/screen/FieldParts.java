@@ -12,6 +12,8 @@ final class FieldParts {
     static final int CHECK = 9, SMALL = 11;
     private static final String[] TICK = {".......", "......#", ".....##", "#...##.", "##.##..", ".###...", "..#...."};
 
+    private static final String[] LOCK = {"..###..", ".#...#.", ".#...#.", "#######", "#######", "###.###", "###.###", "#######"};
+
     private FieldParts() {}
 
     static void check(GuiGraphics graphics, Style style, int x, int y, boolean on, boolean hovered) {
@@ -19,6 +21,11 @@ final class FieldParts {
         graphics.fill(x + 1, y + 1, x + CHECK - 1, y + CHECK - 1, 0xFF17131A);
         if (!on) return;
         for (int row = 0; row < TICK.length; row++) for (int column = 0; column < TICK[row].length(); column++) if (TICK[row].charAt(column) == '#') graphics.fill(x + 1 + column, y + 1 + row, x + 2 + column, y + 2 + row, style.color(StyleColor.FIELD_GAIN));
+    }
+
+    /** In the place of a tick: something that comes with a higher level. */
+    static void lock(GuiGraphics graphics, Style style, int x, int y) {
+        for (int row = 0; row < LOCK.length; row++) for (int column = 0; column < LOCK[row].length(); column++) if (LOCK[row].charAt(column) == '#') graphics.fill(x + column, y + row, x + column + 1, y + row + 1, style.color(StyleColor.MORE));
     }
 
     /** Plus or minus. */

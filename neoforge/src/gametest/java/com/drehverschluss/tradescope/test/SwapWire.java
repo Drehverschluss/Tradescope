@@ -123,7 +123,10 @@ final class SwapWire {
             s.pause(5);
             s.act("click on [Accept]", () -> { int[] at = SwapClientTests.clickable("accept"); ClientInput.move(at[0], at[1]); ClientInput.click(0); });
         }
-        both(name + "_window", () -> MC.screen instanceof SwapScreen && !SwapClientTests.swap().theirs(9).isEmpty());
+        both(name + "_window", () -> MC.screen instanceof SwapScreen);
+        s.act("covered", () -> s.check("nobody sees the other inventory yet", !SwapClientTests.swap().view().shown() && SwapClientTests.swap().theirs(9).isEmpty()));
+        click(() -> new int[] {140, 50});
+        both(name + "_shown", () -> SwapClientTests.swap().view().shown() && !SwapClientTests.swap().theirs(9).isEmpty());
         s.pause(5);
     }
 

@@ -94,6 +94,11 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
         showNotice(text, ChatFormatting.RED);
     }
 
+    /** Something stands above the window right now. */
+    final boolean hasNotice() {
+        return notice != null;
+    }
+
     public final void showNotice(Component text, ChatFormatting color) {
         notice = text.copy().withStyle(color);
         noticeTicks = width > 0 && noticeLines().size() > 1 ? 2 * NOTICE_TICKS : NOTICE_TICKS; // twice as much to read

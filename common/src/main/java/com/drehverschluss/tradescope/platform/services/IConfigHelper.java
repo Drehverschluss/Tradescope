@@ -58,6 +58,18 @@ public interface IConfigHelper {
     /** Experience the levels 2 to 5 of a market stall begin with. */
     List<? extends Integer> stallExperience();
 
+    /** Does the level of a stall decide which conditions its owner can use for buying? */
+    boolean stallFilterLevels();
+
+    /** The level of a stall that is needed to buy whole groups of items. */
+    int stallGroupLevel();
+
+    /** The one for all items there are. */
+    int stallEverythingLevel();
+
+    /** How many templates for conditions a player can have, for each of the five levels of a stall. */
+    List<? extends Integer> stallTemplates();
+
     /** At how many stalls one player can sell, below 0 without a limit. */
     int stallMost();
 

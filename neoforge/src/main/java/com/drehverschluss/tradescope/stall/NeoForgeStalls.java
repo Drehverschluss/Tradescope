@@ -142,6 +142,7 @@ public final class NeoForgeStalls {
             LookUnlocks.joined(player);
             MarketWatch.joined(player);
             Clearing.joined(player);
+            StallNews.joined(player);
         });
         modEventBus.addListener(BuildCreativeModeTabContentsEvent.class, event -> {
             if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) event.accept(Stalls.item);

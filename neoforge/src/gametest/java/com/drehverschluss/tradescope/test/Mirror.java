@@ -74,7 +74,7 @@ final class Mirror {
     SwapEnded ended;
     final List<SwapTalk> talk = new ArrayList<>();
     final ItemStack[] theirs = new ItemStack[36];
-    int inventoryPackets;
+    int inventoryPackets, swapViews;
     /** What the merchant of the open window pays for the own items, every message about it. */
     final List<com.drehverschluss.tradescope.network.FoundValues> found = new ArrayList<>();
     /** Which own items fit the offers for everything with certain properties, every message about it. */
@@ -83,6 +83,9 @@ final class Mirror {
     final Map<Long, ItemStack> stallItems = new HashMap<>();
     StallGoods goods;
     StallView stall;
+    /** What the owner of a stall reads about it, every packet. */
+    final List<com.drehverschluss.tradescope.network.stall.StallSale> sales = new ArrayList<>();
+    final List<com.drehverschluss.tradescope.network.stall.StallMessages> stallNews = new ArrayList<>();
     /** Every answer to a trade at a stall, oldest first. */
     final List<TradeReason> stallAnswers = new ArrayList<>();
     /** What the preview of a stall in the hand has got to know. */
@@ -167,6 +170,8 @@ final class Mirror {
                 if (!now.update()) stallAnswers.add(now.reason());
             }
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof StallView now -> stall = now;
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.stall.StallSale now -> sales.add(now);
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.stall.StallMessages now -> stallNews.add(now);
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof PlaceAnswer answer -> placeAnswers.add(answer);
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof MarketView now -> markets = now;
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.stall.LookProgress now -> progress = now;
@@ -186,7 +191,10 @@ final class Mirror {
                 talk.clear();
                 Arrays.fill(theirs, ItemStack.EMPTY);
             }
-            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof SwapView now -> view = now;
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof SwapView now -> {
+                view = now;
+                swapViews++;
+            }
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof SwapTalk line -> talk.add(line);
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof SwapInventory news -> {
                 inventoryPackets++;

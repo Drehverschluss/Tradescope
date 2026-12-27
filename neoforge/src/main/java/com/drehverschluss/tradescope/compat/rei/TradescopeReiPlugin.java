@@ -1,23 +1,27 @@
 package com.drehverschluss.tradescope.compat.rei;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.TradescopeNeoForgeClient;
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.items.ItemTargetScreen;
 import com.drehverschluss.tradescope.client.screen.ItemWindow;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import me.shedaniel.math.Rectangle;
 import me.shedaniel.rei.api.client.gui.drag.DraggableStack;
 import me.shedaniel.rei.api.client.gui.drag.DraggableStackVisitor;
 import me.shedaniel.rei.api.client.gui.drag.DraggedAcceptorResult;
 import me.shedaniel.rei.api.client.gui.drag.DraggingContext;
 import me.shedaniel.rei.api.client.plugins.REIClientPlugin;
+import me.shedaniel.rei.api.client.registry.screen.ExclusionZones;
 import me.shedaniel.rei.api.client.registry.screen.FocusedStackProvider;
 import me.shedaniel.rei.api.client.registry.screen.ScreenRegistry;
 import me.shedaniel.rei.api.common.entry.EntryStack;
 import me.shedaniel.rei.api.common.entry.type.VanillaEntryTypes;
 import me.shedaniel.rei.forge.REIPluginClient;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 
 /** Only loaded by REI itself. The same as for JEI: the item under the mouse for the recipe keys, and items dragged from the list. */
 @REIPluginClient
@@ -46,6 +50,12 @@ public class TradescopeReiPlugin implements REIClientPlugin {
             Constants.LOG.warn("The recipe keys of REI do not work in the trade window with this version: {}", e.toString());
         }
         ItemLists.add(new ReiList());
+    }
+
+    /** The list makes room for the message about the own stalls. */
+    @Override
+    public void registerExclusionZones(ExclusionZones zones) {
+        zones.register(AbstractContainerScreen.class, screen -> TradescopeNeoForgeClient.message(screen).map(area -> new Rectangle(area.getX(), area.getY(), area.getWidth(), area.getHeight())).stream().toList());
     }
 
     /** The answer has to be an object of Architectury, on which Tradescope never depends. REI brings it along, so it is only looked up here. */

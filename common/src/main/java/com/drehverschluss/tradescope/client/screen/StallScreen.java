@@ -23,6 +23,7 @@ import javax.annotation.Nullable;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
@@ -281,7 +282,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
         if (view == null) return true;
         update();
         if (getFocused() != null && !getFocused().isMouseOver(mouseX, mouseY)) setFocused(null);
-        boolean overWidget = children().stream().anyMatch(child -> child.isMouseOver(mouseX, mouseY));
+        boolean overWidget = !page.covers(mouseX - left, mouseY - top) && children().stream().anyMatch(child -> child.isMouseOver(mouseX, mouseY));
         if (overWidget) super.mouseClicked(mouseX, mouseY, button);
         else page.click(mouseX - left, mouseY - top, button);
         page.clicked();
@@ -291,7 +292,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (dialog == null && view != null && !page.drag(mouseX - left, mouseY - top) && page.isWriting()) getFocused().mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        if (dialog == null && view != null && !page.drag(mouseX - left, mouseY - top) && page.isWriting() && getFocused() != null) getFocused().mouseDragged(mouseX, mouseY, button, dragX, dragY);
         return true;
     }
 
@@ -324,6 +325,16 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
     }
 
     @Override
+    public boolean charTyped(char letter, int modifiers) {
+        return dialog == null && view != null && page.type(letter, modifiers) || super.charTyped(letter, modifiers);
+    }
+
+    /** Values of items have other names now, or a row stands still because of it. */
+    public void propertiesChanged() {
+        if (view != null) sell.propertiesChanged();
+    }
+
+    @Override
     protected void containerTick() {
         super.containerTick();
         if (view != null) page.tick();
@@ -337,7 +348,14 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
         update();
         boolean covered = dialog != null;
         int x = covered ? HIDDEN : mouseX, y = covered ? HIDDEN : mouseY;
-        super.render(graphics, x, y, partialTick);
+        boolean below = view != null && page.covers(x - left, y - top); // an open list: nothing under it may light up
+        super.render(graphics, below ? HIDDEN : x, below ? HIDDEN : y, partialTick);
+        if (view != null) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(left, top, 0);
+            page.drawOpen(graphics, x - left, y - top);
+            graphics.pose().popPose();
+        }
         notice(graphics);
         if (covered) dialog.render(graphics, font, style(), mouseX, mouseY, partialTick);
         else if (view != null && !page.drawPointer(graphics, mouseX, mouseY)) tooltip(graphics, mouseX, mouseY);
@@ -349,7 +367,8 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
         shortened.clear();
         graphics.pose().pushPose();
         graphics.pose().translate(left, top, 0);
-        background(graphics, style, style.background().stalls().get(page.picture() + (showsHotbar() ? "_hotbar" : "")), windowHeight(), style.background().linear());
+        ResourceLocation other = page.background(style);
+        background(graphics, style, other != null ? other : style.background().stalls().get(page.picture() + (showsHotbar() ? "_hotbar" : "")), windowHeight(), style.background().linear());
         if (view != null) page.draw(graphics, style, headings(), mouseX - left, mouseY - top);
         graphics.pose().popPose();
     }
@@ -399,7 +418,10 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
         if (inside(x, y, SIDE_X, TURN_Y, SIDE_WIDTH, SIDE_HEIGHT)) return List.of(isTraderBusy() ? bad(text("stall.trouble.busy")) : text("stall.window.hint.turn"));
         if (!inside(x, y, SIDE_X, TAKE_DOWN_Y, SIDE_WIDTH, SIDE_HEIGHT + 12)) return null;
         String reason = inTheWay();
-        return List.of(reason == null ? text("stall.window.hint.take_down") : bad(text("stall.window.hint.take_down." + reason)));
+        if (reason == null) return List.of(text("stall.window.hint.take_down"));
+        boolean lost = reason.equals("not_empty") && (view.lost() > 0 || view.rows().stream().anyMatch(row -> row.lost() > 0));
+        Component why = bad(text("stall.window.hint.take_down." + reason));
+        return lost ? List.of(why, muted(text("stall.hint.lost")), muted(text("stall.hint.lost.throw"))) : List.of(why);
     }
 
     static void slot(GuiGraphics graphics, Style style, int x, int y) {

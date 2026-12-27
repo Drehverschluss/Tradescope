@@ -6,11 +6,13 @@ import com.drehverschluss.tradescope.look.Looks;
 import com.drehverschluss.tradescope.network.stall.LookChoice;
 import com.drehverschluss.tradescope.network.stall.StallRequest;
 import com.drehverschluss.tradescope.network.stall.StallSave;
+import com.drehverschluss.tradescope.network.stall.StallTemplate;
 import com.drehverschluss.tradescope.network.stall.StallView;
 import com.drehverschluss.tradescope.network.stall.StallWriting;
 import com.drehverschluss.tradescope.network.swap.OfferedItem;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.Boxes;
+import com.drehverschluss.tradescope.server.Brake;
 import com.drehverschluss.tradescope.stall.StallShop.Row;
 import com.drehverschluss.tradescope.trade.ExactOffer;
 import com.drehverschluss.tradescope.trade.SlotUse;
@@ -82,6 +84,10 @@ public final class StallKeeping {
                 yield trouble(trouble);
             }
             case COLLECT -> collect(player, shop);
+            case THROW_AWAY -> {
+                shop.throwLostEarningsAway();
+                yield null;
+            }
             case TAKE_IN -> StallStaff.takeIn(player, stall, request.row());
             case DISMISS -> StallStaff.dismiss(player, stall);
             case HIRE -> StallStaff.hire(player, stall);
@@ -196,6 +202,7 @@ public final class StallKeeping {
         SlotUse use = from(player, request.from());
         if (use == null) return text("item_gone");
         if (row == null && request.row() != 0) return text("row_gone");
+        if (row != null && row.hasLost()) return text("lost_inside");
         if (row != null && (row.buys() || !row.held().isEmpty())) return text("take_out_first");
         if (row == null && shop.rows().size() >= stall.places()) return text("no_place");
         ItemStack item = use.item();
@@ -221,6 +228,7 @@ public final class StallKeeping {
         SlotUse only = from(player, request.from());
         if (only == null && request.from().isPresent()) return text("item_gone");
         if (only != null && Boxes.isLocked(only.item())) return Boxes.why(only.item());
+        if (row.hasLost()) return text("lost_inside");
         List<ItemStack> wanted = row.buys() ? row.price() : List.of(row.item());
         if (wanted.isEmpty()) return text("price_first");
         List<ItemStack> held = new ArrayList<>(row.held().stream().map(ItemStack::copy).toList());
@@ -331,20 +339,48 @@ public final class StallKeeping {
         if (row == null && shop.rows().size() >= stall.places()) return text("no_place");
         boolean buys = row == null || row.buys();
         List<ItemStack> price = request.price().stream().map(Boxes::asPattern).toList();
+        Wish wish = null;
+        if (request.wish().isPresent()) {
+            if (!buys || !Brake.allows(player)) return text(buys ? "too_fast" : "bad_pattern");
+            boolean free = StallStaff.mayHire(player);
+            wish = Wish.of(request.wish().get(), free);
+            // What an operator has allowed goes on as long as nobody changes it.
+            if (row != null && wish.equals(row.wish())) wish = wish.withGranted(free || row.wish().isGranted());
+            Component why = wish.refusal(stall.filters(free), stack -> isPattern(player, stack));
+            if (why != null) return why;
+        }
+        // The example or the price of a mod that is not there: nothing takes its place before the owner has chosen something else.
+        if (row != null && row.unread() != null && row.unread().isRow() && (row.unread().item() != null && (!row.buys() || ItemStack.isSameItemSameComponents(request.item(), row.item())) || row.unread().price() != null && price.isEmpty())) return row.unread().why();
         // Nobody could ever trade with such a pattern.
         for (ItemStack pattern : price) if (Boxes.isLocked(pattern)) return Boxes.why(pattern);
         if (buys && Boxes.isLocked(request.item())) return Boxes.why(request.item());
         // The goods are what really lies there, whatever the client says.
         ItemStack item = buys ? Boxes.asPattern(request.item()) : row.item();
         if (buys && !isPattern(player, item)) return text("bad_pattern");
-        if (request.amount() < 1 || request.amount() > item.getMaxStackSize() || price.size() > StallShop.PRICES) return text("bad_pattern");
+        if (request.amount() < 1 || request.amount() > Row.most(item, wish) || price.size() > StallShop.PRICES) return text("bad_pattern");
         for (int i = 0; i < price.size(); i++) {
             ItemStack pay = price.get(i);
             if (!isPattern(player, pay) || i > 0 && ExactOffer.fits(pay, price.getFirst())) return text("bad_pattern");
         }
-        if (row == null) shop.add(true, item, request.amount(), price, List.of());
-        else shop.change(row, item, request.amount(), price);
+        if (row == null) shop.add(true, item, request.amount(), price, List.of(), wish);
+        else shop.change(row, item, request.amount(), price, wish);
         return null;
+    }
+
+    /** The own templates. They count at every own stall, but how many there can be depends on the one in front of the player. */
+    @Nullable
+    public static Component template(ServerPlayer player, StallTemplate request) {
+        Component refusal = refusal(player, request.containerId());
+        if (refusal != null) return refusal;
+        if (!Brake.allows(player)) return text("too_fast");
+        StallEntity stall = ((OwnStallMenu) player.containerMenu).stall();
+        if (request.action() != StallTemplate.Action.DELETE) return StallTemplates.save(player.server, player.getUUID(), request.name(), request.with(), request.action() == StallTemplate.Action.OVERWRITE, templates(player, stall));
+        StallTemplates.delete(player.server, player.getUUID(), request.name());
+        return null;
+    }
+
+    private static int templates(ServerPlayer player, StallEntity stall) {
+        return StallStaff.mayHire(player) ? -1 : stall.templates();
     }
 
     // ---------------------------------------------------------------- the text above the stall
@@ -396,11 +432,12 @@ public final class StallKeeping {
         int next = progress.tier() < StallData.TIERS ? StallProgress.needed(progress.tier() + 1) : 0;
         var server = player.server;
         int selling = data.owner().flatMap(owner -> owner.id()).map(owner -> StallList.of(server).count(server, owner)).orElse(0);
-        List<StallView.Shown> rows = stall.shop().rows().stream().map(row -> new StallView.Shown(row.id(), row.mark(), row.buys(), row.amount(), copy(row.price()), row.count(), row.buys() ? copy(row.held()) : List.of(), StallTrading.isLocked(row))).toList();
+        List<StallView.Shown> rows = stall.shop().rows().stream().map(row -> new StallView.Shown(row.id(), row.mark(), row.buys(), row.amount(), copy(row.price()), row.count(), row.buys() ? copy(row.held()) : List.of(), StallTrading.isLocked(row),
+            Optional.ofNullable(row.wish()).map(Wish::text), Optional.ofNullable(row.trouble(stall.filters(false))), row.lost())).toList();
         return new StallView(menu.containerId, answered, Optional.ofNullable(problem), data, data.isOwner(player.getUUID()), stall.isEmpty(),
             new StallView.Level(progress.tier(), progress.experience(), StallProgress.needed(progress.tier()), next, places),
-            new StallView.Stalls(selling, data.owner().flatMap(owner -> owner.id()).map(owner -> StallList.most(server, owner)).orElse(0), Optional.ofNullable(sellingRefused(stall))), rows, copy(stall.shop().earnings()),
-            around.nearby(), StallStaff.takesVillagers(stall), around.forOwners(), around.pausing(), Stalls.isOperator(player), StallStaff.canBeHired(stall), around.worker());
+            new StallView.Stalls(selling, data.owner().flatMap(owner -> owner.id()).map(owner -> StallList.most(server, owner)).orElse(0), Optional.ofNullable(sellingRefused(stall))), rows, copy(stall.shop().earnings()), stall.shop().lostEarnings(),
+            around.nearby(), StallStaff.takesVillagers(stall), around.forOwners(), around.pausing(), Stalls.isOperator(player), StallStaff.canBeHired(stall), around.worker(), stall.filters(StallStaff.mayHire(player)), templates(player, stall));
     }
 
     private static List<ItemStack> copy(List<ItemStack> stacks) {

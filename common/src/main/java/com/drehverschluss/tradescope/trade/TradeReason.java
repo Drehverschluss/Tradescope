@@ -45,6 +45,8 @@ public enum TradeReason {
     BOX_LOCKED,
     /** The stall has a box that is not empty any more. */
     STALL_BOX_LOCKED,
+    /** The stall asks for something that is not possible at the moment. Its owner knows more. */
+    STALL_HALTED,
     // rolling new offers: the button is only there if it works, so all of them share one text
     REROLL_DISABLED,
     REROLL_EXCLUDED,

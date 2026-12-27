@@ -185,7 +185,12 @@ final class ConditionClientTests {
         see("one is enough", ConditionClientTests::fitting, "[0, 9, 11, 14]");
         s.act("typing", () -> type("mend"));
         s.pause(2);
-        s.act("search", () -> s.same("only what was searched for", ((List<?>) Mods.call(open(), "options")).size(), 1));
+        s.act("search", () -> s.same("only what was searched for, and the way to more", ((List<?>) Mods.call(open(), "options")).stream().map(one -> Mods.call(one, "id") + " " + Mods.call(one, "more")).toList().toString(), "[minecraft:mending false, \u0000more true]"));
+        s.act("more", () -> { type(""); Mods.call(Mods.get(open(), "search"), "setValue", "resp"); });
+        s.act("not in the list", () -> s.same("no weapon has Respiration", ((List<?>) Mods.call(open(), "options")).size(), 1));
+        clickAt(option("\u0000more", 0), 0);
+        s.act("again", () -> Mods.call(Mods.get(open(), "search"), "setValue", "resp"));
+        s.act("now it is", () -> s.same("everything after a click on more", ((List<?>) Mods.call(open(), "options")).stream().map(one -> Mods.call(one, "id") + " " + Mods.call(one, "small")).toList().toString(), "[minecraft:respiration does not fit]"));
         s.act("escape", () -> key(GLFW.GLFW_KEY_ESCAPE));
         s.act("list closed", () -> s.check("escape closes only the list", open() == null && page() != null));
         clickAt(line("durability", 118), 0);

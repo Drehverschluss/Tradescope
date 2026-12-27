@@ -1,20 +1,27 @@
 package com.drehverschluss.tradescope.client.editor;
 
 import com.drehverschluss.tradescope.client.TagNames;
+import com.drehverschluss.tradescope.stall.Wish;
+import com.drehverschluss.tradescope.trade.ExactOffer;
 import com.drehverschluss.tradescope.trade.WantedIcon;
 import com.drehverschluss.tradescope.trader.DraftReader;
+import com.drehverschluss.tradescope.trader.TraderEntry;
+import com.drehverschluss.tradescope.trader.TraderFileReader;
 import com.drehverschluss.tradescope.wanted.ClientProperties;
 import com.drehverschluss.tradescope.wanted.FtbFilter;
 import com.drehverschluss.tradescope.wanted.ItemReading;
 import com.drehverschluss.tradescope.wanted.Property;
 import com.drehverschluss.tradescope.wanted.PropertySet;
 import com.drehverschluss.tradescope.wanted.Rarities;
+import com.drehverschluss.tradescope.wanted.StallFilters;
+import com.drehverschluss.tradescope.wanted.StallLevel;
 import com.drehverschluss.tradescope.wanted.Value;
 import com.drehverschluss.tradescope.wanted.Wanted;
 import com.drehverschluss.tradescope.wanted.WantedException;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -25,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
@@ -43,10 +51,9 @@ import net.minecraft.world.item.ItemStack;
  * it finds there, with the values of the item already filled in and nothing ticked. A condition nobody touches is written exactly as it was.
  */
 public final class MatchDraft {
-    private static final String GROUPS = "groups/", FOUND = "found/";
-    /** Tags in the same folder that are no groups. */
-    private static final Set<String> NO_GROUPS = Set.of("found/never", "found/ask_first", "found/ask_never");
     private static final String NONE = "none";
+    /** In place of a group: only the very same item, with everything that is on it. There is no such thing in a trader file. */
+    private static final String EXACTLY = "=";
     /** They change the tooltip because they are texts of it, nobody asks a merchant for them. */
     private static final Set<String> TEXTS = Set.of("minecraft:item_name", "minecraft:custom_name", "minecraft:lore", "minecraft:hide_additional_tooltip", "minecraft:hide_tooltip");
     /** More entries than this make a list nobody can use, like all items there are. */
@@ -239,6 +246,11 @@ public final class MatchDraft {
             return isRaw() && !seen;
         }
 
+        /** Its property is not there at the moment, only its name is known. */
+        public boolean isLost() {
+            return asked instanceof Other && property.components().isEmpty() && property.builtIn() == null;
+        }
+
         public Component title() {
             return isRaw() ? Component.literal(label != null ? label : Property.shortName(path.isEmpty() ? property.key() : path.getLast())) : property.title();
         }
@@ -261,6 +273,12 @@ public final class MatchDraft {
     // ---------------------------------------------------------------- the draft
 
     private final HolderLookup.Provider registries;
+    /** What can be asked for at the stall of a player. Null in the editor: everything, and in every way a file can say it. */
+    @Nullable
+    private final Supplier<StallFilters> stall;
+    /** At a stall: only the very same item, no conditions. */
+    private boolean exact;
+    private int version;
     private PropertySet properties = ClientProperties.current();
     /** The item the rows come from. Empty if there is none: then only what is written has a row. */
     private ItemStack sample;
@@ -291,11 +309,24 @@ public final class MatchDraft {
      * @param picture the item in "icon"
      */
     public MatchDraft(HolderLookup.Provider registries, JsonObject entry, ItemStack sample, ItemStack picture, @Nullable WantedIcon.Style style) {
+        this(registries, entry, sample, picture, style, null);
+    }
+
+    /** For the stall of a player. @param wish see {@link Wish}, null for exactly this item */
+    public static MatchDraft atStall(HolderLookup.Provider registries, @Nullable String wish, ItemStack sample, Supplier<StallFilters> stall) {
+        JsonObject entry = wish == null ? new JsonObject() : JsonParser.parseString(wish).getAsJsonObject();
+        TraderEntry.Icon icon = TraderFileReader.icon(entry.get("icon"), registries, ClientProperties.current());
+        return new MatchDraft(registries, entry, sample, icon.item(), icon.style(), stall);
+    }
+
+    private MatchDraft(HolderLookup.Provider registries, JsonObject entry, ItemStack sample, ItemStack picture, @Nullable WantedIcon.Style style, @Nullable Supplier<StallFilters> stall) {
+        this.stall = stall;
         this.registries = registries;
         this.sample = sample.isEmpty() ? ItemStack.EMPTY : sample.copyWithCount(1);
         this.picture = picture.copy();
         this.style = style;
         boolean known = entry.has("match");
+        exact = stall != null && !known;
         match = known ? entry.get("match").deepCopy() : new JsonPrimitive(name(sample));
         filterFirst = known && entry.get("with") instanceof JsonObject written && written.has("ftb_filter");
         read(known && entry.get("with") instanceof JsonObject with ? with : new JsonObject());
@@ -320,15 +351,25 @@ public final class MatchDraft {
         json = out;
         wanted = null;
         problem = null;
+        version++;
+        if (exact) return;
         if (rows.stream().anyMatch(row -> row.on && row.asked instanceof Filter filter && filter.text.isEmpty())) {
             problem = Component.translatable("tradescope.editor.match.no_filter");
             return;
         }
         try {
             wanted = Wanted.read(out, properties);
+            if (stall != null) problem = notHere(wanted);
         } catch (WantedException e) {
-            problem = e.key().equals("match_everything") ? Component.translatable("tradescope.editor.match.everything") : Component.translatableWithFallback("tradescope.file." + e.key(), e.english(), Arrays.stream(e.args()).map(String::valueOf).toArray());
+            problem = stall != null && !e.key().equals("match_everything") ? Wish.why(e) : e.key().equals("match_everything") ? Component.translatable("tradescope.editor.match.everything") : Component.translatableWithFallback("tradescope.file." + e.key(), e.english(), Arrays.stream(e.args()).map(String::valueOf).toArray());
         }
+    }
+
+    /** The server would not take it, or not let anybody sell something for it. */
+    @Nullable
+    private Component notHere(Wanted wanted) {
+        Component high = stall.get().tooHigh(wanted);
+        return high != null ? high : StallFilters.hidden(wanted, properties);
     }
 
     private static void put(JsonObject with, Row row) {
@@ -351,17 +392,30 @@ public final class MatchDraft {
         with.asMap().forEach((key, written) -> {
             Property property = properties.find(key);
             if (property != null) readWritten(all, property, List.of(), written);
+            else if (stall != null) { // never left out without a word, the stall would buy everything then
+                Row row = new Row(new Property(key, List.of(), List.of(), null, List.of(), null, Map.of(), false, false, false, key, null, List.of(), 0, new StallLevel(1, 1, 1)), List.of(), new Other(written));
+                row.on = true;
+                row.written = written;
+                all.add(row);
+            }
         });
         for (Property property : properties.sorted()) {
             if (all.stream().anyMatch(row -> row.property.key().equals(property.key()))) continue;
+            if (stall != null && !StallFilters.isForPlayers(property)) continue;
             Value value = value(property);
-            if (value == null && !property.isFilter() && !added.contains(property.key())) continue;
+            if (value == null && !property.isFilter() && !added.contains(property.key()) && !isOffered(property)) continue;
             all.add(new Row(property, List.of(), fresh(property, value)));
         }
         for (Row row : raw()) if (all.stream().noneMatch(other -> other.where().equals(row.where()))) all.add(row);
         if (eyes != null) lookAt(all, eyes.apply(sample));
         all.sort(order());
         rows = all;
+    }
+
+    /** At a stall everything that makes sense for the example is there from the beginning. What stacks is neither worn nor enchanted. */
+    private boolean isOffered(Property property) {
+        if (stall == null || sample.isEmpty()) return false;
+        return property.isDurability() ? sample.isDamageableItem() : property.kinds().isEmpty() ? sample.getMaxStackSize() == 1 : isKind(property, sample);
     }
 
     /** An empty place for a filter is only in the way, so it comes last. Where it stands is decided once: no row ever moves while somebody has the mouse on it. */
@@ -409,10 +463,13 @@ public final class MatchDraft {
     /** With the values of the example. */
     private Asked fresh(Property property, @Nullable Value value) {
         if (property.isFilter()) return new Filter();
-        if (property.isDurability()) return new Numbers(value instanceof Value.Num left ? left.number() : 100, null);
+        if (property.isDurability()) return new Numbers(value instanceof Value.Num left && stall == null ? left.number() : 100, null); // nobody wants to get a sword that is almost broken
         if (!property.known().isEmpty()) {
             Names names = new Names(property.several(), property.numbers() && property.several());
             onItem(property).forEach((name, number) -> names.chosen.put(name, names.numbers && number != null ? new JsonPrimitive(text(number) + "+") : null));
+            if (stall != null) names.chosen.keySet().removeIf(name -> isHidden(property, name));
+            // Only what can be used here is filled in.
+            if (stall != null && lockedAt(names.chosen.size() > 1 ? property.stallLevel().several() : names.chosen.size() == 1 ? property.stallLevel().one() : 0) > 0) names.chosen.clear();
             names.min = Math.max(1, names.chosen.size());
             return names;
         }
@@ -440,10 +497,47 @@ public final class MatchDraft {
         return there;
     }
 
+    /** What the chosen items can have of a property, and what of it together. */
+    public Possible possible(Property property) {
+        if (exact && !sample.isEmpty()) return Possible.of(properties, property, null, () -> List.of(sample), registries);
+        return Possible.of(properties, property, matchText(), this::chosenItems, registries);
+    }
+
+    /** One of each item in the chosen group, empty for all items. Also while something else on this page is not finished. */
+    private List<ItemStack> chosenItems() {
+        if (matchText().equals(Wanted.EVERYTHING)) return List.of();
+        List<JsonElement> all = match instanceof JsonArray several ? several.asList() : List.of(match);
+        return all.stream().filter(JsonElement::isJsonPrimitive).map(JsonElement::getAsString).flatMap(one -> {
+            ResourceLocation id = ResourceLocation.tryParse(one.startsWith("#") ? one.substring(1) : one);
+            return id == null ? Stream.<Item>empty() : one.startsWith("#") ? items(TagKey.create(Registries.ITEM, id)).stream() : BuiltInRegistries.ITEM.getOptional(id).stream();
+        }).distinct().map(ItemStack::new).toList();
+    }
+
+    /** Ticks a name in a list or removes the tick. Something that can never be together with the others only makes sense as "one of them". */
+    public void tick(Row row, String name, @Nullable Double number) {
+        Names names = (Names) row.asked;
+        Possible possible = possible(row.property);
+        boolean against = names.several && !names.none && !names.chosen.containsKey(name) && possible.against(names.chosen.keySet(), name) != null;
+        names.toggle(name, number);
+        if (names.several && !names.chosen.isEmpty()) names.min = against ? 1 : Math.min(names.min, possible.most(names.chosen.keySet()));
+    }
+
+    /** The highest "at least" that some item can fulfill. */
+    public int mostTogether(Row row) {
+        Names names = (Names) row.asked;
+        Possible possible = possible(row.property);
+        return Math.max(1, Math.min(names.mostMin(), names.chosen.isEmpty() ? possible.most() : possible.most(names.chosen.keySet())));
+    }
+
+    /** Somebody has written it like this: no item can have so many of them at once. */
+    public boolean isImpossible(Row row) {
+        return row.on && row.asked instanceof Names names && names.several && !names.none && names.min > 1 && names.min > mostTogether(row);
+    }
+
     /** Everything on this very item that no file knows, one row for every single value. */
     private List<Row> raw() {
         List<Row> all = new ArrayList<>();
-        if (sample.isEmpty()) return all;
+        if (sample.isEmpty() || stall != null) return all;
         sample.getComponentsPatch().entrySet().forEach(entry -> {
             ResourceLocation id = BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(entry.getKey());
             if (id == null || entry.getValue().isEmpty() || entry.getKey() == net.minecraft.core.component.DataComponents.DAMAGE) return;
@@ -547,11 +641,79 @@ public final class MatchDraft {
     }
 
     public boolean fits(ItemStack stack) {
+        if (exact) return !stack.isEmpty() && ExactOffer.fits(stack, sample);
         return wanted != null && !stack.isEmpty() && wanted.isBought(new ItemReading(stack));
+    }
+
+    /** Is there anything an item can fit? */
+    public boolean canFit() {
+        return exact || wanted != null;
+    }
+
+    /** Changes with everything that changes what fits. */
+    public int version() {
+        return version;
+    }
+
+    // ---------------------------------------------------------------- at the stall of a player
+
+    public boolean isAtStall() {
+        return stall != null;
+    }
+
+    /** Only the very same item, without any conditions. */
+    public boolean isExact() {
+        return exact;
+    }
+
+    /** What stands in {@link Wish}, null for exactly the example. */
+    @Nullable
+    public String wish() {
+        if (exact) return null;
+        JsonObject entry = new JsonObject();
+        write(entry);
+        return Wish.write(entry);
+    }
+
+    /** The level that is needed, 0 if it can be used. */
+    public int lockedAt(int needed) {
+        return stall == null || stall.get().isOpen(needed) ? 0 : needed;
+    }
+
+    /** The same for everything about a property. */
+    public int locked(Row row) {
+        StallLevel level = row.property.stallLevel();
+        return row.isLost() ? 0 : lockedAt(row.asked instanceof Names || row.asked instanceof Mark ? level.first() : level.one());
+    }
+
+    public int locked(Group group) {
+        return stall == null || group.match.equals(EXACTLY) ? 0 : lockedAt(stall.get().needed(group.match));
+    }
+
+    /** Taken out of the lists of this server. Only players at a stall cannot use it any more. */
+    public boolean isHidden(Property property, String name) {
+        return stall != null && properties.hidden().getOrDefault(property.key(), Set.of()).contains(name);
+    }
+
+    /** The level of the stall is another one now. */
+    public void levelChanged() {
+        update();
+    }
+
+    /** From now on conditions count. The first one is that nothing is worn, or somebody would get an almost broken sword for the full price. */
+    private void leaveExact() {
+        exact = false;
+        match = new JsonPrimitive(name(sample));
+        for (Row row : rows) if (row.property.isDurability() && locked(row) == 0) {
+            row.asked = new Numbers(100, null);
+            row.written = null;
+            row.on = true;
+        }
     }
 
     /** The files somebody could still ask about. */
     public List<Property> addable() {
+        if (stall != null) return List.of();
         return properties.sorted().stream().filter(property -> rows.stream().noneMatch(row -> row.property.key().equals(property.key()))).filter(property -> sample.isEmpty() || isKind(property, sample)).toList();
     }
 
@@ -580,25 +742,30 @@ public final class MatchDraft {
     }
 
     private static boolean isGroup(TagKey<Item> tag) {
-        String path = tag.location().getPath();
-        return tag.location().getNamespace().equals("tradescope") && (path.startsWith(GROUPS) || path.startsWith(FOUND)) && !NO_GROUPS.contains(path);
+        return StallFilters.isGroup(tag.location());
+    }
+
+    private Group exactly() {
+        return new Group(EXACTLY, Component.translatable("tradescope.stall.match.exactly"), 1);
     }
 
     /** From only this item to all items. Of two groups with the same items there is only the first. */
     public List<Group> groups() {
         List<Group> all = new ArrayList<>();
+        if (stall != null) all.add(exactly());
         if (!sample.isEmpty()) {
             all.add(new Group(name(sample), Component.translatable("tradescope.editor.match.only", sample.getItem().getDescription()), 1));
             Set<Set<Item>> seen = new HashSet<>(Set.of(Set.of(sample.getItem())));
             sample.getTags().filter(MatchDraft::isGroup).sorted(Comparator.<TagKey<Item>>comparingInt(tag -> items(tag).size()).thenComparing(tag -> tag.location().toString())).forEach(tag -> { if (seen.add(items(tag))) all.add(group(tag)); });
         }
         all.add(new Group(Wanted.EVERYTHING, Component.translatable("tradescope.wanted.everything"), 0));
-        if (all.stream().noneMatch(one -> one.match.equals(matchText()))) all.addFirst(chosen());
+        if (!exact && all.stream().noneMatch(one -> one.match.equals(matchText()))) all.addFirst(chosen());
         return all;
     }
 
     /** All tags of the example. */
     public List<Group> tags() {
+        if (stall != null) return List.of();
         return sample.getTags().map(tag -> new Group("#" + tag.location(), Component.literal("#" + tag.location()), items(tag).size())).sorted(Comparator.comparing(Group::match)).toList();
     }
 
@@ -608,6 +775,7 @@ public final class MatchDraft {
 
     /** What is chosen right now. */
     public Group chosen() {
+        if (exact) return exactly();
         String text = matchText();
         if (text.equals(Wanted.EVERYTHING)) return new Group(text, Component.translatable("tradescope.wanted.everything"), 0);
         ResourceLocation id = match.isJsonPrimitive() ? ResourceLocation.tryParse(text.startsWith("#") ? text.substring(1) : text) : null;
@@ -617,7 +785,13 @@ public final class MatchDraft {
     }
 
     public void choose(Group group) {
-        match = new JsonPrimitive(group.match);
+        if (group.match.equals(EXACTLY)) {
+            for (Row row : rows) row.on = false;
+            exact = true;
+        } else {
+            if (exact) leaveExact();
+            match = new JsonPrimitive(group.match);
+        }
         update();
     }
 
@@ -625,13 +799,21 @@ public final class MatchDraft {
 
     /** Call after every change of {@link Row#asked}. Whatever somebody changes, they want to use. */
     public void changed(Row row) {
+        if (exact) {
+            Asked asked = row.asked;
+            leaveExact();
+            row.asked = asked;
+        }
         row.written = null;
         row.on = true;
         update();
     }
 
     public void toggle(Row row) {
-        row.on = !row.on;
+        if (exact) {
+            leaveExact();
+            row.on = true;
+        } else row.on = !row.on;
         update();
     }
 
@@ -646,7 +828,7 @@ public final class MatchDraft {
 
     /** Another example. What is ticked stays, the rest is read from the new one. A filter goes where filters go. */
     public void setSample(ItemStack stack) {
-        if (FtbFilter.isFilter(stack) && setFilter(stack)) {
+        if (stall == null && FtbFilter.isFilter(stack) && setFilter(stack)) {
             if (match instanceof JsonPrimitive one && one.getAsString().equals(name(sample.isEmpty() ? stack : sample))) match = new JsonPrimitive(Wanted.EVERYTHING);
             sample = ItemStack.EMPTY;
             readAgain();
@@ -660,12 +842,19 @@ public final class MatchDraft {
 
     /** What is ticked stays, everything else comes from the example. */
     private void readAgain() {
-        read(with());
+        read(ticked());
         update();
     }
 
     /** Everything that is ticked, as it is written in a file. */
     public JsonObject with() {
+        JsonObject with = new JsonObject();
+        for (Row row : rows) if (row.on && !row.isLost()) put(with, row);
+        return with;
+    }
+
+    /** Also what is not there at the moment. */
+    private JsonObject ticked() {
         JsonObject with = new JsonObject();
         for (Row row : rows) if (row.on) put(with, row);
         return with;
@@ -696,7 +885,7 @@ public final class MatchDraft {
 
     /** Can what is ticked be kept for another merchant? */
     public boolean canKeep() {
-        return rows.stream().anyMatch(Row::isOn) && rows.stream().noneMatch(row -> row.on && row.asked instanceof Filter filter && filter.text.isEmpty());
+        return rows.stream().anyMatch(row -> row.on && !row.isLost()) && rows.stream().noneMatch(row -> row.on && row.asked instanceof Filter filter && filter.text.isEmpty());
     }
 
     /** Ticks what a template says and nothing else. It is only copied. What these items can never have is left out. */
@@ -711,14 +900,25 @@ public final class MatchDraft {
             int count = Math.max(1, here.size());
             all += count;
             Component line = line(one.getKey(), one.getValue(), properties);
-            if (property != null && canBeUsed(one.getKey(), one.getValue()) && fitsItems(property)) {
+            Component notHere = property == null || stall == null || !canBeUsed(one.getKey(), one.getValue()) ? null : notHere(property, one.getKey(), one.getValue());
+            if (notHere != null) left.add(notHere);
+            else if (property != null && canBeUsed(one.getKey(), one.getValue()) && fitsItems(property)) {
                 kept.add(one.getKey(), one.getValue().deepCopy());
                 taken += count;
             } else left.add(property == null || !canBeUsed(one.getKey(), one.getValue()) ? line : Component.translatable("tradescope.editor.match.template.not_here", line));
         }
+        if (exact && !kept.isEmpty()) leaveExact(); // only what the template says counts, also about the durability
         read(kept);
         update();
         return new Taken(all, taken, left);
+    }
+
+    /** This stall is not far enough for it, or the server does not want it. */
+    @Nullable
+    private Component notHere(Property property, String key, JsonElement value) {
+        int needed = lockedAt(StallFilters.needed(key, value, properties));
+        if (needed > 0) return Component.translatable("tradescope.stall.match.template.level", line(key, value, properties), needed);
+        return StallFilters.hidden(key, value, properties);
     }
 
     private boolean canBeUsed(String key, JsonElement value) {
@@ -732,6 +932,7 @@ public final class MatchDraft {
 
     /** Can any of the chosen items have it at all? Bread has no affixes. */
     private boolean fitsItems(Property property) {
+        if (exact) return isOffered(property);
         if (property.kinds().isEmpty() && !property.isDurability()) return true;
         JsonObject json = new JsonObject();
         json.add("match", match);
@@ -851,7 +1052,8 @@ public final class MatchDraft {
         for (String key : List.of("item", "components", "tag", "match", "with", "icon")) entry.remove(key);
         json.deepCopy().asMap().forEach(entry::add);
         JsonObject icon = new JsonObject();
-        ItemStack shown = !picture.isEmpty() ? picture : style() == WantedIcon.Style.VEILED ? sample : ItemStack.EMPTY; // the server does not know the example
+        // A stall knows the example. Then the picture is only written down if it is another one.
+        ItemStack shown = stall != null ? ItemStack.isSameItemSameComponents(picture, sample) ? ItemStack.EMPTY : picture : !picture.isEmpty() ? picture : style() == WantedIcon.Style.VEILED ? sample : ItemStack.EMPTY; // the server does not know the example
         if (!shown.isEmpty()) DraftReader.writeItem(registries, shown, icon);
         if (style != null) icon.addProperty("style", style.key());
         if (!icon.isEmpty()) entry.add("icon", icon);

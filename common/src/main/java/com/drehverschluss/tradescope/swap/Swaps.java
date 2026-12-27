@@ -6,6 +6,7 @@ import com.drehverschluss.tradescope.network.swap.SwapLeave;
 import com.drehverschluss.tradescope.network.swap.SwapOffer;
 import com.drehverschluss.tradescope.network.swap.SwapPoint;
 import com.drehverschluss.tradescope.network.swap.SwapSay;
+import com.drehverschluss.tradescope.network.swap.SwapShow;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.ChatNotes;
 import java.security.SecureRandom;
@@ -171,21 +172,10 @@ public final class Swaps {
         ASKED.add(to.getUUID());
         from.sendSystemMessage(yellow("asked", "Request sent to %s.", to.getName()));
         to.sendSystemMessage(yellow("request", "%s would like to trade with you.", from.getName()));
-        to.sendSystemMessage(whoSees(to, from));
         to.sendSystemMessage(Component.empty().append(button(ACCEPT, "[Accept]", request, ChatFormatting.GREEN)).append(" ").append(button(DECLINE, "[Decline]", request, ChatFormatting.RED)));
         to.sendSystemMessage(text("request.or", "Or: sneak + right-click %s", from.getName()).withStyle(ChatFormatting.GRAY));
         to.playNotifySound(SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.PLAYERS, 0.4F, 1.2F);
         return null;
-    }
-
-    /** Before anyone says yes, it is clear whose inventory will be seen. */
-    private static Component whoSees(ServerPlayer reader, ServerPlayer other) {
-        boolean own = settings(reader).showInventory(), theirs = settings(other).showInventory();
-        MutableComponent text = own && theirs ? text("sees.both", "You will both see each other's inventory.")
-            : own ? text("sees.yours", "%s will see your inventory, but does not show theirs.", other.getName())
-            : theirs ? text("sees.theirs", "You will see the inventory of %s. Yours stays hidden.", other.getName())
-            : text("sees.none", "Neither of you shows the inventory.");
-        return text.withStyle(ChatFormatting.GRAY);
     }
 
     private static MutableComponent button(String key, String english, Request request, ChatFormatting color) {
@@ -281,7 +271,11 @@ public final class Swaps {
     }
 
     public static void onPoint(ServerPlayer player, SwapPoint packet) {
-        with(player, packet.swap(), (swap, side) -> swap.point(side, packet.slot()));
+        with(player, packet.swap(), (swap, side) -> swap.point(side, packet.own(), packet.slot()));
+    }
+
+    public static void onShow(ServerPlayer player, SwapShow packet) {
+        with(player, packet.swap(), (swap, side) -> swap.show(side, packet.agreed()));
     }
 
     public static void onLeave(ServerPlayer player, SwapLeave packet) {
@@ -289,10 +283,7 @@ public final class Swaps {
     }
 
     public static void onSettings(ServerPlayer player, SwapChoice packet) {
-        boolean shown = settings(player).showInventory();
-        SETTINGS.put(player.getUUID(), new SwapSettings(packet.requests(), packet.showInventory()));
-        Swap swap = RUNNING.get(player.getUUID());
-        if (swap != null && shown != packet.showInventory() && swap.side(player) != null) swap.settingsChanged(swap.side(player));
+        SETTINGS.put(player.getUUID(), new SwapSettings(packet.requests(), packet.agrees())); // for the next trade
     }
 
     static SwapSettings settings(ServerPlayer player) {

@@ -50,13 +50,13 @@ public class NeoForgeClientHelper implements IClientHelper {
     }
 
     @Override
-    public boolean showsInventory() {
-        return ClientConfig.SHOW_INVENTORY.get();
+    public boolean agreesAtOnce() {
+        return ClientConfig.AGREE_AT_ONCE.get();
     }
 
     @Override
-    public void setShowsInventory(boolean shown) {
-        ClientConfig.SHOW_INVENTORY.set(shown);
+    public void setAgreesAtOnce(boolean agrees) {
+        ClientConfig.AGREE_AT_ONCE.set(agrees);
         ClientConfig.SPEC.save();
     }
 
@@ -124,6 +124,38 @@ public class NeoForgeClientHelper implements IClientHelper {
     @Override
     public boolean stallBuildAnimation() {
         return ClientConfig.STALL_BUILD_ANIMATION.get();
+    }
+
+    @Override
+    public com.drehverschluss.tradescope.client.screen.StallToasts.Mode stallMessages() {
+        return ClientConfig.STALL_MESSAGES.get();
+    }
+
+    @Override
+    public void setStallMessages(com.drehverschluss.tradescope.client.screen.StallToasts.Mode mode) {
+        ClientConfig.STALL_MESSAGES.set(mode);
+        ClientConfig.SPEC.save();
+    }
+
+    @Override
+    public boolean stallMessageSound() {
+        return ClientConfig.STALL_MESSAGE_SOUND.get();
+    }
+
+    @Override
+    public void setStallMessageSound(boolean on) {
+        ClientConfig.STALL_MESSAGE_SOUND.set(on);
+        ClientConfig.SPEC.save();
+    }
+
+    @Override
+    public int stallMessageHeight() {
+        return ClientConfig.STALL_MESSAGE_HEIGHT.get();
+    }
+
+    @Override
+    public int stallBoxHeight() {
+        return ClientConfig.STALL_BOX_HEIGHT.get();
     }
 
     @Override

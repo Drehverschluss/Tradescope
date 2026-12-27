@@ -123,6 +123,18 @@ final class ClearingTests {
         return tags;
     }
 
+    /** A mod is gone or back: everything that waits for this owner is written with other names. */
+    static void rename(Bot owner, java.util.function.UnaryOperator<CompoundTag> change) {
+        Path file = folder(owner.player().getServer()).resolve(owner.player().getUUID() + ".dat");
+        try {
+            CompoundTag tag = net.minecraft.nbt.NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.unlimitedHeap());
+            net.minecraft.nbt.NbtIo.writeCompressed(change.apply(tag), file);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        readAgain();
+    }
+
     private static int villagersKept(Bot owner) {
         return bundles(owner).stream().mapToInt(bundle -> part(bundle, "villagers").size()).sum();
     }

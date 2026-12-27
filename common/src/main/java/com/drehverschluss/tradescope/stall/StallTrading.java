@@ -5,6 +5,7 @@ import com.drehverschluss.tradescope.network.stall.StallGoods;
 import com.drehverschluss.tradescope.network.stall.StallTrade;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.Boxes;
+import com.drehverschluss.tradescope.server.WantedWatch;
 import com.drehverschluss.tradescope.stall.StallShop.Row;
 import com.drehverschluss.tradescope.stall.StallShop.Sale;
 import com.drehverschluss.tradescope.trade.Currency;
@@ -42,11 +43,28 @@ public final class StallTrading {
         StallData data = menu.stall().look().data();
         List<StallGoods.Shown> rows = new ArrayList<>();
         for (Row row : shown(menu.stall())) {
-            int uses = isLocked(row) ? 0 : uses(shop, row);
-            TradeReason closed = isLocked(row) ? TradeReason.STALL_BOX_LOCKED : uses == 0 && row.uses() > 0 ? TradeReason.STALL_FULL : TradeReason.OK;
-            rows.add(new StallGoods.Shown(row.mark(), row.buys(), row.amount(), row.price().stream().map(ItemStack::copy).toList(), uses, closed));
+            boolean halted = isHalted(menu.stall(), row);
+            int uses = halted || isLocked(row) ? 0 : uses(shop, row);
+            TradeReason closed = halted ? TradeReason.STALL_HALTED : isLocked(row) ? TradeReason.STALL_BOX_LOCKED : uses == 0 && row.uses() > 0 ? TradeReason.STALL_FULL : TradeReason.OK;
+            rows.add(new StallGoods.Shown(row.mark(), row.buys(), row.amount(), row.price().stream().map(ItemStack::copy).toList(), uses, closed, row.wish() == null ? Optional.empty() : Optional.ofNullable(row.wish().info(row.item(), uses))));
         }
         return new StallGoods(menu.containerId, menu.revision(), reason, rows, Stalls.isOperator(player), update, data.showsLook() ? data.look() : Optional.empty());
+    }
+
+    /** It asks for something that is not there or not allowed at the moment. Nobody sells anything here until that is over. */
+    static boolean isHalted(StallEntity stall, Row row) {
+        return row.trouble(stall.filters(false)) != null;
+    }
+
+    /** Somebody could trade, but the stall has no place for what it gets. */
+    static boolean isFull(StallEntity stall) {
+        return shown(stall).stream().anyMatch(row -> row.uses() > 0 && !isHalted(stall, row) && !isLocked(row) && stall.shop().after(List.of(new Sale(row, 1, null))) == null);
+    }
+
+    /** What the client has to know about its own items. */
+    static List<WantedWatch.Row> wanted(StallEntity stall) {
+        if (stall.shop().rows().stream().allMatch(row -> row.wish() == null)) return List.of();
+        return shown(stall).stream().filter(row -> row.wish() != null && !isHalted(stall, row)).map(row -> new WantedWatch.Row(row.mark(), row.wish().wanted())).toList();
     }
 
     /** Something in this row does not change hands as it is now. Only the owner can take it out. */
@@ -87,6 +105,7 @@ public final class StallTrading {
             if (rows.contains(row)) return TradeReason.INVALID_REQUEST;
             if (line.bundles() < 1) return TradeReason.BAD_AMOUNT;
             if (line.bundles() > MOST_BUNDLES) return TradeReason.AMOUNT_TOO_LARGE;
+            if (isHalted(menu.stall(), row)) return TradeReason.STALL_HALTED;
             if (isLocked(row)) return TradeReason.STALL_BOX_LOCKED;
             rows.add(row);
         }
@@ -124,6 +143,7 @@ public final class StallTrading {
         menu.slotsChanged(inventory);
         menu.broadcastChanges();
         if (Services.CONFIG.logsStalls()) Constants.LOG.info("{} has traded at the stall of {} at {}: {}", player.getScoreboardName(), menu.stall().look().data().ownerName().getString(), menu.stall().getBlockPos().toShortString(), text(sales));
+        StallNews.traded(menu.stall(), player, sales);
         StallControls.sold(menu.stall());
         return TradeReason.OK;
     }
@@ -131,7 +151,7 @@ public final class StallTrading {
     private static String text(List<Sale> sales) {
         return sales.stream().map(sale -> {
             Row row = sale.row();
-            String item = (long) row.amount() * sale.bundles() + " " + row.item().getItem(), price = row.price().stream().map(pay -> (long) pay.getCount() * sale.bundles() + " " + pay.getItem()).collect(Collectors.joining(" + "));
+            String item = row.wish() != null ? sale.handed().stream().map(stack -> stack.getCount() + " " + stack.getItem()).collect(Collectors.joining(" + ")) : (long) row.amount() * sale.bundles() + " " + row.item().getItem(), price = row.price().stream().map(pay -> (long) pay.getCount() * sale.bundles() + " " + pay.getItem()).collect(Collectors.joining(" + "));
             return (row.buys() ? "sold " : "bought ") + item + " for " + price;
         }).collect(Collectors.joining(", "));
     }
