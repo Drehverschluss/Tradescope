@@ -511,7 +511,7 @@ final class EditorTests {
 
     private static void kept(Scene scene) {
         String file = """
-            { 'note': 'keep me', 'trader': 'minecraft:farmer', 'mode': 'replace', 'sale': { 'a': [1, 2.5] }, 'levels': { '9': { 'x': 1 }, '3': 7, '1': { 'later': true, 'group_chance': 1, 'pick_sells': [1, 2], 'sells': [
+            { 'note': 'keep me', 'trader': 'minecraft:farmer', 'mode': 'replace', 'something': { 'a': [1, 2.5] }, 'levels': { '9': { 'x': 1 }, '3': 7, '1': { 'later': true, 'group_chance': 1, 'pick_sells': [1, 2], 'sells': [
               { 'item': 'minecraft:bread', 'price': 1, 'weekly': [ 'mon' ], 'id': 'mine', 'xp': 9, 'price_multiplier': 0.2, 'name': 'Still warm', 'tooltip': [ 'a', 'b' ], 'requires': 'minecraft:nether/root', 'requires_text': 'Go there' },
               { 'item': 'notthere:thing', 'price': 2 }, { 'item': 'minecraft:braed', 'price': 1 }, 17,
               { 'item': 'minecraft:cake', 'price': 3 } ], 'buys': 'nothing' } } }""";

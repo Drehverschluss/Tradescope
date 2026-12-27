@@ -4,9 +4,11 @@ import com.drehverschluss.tradescope.inventory.InventoryDraft;
 import com.drehverschluss.tradescope.limit.Funds;
 import com.drehverschluss.tradescope.limit.Limit;
 import com.drehverschluss.tradescope.limit.Refill;
+import com.drehverschluss.tradescope.network.FoundValues;
 import com.drehverschluss.tradescope.network.FoundValues.Worth;
 import com.drehverschluss.tradescope.network.TradeRequest;
 import com.drehverschluss.tradescope.network.WantedItems.Fitting;
+import com.drehverschluss.tradescope.sale.SaleState;
 import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.ExactOffer;
 import com.drehverschluss.tradescope.trade.Fraction;
@@ -110,6 +112,9 @@ public final class TradeTable {
     @Nullable
     private Funds funds;
     private boolean fundsChanged;
+    /** Null if there never are any sales here. */
+    @Nullable
+    private SaleState sales;
     /** The kind of merchant, empty if it has none. */
     private String trader = "";
     private UsualAmounts usual = new UsualAmounts(Fraction.ZERO, Fraction.ZERO);
@@ -133,6 +138,21 @@ public final class TradeTable {
         fundsChanged |= !Objects.equals(this.funds, funds);
         this.funds = funds;
         this.trader = trader;
+    }
+
+    /** What the merchant says about its sales, besides the single offers. */
+    public void sales(@Nullable SaleState sales) {
+        this.sales = sales;
+    }
+
+    @Nullable
+    public SaleState sales() {
+        return sales;
+    }
+
+    /** Are any goods on the table on sale? */
+    public boolean hasSale() {
+        return lines.stream().anyMatch(line -> info(line.offer()).sale().isPresent());
     }
 
     @Nullable
@@ -418,6 +438,17 @@ public final class TradeTable {
     /** The found items on the table, for the request. */
     public List<SlotUse> foundUses() {
         return found.stream().map(TradePlan.Found::use).toList();
+    }
+
+    /** What the player sees for all of them together. */
+    public long foundWorth() {
+        return TradeRequest.worth(found);
+    }
+
+    /** What the merchant pays more for today, null for nothing. */
+    @Nullable
+    public FoundValues.Wanted foundWanted() {
+        return known.wanted().orElse(null);
     }
 
     /** Items on the table that were chosen one by one and that the player should know something about first. */

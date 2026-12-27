@@ -8,6 +8,7 @@ public final class ClientConfig {
     public static final ModConfigSpec.BooleanValue SCREEN_ENABLED;
     public static final ModConfigSpec.ConfigValue<String> STYLE;
     public static final ModConfigSpec.BooleanValue HOTBAR_SHOWN;
+    public static final ModConfigSpec.IntValue SALE_SIGN_DISTANCE;
     public static final ModConfigSpec.BooleanValue TRADE_REQUESTS;
     public static final ModConfigSpec.BooleanValue AGREE_AT_ONCE;
     public static final ModConfigSpec.BooleanValue STALL_PREVIEW;
@@ -38,6 +39,11 @@ public final class ClientConfig {
             .comment("Show the hotbar below the inventory. Nothing is ever taken from it by itself, only what you click there (and money).",
                 "Off: a smaller window, and nothing but money can be used from the hotbar.")
             .define("showHotbar", true);
+        builder.pop();
+        builder.comment("Traders in the world").push("traders");
+        SALE_SIGN_DISTANCE = builder
+            .comment("How close you have to be to see the golden sign above a trader who has something on sale for you, in blocks. As soon as you see the name of the trader, it is gone. 0: never.")
+            .defineInRange("saleSignDistance", 24, 0, 64);
         builder.pop();
         builder.comment("Trading with other players").push("players");
         TRADE_REQUESTS = builder

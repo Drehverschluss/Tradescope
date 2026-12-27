@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.limit.Funds;
 import com.drehverschluss.tradescope.limit.Limit;
 import com.drehverschluss.tradescope.limit.MerchantFunds;
 import com.drehverschluss.tradescope.limit.Refill;
+import com.drehverschluss.tradescope.sale.SaleInfo;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -27,13 +28,14 @@ import net.minecraft.world.item.trading.MerchantOffers;
  * @param lines own lines below the item tooltip in the trade window
  * @param wanted the offer is for everything with certain properties
  * @param limit  how much this player can still trade, empty if nothing is limited
+ * @param sale    the goods cost less today
  * @param stopped the discount would be even larger without the limit of so many percent, 0 if it is as large as it should be
  */
-public record OfferInfo(Optional<Component> lock, List<Component> lines, Optional<WantedInfo> wanted, Optional<Limit> limit, int stopped) {
+public record OfferInfo(Optional<Component> lock, List<Component> lines, Optional<WantedInfo> wanted, Optional<Limit> limit, int stopped, Optional<SaleInfo> sale) {
     public static final OfferInfo NONE = new OfferInfo(Optional.empty(), List.of());
     public static final StreamCodec<RegistryFriendlyByteBuf, OfferInfo> STREAM_CODEC = StreamCodec.composite(
         ByteBufCodecs.optional(ComponentSerialization.STREAM_CODEC), OfferInfo::lock, ComponentSerialization.STREAM_CODEC.apply(ByteBufCodecs.list()), OfferInfo::lines,
-        ByteBufCodecs.optional(WantedInfo.STREAM_CODEC), OfferInfo::wanted, ByteBufCodecs.optional(Limit.STREAM_CODEC), OfferInfo::limit, ByteBufCodecs.VAR_INT, OfferInfo::stopped, OfferInfo::new);
+        ByteBufCodecs.optional(WantedInfo.STREAM_CODEC), OfferInfo::wanted, ByteBufCodecs.optional(Limit.STREAM_CODEC), OfferInfo::limit, ByteBufCodecs.VAR_INT, OfferInfo::stopped, ByteBufCodecs.optional(SaleInfo.STREAM_CODEC), OfferInfo::sale, OfferInfo::new);
 
     public OfferInfo(Optional<Component> lock, List<Component> lines) {
         this(lock, lines, Optional.empty());
@@ -41,7 +43,7 @@ public record OfferInfo(Optional<Component> lock, List<Component> lines, Optiona
 
     /** Without limits. */
     public OfferInfo(Optional<Component> lock, List<Component> lines, Optional<WantedInfo> wanted) {
-        this(lock, lines, wanted, Optional.empty(), 0);
+        this(lock, lines, wanted, Optional.empty(), 0, Optional.empty());
     }
 
     public boolean isLocked() {

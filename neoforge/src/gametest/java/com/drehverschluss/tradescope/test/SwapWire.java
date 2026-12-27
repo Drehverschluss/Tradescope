@@ -108,6 +108,7 @@ final class SwapWire {
 
     /** Dev1 sneaks and right-clicks, Dev2 clicks on the word in the chat. */
     private static void window(String name) {
+        if (!first) s.act("empty chat", () -> MC.gui.getChat().clearMessages(false)); // before the other one knows that it can start
         both(name + "_ready", () -> MC.screen == null && Wire.has(name));
         s.pause(30);
         if (first) {
@@ -117,7 +118,6 @@ final class SwapWire {
             s.act("right click on the other player", () -> { s.check("looks at the other player: " + MC.hitResult, MC.hitResult instanceof net.minecraft.world.phys.EntityHitResult); Mods.call(MC, "startUseItem"); });
             s.act("stand up", () -> MC.options.keyShift.setDown(false));
         } else {
-            s.act("empty chat", () -> MC.gui.getChat().clearMessages(false));
             s.step("the request", 40_000, () -> {}, () -> SwapClientTests.chatLines().stream().anyMatch(line -> line.contains("[Accept] [Decline]")));
             s.step("open the chat", () -> MC.setScreen(new ChatScreen("")), () -> MC.screen instanceof ChatScreen);
             s.pause(5);

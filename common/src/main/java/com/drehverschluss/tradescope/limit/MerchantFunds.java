@@ -106,18 +106,20 @@ public final class MerchantFunds {
      * A trade in the window of the game. The money for it is in the hands of the player already.
      *
      * @param notify tells the merchant and all other mods about it
+     * @return false if the merchant had nothing to give for it
      */
-    public static void inGame(ServerPlayer player, Merchant merchant, MerchantOffer offer, Runnable notify) {
+    public static boolean inGame(ServerPlayer player, Merchant merchant, MerchantOffer offer, Runnable notify) {
         Funds funds = of(player, merchant);
         Fraction payout = payout(offer);
         if (funds == null || payout.signum() == 0) {
             withExtra(player, merchant, offer, notify);
-            return;
+            return true;
         }
         boolean paid = funds.money().signum() > 0;
         pay(player, merchant, funds.money().compareTo(payout) < 0 ? funds.money() : payout);
         if (paid) withExtra(player, merchant, offer, notify);
         else offer.increaseUses(); // only if another mod has put the result there: nobody learns anything from a trade the merchant has not paid for
+        return paid;
     }
 
     // ---------------------------------------------------------------- money other mods add

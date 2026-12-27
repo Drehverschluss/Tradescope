@@ -25,7 +25,7 @@ final class ShaderBlocks {
     static final int PLAIN = 1, SHINING = -1;
     @Nullable
     private static Class<?> builder;
-    private static MethodHandle begin, settings, ids, helpers, appearance, shadows;
+    private static MethodHandle begin, settings, ids, helpers, appearance, shadows, used;
     /** Asked for a lamp here, every stall says it has one: so it is known whether Iris asks at all. Not all versions do. */
     static final BlockPos NOWHERE = new BlockPos(0, -100_000, 0);
     @Nullable
@@ -46,6 +46,7 @@ final class ShaderBlocks {
                 .asType(MethodType.methodType(void.class, Object.class, int.class, byte.class, byte.class, int.class, int.class, int.class));
             builder = found;
             Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
+            used = lookup.unreflect(api.getMethod("isShaderPackInUse")).bindTo(api.getMethod("getInstance").invoke(null)).asType(MethodType.methodType(boolean.class));
             shadows = lookup.unreflect(api.getMethod("isRenderingShadowPass")).bindTo(api.getMethod("getInstance").invoke(null)).asType(MethodType.methodType(boolean.class));
         } catch (ReflectiveOperationException | RuntimeException e) {
             failed(e);
@@ -96,6 +97,17 @@ final class ShaderBlocks {
 
     static boolean areUsed() {
         return builder != null;
+    }
+
+    /** Has somebody chosen a shader pack? Not only the mod for it. */
+    static boolean isShaderOn() {
+        if (used == null) return false;
+        try {
+            return (boolean) used.invokeExact();
+        } catch (Throwable e) {
+            used = null;
+            return false;
+        }
     }
 
     /** Is this picture taken from where the light is, or can nobody tell? */

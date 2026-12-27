@@ -2,6 +2,8 @@ package com.drehverschluss.tradescope.trader;
 
 import com.drehverschluss.tradescope.limit.Limit;
 import com.drehverschluss.tradescope.limit.PriceRules;
+import com.drehverschluss.tradescope.sale.SaleInfo;
+import com.drehverschluss.tradescope.sale.Sales;
 import com.drehverschluss.tradescope.trade.OfferInfo;
 import com.drehverschluss.tradescope.trade.WantedInfo;
 import com.drehverschluss.tradescope.wanted.Wanted;
@@ -82,8 +84,9 @@ public final class OfferLocks {
             OfferMark mark = OfferMark.of(offers.get(i));
             Optional<Limit> limit = Optional.ofNullable(limits.get(i));
             int stopped = rules == null ? 0 : rules.stoppedAt(offers.get(i));
+            Optional<SaleInfo> sale = Optional.ofNullable(Sales.info(offers.get(i)));
             if (mark == null) {
-                if (limit.isPresent() || stopped > 0) infos.put(i, new OfferInfo(Optional.empty(), List.of(), Optional.empty(), limit, stopped));
+                if (limit.isPresent() || stopped > 0 || sale.isPresent()) infos.put(i, new OfferInfo(Optional.empty(), List.of(), Optional.empty(), limit, stopped, sale));
                 continue;
             }
             TraderEntry entry = TraderFiles.entry(merchant, mark);
@@ -91,7 +94,7 @@ public final class OfferLocks {
             WantedOffers.Data data = WantedOffers.data(offers.get(i));
             Wanted wanted = data == null ? null : WantedOffers.wanted(data);
             if (data != null && wanted == null && lock == null) lock = TraderFiles.message("lock.unreadable", "Cannot be used at the moment, a mod or a setting is missing.");
-            OfferInfo info = new OfferInfo(Optional.ofNullable(lock), entry == null ? List.of() : lines(entry), wanted == null ? Optional.empty() : Optional.of(new WantedInfo(limit.isPresent() ? limit.get().left() : Math.max(0, data.limit() - offers.get(i).getUses()), wanted.group(), wanted.conditions(), wanted.icon(entry == null ? ItemStack.EMPTY : entry.icon().item(), entry == null ? null : entry.icon().style()))), limit, wanted == null ? stopped : 0);
+            OfferInfo info = new OfferInfo(Optional.ofNullable(lock), entry == null ? List.of() : lines(entry), wanted == null ? Optional.empty() : Optional.of(new WantedInfo(limit.isPresent() ? limit.get().left() : Math.max(0, data.limit() - offers.get(i).getUses()), wanted.group(), wanted.conditions(), wanted.icon(entry == null ? ItemStack.EMPTY : entry.icon().item(), entry == null ? null : entry.icon().style()))), limit, wanted == null ? stopped : 0, sale);
             if (!info.equals(OfferInfo.NONE)) infos.put(i, info);
         }
         return infos;
@@ -129,6 +132,7 @@ public final class OfferLocks {
 
     /** The vanilla menu forgets what it has calculated, and the window gets the offers as they are now. */
     public static void refresh(ServerPlayer player, MerchantMenu menu) {
+        Sales.apply(player, menu.trader);
         menu.slotsChanged(player.getInventory());
         menu.broadcastChanges();
         send(player, menu);

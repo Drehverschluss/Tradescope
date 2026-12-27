@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.mixin;
 
 import com.drehverschluss.tradescope.limit.PriceRules;
+import com.drehverschluss.tradescope.sale.OfferSale;
 import com.drehverschluss.tradescope.trader.OfferMark;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
@@ -17,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** An offer remembers the entry of the trader file it came from. */
 @Mixin(MerchantOffer.class)
-abstract class MerchantOfferMixin implements OfferMark.Holder {
+abstract class MerchantOfferMixin implements OfferMark.Holder, OfferSale.Holder {
     @Unique
     @Nullable
     private OfferMark tradescope$mark;
@@ -33,6 +34,22 @@ abstract class MerchantOfferMixin implements OfferMark.Holder {
         tradescope$mark = mark;
     }
 
+    /** Never copied and never saved: it belongs to this very offer for as long as somebody trades. */
+    @Unique
+    @Nullable
+    private OfferSale tradescope$sale;
+
+    @Override
+    @Nullable
+    public OfferSale tradescope$sale() {
+        return tradescope$sale;
+    }
+
+    @Override
+    public void tradescope$sale(@Nullable OfferSale sale) {
+        tradescope$sale = sale;
+    }
+
     @Inject(method = "<init>(Lnet/minecraft/world/item/trading/MerchantOffer;)V", at = @At("RETURN"))
     private void tradescope$copyMark(MerchantOffer other, CallbackInfo info) {
         tradescope$mark = OfferMark.of(other);
@@ -41,8 +58,8 @@ abstract class MerchantOfferMixin implements OfferMark.Holder {
     /** Everything that is about the first price asks this method, for both windows. */
     @WrapMethod(method = "getModifiedCostCount")
     private int tradescope$priceRules(ItemCost cost, Operation<Integer> normal) {
-        PriceRules rules = PriceRules.current();
-        return rules == null ? normal.call(cost) : rules.count((MerchantOffer) (Object) this, cost, normal.call(cost));
+        int price = normal.call(cost);
+        return PriceRules.current() == null && tradescope$sale == null ? price : PriceRules.count((MerchantOffer) (Object) this, cost, price);
     }
 
     @ModifyExpressionValue(method = "<clinit>", at = @At(value = "INVOKE",

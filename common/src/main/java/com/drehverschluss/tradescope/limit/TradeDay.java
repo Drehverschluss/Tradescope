@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.limit;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.sale.Sales;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -101,6 +102,7 @@ public final class TradeDay extends SavedData {
         still = 0;
         current = number;
         setDirty();
+        Sales.changed();
         Limits.refresh(server);
     }
 

@@ -6,6 +6,8 @@ import com.drehverschluss.tradescope.limit.Limit;
 import com.drehverschluss.tradescope.limit.Limits;
 import com.drehverschluss.tradescope.limit.MerchantFunds;
 import com.drehverschluss.tradescope.limit.Refill;
+import com.drehverschluss.tradescope.sale.SaleState;
+import com.drehverschluss.tradescope.sale.Sales;
 import com.drehverschluss.tradescope.server.MerchantSession;
 import com.drehverschluss.tradescope.server.Reroll;
 import com.drehverschluss.tradescope.server.TraderEditing;
@@ -50,10 +52,11 @@ import net.minecraft.world.item.trading.MerchantOffers;
  * @param refill     when the player can trade more of what is limited, empty if nothing is
  * @param funds       the money the merchant has for the player, empty if there is no end to it
  * @param trader     the kind of merchant, for villagers their profession; empty if it has none
+ * @param sales      everything about sales that does not belong to a single offer, empty if there never are any
  * @param update     not the answer to a request, that one may still come
  */
 public record TraderState(int containerId, int revision, TradeReason reason, MerchantOffers offers, int experience, int level, TradeReason reroll,
-                          Set<PriceReason> prices, Map<Integer, OfferInfo> infos, boolean editor, StallAccess stall, Optional<Refill> refill, Optional<Funds> funds, String trader, boolean update)
+                          Set<PriceReason> prices, Map<Integer, OfferInfo> infos, boolean editor, StallAccess stall, Optional<Refill> refill, Optional<Funds> funds, String trader, Optional<SaleState> sales, boolean update)
     implements CustomPacketPayload {
     public static final Type<TraderState> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "trader_state"));
     public static final StreamCodec<RegistryFriendlyByteBuf, TraderState> STREAM_CODEC = StreamCodec.ofMember(TraderState::write, TraderState::read);
@@ -61,18 +64,19 @@ public record TraderState(int containerId, int revision, TradeReason reason, Mer
     private static final StreamCodec<RegistryFriendlyByteBuf, Map<Integer, OfferInfo>> INFOS = ByteBufCodecs.map(HashMap::new, ByteBufCodecs.VAR_INT, OfferInfo.STREAM_CODEC);
 
     private static final StreamCodec<ByteBuf, Optional<Refill>> REFILL = ByteBufCodecs.optional(Refill.STREAM_CODEC);
+    private static final StreamCodec<ByteBuf, Optional<SaleState>> SALES = ByteBufCodecs.optional(SaleState.STREAM_CODEC);
     private static final StreamCodec<ByteBuf, Optional<Funds>> FUNDS = ByteBufCodecs.optional(Funds.STREAM_CODEC);
 
     /** Without limits, for the stalls of players. */
     public TraderState(int containerId, int revision, TradeReason reason, MerchantOffers offers, int experience, int level, TradeReason reroll, Set<PriceReason> prices, Map<Integer, OfferInfo> infos,
                        boolean editor, StallAccess stall, boolean update) {
-        this(containerId, revision, reason, offers, experience, level, reroll, prices, infos, editor, stall, Optional.empty(), Optional.empty(), "", update);
+        this(containerId, revision, reason, offers, experience, level, reroll, prices, infos, editor, stall, Optional.empty(), Optional.empty(), "", Optional.empty(), update);
     }
 
     private static TraderState read(RegistryFriendlyByteBuf buffer) {
         return new TraderState(buffer.readVarInt(), buffer.readVarInt(), TradeReason.STREAM_CODEC.decode(buffer), MerchantOffers.STREAM_CODEC.decode(buffer),
             buffer.readVarInt(), buffer.readVarInt(), TradeReason.STREAM_CODEC.decode(buffer),
-            buffer.readEnumSet(PriceReason.class), INFOS.decode(buffer), buffer.readBoolean(), StallAccess.STREAM_CODEC.decode(buffer), REFILL.decode(buffer), FUNDS.decode(buffer), buffer.readUtf(), buffer.readBoolean());
+            buffer.readEnumSet(PriceReason.class), INFOS.decode(buffer), buffer.readBoolean(), StallAccess.STREAM_CODEC.decode(buffer), REFILL.decode(buffer), FUNDS.decode(buffer), buffer.readUtf(), SALES.decode(buffer), buffer.readBoolean());
     }
 
     private void write(RegistryFriendlyByteBuf buffer) {
@@ -88,6 +92,7 @@ public record TraderState(int containerId, int revision, TradeReason reason, Mer
         REFILL.encode(buffer, refill);
         FUNDS.encode(buffer, funds);
         buffer.writeUtf(trader);
+        SALES.encode(buffer, sales);
         buffer.writeBoolean(update);
     }
 
@@ -96,6 +101,7 @@ public record TraderState(int containerId, int revision, TradeReason reason, Mer
             return new TraderState(containerId, 0, reason, new MerchantOffers(), 0, 0, TradeReason.MENU_CLOSED, Set.of(), Map.of(), false, StallAccess.NONE, update);
         }
         // Copies: in singleplayer the client gets this very object.
+        Sales.apply(player, menu.trader);
         MerchantOffers offers = new MerchantOffers();
         Map<Integer, Limit> limits = Limits.of(player, menu.trader, menu.trader.getOffers());
         for (MerchantOffer offer : Limits.shown(menu.trader.getOffers(), limits)) {
@@ -107,10 +113,12 @@ public record TraderState(int containerId, int revision, TradeReason reason, Mer
         MerchantSession session = MerchantSession.of(player, menu);
         Funds funds = MerchantFunds.of(player, menu.trader);
         session.fundsShown(funds);
+        SaleState sales = Sales.state(player, menu.trader);
+        session.salesShown(sales);
         return new TraderState(containerId, session.revision(), reason, offers, menu.trader.getVillagerXp(), level, Reroll.check(menu.trader), session.priceReasons(),
             OfferLocks.infos(player, menu.trader, menu.trader.getOffers(), limits), TraderEditing.refusal(player, menu.trader) == null,
             menu instanceof StallWorkerMenu stall ? StallAccess.of(player, stall.stall()) : StallAccess.NONE,
-            Optional.ofNullable(Limits.refill(player.server, menu.trader)), Optional.ofNullable(funds), Traders.idOf(menu.trader) == null ? "" : Traders.idOf(menu.trader).toString(), update);
+            Optional.ofNullable(Limits.refill(player.server, menu.trader)), Optional.ofNullable(funds), Traders.idOf(menu.trader) == null ? "" : Traders.idOf(menu.trader).toString(), Optional.ofNullable(sales), update);
     }
 
     @Override

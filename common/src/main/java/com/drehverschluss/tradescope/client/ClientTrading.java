@@ -45,10 +45,10 @@ public final class ClientTrading {
         return state(of).map(TraderState::revision).orElse(0);
     }
 
-    /** Asks the server to settle the table. @param agreed see {@link TradeRequest#agreed}. False if the server does not have Tradescope. */
-    public static boolean trade(MerchantMenu with, List<TradeLine> lines, List<SlotUse> found, long agreed) {
+    /** Asks the server to settle the table. @param agreed see {@link TradeRequest#agreed}, @param worth see {@link TradeRequest#worth}. False if the server does not have Tradescope. */
+    public static boolean trade(MerchantMenu with, List<TradeLine> lines, List<SlotUse> found, long agreed, long worth) {
         if (with instanceof StallMenu) return send(with, ClientStall.trade(with, revision(with), lines));
-        return send(with, new TradeRequest(with.containerId, revision(with), List.copyOf(lines), List.copyOf(found), agreed));
+        return send(with, new TradeRequest(with.containerId, revision(with), List.copyOf(lines), List.copyOf(found), agreed, worth));
     }
 
     /** Asks the server for new offers. False if the server does not have Tradescope. */

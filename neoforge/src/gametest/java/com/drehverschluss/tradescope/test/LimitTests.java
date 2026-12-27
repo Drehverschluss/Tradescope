@@ -137,6 +137,7 @@ final class LimitTests {
     static void off(Scene scene) {
         for (var one : List.of(ServerConfig.DAILY_LIMIT, ServerConfig.STEADY_PRICES, ServerConfig.DISCOUNT_LIMIT)) one.set(Extra.AUTOMATIC);
         ServerConfig.PRESET.set(Preset.VANILLA);
+        SaleTests.off();
         ServerConfig.FUNDS.set(Extra.AUTOMATIC);
         ServerConfig.FUNDS_BY_LEVEL.set(List.of(16, 24, 32, 48, 64));
         ServerConfig.FUNDS_WITHOUT_LEVEL.set(32);

@@ -247,7 +247,7 @@ final class FileTests {
             good(scene, "example", json);
             files++;
         }
-        same(files, 4, "examples");
+        same(files, 5, "examples");
     }
 
     private static List<String> entryIds(Scene scene) {
@@ -369,7 +369,7 @@ final class FileTests {
     }
 
     private static void unknownSettings(Scene scene) {
-        String text = farmer("'later': { 'a': [1, 2] }, 'sells': [ { 'item': 'minecraft:bread', 'price': 1, 'sale': true }, { 'item': 'notthere:thing', 'price': 2 } ]").replace("'levels'", "'note': 'keep me', 'levels'");
+        String text = farmer("'later': { 'a': [1, 2] }, 'sells': [ { 'item': 'minecraft:bread', 'price': 1, 'later_too': true }, { 'item': 'notthere:thing', 'price': 2 } ]").replace("'levels'", "'note': 'keep me', 'levels'");
         Report report = Files.use(scene, "farmer", text);
         same(report.problems().size(), 3, "reported: " + report.problems());
         var raw = TraderFiles.file(ResourceLocation.parse("minecraft:farmer")).raw();

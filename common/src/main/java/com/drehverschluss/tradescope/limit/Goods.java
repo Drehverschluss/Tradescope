@@ -28,7 +28,7 @@ public record Goods(boolean sold, String key, int bundle) {
     private static final char SEPARATOR = '|', MATCHING = '?';
 
     /** @param offer as the merchant has it */
-    static Goods of(MerchantOffer offer, HolderLookup.Provider registries) {
+    public static Goods of(MerchantOffer offer, HolderLookup.Provider registries) {
         WantedOffers.Data wanted = WantedOffers.data(offer);
         if (wanted != null) return new Goods(true, "" + SOLD + SEPARATOR + MATCHING + sum(wanted.wants()), offer.getItemCostA().count());
         OfferTerms terms = OfferTerms.of(Currency.current(), offer);

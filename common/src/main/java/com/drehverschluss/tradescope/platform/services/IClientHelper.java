@@ -46,6 +46,12 @@ public interface IClientHelper {
     /** Blocks from which the owner or the merchant behind the counter is drawn, never less than 8: trading only works by clicking them. */
     int stallFigureDistance();
 
+    /** Blocks from which the sign of a merchant with a sale is there, 0 never. */
+    int saleSignDistance();
+
+    /** Saves it as well. */
+    void setSaleSignDistance(int blocks);
+
     /** Do the villagers behind the counters turn their heads to whoever comes near? */
     boolean stallVillagersLook();
 

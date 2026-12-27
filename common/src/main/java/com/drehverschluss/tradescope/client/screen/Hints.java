@@ -10,6 +10,8 @@ import com.drehverschluss.tradescope.limit.Limit;
 import com.drehverschluss.tradescope.limit.Refill;
 import com.drehverschluss.tradescope.network.FoundValues;
 import com.drehverschluss.tradescope.network.WantedItems;
+import com.drehverschluss.tradescope.sale.SaleInfo;
+import com.drehverschluss.tradescope.sale.SaleState;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trade.OfferTerms;
 import com.drehverschluss.tradescope.trade.PriceComparison;
@@ -221,14 +223,61 @@ final class Hints {
         MerchantOffer offer = table.offers().get(attempt.offer());
         OfferTerms terms = table.terms(attempt.offer());
         PriceComparison price = PriceComparison.of(offer);
-        List<Component> lines = new ArrayList<>();
+        List<Component> lines = new ArrayList<>(sale(table, attempt.offer(), price));
         if (terms.kind() == OfferTerms.Kind.SELL && terms.itemsA() > 0 && price.now() != price.base()) lines.add(text("hint.pieces", price.now(), price.base()));
-        lines.addAll(reasons(reasons, offer.getSpecialPriceDiff()));
+        lines.addAll(reasons(reasons, withoutSale(table, attempt.offer())));
         if (table.info(attempt.offer()).stopped() > 0) lines.add(stopped(table.info(attempt.offer()).stopped()));
         if (price.usual() > price.base()) lines.add(bad(text("price.demand")));
         lines.add(attempt.reason().ok() ? muted(text("hint.click")) : bad(refused(table, attempt)));
         if (!table.info(attempt.offer()).isLocked()) lines.addAll(limit(table, attempt.offer()));
         return lines;
+    }
+
+    // ---------------------------------------------------------------- sales
+
+    /** How far everything but a sale moves the first price. */
+    private static int withoutSale(TradeTable table, int offer) {
+        MerchantOffer one = table.offers().get(offer);
+        return table.info(offer).sale().map(sale -> sale.without() - one.getItemCostA().count()).orElse(one.getSpecialPriceDiff());
+    }
+
+    private static List<Component> sale(TradeTable table, int offer, PriceComparison price) {
+        SaleInfo sale = table.info(offer).sale().orElse(null);
+        if (sale == null) return List.of();
+        MerchantOffer one = table.offers().get(offer);
+        int more = one.getCostB().is(one.getCostA().getItem()) ? one.getCostB().getCount() : 0; // 70 emeralds are 64 and 6
+        List<Component> lines = new ArrayList<>(List.of(text(sale.regular() ? "sale.own" : "sale", sale.percent()).withStyle(ChatFormatting.GOLD)));
+        boolean visitor = table.sales() != null && table.sales().until().kind() == Refill.Kind.NEVER;
+        lines.add(text(visitor ? "sale.prices.now" : "sale.prices", price.base() + more, price.now() + more));
+        if (table.sales() != null) lines.add(until(table.sales().until()));
+        return lines;
+    }
+
+    private static Component until(Refill refill) {
+        return muted(text("sale.until." + refill.kind().name().toLowerCase(Locale.ROOT), refill.minutes()));
+    }
+
+    /** At the dots behind the experience. */
+    static List<Component> regular(SaleState.Regular regular) {
+        List<Component> lines = new ArrayList<>(List.of(text("sale.regular", regular.days(), regular.needed()).withStyle(ChatFormatting.GOLD)));
+        int open = regular.needed() - regular.days();
+        lines.add(muted(switch (regular.phase()) {
+            case COUNTING -> open == 1 ? text("sale.regular.open.one") : text("sale.regular.open", open);
+            case TOMORROW -> text("sale.regular.tomorrow");
+            case SALE -> text("sale.regular.now");
+            case ELSEWHERE -> text("sale.regular.elsewhere");
+        }));
+        if (regular.phase() == SaleState.Phase.COUNTING && regular.today()) lines.add(muted(text("sale.regular.today")));
+        return lines;
+    }
+
+    /** At the row of all found items, on a day on which the merchant looks for something. */
+    static List<Component> wantedToday(@Nullable FoundValues.Wanted wanted) {
+        if (wanted == null) return List.of();
+        String key = wanted.kind().toLanguageKey("tag.item").replace('/', '.'), plain = wanted.kind().getPath().substring(wanted.kind().getPath().lastIndexOf('/') + 1).replace('_', ' ');
+        Component kind = TagNames.of(Component.translatableWithFallback(key, plain));
+        boolean visitor = wanted.until().kind() == Refill.Kind.NEVER;
+        return List.of(text(visitor ? "found.wanted.now" : "found.wanted", kind).withStyle(ChatFormatting.GOLD), text("found.wanted.more", wanted.percent()), until(wanted.until()));
     }
 
     private static Component stopped(int percent) {
@@ -331,14 +380,14 @@ final class Hints {
         int percent = buying ? table.usual().boughtPercent(plan) : table.usual().soldPercent(plan);
         if (percent == 0) return null;
         List<Component> lines = new ArrayList<>();
-        Component change = Component.literal(Badge.text(percent)).withStyle(percent < 0 == buying ? ChatFormatting.GREEN : ChatFormatting.RED);
+        Component change = Component.literal(Badge.text(percent)).withStyle(percent < 0 != buying ? ChatFormatting.RED : buying && table.hasSale() ? ChatFormatting.GOLD : ChatFormatting.GREEN);
         lines.add(text("hint.change", change, decimal(buying ? plan.bought() : plan.sold()), text("money.many", decimal(buying ? table.usual().bought() : table.usual().sold()))));
         boolean cheaper = false, dearer = false;
         int stopped = 0;
         for (TradeLine line : table.lines()) {
             OfferTerms terms = table.terms(line.offer());
-            int difference = terms.offer().getSpecialPriceDiff();
-            if (difference == 0 || terms.balance().signum() == 0 || terms.balance().signum() < 0 != buying) continue;
+            int difference = withoutSale(table, line.offer());
+            if (terms.offer().getSpecialPriceDiff() == 0 || terms.balance().signum() == 0 || terms.balance().signum() < 0 != buying) continue;
             stopped = Math.max(stopped, table.info(line.offer()).stopped());
             cheaper |= difference < 0;
             dearer |= difference > 0;
@@ -347,6 +396,7 @@ final class Hints {
                 lines.add(muted(text("hint.pieces_of", terms.offer().getCostA().getHoverName(), price.now(), price.usual())));
             }
         }
+        if (buying && table.hasSale()) lines.add(text("sale.included").withStyle(ChatFormatting.GOLD));
         if (cheaper) lines.addAll(reasons(reasons, -1));
         if (stopped > 0) lines.add(stopped(stopped));
         if (dearer) lines.addAll(reasons(reasons, 1));

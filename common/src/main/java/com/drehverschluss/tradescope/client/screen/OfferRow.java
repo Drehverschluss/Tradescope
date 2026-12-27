@@ -5,6 +5,7 @@ import com.drehverschluss.tradescope.client.TradeTable;
 import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
+import com.drehverschluss.tradescope.network.FoundValues;
 import com.drehverschluss.tradescope.trade.ExactOffer;
 import com.drehverschluss.tradescope.trade.OfferTerms;
 import com.drehverschluss.tradescope.trade.PriceComparison;
@@ -28,12 +29,13 @@ import net.minecraft.world.item.trading.MerchantOffer;
  * @param prices  what stands in the upper line
  * @param stock   what stands in the lower line
  * @param percent discount or surcharge, 0 for no sign; only if the price is also below or above the normal one
+ * @param sale    the goods are on sale, the sign is golden then
  * @param low     the sign stands in the lower line because the prices need the whole upper one
  * @param locked  the player cannot trade it yet, the lower line says so instead of the stock
  * @param over    the player has had enough of it for now, the lower line says when there is more
  * @param wanted  the offer is for everything with certain properties: the lower line has the first one of them
  */
-record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting countColor, List<Price> prices, String stock, int percent, boolean good, boolean low, boolean locked, boolean over, @Nullable WantedInfo wanted) {
+record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting countColor, List<Price> prices, String stock, int percent, boolean good, boolean sale, boolean low, boolean locked, boolean over, @Nullable WantedInfo wanted) {
     static final int WIDTH = 86, HEIGHT = 18;
     /** Text starts here, right of the slot. */
     private static final int TEXT_X = 21, BADGE_END = WIDTH - 1, GAP = 4;
@@ -91,7 +93,7 @@ record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting co
         String asked = wanted == null || locked || terms.stock() <= 0 ? "" : brief(wanted.conditions(), room);
         if (!asked.isEmpty()) stock = asked;
         if (!TinyFont.canWrite(stock) || TinyFont.width(stock) > (low ? besideBadge : room)) stock = left;
-        return new OfferRow(offer, item, countColor, prices, stock, percent, good, low, locked, over, wanted);
+        return new OfferRow(offer, item, countColor, prices, stock, percent, good, good && table.info(index).sale().isPresent(), low, locked, over, wanted);
     }
 
     /** "POWER LEVEL 4-7" or as much of it as there is room for. Empty if nothing is asked for or nothing of it can be written that small. */
@@ -122,14 +124,16 @@ record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting co
     }
 
     /** The row of all found items: a picture instead of an offer, and no price, because every piece has its own. */
-    static void drawFound(MerchantWindow window, GuiGraphics graphics, Style style, ItemStack picture, int x, int y, boolean marked, boolean hovered) {
+    static void drawFound(MerchantWindow window, GuiGraphics graphics, Style style, ItemStack picture, @Nullable FoundValues.Wanted wanted, int x, int y, boolean marked, boolean hovered) {
         if (marked) graphics.fill(x, y, x + WIDTH, y + HEIGHT, style.color(StyleColor.ROW_POINTED));
         TradeScreen.slots(graphics, style, StyleSprite.SLOT_LIST, x, y, 1, 1);
         window.item(graphics, picture, 1, null, x + 1, y + 1);
         if (hovered) TradeScreen.highlight(graphics, x + 1, y + 1);
         window.label(graphics, style, Hints.text("screen.found"), x + TEXT_X, y + 2, WIDTH - TEXT_X);
-        String each = Hints.text("screen.found.each").getString();
-        if (TinyFont.canWrite(each) && TinyFont.width(each) <= WIDTH - TEXT_X) TinyFont.draw(graphics, each, x + TEXT_X, y + 12, style.color(StyleColor.STOCK));
+        String each = Hints.text(wanted == null ? "screen.found.each" : "screen.found.wanted").getString();
+        int badge = wanted == null ? WIDTH : BADGE_END - Badge.width(wanted.percent());
+        if (TinyFont.canWrite(each) && TinyFont.width(each) <= badge - TEXT_X) TinyFont.draw(graphics, each, x + TEXT_X, y + 12, style.color(wanted == null ? StyleColor.STOCK : StyleColor.CONDITION));
+        if (wanted != null) Badge.drawSale(graphics, style, x + badge, y + 10, wanted.percent());
     }
 
     /** End of the prices and start of the sign, relative to the row; for checking that they do not touch. */
@@ -176,6 +180,7 @@ record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting co
             if (room > 12) window.label(graphics, style, TagNames.of(wanted.group()), left, top, room);
         }
         TinyFont.draw(graphics, stock, x + TEXT_X, y + 12, style.color(over ? StyleColor.STOCK : locked || offer.isOutOfStock() ? StyleColor.PRICE_WORSE : wanted != null ? StyleColor.CONDITION : StyleColor.STOCK));
-        if (percent != 0) Badge.draw(graphics, style, x + badgeStart(), y + (low ? 10 : 5), percent, good);
+        if (percent != 0 && sale) Badge.drawSale(graphics, style, x + badgeStart(), y + (low ? 10 : 5), percent);
+        else if (percent != 0) Badge.draw(graphics, style, x + badgeStart(), y + (low ? 10 : 5), percent, good);
     }
 }

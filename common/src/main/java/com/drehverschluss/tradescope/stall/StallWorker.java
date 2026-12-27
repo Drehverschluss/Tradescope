@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.annotation.Nullable;
 import net.minecraft.core.UUIDUtil;
@@ -265,6 +266,14 @@ public final class StallWorker {
             if (stall.isRemoved() || !(stall.getLevel() instanceof ServerLevel) || stall.worker() == null || !stall.worker().works()) continue;
             what.accept(stall.worker().villager());
             stall.setChanged();
+        }
+    }
+
+    /** The same around a place, only to look at them: nothing about them changes. */
+    public static void forEachNear(ServerLevel level, Vec3 middle, double distance, BiConsumer<StallEntity, Villager> what) {
+        for (StallEntity stall : List.copyOf(HERE.keySet())) {
+            if (stall.isRemoved() || stall.getLevel() != level || stall.worker() == null || !Vec3.atCenterOf(stall.getBlockPos()).closerThan(middle, distance) || !stall.worker().works()) continue;
+            what.accept(stall, stall.worker().villager());
         }
     }
 

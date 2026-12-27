@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.trader;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.trader.OriginalOffers.Original;
 import com.drehverschluss.tradescope.wanted.Wanted;
 import java.util.ArrayList;
@@ -13,6 +14,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.npc.VillagerType;
 import net.minecraft.world.item.ItemStack;
@@ -40,7 +42,11 @@ public final class AllOffers {
          * things like the hat of Reliquified Artifacts still take off up to three quarters.
          */
         public int leastPrice() {
-            return Traders.isProfession(trader) ? 1 : Math.max(1, offer.getBaseCostA().getCount() / 4);
+            int usual = offer.getBaseCostA().getCount();
+            if (Traders.isProfession(trader)) return 1;
+            // A sale comes on top of the hat, and only the limit for all discounts together stops both.
+            if (Services.CONFIG.hasSales() || Services.CONFIG.hasRegularSales()) return Services.CONFIG.limitsDiscounts() ? Math.max(1, Math.min(usual / 4, Mth.positiveCeilDiv(usual * (100 - Services.CONFIG.mostDiscount()), 100))) : 1;
+            return Math.max(1, usual / 4);
         }
     }
 
@@ -68,17 +74,29 @@ public final class AllOffers {
                 boolean replaced = file != null && !file.add() && (file.pools().containsKey(pool) || !Traders.isProfession(trader));
                 originals.all().forEach(original -> sample(level, place, trader, pool, original, random).forEach(offer -> add(all, new Known(trader, pool, offer, replaced))));
             });
-            if (file == null) continue;
-            file.pools().forEach((pool, entries) -> {
-                for (TraderEntry entry : entries.all()) {
-                    List<MerchantOffer> offers = entry.goods() instanceof TraderEntry.Goods.Original original
-                        ? OriginalOffers.find(trader, level.enabledFeatures(), original.key()).map(found -> sample(level, place, trader, pool, found, random)).orElse(List.of()).stream().map(entry::asWritten).toList()
-                        : entry.possible();
-                    offers.forEach(offer -> add(all, new Known(trader, pool, offer, false)));
-                }
-            });
+            if (file != null) fromFile(level, place, trader, file, random, all);
         }
         return List.copyOf(all.values());
+    }
+
+    /** Only what trader files say, that is done quickly. */
+    public static List<Known> fromFiles(MinecraftServer server) {
+        ServerLevel level = server.overworld();
+        Map<String, Known> all = new LinkedHashMap<>();
+        for (ResourceLocation trader : TraderFiles.traders().stream().sorted().toList())
+            fromFile(level, Vec3.atBottomCenterOf(level.getSharedSpawnPos()), trader, TraderFiles.file(trader), RandomSource.create(), all);
+        return List.copyOf(all.values());
+    }
+
+    private static void fromFile(ServerLevel level, Vec3 place, ResourceLocation trader, TraderFile file, RandomSource random, Map<String, Known> all) {
+        file.pools().forEach((pool, entries) -> {
+            for (TraderEntry entry : entries.all()) {
+                List<MerchantOffer> offers = entry.goods() instanceof TraderEntry.Goods.Original original
+                    ? OriginalOffers.find(trader, level.enabledFeatures(), original.key()).map(found -> sample(level, place, trader, pool, found, random)).orElse(List.of()).stream().map(entry::asWritten).toList()
+                    : entry.possible();
+                offers.forEach(offer -> add(all, new Known(trader, pool, offer, false)));
+            }
+        });
     }
 
     /** The same offer is only kept once. */

@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.client.stall;
 
+import com.drehverschluss.tradescope.client.ClientSales;
 import com.drehverschluss.tradescope.client.ClientServices;
 import com.drehverschluss.tradescope.look.SignPlace;
 import com.drehverschluss.tradescope.stall.StallData;
@@ -17,6 +18,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
@@ -78,12 +80,16 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
         Vec3 place = stand == null ? null : stand.place();
         boolean figure = place != null && distance <= ClientServices.CLIENT.stallFigureDistance();
         boolean sign = worker == null && distance <= ClientServices.CLIENT.stallNameDistance() && ClientServices.CLIENT.stallNameDistance() > 0 && Minecraft.renderNames();
-        if (!figure && !sign) return;
+        boolean sale = worker != null && place != null && distance <= SaleSign.distance() && ClientSales.isAtStall(stall.getBlockPos());
+        if (!figure && !sign && !sale) return;
         Sight sight = sight(stall, eye, place);
         if (figure && sight.figure && worker != null) StallVillagers.draw(stall, worker, place, stand.facing(), partialTick, pose, buffers, lightAt(stall, place));
         else if (figure && sight.figure) figure(stall, data.owner().get(), stand, pose, buffers);
         if (sign && sight.sign) sign(stall, eye, pose, buffers, light);
-        if (worker != null && sight.figure && looksAt(stall, place)) name(stall, worker.title(), place, eye.subtract(Vec3.atLowerCornerOf(stall.getBlockPos())), pose, buffers, light);
+        if (worker == null || !sight.figure) return;
+        Vec3 from = eye.subtract(Vec3.atLowerCornerOf(stall.getBlockPos()));
+        if (looksAt(stall, place)) name(stall, worker.title(), place, from, pose, buffers, light);
+        else if (sale && SaleSign.isInFront(from, place, stand.facing().toYRot())) saleSign(stall, place, from, pose, buffers);
     }
 
     /** Standing as in the model file. */
@@ -146,16 +152,37 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
      * parts of it. Nothing of it shines through a wall.
      */
     private void name(StallEntity stall, Component name, Vec3 place, Vec3 eye, PoseStack pose, MultiBufferSource buffers, int light) {
-        Vec3 above = place.add(0, 2.25, 0);
-        Vec3 at = room(stall).move(Vec3.atLowerCornerOf(stall.getBlockPos()).scale(-1)).inflate(0.1).clip(eye, above).orElseGet(() -> above.lerp(eye, 0.5));
+        Vec3 above = place.add(0, 2.25, 0), at = inFront(stall, eye, above);
         float size = (float) (eye.distanceTo(at) / eye.distanceTo(above)) * LETTERS;
         pose.pushPose();
         pose.translate(at.x, at.y, at.z);
         pose.mulPose(Minecraft.getInstance().getEntityRenderDispatcher().cameraOrientation());
         pose.scale(size, -size, -size); // the background lies behind the letters
-        FormattedCharSequence line = name.getVisualOrderText();
-        int background = (int) (Minecraft.getInstance().options.getBackgroundOpacity(0.25F) * 255) << 24;
-        font.drawInBatch(line, -font.width(line) / 2F, 0, -1, false, pose.last().pose(), buffers, Font.DisplayMode.NORMAL, background, light);
+        write(name.getVisualOrderText(), 0, pose, buffers, light);
+        pose.popPose();
+    }
+
+    /**
+     * White letters in the middle. Without shaders exactly like the names of the game, also as dark at night. A shader makes them grey and lets their ground nearly vanish, so nobody can
+     * read them in front of the sky: there they have full light and a darker ground. What somebody has set for the ground of all texts always counts.
+     */
+    private void write(FormattedCharSequence line, float y, PoseStack pose, MultiBufferSource buffers, int light) {
+        boolean shader = ShaderBlocks.isShaderOn();
+        int background = (int) (Minecraft.getInstance().options.getBackgroundOpacity(shader ? 0.6F : 0.25F) * 255) << 24;
+        font.drawInBatch(line, -font.width(line) / 2F, y, -1, false, pose.last().pose(), buffers, Font.DisplayMode.NORMAL, background, shader ? LightTexture.FULL_BRIGHT : light);
+    }
+
+    /** On the way to the eye, just in front of everything that belongs to the stall. */
+    private static Vec3 inFront(StallEntity stall, Vec3 eye, Vec3 above) {
+        return room(stall).move(Vec3.atLowerCornerOf(stall.getBlockPos()).scale(-1)).inflate(0.1).clip(eye, above).orElseGet(() -> above.lerp(eye, 0.5));
+    }
+
+    /** The merchant has something on sale: at the same place as its name. */
+    private static void saleSign(StallEntity stall, Vec3 place, Vec3 eye, PoseStack pose, MultiBufferSource buffers) {
+        Vec3 above = place.add(0, 2.1, 0), at = inFront(stall, eye, above);
+        pose.pushPose();
+        pose.translate(at.x, at.y, at.z);
+        SaleSign.draw(pose, buffers, (float) (eye.distanceTo(at) / eye.distanceTo(above)));
         pose.popPose();
     }
 
@@ -213,12 +240,11 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
         if (seen == null) return;
         Vec3 place = seen.place;
         float size = (float) seen.size;
-        int background = (int) (Minecraft.getInstance().options.getBackgroundOpacity(0.25F) * 255) << 24;
         pose.pushPose();
         pose.translate(place.x, place.y + lines.size() * LINE * size, place.z);
         pose.mulPose(Minecraft.getInstance().getEntityRenderDispatcher().cameraOrientation());
         pose.scale(LETTERS * size, -LETTERS * size, -LETTERS * size); // the background lies behind the letters
-        for (int line = 0; line < lines.size(); line++) if (font.width(lines.get(line)) > 0) font.drawInBatch(lines.get(line), -font.width(lines.get(line)) / 2F, line * 10 + 1, -1, false, pose.last().pose(), buffers, Font.DisplayMode.NORMAL, background, light);
+        for (int line = 0; line < lines.size(); line++) if (font.width(lines.get(line)) > 0) write(lines.get(line), line * 10 + 1, pose, buffers, light);
         pose.popPose();
     }
 

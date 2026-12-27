@@ -27,6 +27,7 @@ import com.drehverschluss.tradescope.server.Boxes;
 import com.drehverschluss.tradescope.look.Look;
 import com.drehverschluss.tradescope.look.Looks;
 import com.drehverschluss.tradescope.stall.StallMenu;
+import com.drehverschluss.tradescope.sale.SaleState;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trade.ItemPicker.Clicked;
 import com.drehverschluss.tradescope.trade.OfferTerms;
@@ -79,12 +80,14 @@ public class TradeScreen extends MerchantWindow {
     static final int GIVE_X = 110, GET_X = 200, TABLE_Y = 32, TABLE_COLUMNS = 4, TABLE_PLACES = 8;
     private static final int SUM_X = 110, SUM_Y = 71, SUM_WIDTH = 94, BOUGHT_Y = SUM_Y + 4, SOLD_Y = SUM_Y + 16, BALANCE_Y = SUM_Y + 32;
     static final int TRADE_X = 206, CLEAR_X = 255, BUTTON_Y = 71, TRADE_WIDTH = 47, CLEAR_WIDTH = 17, BUTTON_HEIGHT = 18;
-    private static final int VALUE_COLOR = 0x80FF20;
+    private static final int VALUE_COLOR = 0x80FF20, SALE_COLOR = 0xFFC428;
     /** The small buttons in the header, from right to left. */
     static final int HEADER_X = 258, HEADER_STEP = 17, HEADER_Y = 5, HEADER_SIZE = 14;
     static final int INVENTORY_X = 110, INVENTORY_Y = 126, HOTBAR_Y = 184;
     private static final int MONEY_X = 206, MONEY_Y = 91, MONEY_WIDTH = 66, MONEY_HEIGHT = 23, FUNDS_WIDTH = 47;
-    private static final int EXPERIENCE_X = 104, EXPERIENCE_MAX_X = 152, EXPERIENCE_Y = 9, EXPERIENCE_WIDTH = 102, EXPERIENCE_HEIGHT = 5;
+    private static final int EXPERIENCE_X = 104, EXPERIENCE_MAX_X = 152, EXPERIENCE_Y = 9, EXPERIENCE_WIDTH = 102, EXPERIENCE_HEIGHT = 5, LEAST_EXPERIENCE_WIDTH = 78, EXPERIENCE_END = 4;
+    /** The days of a regular customer: pixels between the bar and the first one, their size, and how many of them have room. */
+    private static final int DAYS_GAP = 5, DAY_SIZE = 5, DAY_STEP = 8, MOST_DOTS = 5;
     static final int SEARCH_X = 47, SEARCH_Y = 20, SEARCH_WIDTH = 53, SEARCH_HEIGHT = 12, HEADING_Y = 22;
     static final int SCROLLER_X = 97, SCROLLER_Y = 35, SCROLLER_WIDTH = 6, SCROLLER_HEIGHT = 27, SCROLL_TRACK = 143;
 
@@ -242,7 +245,7 @@ public class TradeScreen extends MerchantWindow {
         if (isAsked() && askedTicks < THINKING_TICKS) return;
         askedVersion = -1;
         refusal = null;
-        ClientTrading.trade(menu, table.lines(), table.foundUses(), table.plan().isShort() ? Funds.units(table.plan().balance()) : 0);
+        ClientTrading.trade(menu, table.lines(), table.foundUses(), table.plan().isShort() ? Funds.units(table.plan().balance()) : 0, table.foundUses().isEmpty() ? -1 : table.foundWorth());
     }
 
     private boolean isAsked() {
@@ -271,6 +274,7 @@ public class TradeScreen extends MerchantWindow {
             else if (answer != null && !answer.update()) refusal = null;
         }
         table.limitedBy(state == null ? null : state.refill().orElse(null), state == null ? null : state.funds().orElse(null), state == null ? "" : state.trader());
+        table.sales(state == null ? null : state.sales().orElse(null));
         MerchantOffers before = table.offers();
         boolean boughtFound = !table.foundPicture().isEmpty();
         if (!table.update(menu.getOffers(), state == null ? Map.of() : state.infos(), ClientFound.of(menu), ClientWanted.of(menu), minecraft.player.getInventory().items, minecraft.player.registryAccess()) && refusal == null) refuse(TradeReason.OFFERS_CHANGED);
@@ -574,25 +578,76 @@ public class TradeScreen extends MerchantWindow {
             ? Component.translatable("merchant.title", title, Component.translatable("merchant.level." + level)) : title;
     }
 
-    /** Next to the name, further right if the name is long. */
-    private int experienceX() {
-        return Mth.clamp(8 + font.width(name()) + 6, EXPERIENCE_X, Math.min(EXPERIENCE_MAX_X, headerEnd() - 1 - EXPERIENCE_WIDTH));
+    /** How often the player has been here, null if nobody counts that. */
+    @Nullable
+    private SaleState.Regular regular() {
+        return table.sales() == null ? null : table.sales().regular().orElse(null);
+    }
+
+    /**
+     * What stands behind the name.
+     *
+     * @param experience where the bar begins, and @param bar how wide it is
+     * @param days       where the days of a regular customer begin, and @param width how wide they are; 0 for none
+     * @param dots       one for each day, otherwise there is only room for "3/5"
+     */
+    private record Header(int experience, int bar, int days, int width, boolean dots) {}
+
+    /** The bar moves to the right if the name is long. Before anything of the name is cut off, the days behind it get smaller, and then the bar itself. */
+    private Header header() {
+        SaleState.Regular regular = regular();
+        int wanted = Math.max(8 + font.width(name()) + 6, EXPERIENCE_X), end = headerEnd() - 1;
+        if (regular == null) return new Header(Mth.clamp(wanted, EXPERIENCE_X, Math.min(EXPERIENCE_MAX_X, end - EXPERIENCE_WIDTH)), EXPERIENCE_WIDTH, 0, 0, false);
+        int dots = regular.needed() * DAY_STEP - (DAY_STEP - DAY_SIZE), small = TinyFont.width(days(regular)), bar = showsExperience() ? EXPERIENCE_WIDTH : 0;
+        // Without a bar they stand where they were with it. A long name moves them as well.
+        int first = showsExperience() ? wanted : Math.max(wanted, EXPERIENCE_X + EXPERIENCE_WIDTH);
+        boolean fits = regular.needed() <= MOST_DOTS && first + bar + DAYS_GAP + dots <= end;
+        int width = fits ? dots : small, room = end - width - DAYS_GAP - first;
+        if (bar > 0) bar = Math.clamp(room, LEAST_EXPERIENCE_WIDTH, bar);
+        int x = Math.max(EXPERIENCE_X, Math.min(first, end - width - DAYS_GAP - bar));
+        return new Header(x, bar, Math.min(x + bar + DAYS_GAP, end - width), width, fits);
+    }
+
+    private static String days(SaleState.Regular regular) {
+        return regular.days() + "/" + regular.needed();
+    }
+
+    /** One small diamond for each day, golden if the player has traded on it. */
+    private void days(GuiGraphics graphics, Style style, Header header) {
+        SaleState.Regular regular = regular();
+        if (!header.dots) {
+            TinyFont.draw(graphics, days(regular), header.days, EXPERIENCE_Y, style.color(StyleColor.STOCK));
+            return;
+        }
+        for (int day = 0; day < regular.needed(); day++) {
+            int x = header.days + day * DAY_STEP, edge = style.color(day < regular.days() ? StyleColor.REGULAR_EDGE : StyleColor.REGULAR_OPEN_EDGE), inside = style.color(day < regular.days() ? StyleColor.REGULAR : StyleColor.REGULAR_OPEN);
+            for (int row = 0; row < DAY_SIZE; row++) {
+                int half = DAY_SIZE / 2 - Math.abs(row - DAY_SIZE / 2), middle = x + DAY_SIZE / 2, y = EXPERIENCE_Y + row;
+                graphics.fill(middle - half, y, middle + half + 1, y + 1, edge);
+                if (half > 0) graphics.fill(middle - half + 1, y, middle + half, y + 1, inside);
+            }
+        }
     }
 
     private void header(GuiGraphics graphics, Style style) {
-        int x = experienceX();
-        label(graphics, style, name(), 8, 8, (showsExperience() ? x - 4 : Math.min(HEADER_X - 4, headerEnd() - 1)) - 8);
+        Header header = header();
+        int x = header.experience;
+        label(graphics, style, name(), 8, 8, (showsExperience() ? x - 4 : header.width > 0 ? header.days - 4 : Math.min(HEADER_X - 4, headerEnd() - 1)) - 8);
+        if (header.width > 0) days(graphics, style, header);
         if (!showsExperience()) return;
         int from = VillagerData.getMinXpPerLevel(menu.getTraderLevel()), needed = VillagerData.getMaxXpPerLevel(menu.getTraderLevel()) - from;
-        int now = Mth.clamp(EXPERIENCE_WIDTH * (menu.getTraderXp() - from) / needed, 0, EXPERIENCE_WIDTH);
-        int then = Mth.clamp(EXPERIENCE_WIDTH * (menu.getTraderXp() + table.experience() - from) / needed, now, EXPERIENCE_WIDTH);
-        graphics.blitSprite(style.sprite(StyleSprite.EXPERIENCE_BACKGROUND), x, EXPERIENCE_Y, EXPERIENCE_WIDTH, EXPERIENCE_HEIGHT);
-        experience(graphics, style.sprite(StyleSprite.EXPERIENCE), x, 0, now);
-        experience(graphics, style.sprite(StyleSprite.EXPERIENCE_GAIN), x, now, then);
+        int width = header.bar, now = Mth.clamp(width * (menu.getTraderXp() - from) / needed, 0, width);
+        int then = Mth.clamp(width * (menu.getTraderXp() + table.experience() - from) / needed, now, width);
+        experience(graphics, style.sprite(StyleSprite.EXPERIENCE_BACKGROUND), x, width, 0, width);
+        experience(graphics, style.sprite(StyleSprite.EXPERIENCE), x, width, 0, now);
+        experience(graphics, style.sprite(StyleSprite.EXPERIENCE_GAIN), x, width, now, then);
     }
 
-    private static void experience(GuiGraphics graphics, ResourceLocation sprite, int x, int from, int to) {
-        if (to > from) graphics.blitSprite(sprite, EXPERIENCE_WIDTH, EXPERIENCE_HEIGHT, from, 0, x + from, EXPERIENCE_Y, to - from, EXPERIENCE_HEIGHT);
+    /** A part of the bar. In a shorter one some pixels in front of its right end are missing, so both ends stay as they are. */
+    private static void experience(GuiGraphics graphics, ResourceLocation sprite, int x, int width, int from, int to) {
+        int end = width - EXPERIENCE_END, left = Math.min(to, end), right = Math.max(from, end), missing = EXPERIENCE_WIDTH - width;
+        if (left > from) graphics.blitSprite(sprite, EXPERIENCE_WIDTH, EXPERIENCE_HEIGHT, from, 0, x + from, EXPERIENCE_Y, left - from, EXPERIENCE_HEIGHT);
+        if (to > right) graphics.blitSprite(sprite, EXPERIENCE_WIDTH, EXPERIENCE_HEIGHT, right + missing, 0, x + right, EXPERIENCE_Y, to - right, EXPERIENCE_HEIGHT);
     }
 
     private void offers(GuiGraphics graphics, Style style) {
@@ -604,7 +659,7 @@ public class TradeScreen extends MerchantWindow {
             int y = row.y() - list.scroll();
             if (y > OfferList.Y + list.visible() || y + OfferRow.HEIGHT < OfferList.Y) continue;
             if (row.offer() == TradeTable.FOUND) {
-                OfferRow.drawFound(this, graphics, style, table.foundPicture(), OfferList.ROW_X, row.y(), showsFound() || pointedOffers.contains(TradeTable.FOUND), hoverTarget instanceof Target.Found);
+                OfferRow.drawFound(this, graphics, style, table.foundPicture(), table.foundWanted(), OfferList.ROW_X, row.y(), showsFound() || pointedOffers.contains(TradeTable.FOUND), hoverTarget instanceof Target.Found);
                 continue;
             }
             boolean hovered = hoverTarget instanceof Target.Offer offer && offer.index() == row.offer();
@@ -649,15 +704,15 @@ public class TradeScreen extends MerchantWindow {
     private void settlement(GuiGraphics graphics, Style style) {
         TradePlan plan = table.plan();
         int bought = table.usual().boughtPercent(plan), sold = table.usual().soldPercent(plan);
-        amount(graphics, style, "screen.bought", plan.bought(), BOUGHT_Y, StyleColor.FIELD_COST, bought, bought < 0);
-        amount(graphics, style, "screen.sold", plan.sold(), SOLD_Y, StyleColor.FIELD_GAIN, sold, sold > 0);
+        amount(graphics, style, "screen.bought", plan.bought(), BOUGHT_Y, StyleColor.FIELD_COST, bought, bought < 0, bought < 0 && table.hasSale());
+        amount(graphics, style, "screen.sold", plan.sold(), SOLD_Y, StyleColor.FIELD_GAIN, sold, sold > 0, false);
         boolean pays = plan.balance().signum() < 0;
         amount(graphics, style, pays ? "screen.pay" : "screen.receive", pays ? plan.balance().negate() : plan.balance(), BALANCE_Y,
-            plan.reason() == TradeReason.NOT_ENOUGH_MONEY || plan.reason() == TradeReason.FOUND_TOO_LITTLE || plan.isShort() && plan.balance().signum() == 0 ? StyleColor.FIELD_PROBLEM : plan.isShort() ? StyleColor.FIELD_SHORT : pays ? StyleColor.FIELD_TEXT : StyleColor.FIELD_PAYOUT, 0, false);
+            plan.reason() == TradeReason.NOT_ENOUGH_MONEY || plan.reason() == TradeReason.FOUND_TOO_LITTLE || plan.isShort() && plan.balance().signum() == 0 ? StyleColor.FIELD_PROBLEM : plan.isShort() ? StyleColor.FIELD_SHORT : pays ? StyleColor.FIELD_TEXT : StyleColor.FIELD_PAYOUT, 0, false, false);
     }
 
     /** One row; the percentage gets a sign behind the name if there is room, the hint explains it either way. */
-    private void amount(GuiGraphics graphics, Style style, String key, Fraction value, int y, StyleColor color, int percent, boolean good) {
+    private void amount(GuiGraphics graphics, Style style, String key, Fraction value, int y, StyleColor color, int percent, boolean good, boolean sale) {
         String amount = Hints.worth(value);
         int right = SUM_X + SUM_WIDTH - 12, left = right - font.width(amount), x = SUM_X + 4;
         smallItem(graphics, EMERALD, right + 1, y - 1);
@@ -665,7 +720,9 @@ public class TradeScreen extends MerchantWindow {
         String name = fit(text(key), x, y, left - 2 - x);
         graphics.drawString(font, name, x, y, style.color(StyleColor.FIELD_TEXT));
         int badge = x + font.width(name) + 2;
-        if (percent != 0 && badge + Badge.width(percent) + 2 <= left) Badge.draw(graphics, style, badge, y, percent, good);
+        if (percent == 0 || badge + Badge.width(percent) + 2 > left) return;
+        if (sale) Badge.drawSale(graphics, style, badge, y, percent);
+        else Badge.draw(graphics, style, badge, y, percent, good);
     }
 
     private void money(GuiGraphics graphics, Style style) {
@@ -713,13 +770,15 @@ public class TradeScreen extends MerchantWindow {
         else if (shownWanted() >= 0) {
             if (demand.offers().contains(shownWanted())) frame(graphics, Styles.active(), slot.x, slot.y);
             else dim(graphics, Styles.active(), slot.x, slot.y);
-        } else if (showsFound() && demand.found()) worth(graphics, Styles.active(), table.worth(left).value(), slot.x, slot.y);
+        } else if (showsFound() && demand.found()) worth(graphics, Styles.active(), table.worth(left), slot.x, slot.y);
         else if (showsFound() || demand.isEmpty()) dim(graphics, Styles.active(), slot.x, slot.y);
         if (picked != null && picked.slot() == slot.getContainerSlot()) highlight(graphics, slot.x, slot.y);
     }
 
     /** What one piece brings, in place of the number of pieces. Below one emerald with a decimal, never more than it really is. */
-    private void worth(GuiGraphics graphics, Style style, Fraction value, int x, int y) {
+    private void worth(GuiGraphics graphics, Style style, Worth worth, int x, int y) {
+        Fraction value = worth.value();
+        int color = style.color(worth.more() ? StyleColor.BADGE_SALE : StyleColor.VALUE_TEXT);
         String number = value.compareTo(Fraction.of(1)) >= 0 ? number(value.floor()) : text("money.decimal", 0, value.times(10).floor()).getString();
         boolean small = font.width(number) > 16;
         int width = small ? TinyFont.width(number) + 1 : font.width(number);
@@ -727,8 +786,8 @@ public class TradeScreen extends MerchantWindow {
         graphics.pose().translate(0, 0, 350); // over the number of the game
         graphics.renderOutline(x - 1, y - 1, 18, 18, style.color(StyleColor.VALUE_FRAME));
         graphics.fill(x + 15 - width, y + (small ? 9 : 7), x + 16, y + 16, style.color(StyleColor.VALUE_BACK));
-        if (small) TinyFont.draw(graphics, number, x + 16 - width, y + 10, style.color(StyleColor.VALUE_TEXT));
-        else graphics.drawString(font, number, x + 16 - width, y + 8, style.color(StyleColor.VALUE_TEXT), false);
+        if (small) TinyFont.draw(graphics, number, x + 16 - width, y + 10, color);
+        else graphics.drawString(font, number, x + 16 - width, y + 8, color, false);
         graphics.pose().popPose();
     }
 
@@ -769,7 +828,10 @@ public class TradeScreen extends MerchantWindow {
     }
 
     private void foundHint(GuiGraphics graphics, int mouseX, int mouseY) {
-        aboveInventory(graphics, List.of(text("screen.found"), muted(text("hint.found")), muted(text(pickedFor(TradeTable.FOUND) != null ? "hint.click" : foundPinned ? "hint.found.hide" : "hint.found.show"))), mouseX, mouseY);
+        List<Component> lines = new ArrayList<>(Hints.wantedToday(table.foundWanted()));
+        if (lines.isEmpty()) lines.add(text("screen.found"));
+        lines.addAll(List.of(muted(text("hint.found")), muted(text(pickedFor(TradeTable.FOUND) != null ? "hint.click" : foundPinned ? "hint.found.hide" : "hint.found.show"))));
+        aboveInventory(graphics, lines, mouseX, mouseY);
     }
 
     /** Above the row and the inventory: the items there are what the player wants to see. */
@@ -787,7 +849,7 @@ public class TradeScreen extends MerchantWindow {
         Worth worth = own ? table.worth(stack) : null;
         if (worth != null) {
             lines = new ArrayList<>(lines);
-            lines.add(text("tooltip.value", Hints.worthEmeralds(worth.value())).withColor(VALUE_COLOR));
+            lines.add(text("tooltip.value", Hints.worthEmeralds(worth.value())).withColor(worth.more() ? SALE_COLOR : VALUE_COLOR));
         }
         int offer = hoveredSlot != displaySlot ? -1 : hoverTarget instanceof Target.Offer row ? row.index() : hoverTarget instanceof Target.OnTable onTable ? onTable.entry().offer() : -1;
         if (offer < 0 || table.info(offer).lines().isEmpty()) return lines;
@@ -825,7 +887,9 @@ public class TradeScreen extends MerchantWindow {
         if (inside(x, y, SUM_X, SOLD_Y - 2, SUM_WIDTH, 12)) return Hints.change(table, false, priceReasons());
         if (inside(x, y, SUM_X, BALANCE_Y - 2, SUM_WIDTH, 12) && table.plan().reason().ok() && !table.foundUses().isEmpty() && table.plan().sold().denominator() != 1) return List.of(muted(text("hint.found_rounded")));
         if (inside(x, y, MONEY_X, MONEY_Y, MONEY_WIDTH, MONEY_HEIGHT)) return Hints.money(table);
-        if (showsExperience() && inside(x, y, experienceX(), EXPERIENCE_Y - 1, EXPERIENCE_WIDTH, EXPERIENCE_HEIGHT + 2)) {
+        Header header = header();
+        if (header.width > 0 && inside(x, y, header.days - 2, EXPERIENCE_Y - 2, header.width + 4, EXPERIENCE_HEIGHT + 4)) return Hints.regular(regular());
+        if (showsExperience() && inside(x, y, header.experience, EXPERIENCE_Y - 1, header.bar, EXPERIENCE_HEIGHT + 2)) {
             int from = VillagerData.getMinXpPerLevel(menu.getTraderLevel());
             Component experience = text("hint.experience", menu.getTraderXp() - from, VillagerData.getMaxXpPerLevel(menu.getTraderLevel()) - from);
             return table.experience() > 0 ? List.of(experience, muted(text("hint.experience_gain", table.experience()))) : List.of(experience);

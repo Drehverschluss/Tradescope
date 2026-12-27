@@ -1,15 +1,21 @@
 package com.drehverschluss.tradescope.server;
 
+import com.drehverschluss.tradescope.limit.Limits;
+import com.drehverschluss.tradescope.limit.Refill;
+import com.drehverschluss.tradescope.limit.TradeDay;
 import com.drehverschluss.tradescope.network.FoundValues;
 import com.drehverschluss.tradescope.network.FoundValues.Worth;
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.sale.Sales;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trader.Traders;
+import com.drehverschluss.tradescope.value.Demand;
 import com.drehverschluss.tradescope.value.FoundItems;
 import com.drehverschluss.tradescope.value.Values;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import javax.annotation.Nullable;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,6 +31,10 @@ final class FoundWatch {
     @Nullable
     private ResourceLocation trader;
     private int version;
+    @Nullable
+    private Demand demand;
+    @Nullable
+    private Refill until;
 
     void update(ServerPlayer player, MerchantMenu menu) {
         ResourceLocation now = Traders.idOf(menu.trader);
@@ -32,10 +42,14 @@ final class FoundWatch {
         if (picture.isEmpty()) {
             if (sent.isEmpty()) return;
             sent = ItemStack.EMPTY; // turned off, or the villager has another job now
-            Services.NETWORK.sendToPlayer(player, new FoundValues(menu.containerId, ItemStack.EMPTY, List.of()));
+            Services.NETWORK.sendToPlayer(player, new FoundValues(menu.containerId, ItemStack.EMPTY, List.of(), Optional.empty()));
             return;
         }
-        boolean all = sent.isEmpty() || !now.equals(trader) || version != Values.version(), changed = all;
+        Demand wanted = Sales.demand(menu.trader);
+        Refill end = wanted == null ? null : Limits.isVisitor(menu.trader) ? Refill.NEVER : TradeDay.of(player.server).next(player.server);
+        boolean all = sent.isEmpty() || !now.equals(trader) || version != Values.version() || !Objects.equals(demand, wanted), changed = all || !Objects.equals(until, end);
+        demand = wanted;
+        until = end;
         sent = picture;
         trader = now;
         version = Values.version();
@@ -50,12 +64,12 @@ final class FoundWatch {
         }
         if (!changed) return;
         menu.broadcastChanges(); // the numbers belong to what the client has in its slots when they arrive
-        Services.NETWORK.sendToPlayer(player, new FoundValues(menu.containerId, picture.copy(), Arrays.stream(worth).filter(Objects::nonNull).toList()));
+        Services.NETWORK.sendToPlayer(player, new FoundValues(menu.containerId, picture.copy(), Arrays.stream(worth).filter(Objects::nonNull).toList(), demand == null ? Optional.empty() : Optional.of(new FoundValues.Wanted(demand.kind(), demand.percent(), until))));
     }
 
     @Nullable
     private Worth worth(int slot, ItemStack stack) {
-        Fraction value = FoundItems.value(trader, stack);
-        return value == null ? null : new Worth(slot, value.times(1000).floor(), FoundItems.isSpecial(stack), Values.hasGems(stack));
+        Fraction value = FoundItems.value(trader, stack, demand);
+        return value == null ? null : new Worth(slot, value.times(1000).floor(), FoundItems.isSpecial(stack), Values.hasGems(stack), FoundItems.isInDemand(stack, demand));
     }
 }

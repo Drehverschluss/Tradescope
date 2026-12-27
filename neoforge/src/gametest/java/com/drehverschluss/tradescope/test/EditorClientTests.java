@@ -235,7 +235,10 @@ final class EditorClientTests {
     private static void pencil() {
         trade(3);
         s.act("button", () -> s.check("a pencil in creative mode", ((AbstractWidget) Mods.get(MC.screen, "edit")).visible));
-        s.act("experience", () -> s.check("the experience ends before it", (int) Mods.call(MC.screen, "experienceX") + 102 < 241));
+        s.act("experience", () -> {
+            Object header = Mods.call(MC.screen, "header");
+            s.check("the experience and the days end before it", (int) Mods.call(header, "experience") + (int) Mods.call(header, "bar") < 241 && (int) Mods.call(header, "days") + (int) Mods.call(header, "width") < 241);
+        });
         onServer("survival", player -> player.setGameMode(GameType.SURVIVAL));
         waitFor("no pencil", () -> !((AbstractWidget) Mods.get(MC.screen, "edit")).visible);
         s.act("watch", ClientInput::watch);

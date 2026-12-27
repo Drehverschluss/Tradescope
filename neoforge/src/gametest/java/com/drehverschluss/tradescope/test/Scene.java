@@ -61,6 +61,18 @@ final class Scene implements AutoCloseable {
         for (Bot bot : bots) if (bot.online()) bot.read();
     }
 
+    /** Sales only for whoever trades right now, never below half of the usual price, and only on what is sold for money. */
+    private void sales(String what) {
+        for (Merchant merchant : merchants) for (MerchantOffer offer : merchant.getOffers()) {
+            var sale = com.drehverschluss.tradescope.sale.OfferSale.of(offer);
+            if (sale == null) continue;
+            int usual = offer.getItemCostA().count(), price = offer.getCostA().getCount();
+            check(DayLedger.hasSales() && merchant.getTradingPlayer() != null && sale.player().get() == merchant.getTradingPlayer(), what + ": a sale without a customer: " + Deals.text(offer));
+            check(Ledger.worth(offer.getCostA()) > 0 && Ledger.worth(offer.getResult()) == 0 && Deals.matching(offer) < 0, what + ": on sale: " + Deals.text(offer));
+            check(2 * price >= usual && sale.less() > 0 && 2 * sale.less() <= usual, what + ": " + usual + " became " + price + " with " + sale.less() + " less: " + Deals.text(offer));
+        }
+    }
+
     Scene(GameTestHelper helper) {
         com.drehverschluss.tradescope.server.BusyMerchants.clear();
         com.drehverschluss.tradescope.server.ChatNotes.clear();
@@ -315,6 +327,7 @@ final class Scene implements AutoCloseable {
             if (ghost != null) fail(what + ": the client shows something else: " + ghost);
         }
         stacks(what);
+        sales(what);
         return result;
     }
 
@@ -391,6 +404,8 @@ final class Scene implements AutoCloseable {
             if (reason[0].ok()) settle(what, list, request, with, bot, payout);
             return reason[0];
         });
+        if (reason[0].ok()) for (TradeLine line : request.lines()) if (com.drehverschluss.tradescope.sale.OfferSale.of(list.get(line.offer())) != null) TestMod.onSale++;
+        if (reason[0].ok() && !request.found().isEmpty() && request.found().stream().anyMatch(use -> with instanceof Villager smith && com.drehverschluss.tradescope.value.FoundItems.isInDemand(use.item(), com.drehverschluss.tradescope.sale.Sales.demand(smith)))) TestMod.inDemand++;
         if (payout != null && (with.getVillagerXp() > learned || experience(bot) > experience)) check(reason[0].ok() && (payout.paid > 0 || payout.goods), what + ": experience for nothing");
         if (reason[0].ok()) for (TradeLine line : request.lines()) {
             MerchantOffer offer = list.get(line.offer());

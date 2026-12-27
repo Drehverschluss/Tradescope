@@ -77,6 +77,61 @@ public class NeoForgeConfigHelper implements IConfigHelper {
     }
 
     @Override
+    public boolean hasSales() {
+        return ServerConfig.SALES.get().isOn(ServerConfig.PRESET.get());
+    }
+
+    @Override
+    public double saleChance() {
+        return ServerConfig.SALE_CHANCE.get();
+    }
+
+    @Override
+    public int leastSale() {
+        return ServerConfig.LEAST_SALE.get();
+    }
+
+    @Override
+    public int mostSale() {
+        return ServerConfig.MOST_SALE.get();
+    }
+
+    @Override
+    public int saleGoods() {
+        return ServerConfig.SALE_GOODS.get();
+    }
+
+    @Override
+    public int saleLevel() {
+        return ServerConfig.SALE_LEVEL.get();
+    }
+
+    @Override
+    public boolean hasRegularSales() {
+        return ServerConfig.REGULAR_SALES.get().isOn(ServerConfig.PRESET.get());
+    }
+
+    @Override
+    public int regularDays() {
+        return ServerConfig.REGULAR_DAYS.get();
+    }
+
+    @Override
+    public boolean hasDemand() {
+        return buysFoundItems() && ServerConfig.DEMAND.get().isOn(ServerConfig.PRESET.get());
+    }
+
+    @Override
+    public double demandChance() {
+        return ServerConfig.DEMAND_CHANCE.get();
+    }
+
+    @Override
+    public int demandBonus() {
+        return ServerConfig.DEMAND_BONUS.get();
+    }
+
+    @Override
     public boolean rerollEnabled() {
         return ServerConfig.REROLL_ENABLED.get();
     }

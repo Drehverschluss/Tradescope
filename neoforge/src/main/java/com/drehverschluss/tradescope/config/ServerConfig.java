@@ -34,6 +34,17 @@ public final class ServerConfig {
     public static final ModConfigSpec.EnumValue<Extra> DISCOUNT_LIMIT;
     public static final ModConfigSpec.IntValue MOST_DISCOUNT;
     public static final ModConfigSpec.IntValue MOST_BONUS;
+    public static final ModConfigSpec.EnumValue<Extra> SALES;
+    public static final ModConfigSpec.DoubleValue SALE_CHANCE;
+    public static final ModConfigSpec.IntValue LEAST_SALE;
+    public static final ModConfigSpec.IntValue MOST_SALE;
+    public static final ModConfigSpec.IntValue SALE_GOODS;
+    public static final ModConfigSpec.IntValue SALE_LEVEL;
+    public static final ModConfigSpec.EnumValue<Extra> REGULAR_SALES;
+    public static final ModConfigSpec.IntValue REGULAR_DAYS;
+    public static final ModConfigSpec.EnumValue<Extra> DEMAND;
+    public static final ModConfigSpec.DoubleValue DEMAND_CHANCE;
+    public static final ModConfigSpec.IntValue DEMAND_BONUS;
     public static final ModConfigSpec.BooleanValue LEAVE_ITEMS_ON_GROUND;
     public static final ModConfigSpec.BooleanValue TRADE_FULL_BOXES;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> USUAL_CUSTOM_DATA;
@@ -128,6 +139,44 @@ public final class ServerConfig {
         MOST_BONUS = builder
             .comment("How much more money players get at most for what they sell, in percent. At 50 a trader who wants 20 pieces never asks for less than 14.")
             .defineInRange("mostBonus", 50, 0, 10_000);
+        builder.pop();
+        builder.comment("Days on which some things are cheaper or worth more. The days and villages are those of the section dailyLimit.").push("sales");
+        SALES = builder
+            .comment("On some days traders sell one or two of their goods for less. That is drawn once for each village and profession, and everybody sees the same sale until the next restock. Wandering",
+                "traders and goblins draw once for as long as they stay. Never below what another trader pays for the same thing. \"automatic\" follows the preset, \"on\" and \"off\" do not.",
+                "\"sale\": false in a trader file leaves out a trader or a single entry. Operators can start one with /tradescope sale start.")
+            .defineEnum("sales", Extra.AUTOMATIC);
+        SALE_CHANCE = builder
+            .comment("How likely a sale is for one profession in a village on one day, in percent.")
+            .defineInRange("saleChance", 10.0, 0.0, 100.0);
+        LEAST_SALE = builder
+            .comment("How much less the goods cost at least, in percent. Prices are whole numbers: what costs 1 or 2 emeralds is never on sale with 20 to 40 percent.")
+            .defineInRange("leastSale", 20, 1, 90);
+        MOST_SALE = builder
+            .comment("How much less they cost at most, in percent. All discounts together still end at mostDiscount.")
+            .defineInRange("mostSale", 40, 1, 90);
+        SALE_GOODS = builder
+            .comment("At most so many different goods of a trader are on sale at the same time.")
+            .defineInRange("saleGoods", 2, 1, 100);
+        SALE_LEVEL = builder
+            .comment("The level a villager needs to have a sale.")
+            .defineInRange("saleLevel", 3, 1, 5);
+        REGULAR_SALES = builder
+            .comment("Whoever has traded with the same profession in a village on enough days gets a sale there that nobody else has. It waits until the player comes, and lasts for that day.")
+            .defineEnum("regularSales", Extra.AUTOMATIC);
+        REGULAR_DAYS = builder
+            .comment("On how many days a player has to trade for it. They need not follow each other. One trade a day is enough.")
+            .defineInRange("regularDays", 5, 1, 100);
+        DEMAND = builder
+            .comment("On some days traders who buy found items pay more for one kind, for example swords. Only for the rarity, never for the material. Only with buyFoundItems.",
+                "The kinds are the item tags in a folder \"demand\", see docs/values.md.")
+            .defineEnum("demand", Extra.AUTOMATIC);
+        DEMAND_CHANCE = builder
+            .comment("How likely that is for one profession in a village on one day, in percent.")
+            .defineInRange("demandChance", 15.0, 0.0, 100.0);
+        DEMAND_BONUS = builder
+            .comment("How much more they pay for the rarity then, in percent.")
+            .defineInRange("demandBonus", 50, 1, 1000);
         builder.pop();
         builder.comment("All trade windows: traders, market stalls and trading between players").push("windows");
         LEAVE_ITEMS_ON_GROUND = builder

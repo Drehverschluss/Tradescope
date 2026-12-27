@@ -93,6 +93,8 @@ final class Mirror {
     MarketView markets = MarketView.NOTHING;
     com.drehverschluss.tradescope.network.stall.LookList looks;
     com.drehverschluss.tradescope.network.stall.LookProgress progress;
+    /** Merchants with a sale. */
+    final List<com.drehverschluss.tradescope.network.SaleSigns> signs = new ArrayList<>();
     /** Parts of stalls somebody has clicked. */
     final List<com.drehverschluss.tradescope.network.stall.ControlMoved> moved = new ArrayList<>();
     String disconnected;
@@ -160,6 +162,7 @@ final class Mirror {
                 else answers.add(now);
             }
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.FoundValues now -> found.add(now);
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.SaleSigns now -> signs.add(now);
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.WantedItems now -> wanted.add(now);
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof EditorAnswer answer -> editor.add(answer.result());
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.TemplateList list -> templates = list.templates();

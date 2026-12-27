@@ -1,9 +1,11 @@
 package com.drehverschluss.tradescope.client;
 
 import com.drehverschluss.tradescope.network.FoundValues;
+import com.drehverschluss.tradescope.network.FoundValues.Wanted;
 import com.drehverschluss.tradescope.network.FoundValues.Worth;
 import java.lang.ref.WeakReference;
 import java.util.List;
+import java.util.Optional;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.inventory.MerchantMenu;
@@ -15,9 +17,10 @@ public final class ClientFound {
      * @param picture stands for all found items, empty: this merchant does not buy any
      * @param stacks  what was in the slots when the values arrived
      * @param worths  what each of them is worth
+     * @param wanted  what the merchant pays more for today
      */
-    public record Known(ItemStack picture, List<ItemStack> stacks, List<Worth> worths) {
-        static final Known NOTHING = new Known(ItemStack.EMPTY, List.of(), List.of());
+    public record Known(ItemStack picture, List<ItemStack> stacks, List<Worth> worths, Optional<Wanted> wanted) {
+        static final Known NOTHING = new Known(ItemStack.EMPTY, List.of(), List.of(), Optional.empty());
 
         /** Null if the merchant does not buy it. By the item and not by its slot, so it is still right after something was moved. */
         @Nullable
@@ -36,7 +39,7 @@ public final class ClientFound {
         var player = Minecraft.getInstance().player;
         if (player == null || !(player.containerMenu instanceof MerchantMenu open) || open.containerId != now.containerId()) return;
         menu = new WeakReference<>(open);
-        known = now.picture().isEmpty() ? Known.NOTHING : new Known(now.picture(), now.items().stream().map(worth -> player.getInventory().items.get(worth.slot()).copy()).toList(), now.items());
+        known = now.picture().isEmpty() ? Known.NOTHING : new Known(now.picture(), now.items().stream().map(worth -> player.getInventory().items.get(worth.slot()).copy()).toList(), now.items(), now.wanted());
     }
 
     public static Known of(MerchantMenu of) {

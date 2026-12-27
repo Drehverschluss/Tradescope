@@ -32,6 +32,7 @@
   ],
   "client": [
     "client.ClientLanguageAccessor",
+    "client.EntityRendererMixin",
     "client.RenderSectionMixin",
     "client.ToastComponentAccessor"
   ],

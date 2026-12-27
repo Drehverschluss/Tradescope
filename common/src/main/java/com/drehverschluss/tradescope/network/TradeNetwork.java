@@ -9,6 +9,7 @@ import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import com.drehverschluss.tradescope.trader.EditorFiles.Kind;
 import com.drehverschluss.tradescope.trader.EditorFiles.Result;
+import com.drehverschluss.tradescope.value.Resale;
 import com.drehverschluss.tradescope.value.Values;
 import com.drehverschluss.tradescope.wanted.PropertyFiles;
 import com.drehverschluss.tradescope.wanted.TemplateFiles;
@@ -20,11 +21,12 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.item.trading.Merchant;
 
 /** Requests of the clients, handled on the server thread one after the other. Every request gets an answer. */
 public final class TradeNetwork {
     /** Raise it when a packet changes. */
-    public static final String VERSION = "21";
+    public static final String VERSION = "22";
 
     /** Which properties a client has got, by {@link PropertyFiles#version}. */
     private static final Map<ServerPlayer, Integer> TOLD = new WeakHashMap<>();
@@ -101,8 +103,13 @@ public final class TradeNetwork {
         Services.NETWORK.sendToPlayer(player, TraderState.of(player, player.containerMenu.containerId, TradeReason.OK, true));
     }
 
+    private static void noticed(Merchant merchant) {
+        Values.noticed(merchant);
+        Resale.noticed(merchant);
+    }
+
     private static void answer(ServerPlayer player, int containerId, TradeReason reason) {
-        if (player.containerMenu instanceof MerchantMenu menu && !(menu instanceof StallMenu)) Values.noticed(menu.trader);
+        if (player.containerMenu instanceof MerchantMenu menu && !(menu instanceof StallMenu)) noticed(menu.trader);
         Services.NETWORK.sendToPlayer(player, TraderState.of(player, containerId, reason, false));
     }
 }

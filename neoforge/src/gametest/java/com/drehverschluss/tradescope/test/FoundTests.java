@@ -54,7 +54,7 @@ final class FoundTests {
         world.setDataConfiguration(new net.minecraft.world.level.WorldDataConfiguration(now.dataPacks(), usual ? FeatureFlags.DEFAULT_FLAGS : FeatureFlags.REGISTRY.allFlags()));
     }
 
-    private static final String RARE = "'surcharges': {'minecraft:repair_cost': {'1': 1, '2': 2, '3': 5, '4': 10, '5': 20}}, 'from_merchants': ['minecraft:lore']";
+    static final String RARE = "'surcharges': {'minecraft:repair_cost': {'1': 1, '2': 2, '3': 5, '4': 10, '5': 20}}, 'from_merchants': ['minecraft:lore']";
     private static final String[] BUYERS = {"weaponsmith", "armorer", "toolsmith", "fletcher", "cleric"};
 
     private FoundTests() {}
@@ -112,12 +112,14 @@ final class FoundTests {
         off();
         write("custom.json", custom);
         ServerConfig.PRESET.set(Preset.RPG);
+        for (var one : List.of(ServerConfig.SALES, ServerConfig.REGULAR_SALES, ServerConfig.DEMAND)) one.set(Extra.OFF); // some days would have other prices and values, see SaleTests
         return Values.apply(server, false);
     }
 
     static void off() {
         ServerConfig.PRESET.set(Preset.VANILLA);
         ServerConfig.BUY_FOUND_ITEMS.set(Extra.AUTOMATIC);
+        for (var one : List.of(ServerConfig.SALES, ServerConfig.REGULAR_SALES, ServerConfig.DEMAND)) one.set(Extra.AUTOMATIC);
         Values.clear();
         try {
             for (String name : new String[] {"custom.json", "generated.json"}) Files.deleteIfExists(Values.folder().resolve(name));
@@ -176,7 +178,10 @@ final class FoundTests {
         if (stack.is(Items.MACE) && job.endsWith("weaponsmith")) return 10_000; // only in found9_no_room
         if (!sword && !pickaxe) return 0;
         boolean rare = stack.getOrDefault(DataComponents.REPAIR_COST, 0) == 3;
-        long whole = (rare ? 25000 : 0) + (sword ? 2997 : 1370); // nine tenths of a third of an emerald, which counts as 0.333
+        // On some days half as much again, only for the rarity.
+        var demand = rare ? com.drehverschluss.tradescope.sale.Sales.demand(villager) : null;
+        boolean wanted = demand != null && demand.kind().getPath().equals(sword ? "demand/swords" : "demand/pickaxes");
+        long whole = (rare ? wanted ? 37500 : 25000 : 0) + (sword ? 2997 : 1370); // nine tenths of a third of an emerald, which counts as 0.333
         return (int) (whole * (stack.getMaxDamage() - stack.getDamageValue()) / stack.getMaxDamage() / 10);
     }
 

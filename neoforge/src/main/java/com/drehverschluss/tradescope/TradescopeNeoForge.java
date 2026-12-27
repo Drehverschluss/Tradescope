@@ -11,6 +11,8 @@ import com.drehverschluss.tradescope.market.MarketWatch;
 import com.drehverschluss.tradescope.network.NeoForgeNetwork;
 import com.drehverschluss.tradescope.network.TradeNetwork;
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.sale.SaleWatch;
+import com.drehverschluss.tradescope.sale.Sales;
 import com.drehverschluss.tradescope.server.Brake;
 import com.drehverschluss.tradescope.server.BusyMerchants;
 import com.drehverschluss.tradescope.server.ChatNotes;
@@ -26,6 +28,7 @@ import com.drehverschluss.tradescope.trader.OfferLocks;
 import com.drehverschluss.tradescope.trader.RollOrders;
 import com.drehverschluss.tradescope.trader.TraderBlocks;
 import com.drehverschluss.tradescope.trader.TraderFiles;
+import com.drehverschluss.tradescope.value.Resale;
 import com.drehverschluss.tradescope.value.Values;
 import com.drehverschluss.tradescope.wanted.PropertyFiles;
 import com.drehverschluss.tradescope.wanted.TemplateFiles;
@@ -87,6 +90,9 @@ public class TradescopeNeoForge {
             RollOrders.stopped();
             TradeDay.stopped();
             PriceRules.stopped();
+            Sales.stopped();
+            SaleWatch.stopped();
+            Resale.stopped();
             PropertyFiles.clear();
             TemplateFiles.clear();
             BusyMerchants.clear();
@@ -108,12 +114,15 @@ public class TradescopeNeoForge {
             Looks.apply(server);
             LookUnlocks.applied(server);
             Values.reload(server);
+            Resale.clear();
         });
         NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, event -> TradescopeCommand.register(event.getDispatcher()));
         NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> {
             PriceRules.update();
             TradeDay.tick(event.getServer());
             Values.tick(event.getServer());
+            Resale.tick(event.getServer());
+            Sales.tick(event.getServer());
             MerchantSession.tick(event.getServer());
             OfferLocks.tick(event.getServer());
             BusyMerchants.tick();
@@ -125,6 +134,7 @@ public class TradescopeNeoForge {
             StallRelease.tick();
             MarketWatch.tick(event.getServer());
             LookUnlocks.tick(event.getServer());
+            SaleWatch.tick(event.getServer());
         });
         NeoForge.EVENT_BUS.addListener(LivingConversionEvent.Post.class, event -> {
             if (event.getEntity().level().isClientSide) return;

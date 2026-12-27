@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.limit;
 
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.sale.OfferSale;
 import com.drehverschluss.tradescope.trade.Currency;
 import javax.annotation.Nullable;
 import net.minecraft.util.Mth;
@@ -39,8 +40,37 @@ public record PriceRules(boolean steady, int discount, int bonus) {
         current = null;
     }
 
-    /** @param normal what the game and other mods have worked out */
-    public int count(MerchantOffer offer, ItemCost cost, int normal) {
+    /**
+     * The first price of an offer, with everything that counts.
+     *
+     * @param normal what the game and other mods have worked out
+     */
+    public static int count(MerchantOffer offer, ItemCost cost, int normal) {
+        PriceRules rules = current;
+        OfferSale sale = OfferSale.of(offer);
+        int without = rules == null ? normal : rules.limited(offer, cost, normal);
+        if (sale == null) return without;
+        // A sale and other discounts add up, but never below the limit for all of them together. And a sale alone never makes the goods cheaper than what somebody else pays for them.
+        int with = Math.max(rules == null ? normal - sale.less() : rules.free(offer, cost, normal) - sale.less(), rules == null ? 1 : rules.least(offer, cost));
+        return Math.min(without, Math.max(with, sale.floor()));
+    }
+
+    /** What it would be without the sale. Only for showing it, changes another mod makes to the result do not count. */
+    public static int withoutSale(MerchantOffer offer) {
+        PriceRules rules = current;
+        ItemCost cost = offer.getItemCostA();
+        int normal = Mth.clamp(cost.count() + demand(offer, cost) + offer.getSpecialPriceDiff(), 1, cost.itemStack().getMaxStackSize());
+        return rules == null ? normal : rules.limited(offer, cost, normal);
+    }
+
+    /** The lowest price all discounts together may ever lead to, as long as nobody has bought any of it. */
+    public static int leastWithoutDemand(MerchantOffer offer) {
+        PriceRules rules = current;
+        return rules == null ? 1 : Math.max(1, Mth.positiveCeilDiv(offer.getItemCostA().count() * (100 - rules.discount), 100));
+    }
+
+    /** Without a sale. */
+    private int limited(MerchantOffer offer, ItemCost cost, int normal) {
         return Math.max(free(offer, cost, normal), least(offer, cost));
     }
 
@@ -74,7 +104,8 @@ public record PriceRules(boolean steady, int discount, int bonus) {
     /** The limit in percent that keeps this price from being even better, 0 if none does. */
     public int stoppedAt(MerchantOffer offer) {
         ItemCost cost = offer.getItemCostA();
-        int wanted = Mth.clamp(cost.count() + (steady ? 0 : demand(offer, cost)) + offer.getSpecialPriceDiff(), 1, cost.itemStack().getMaxStackSize());
+        OfferSale sale = OfferSale.of(offer);
+        int wanted = Mth.clamp(cost.count() + (steady ? 0 : demand(offer, cost)) + offer.getSpecialPriceDiff() - (sale == null ? 0 : sale.less()), 1, cost.itemStack().getMaxStackSize());
         return wanted >= least(offer, cost) ? 0 : isPayout(offer) ? bonus : discount;
     }
 }

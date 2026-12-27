@@ -26,6 +26,8 @@ public final class TestMod {
     static int matched;
     /** Trades in which the merchant had too little money and the player has agreed to that. */
     static int shortOnes;
+    /** Trades with a lower price because of a sale, and found items somebody has paid more for. */
+    static int onSale, inDemand;
 
     /** Plays another mod that does something on every booked bundle. */
     static Consumer<TradeWithVillagerEvent> onTrade = event -> {};

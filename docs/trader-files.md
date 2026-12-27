@@ -64,6 +64,7 @@ The format is the same, and the name of the file does not matter. If both have a
 | `trader` | Required. A profession (`minecraft:farmer`, `morevillagers:hunter`), `minecraft:wandering_trader`, or a goblin of Goblin Traders (`goblintraders:goblin_trader`). |
 | `mode` | `"replace"` (default) replaces the normal offers, `"add"` adds yours to them. |
 | `funds` | Only with [funds](#funds-how-much-money-a-trader-has): emeralds the trader has for each player and day. One number for all levels, or for professions a list like `[16, 24, 32, 48, 64]`. `null` in the list, or a level that is missing at its end, keeps the usual amount. `0`: never any money. |
+| `sale` | Only with [sales](#sales): `false` means nothing of this trader is ever on sale. |
 | `levels` | For professions: the levels `"1"` to `"5"`. A level that is not in the file keeps its normal offers. Write `"3": {}` for a level without any offers. |
 | `groups` | For traders without levels: groups with any names, all of them are used. If one group is enough, put `sells` and `buys` right into the file. An empty group does not count, the trader still has the offers of the others. |
 
@@ -126,6 +127,7 @@ Every entry has exactly one of `item`, `tag`, `original` or `match`.
 | `extra` | Something the player also has to give: `"minecraft:book"` or `{ "item": "minecraft:gold_ingot", "count": 2 }` | nothing |
 | `limit` | Trades until the stock is used up | 12 in `sells`, 16 in `buys` |
 | `per_day` | Only with a [limit for each day](#a-limit-for-each-day): how often one player can trade this in a day. For traders without levels it counts for as long as they stay. | follows from `limit` |
+| `sale` | Only in `sells` and with [sales](#sales): `false` means this entry is never on sale. | it can be |
 | `xp` | Experience for the villager | like the game: 1, 5, 10, 15, 30 by level in `sells`, 2, 10, 20, 30, 30 in `buys`; 1 for traders without levels |
 | `price_multiplier` | How much demand and reputation change the price | 0.05, for goblins 0 |
 | `chance` | How often it is drawn: `"rare"`, `"normal"` or `"often"`. Normal is 4 times as likely as rare, often is 12 times as likely. A whole number works as well, compared to rare = 1, normal = 4 and often = 12. | `"normal"` |
@@ -174,6 +176,34 @@ With `preset = "rpg"` or `funds = "on"` in `tradescope-server.toml` traders only
 - **Other mods:** money that another mod gives for a sale (like the Villager Hat of Reliquified Artifacts) comes out of what is left after the trade itself, and ends there. Goods are not touched.
 - Machines that trade without a player, trading between players and the own stalls of players have no funds.
 - `/tradescope limits show` also shows the money and the villages, `/tradescope limits reset` gives everything back.
+
+### Sales
+
+With `preset = "rpg"` or `sales = "on"` in `tradescope-server.toml` traders sell some goods for less on some days. Without it nothing in this section has an effect.
+
+- **Who:** villagers from level 3 on, wandering traders and goblins.
+- **When:** each day with a chance of 10 percent, once for each profession in a village. Villages and days are the same as [above](#a-limit-for-each-day). Wandering traders and goblins draw once for as long as they stay. A village has its first sale on the day after somebody has traded there for the first time.
+- **What:** one or two of the goods for 20 to 40 percent less. Never what the trader wants, no swaps, and nothing that is locked with `requires`. What the player pays on top (`extra`) stays the same.
+- **Whole prices:** 3 emeralds become 2, and 5 become 4 or 3. For 1 and 2 there is no price in between, so they are never on sale.
+- **Never too cheap:** a sale never goes below the most another trader pays for the same goods with every bonus there is, sold as they are or after a recipe. All discounts together still end at `mostDiscount`.
+- **Regular customers** (`regularSales`): whoever has traded with the same profession in a village on 5 days gets a sale there that nobody else has. It begins with the next day, waits until the player comes and lasts for that day. One trade a day is enough, and the days need not follow each other. If there is a sale for everybody on the same goods, the better one counts.
+- **Settings:** `saleChance`, `leastSale`, `mostSale`, `saleGoods`, `saleLevel` and `regularDays`.
+- **In a file:** `"sale": false` for the whole trader or for one entry. A file can be about this alone, then all offers stay as they are:
+
+```json
+{ "trader": "minecraft:librarian", "sale": false }
+```
+
+- The editor does not show it, but keeps it when you save.
+
+Commands for operators, the console and command blocks:
+
+| Command | What it does |
+|---|---|
+| `/tradescope sale start <trader or all> [percent] [days] [here]` | Starts a sale now. Without `percent` it is as much as usual, and the price is always the whole number closest to it. Without `days` it ends with the next restock. `here` means only the village you are in. |
+| `/tradescope sale stop [trader or all] [here]` | Ends sales that were started like this. |
+| `/tradescope sale show` | What is on sale around you, and what is in demand. |
+| `/tradescope sale regular <player> <days> [trader]` | Sets the days of a regular customer in the village you are in. |
 
 ### Swaps without emeralds
 

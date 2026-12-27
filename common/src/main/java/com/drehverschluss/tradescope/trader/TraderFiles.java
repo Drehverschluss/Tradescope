@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.trader;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.sale.Sales;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
@@ -75,6 +76,7 @@ public final class TraderFiles {
         running = true;
         unreadable = broken[0];
         revision++;
+        Sales.changed();
         log(report);
         OfferLocks.refreshOpenMenus(server);
         return report;
@@ -194,7 +196,7 @@ public final class TraderFiles {
 
     // ---------------------------------------------------------------- in use
 
-    static int revision() {
+    public static int revision() {
         return revision;
     }
 
@@ -230,6 +232,19 @@ public final class TraderFiles {
     public static Integer funds(Merchant merchant, int level) {
         TraderFile file = active.isEmpty() ? null : file(Traders.idOf(merchant));
         return file == null ? null : file.funds().getOrDefault(level, file.funds().get(0));
+    }
+
+    /** Can anything of this merchant be on sale? */
+    public static boolean canHaveSales(Merchant merchant) {
+        TraderFile file = active.isEmpty() ? null : file(Traders.idOf(merchant));
+        return file == null || file.sales();
+    }
+
+    /** Can this offer be on sale? */
+    public static boolean canBeOnSale(Merchant merchant, MerchantOffer offer) {
+        OfferMark mark = active.isEmpty() ? null : OfferMark.of(offer);
+        TraderEntry entry = mark == null ? null : entry(merchant, mark);
+        return entry == null || entry.sale();
     }
 
     /** Is an entry missing for another reason than that somebody has taken it out? Its file has a mistake, or is gone as a whole. */

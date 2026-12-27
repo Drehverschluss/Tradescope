@@ -326,9 +326,12 @@ final class AwayTests {
         for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
             ChunkPos near = new ChunkPos(middle.x + x, middle.z + z);
             level.getChunk(near.x, near.z);
+            long tick = 0;
             for (long end = System.nanoTime() + 20_000_000_000L; level.getChunkSource().getChunkNow(near.x, near.z) == null || !level.areEntitiesLoaded(near.toLong()); ) {
                 check(System.nanoTime() < end, "the chunk " + near + " never gets ready");
-                if (level.getChunkSource().pollTask()) continue; // a chunk only says that it is there in a task of this thread
+                // A chunk only says that it is there in a task of this thread. There can always be one more, the entities must not wait for the last one.
+                if (level.getChunkSource().pollTask() && System.nanoTime() - tick < 5_000_000) continue;
+                tick = System.nanoTime();
                 Mods.call(Mods.get(level, "entityManager"), "tick");
                 java.util.concurrent.locks.LockSupport.parkNanos(1_000_000);
             }

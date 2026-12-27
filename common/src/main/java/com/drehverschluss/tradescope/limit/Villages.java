@@ -58,7 +58,7 @@ public final class Villages extends SavedData {
     }
 
     private Village found(ServerLevel level, BlockPos pos) {
-        Village village = new Village(++last, level.dimension(), pos.immutable());
+        Village village = new Village(++last, level.dimension(), pos.immutable(), TradeDay.of(level.getServer()).number());
         all.put(village.id(), village);
         setDirty();
         return village;
@@ -69,7 +69,7 @@ public final class Villages extends SavedData {
      *
      * @param trading somebody trades with it right now, otherwise somebody only looks and nothing new is written down
      */
-    static int of(Villager villager, boolean trading) {
+    public static int of(Villager villager, boolean trading) {
         if (!(villager.level() instanceof ServerLevel level)) return 0;
         Villages villages = of(level.getServer());
         Settled settled = (Settled) villager;
@@ -88,7 +88,7 @@ public final class Villages extends SavedData {
     }
 
     /** After a crash one of two files can be a day ahead of the other. */
-    static boolean isToday(int day, int today) {
+    public static boolean isToday(int day, int today) {
         return day == today || day == today + 1;
     }
 
@@ -117,6 +117,7 @@ public final class Villages extends SavedData {
             one.putInt("id", village.id());
             one.putString("dimension", village.dimension().location().toString());
             one.put("middle", NbtUtils.writeBlockPos(village.middle()));
+            one.putInt("since", village.since());
             list.add(one);
         }
         tag.put("villages", list);
@@ -133,7 +134,7 @@ public final class Villages extends SavedData {
             ResourceLocation dimension = ResourceLocation.tryParse(one.getString("dimension"));
             BlockPos middle = NbtUtils.readBlockPos(one, "middle").orElse(null);
             if (dimension == null || middle == null) continue;
-            Village village = new Village(one.getInt("id"), ResourceKey.create(Registries.DIMENSION, dimension), middle);
+            Village village = new Village(one.getInt("id"), ResourceKey.create(Registries.DIMENSION, dimension), middle, one.getInt("since"));
             villages.all.put(village.id(), village);
             villages.last = Math.max(villages.last, village.id());
         }

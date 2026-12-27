@@ -47,6 +47,39 @@ public interface IConfigHelper {
     /** How much more players get at most for what they sell, in percent. */
     int mostBonus();
 
+    /** Are there days on which some goods of a merchant cost less? */
+    boolean hasSales();
+
+    /** How likely that is for one profession in a village on one day, in percent. */
+    double saleChance();
+
+    /** How much less at least, in percent. */
+    int leastSale();
+
+    /** How much less at most. */
+    int mostSale();
+
+    /** So many different goods of a merchant at most. */
+    int saleGoods();
+
+    /** The level a villager needs for it. */
+    int saleLevel();
+
+    /** Does a player who comes back again and again get an own sale? */
+    boolean hasRegularSales();
+
+    /** After so many days with a trade. */
+    int regularDays();
+
+    /** Do merchants pay more for one kind of found items on some days? */
+    boolean hasDemand();
+
+    /** How likely that is, like {@link #saleChance}. */
+    double demandChance();
+
+    /** How much more for the rarity, in percent. */
+    int demandBonus();
+
     boolean rerollEnabled();
 
     /** Ids of professions and entity types whose offers cannot be rolled again. */

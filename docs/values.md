@@ -52,6 +52,15 @@ All found items on the table count together, and the sum is rounded down once at
 
 **Nobody can buy something and sell it for more.** The material never counts more than nine tenths of what the item can cost at the least, with the largest discount, by bartering or by crafting it. Tradescope reads all offers for this, also those of your trader files. Goods with the mark of a trader (`apotheosis:from_trader`) get nothing for their rarity. What machines of other mods make out of cheap goods is not known to Tradescope, so have a look at that yourself.
 
+### In demand today
+
+With `preset = "rpg"` or `demand = "on"` in `tradescope-server.toml` a trader looks for one kind of found items on some days, for example swords, and pays 50 percent more for them. That is drawn like a [sale](trader-files.md#sales): once for each profession in a village, with a chance of 15 percent (`demandChance`, `demandBonus`).
+
+- Only the rarity brings more, never the material. An item without a rarity is worth the same as always, so crafting for such a day does not pay off. Without a mod that gives items a rarity nothing is ever in demand.
+- What a trader sells with the same rarity on it never brings more than nine tenths of its lowest price, also on such a day.
+- The kinds are item tags in a folder `demand`. Tradescope has `swords`, `axes`, `staves`, `bows`, `crossbows`, `shields`, `helmets`, `chestplates`, `leggings`, `boots`, `pickaxes`, `shovels`, `hoes`, `rings` and `necklaces`. A trader only looks for kinds with something in them it buys.
+- **Your own kinds:** put a tag into your data pack, for example `data/mypack/tags/item/demand/scythes.json`, and its name into a language file: `"tag.item.mypack.demand.scythes": "Scythes"`. To leave one out, replace it with an empty tag: `{ "replace": true, "values": [] }` in `data/tradescope/tags/item/demand/hoes.json`.
+
 ## Where values come from
 
 Three lists, the first one that knows an item counts:

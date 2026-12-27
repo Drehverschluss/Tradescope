@@ -1,6 +1,8 @@
 package com.drehverschluss.tradescope.limit;
 
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.sale.OfferSale;
+import com.drehverschluss.tradescope.sale.Sales;
 import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.trade.WantedOffer;
 import com.drehverschluss.tradescope.trader.OfferLocks;
@@ -33,7 +35,7 @@ public final class Limits {
     private Limits() {}
 
     /** @param visitor it leaves again, so it counts for itself and for as long as it is there */
-    record Place(boolean visitor, String name) {}
+    public record Place(boolean visitor, String name) {}
 
     /** Without a body nobody could tell one merchant from another, those keep their own stock. */
     public static boolean applies(Merchant merchant) {
@@ -42,19 +44,20 @@ public final class Limits {
 
     /** Does anything begin again with every day? */
     public static boolean countsDays() {
-        return Services.CONFIG.limitsTrades() || Services.CONFIG.hasFunds();
+        return Services.CONFIG.limitsTrades() || Services.CONFIG.hasFunds() || Sales.countsDays();
     }
 
     public static boolean isVisitor(Merchant merchant) {
         return !(merchant instanceof Villager);
     }
 
-    static Place place(Merchant merchant, boolean trading) {
+    /** What a merchant counts for. @param trading see {@link Villages#of} */
+    public static Place place(Merchant merchant, boolean trading) {
         if (merchant instanceof Villager villager) return new Place(false, Villages.of(villager, trading) + "/" + Traders.idOf(merchant));
         return new Place(true, ((Entity) merchant).getStringUUID());
     }
 
-    static Bought bought(ServerPlayer player) {
+    public static Bought bought(ServerPlayer player) {
         Bought bought = ((Bought.Holder) player).tradescope$bought();
         bought.update(player.server, player.getUUID());
         return bought;
@@ -178,7 +181,7 @@ public final class Limits {
     /** The same for a client, which knows nothing about limits and price rules: usual offers with the numbers the player should see. The very same list if nothing is different. */
     public static MerchantOffers shown(MerchantOffers own, Map<Integer, Limit> limits) {
         PriceRules rules = PriceRules.current();
-        if (limits.isEmpty() && rules == null) return own;
+        if (limits.isEmpty() && rules == null && own.stream().noneMatch(offer -> OfferSale.of(offer) != null)) return own;
         MerchantOffers shown = new MerchantOffers();
         for (int i = 0; i < own.size(); i++) {
             MerchantOffer offer = own.get(i);
@@ -198,12 +201,12 @@ public final class Limits {
     }
 
     /** A new day, or an operator has changed something: whoever has a window open sees it at once. */
-    static void refresh(MinecraftServer server) {
+    public static void refresh(MinecraftServer server) {
         for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) if (player.containerMenu instanceof MerchantMenu menu && !(menu instanceof StallMenu) && isShown(menu.trader)) OfferLocks.refresh(player, menu);
     }
 
     /** Whether offers of this merchant look different for each player, so a client with Tradescope has to know more than the game tells it. */
     public static boolean isShown(Merchant merchant) {
-        return applies(merchant) || MerchantFunds.applies(merchant) || PriceRules.current() != null;
+        return applies(merchant) || MerchantFunds.applies(merchant) || Sales.applies(merchant) || PriceRules.current() != null;
     }
 }

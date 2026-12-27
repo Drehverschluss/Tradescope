@@ -5,6 +5,7 @@ import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.Styles;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -19,7 +20,9 @@ import net.minecraft.util.FormattedCharSequence;
 /** The client settings of Tradescope: the style of the trade window and whether it is used at all. Everything applies and is saved at once. */
 public final class SettingsScreen extends Screen {
     private static final int LIST_TOP = 32, ROW = 22, FOOTER_HEIGHT = 4 * ROW + 8, MAX_ROW_WIDTH = 340, CARD_HEIGHT = 72, PREVIEW_WIDTH = 96;
-    private static final int BUTTON_WIDTH = 152, GAP = 4, MESSAGES_WIDTH = 228, MAX_LINES = 4;
+    private static final int BUTTON_WIDTH = 152, GAP = 4, MESSAGES_WIDTH = 228, SIGNS_WIDTH = 120, DONE_WIDTH = 60, MAX_LINES = 4;
+    /** In blocks, 0 for none. */
+    private static final int[] SIGN_DISTANCES = {0, 8, 16, 24, 32, 48, 64};
 
     private final Screen parent;
     private List<Style> styles = List.of();
@@ -44,9 +47,15 @@ public final class SettingsScreen extends Screen {
             .withTooltip(mode -> Tooltip.create(Component.translatable(key(mode) + ".hint")))
             .create(column(0), y + 2 * ROW, MESSAGES_WIDTH, 20, Component.translatable("tradescope.settings.messages"), (button, mode) -> ClientServices.CLIENT.setStallMessages(mode)));
         addSwitch(column(0) + MESSAGES_WIDTH + GAP, y + 2 * ROW, 2 * BUTTON_WIDTH - MESSAGES_WIDTH, "sound", ClientServices.CLIENT.stallMessageSound(), ClientServices.CLIENT::setStallMessageSound);
+        // The distance somebody has written into the file is one of them as well.
+        int signs = ClientServices.CLIENT.saleSignDistance();
+        addRenderableWidget(CycleButton.<Integer>builder(blocks -> blocks == 0 ? CommonComponents.OPTION_OFF : Component.literal("" + blocks)).withValues(IntStream.concat(IntStream.of(SIGN_DISTANCES), IntStream.of(signs)).distinct().sorted().boxed().toList())
+            .withInitialValue(signs).withTooltip(blocks -> Tooltip.create(Component.translatable("tradescope.settings.signs.hint")))
+            .create(column(0), y + 3 * ROW, SIGNS_WIDTH, 20, Component.translatable("tradescope.settings.signs"), (button, blocks) -> ClientServices.CLIENT.setSaleSignDistance(blocks)));
+        int all = column(0) + SIGNS_WIDTH + GAP, done = column(1) + BUTTON_WIDTH - DONE_WIDTH;
         addRenderableWidget(Button.builder(Component.translatable("tradescope.settings.all"), button -> minecraft.setScreen(ClientServices.CLIENT.allSettings(this)))
-            .tooltip(Tooltip.create(Component.translatable("tradescope.settings.all.hint"))).bounds(column(0), y + 3 * ROW, BUTTON_WIDTH, 20).build());
-        addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).bounds(column(1), y + 3 * ROW, BUTTON_WIDTH, 20).build());
+            .tooltip(Tooltip.create(Component.translatable("tradescope.settings.all.hint"))).bounds(all, y + 3 * ROW, done - GAP - all, 20).build());
+        addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).bounds(done, y + 3 * ROW, DONE_WIDTH, 20).build());
     }
 
     private int column(int column) {

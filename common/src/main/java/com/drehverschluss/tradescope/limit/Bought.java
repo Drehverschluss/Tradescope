@@ -1,10 +1,12 @@
 package com.drehverschluss.tradescope.limit;
 
+import com.drehverschluss.tradescope.sale.RegularDays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import javax.annotation.Nullable;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -18,6 +20,8 @@ public final class Bought {
     public static final String KEY = "tradescope_bought";
     /** Merchants that leave again. Nobody knows when they are gone for good, so the oldest are forgotten. */
     private static final int MOST_VISITORS = 50;
+    /** Professions in villages where a player is a regular customer. Those the player has not been at for the longest time are forgotten. */
+    private static final int MOST_REGULAR = 100;
 
     /** Implemented by every player on the server. */
     public interface Holder {
@@ -26,6 +30,8 @@ public final class Bought {
 
     private int day, resets;
     private final Map<String, Map<String, Long>> today = new LinkedHashMap<>(), visitors = new LinkedHashMap<>(16, 0.75F, true);
+    /** By village and profession, whoever was visited last stands at the end. */
+    private final Map<String, RegularDays> regular = new LinkedHashMap<>();
 
     /** Forgets what is over. */
     void update(MinecraftServer server, UUID player) {
@@ -56,6 +62,36 @@ public final class Bought {
         }
     }
 
+    /** Null if the player has not traded there, or not since the last own sale. */
+    @Nullable
+    public RegularDays regular(String place, int day) {
+        RegularDays days = regular.get(place);
+        if (days == null || !days.isOver(day)) return days;
+        regular.remove(place);
+        return null;
+    }
+
+    /** The same for somebody who trades there right now. */
+    public RegularDays regularFrom(String place, int day) {
+        RegularDays days = regular(place, day);
+        regular.remove(place);
+        regular.put(place, days == null ? days = new RegularDays() : days);
+        for (Iterator<String> oldest = regular.keySet().iterator(); regular.size() > MOST_REGULAR; ) {
+            oldest.next();
+            oldest.remove();
+        }
+        return days;
+    }
+
+    public void forgetRegular(String place) {
+        regular.remove(place);
+    }
+
+    /** Where the player is a regular customer, by village and profession. */
+    public Map<String, RegularDays> regulars() {
+        return Collections.unmodifiableMap(regular);
+    }
+
     /** By village and profession, or by merchant. */
     public Map<String, Map<String, Long>> all(boolean visitors) {
         return Collections.unmodifiableMap(places(visitors));
@@ -68,7 +104,7 @@ public final class Bought {
 
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
-        if (today.isEmpty() && visitors.isEmpty()) return tag;
+        if (today.isEmpty() && visitors.isEmpty() && regular.isEmpty()) return tag;
         tag.putInt("day", day);
         tag.putInt("resets", resets);
         if (!today.isEmpty()) tag.put("today", save(today));
@@ -80,6 +116,13 @@ public final class Bought {
             list.add(one);
         });
         if (!list.isEmpty()) tag.put("visitors", list);
+        ListTag places = new ListTag(); // here as well
+        regular.forEach((place, days) -> {
+            CompoundTag one = days.save();
+            one.putString("place", place);
+            places.add(one);
+        });
+        if (!places.isEmpty()) tag.put("regular", places);
         return tag;
     }
 
@@ -88,6 +131,7 @@ public final class Bought {
         int now = TradeDay.current();
         if (now == 0) return;
         if (!Villages.isToday(day, now)) today.clear();
+        regular.values().removeIf(days -> days.isOver(now));
         CompoundTag tag = save();
         if (!tag.isEmpty()) player.put(KEY, tag);
     }
@@ -97,6 +141,8 @@ public final class Bought {
         resets = tag.getInt("resets");
         today.clear();
         visitors.clear();
+        regular.clear();
+        for (Tag one : tag.getList("regular", Tag.TAG_COMPOUND)) regular.put(((CompoundTag) one).getString("place"), RegularDays.load((CompoundTag) one));
         CompoundTag places = tag.getCompound("today");
         for (String place : places.getAllKeys()) today.put(place, goods(places.getCompound(place)));
         for (Tag one : tag.getList("visitors", Tag.TAG_COMPOUND)) visitors.put(((CompoundTag) one).getString("who"), goods(((CompoundTag) one).getCompound("goods")));

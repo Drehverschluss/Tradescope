@@ -48,6 +48,14 @@ public enum StyleColor {
     /** The sign of a player who is still choosing. */
     BADGE_OPEN(0xFFF4C448),
     BADGE_OPEN_TEXT(0xFF4A2C04),
+    /** The sign of goods on sale, also what the merchant pays more for today. */
+    BADGE_SALE(0xFFFFC428),
+    BADGE_SALE_TEXT(0xFF3C2208),
+    /** The days of a regular customer: those that are there, and those that are missing. */
+    REGULAR(0xFFFFC428),
+    REGULAR_EDGE(0xFF3A280E),
+    REGULAR_OPEN(0xFF969696),
+    REGULAR_OPEN_EDGE(0xFF464646),
     /** Trading with another player: what is said, who says it, and what was put down or taken away. */
     CHAT_TEXT(0xFFF0F0F0),
     CHAT_YOU(0xFF96E278),

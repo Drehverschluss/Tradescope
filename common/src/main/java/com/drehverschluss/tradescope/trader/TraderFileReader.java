@@ -54,10 +54,10 @@ import net.minecraft.world.item.trading.ItemCost;
 public final class TraderFileReader {
     static final int MAX_PRICE = 64;
     private static final int MAX_NUMBER = 1_000_000;
-    private static final Set<String> FILE_KEYS = Set.of("trader", "mode", "funds", "levels", "groups"),
+    private static final Set<String> FILE_KEYS = Set.of("trader", "mode", "funds", "sale", "levels", "groups"),
         POOL_KEYS = Set.of("name", "group_chance", "pick", "pick_sells", "pick_buys", "sells", "buys"),
         LEVEL_KEYS = Set.of("name", "group_chance", "pick", "pick_sells", "pick_buys", "sells", "buys", "groups", "max_offers"),
-        ENTRY_KEYS = Set.of("id", "item", "tag", "original", "match", "with", "count", "components", "price", "extra", "limit", "per_day", "xp", "price_multiplier", "chance", "types", "except_types", "name", "tooltip", "requires", "requires_text", "icon"),
+        ENTRY_KEYS = Set.of("id", "item", "tag", "original", "match", "with", "count", "components", "price", "extra", "limit", "per_day", "sale", "xp", "price_multiplier", "chance", "types", "except_types", "name", "tooltip", "requires", "requires_text", "icon"),
         COST_KEYS = Set.of("item", "count", "components");
     static final Map<String, Integer> CHANCES = Map.of("rare", 1, "normal", 4, "often", 12);
     /** Instead of a word. */
@@ -175,10 +175,11 @@ public final class TraderFileReader {
             Map<String, Pool> pools = new LinkedHashMap<>();
             Set<String> ids = new HashSet<>();
             Map<Integer, Integer> funds = funds(root.get("funds"), Traders.isProfession(trader));
+            boolean sales = sale(root, "sale");
             if (Traders.isProfession(trader)) {
                 unknown(root, FILE_KEYS, "", Set.of("groups"), new Message("use_levels", "a profession has \"levels\""));
                 JsonObject levels = object(root, "levels");
-                if (levels == null && funds.isEmpty()) throw new Wrong("no_levels", "expected \"levels\": { \"1\": { ... } }");
+                if (levels == null && funds.isEmpty() && sales) throw new Wrong("no_levels", "expected \"levels\": { \"1\": { ... } }");
                 if (levels != null) for (String level : levels.keySet()) {
                     if (level.matches("[1-5]")) pool(levels, level, "levels." + level, level + "/", Defaults.of(trader, level), true, false, pools, ids);
                     else reject(levels.get(level), "levels." + level, "level", "expected a level from \"1\" to \"5\"");
@@ -191,7 +192,7 @@ public final class TraderFileReader {
                 if (groups != null) for (String group : groups.keySet()) pool(groups, group, "groups." + group, group + "/", Defaults.of(trader, group), false, false, pools, ids);
                 if (root.has("sells") || root.has("buys")) pool(root, null, "", "", Defaults.of(trader, ""), false, false, pools, ids);
             }
-            return new TraderFile(source, trader, "add".equals(mode), pools, funds, damaged, root);
+            return new TraderFile(source, trader, "add".equals(mode), pools, funds, sales, damaged, root);
         } catch (Wrong e) {
             report.problem(source, "", e.message());
             return null;
@@ -199,6 +200,14 @@ public final class TraderFileReader {
             report.skipped(source, e.getMessage());
             return null;
         }
+    }
+
+    /** True as long as nobody says that there are no sales. */
+    private boolean sale(JsonObject json, String place) {
+        if (!json.has("sale")) return true;
+        if (json.get("sale") instanceof JsonPrimitive value && value.isBoolean()) return value.getAsBoolean();
+        reject(json.get("sale"), place, "sale", "expected true or false, found %s", json.get("sale"));
+        return true;
     }
 
     /** One number for everything, or one for each level. Null in a list stands for the usual one. */
@@ -361,7 +370,7 @@ public final class TraderFileReader {
                 String base = id;
                 for (int n = 2; !ids.add(id); n++) id = base + "#" + n;
             }
-            entries.add(new TraderEntry(id, entry.buys(), entry.goods(), entry.count(), entry.price(), entry.extra(), entry.limit(), entry.xp(), entry.priceMultiplier(), entry.perDay(), entry.weight(), entry.kinds(),
+            entries.add(new TraderEntry(id, entry.buys(), entry.goods(), entry.count(), entry.price(), entry.extra(), entry.limit(), entry.xp(), entry.priceMultiplier(), entry.perDay(), entry.sale(), entry.weight(), entry.kinds(),
                 entry.name(), entry.tooltip(), entry.requires(), entry.requiresText(), entry.icon(), entry.raw()));
         }
         return entries;
@@ -437,6 +446,8 @@ public final class TraderFileReader {
         String requiresText = text(json, "requires_text");
         if (requiresText != null && requires == null) problem(place + ".requires_text", "requires_text", "has no effect without \"requires\"");
 
+        if (buys && json.has("sale")) problem(place + ".sale", "sale_buys", "has no effect, only what a trader sells can be on sale");
+
         String id = text(json, "id");
         if (id != null && id.isBlank()) throw new Wrong("empty_id", "\"id\" must not be empty");
         TraderEntry entry = new TraderEntry(id == null ? idBase + what : id, buys, goods, count, price, extra,
@@ -444,7 +455,7 @@ public final class TraderFileReader {
             json.has("xp") ? (Integer) whole(json, "xp", 0, MAX_NUMBER) : original ? null : (Integer) defaults.xp(buys),
             json.has("price_multiplier") ? (Float) decimal(json, "price_multiplier") : original ? null : (Float) defaults.priceMultiplier(),
             json.has("per_day") ? (Integer) whole(json, "per_day", 1, MAX_NUMBER) : null,
-            weight, new VillagerKinds(types(json, "types", place), types(json, "except_types", place)), name, List.copyOf(lines), requires, requiresText, matching && json.has("icon") ? icon(json.get("icon")) : TraderEntry.Icon.USUAL, json);
+            sale(json, place + ".sale"), weight, new VillagerKinds(types(json, "types", place), types(json, "except_types", place)), name, List.copyOf(lines), requires, requiresText, matching && json.has("icon") ? icon(json.get("icon")) : TraderEntry.Icon.USUAL, json);
         return new Draft(entry, place, id != null, "" + sorted(json.get("count")) + sorted(json.get("price")) + sorted(json.get("extra")));
     }
 

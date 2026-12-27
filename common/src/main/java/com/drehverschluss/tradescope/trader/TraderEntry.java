@@ -37,6 +37,7 @@ import net.minecraft.world.item.trading.MerchantOffer;
  * @param extra        what the player gives besides the emeralds
  * @param limit        trades until the stock is used up, null keeps the one of an original entry; the same for the next two
  * @param perDay       trades of one player a day if they are limited, null for the usual number
+ * @param sale         false: it is never on sale
  * @param weight       how often it is drawn compared to others
  * @param kinds        which villagers offer it
  * @param name         own line below the item tooltip in the trade window, text or translation key
@@ -47,7 +48,7 @@ import net.minecraft.world.item.trading.MerchantOffer;
  * @param raw          the entry as it was written
  */
 public record TraderEntry(String id, boolean buys, Goods goods, int count, @Nullable Integer price, List<ItemCost> extra, @Nullable Integer limit, @Nullable Integer xp,
-                          @Nullable Float priceMultiplier, @Nullable Integer perDay, int weight, VillagerKinds kinds, @Nullable String name, List<String> tooltip, @Nullable ResourceLocation requires, @Nullable String requiresText, Icon icon, JsonObject raw) {
+                          @Nullable Float priceMultiplier, @Nullable Integer perDay, boolean sale, int weight, VillagerKinds kinds, @Nullable String name, List<String> tooltip, @Nullable ResourceLocation requires, @Nullable String requiresText, Icon icon, JsonObject raw) {
     /** @param item empty: one of those that are wanted, @param style null: the usual one */
     public record Icon(ItemStack item, @Nullable WantedIcon.Style style) {
         public static final Icon USUAL = new Icon(ItemStack.EMPTY, null);

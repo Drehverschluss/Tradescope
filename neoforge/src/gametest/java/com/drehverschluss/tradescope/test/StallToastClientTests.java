@@ -254,7 +254,7 @@ final class StallToastClientTests {
 
     private static void fits(String language) {
         for (var button : buttons()) if (MC.font.width(button.getMessage()) > button.getWidth() - 4 || button.getX() < 0 || button.getX() + button.getWidth() > MC.screen.width || button.getY() + button.getHeight() > MC.screen.height) s.check(language + ": \"" + button.getMessage().getString() + "\" needs " + MC.font.width(button.getMessage()) + " of " + button.getWidth(), false);
-        s.same(language + ": buttons", buttons().size(), 8);
+        s.same(language + ": buttons", buttons().size(), 9);
     }
 
     // ---------------------------------------------------------------- with a real stall

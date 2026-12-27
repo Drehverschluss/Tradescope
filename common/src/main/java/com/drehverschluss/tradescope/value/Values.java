@@ -67,8 +67,15 @@ public final class Values {
     @Nullable
     private static Rules rules;
     private static int version;
+    /** What decides about the lowest prices there can be. */
+    private static String lowest = "";
 
     private Values() {}
+
+    private static String lowest() {
+        boolean sales = Services.CONFIG.hasSales() || Services.CONFIG.hasRegularSales();
+        return !sales ? "" : Services.CONFIG.limitsDiscounts() ? "sales and up to " + Services.CONFIG.mostDiscount() : "sales";
+    }
 
     public static Path folder() {
         return Services.PLATFORM.configFolder().resolve(FOLDER);
@@ -76,7 +83,11 @@ public final class Values {
 
     /** Every tick: the setting can change at any time. Not earlier, because some mods add their offers late. */
     public static void tick(MinecraftServer server) {
-        if (Services.CONFIG.buysFoundItems() == (state != null)) return;
+        if (Services.CONFIG.buysFoundItems() == (state != null)) {
+            // Sales can make things cheaper than they ever were before.
+            if (state != null && !lowest().equals(lowest)) tell(server, apply(server, false));
+            return;
+        }
         if (state != null) clear();
         else tell(server, apply(server, false));
     }
@@ -127,6 +138,7 @@ public final class Values {
     /** @param anew work out every value again, also those that are in the file already */
     public static List<String> apply(MinecraftServer server, boolean anew) {
         long start = System.nanoTime();
+        lowest = lowest();
         List<String> problems = new ArrayList<>();
         Rules now = rules(server, problems);
         ValueFile custom = now.custom, packs = now.packs, generated = new ValueFile("generated.json");
@@ -260,6 +272,12 @@ public final class Values {
             }
         }
         return best;
+    }
+
+    /** Is there anything in the game that gives an item a rarity merchants pay for? */
+    static boolean knowsRarities() {
+        return Stream.of(rules.custom, rules.packs).flatMap(file -> file.surcharges().entrySet().stream())
+            .anyMatch(rule -> BuiltInRegistries.DATA_COMPONENT_TYPE.containsKey(rule.getKey()) && rule.getValue().values().stream().anyMatch(worth -> worth.signum() > 0));
     }
 
     static ItemStack picture(ResourceLocation trader, Supplier<ItemStack> find) {

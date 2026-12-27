@@ -44,6 +44,10 @@ final class DayLedger {
         return ServerConfig.FUNDS.get().isOn(ServerConfig.PRESET.get());
     }
 
+    static boolean hasSales() {
+        return ServerConfig.SALES.get() == Extra.ON;
+    }
+
     private static String place(Merchant merchant) {
         return !(merchant instanceof Villager villager) ? "visitor " + ((Entity) merchant).getUUID() : BuiltInRegistries.VILLAGER_PROFESSION.getKey(villager.getVillagerData().getProfession()).toString();
     }

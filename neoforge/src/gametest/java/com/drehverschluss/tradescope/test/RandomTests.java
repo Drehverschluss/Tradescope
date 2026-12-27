@@ -160,6 +160,8 @@ final class RandomTests {
             // The same for the money of the merchants, in every combination with the limits.
             if ((i & 8) != 0) FundsTests.on(scene, (i & 2) != 0);
             if ((i & 16) != 0) FundsTests.little(random.nextInt(4));
+            // And for sales, far more often than on any server, with own ones and things in demand.
+            if ((i & 32) != 0) SaleTests.always(scene, random);
             try {
                 prepare();
                 for (int n = 0; n < STEPS; n++) step();
@@ -173,7 +175,7 @@ final class RandomTests {
             if ((i + 1) % 10_000 == 0) TestMod.LOG.info("[INFO] {} random sequences, {} s", i + 1, (System.nanoTime() - start) / 1_000_000_000);
         }
         if (block != null) scene.level.setBlock(block.getBlockPos(), Blocks.AIR.defaultBlockState(), 2);
-        TestMod.LOG.info("[INFO] {} random sequences with {} steps, first seed {}, {} trades for properties, {} with too little money in the funds, {} orders for everybody with {} merchants, answers {}", SEQUENCES, steps, SEED, TestMod.matched, TestMod.shortOnes, orders, ordered, answers);
+        TestMod.LOG.info("[INFO] {} random sequences with {} steps, first seed {}, {} trades for properties, {} with too little money in the funds, {} orders for everybody with {} merchants, {} trades on sale, {} for more because of the demand, answers {}", SEQUENCES, steps, SEED, TestMod.matched, TestMod.shortOnes, orders, ordered, TestMod.onSale, TestMod.inDemand, answers);
     }
 
     // ---------------------------------------------------------------- setting up
@@ -260,7 +262,12 @@ final class RandomTests {
             everybody(bot);
             return;
         }
-        if ((DayLedger.isOn() || DayLedger.hasFunds()) && random.nextInt(25) == 0) {
+        if (DayLedger.hasSales() && random.nextInt(40) == 0) {
+            log.add("an operator changes the sales");
+            log.add("  " + SaleTests.event(scene, bot, random));
+            return;
+        }
+        if ((DayLedger.isOn() || DayLedger.hasFunds() || DayLedger.hasSales()) && random.nextInt(25) == 0) {
             TradeRequest request = request(bot);
             log.add("a new day");
             LimitTests.sunrise(scene);
@@ -302,7 +309,9 @@ final class RandomTests {
         TradeRequest request = new TradeRequest(bot.containerId(), bot.revision(), lines, found(bot));
         long agreed = scene.agreement(bot, request);
         if (random.nextInt(12) == 0) agreed = switch (random.nextInt(5)) { case 0 -> 0; case 1 -> agreed - 1000; case 2 -> agreed + 1000; case 3 -> agreed + 1; default -> random.nextLong(); };
-        return agreed == 0 ? request : new TradeRequest(request.containerId(), request.revision(), request.lines(), request.found(), agreed);
+        // Half of the clients say what the player has seen, and now and then that is wrong.
+        long worth = request.found().isEmpty() || random.nextBoolean() ? -1 : request.found().stream().mapToLong(use -> (long) FoundTests.thousandths(bot.player().containerMenu, use.item()) * use.count()).sum() + (random.nextInt(12) == 0 ? 1 + random.nextInt(2000) : 0);
+        return agreed == 0 && worth < 0 ? request : new TradeRequest(request.containerId(), request.revision(), request.lines(), request.found(), agreed, worth);
     }
 
     /** Like a player who clicks every single piece for an offer that asks for properties, now and then a wrong one. */
@@ -462,10 +471,10 @@ final class RandomTests {
         return Mods.loaded("quark") && bot.player().containerMenu instanceof MerchantMenu menu && menu.getCarried().is(Items.SHULKER_BOX) && menu.getSlot(2).getItem().is(Items.SHULKER_BOX);
     }
 
-    /** Wheat in the crafting field is a noodle with MineColonies. Taking it is no trade and nothing is lost, but the sum of all items changes. */
+    /** Wheat in the crafting field is a noodle with MineColonies, and two swords of an earlier sequence are repaired to one. Taking it is no trade and nothing is lost, but the sum of all items changes. */
     private static boolean craftsSomething(Bot bot) {
         ItemStack made = bot.player().inventoryMenu.getSlot(0).getItem();
-        return !made.isEmpty() && !net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(made.getItem()).getNamespace().equals("minecraft");
+        return made.isDamageableItem() || !made.isEmpty() && !net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(made.getItem()).getNamespace().equals("minecraft");
     }
 
     private void reroll(Bot bot) {

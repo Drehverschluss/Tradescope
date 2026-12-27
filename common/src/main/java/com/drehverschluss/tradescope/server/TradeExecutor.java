@@ -5,6 +5,7 @@ import com.drehverschluss.tradescope.limit.Limit;
 import com.drehverschluss.tradescope.limit.Limits;
 import com.drehverschluss.tradescope.limit.MerchantFunds;
 import com.drehverschluss.tradescope.network.TradeRequest;
+import com.drehverschluss.tradescope.sale.Sales;
 import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trade.SlotUse;
@@ -14,8 +15,10 @@ import com.drehverschluss.tradescope.trade.TradeReason;
 import com.drehverschluss.tradescope.trade.WantedOffer;
 import com.drehverschluss.tradescope.trader.OfferLocks;
 import com.drehverschluss.tradescope.trader.Traders;
+import com.drehverschluss.tradescope.value.Demand;
 import com.drehverschluss.tradescope.value.FoundItems;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,6 +39,7 @@ public final class TradeExecutor {
         TradeReason reason = MerchantSession.check(player, request.containerId(), request.revision());
         if (!reason.ok()) return reason;
         MerchantMenu menu = (MerchantMenu) player.containerMenu;
+        Sales.apply(player, menu.trader); // a new day or an operator may have changed the prices since the client has seen them
         MerchantOffers own = menu.trader.getOffers();
         Map<Integer, Limit> limits = Limits.of(player, menu.trader, own);
         MerchantOffers offers = Limits.view(own, limits);
@@ -54,14 +58,16 @@ public final class TradeExecutor {
             }
         }
         List<TradePlan.Found> found = new ArrayList<>();
+        Demand demand = request.found().isEmpty() ? null : Sales.demand(menu.trader);
         for (SlotUse use : request.found()) {
             if (use.slot() < 0 || use.slot() >= inventory.items.size()) return TradeReason.INVALID_REQUEST;
             ItemStack stack = inventory.items.get(use.slot());
             if (!use.matches(stack, player.registryAccess())) return TradeReason.ITEMS_MOVED;
-            Fraction value = FoundItems.value(Traders.idOf(menu.trader), stack);
+            Fraction value = FoundItems.value(Traders.idOf(menu.trader), stack, demand);
             if (value == null) return TradeReason.FOUND_NOT_BOUGHT;
             found.add(new TradePlan.Found(use, value));
         }
+        if (!request.knowsWorth(found)) return TradeReason.OFFERS_CHANGED;
 
         Funds funds = MerchantFunds.of(player, menu.trader);
         TradePlan plan = TradePlan.create(Currency.current(), offers, locked(menu.trader, own), limits, funds == null ? null : funds.money(), inventory.items, request.lines(), found);
@@ -73,6 +79,7 @@ public final class TradeExecutor {
         MerchantSession.of(player, menu).advance();
         plan.slots().writeTo(inventory);
         for (TradePlan.Booking booking : plan.bookings()) Limits.count(player, menu.trader, TradeBooking.source(booking), booking.bundles());
+        Sales.traded(player, menu.trader, plan.bookings().stream().filter(booking -> booking.bundles() > booking.unpaid()).collect(Collectors.toMap(TradeBooking::source, TradePlan.Booking::bundles, Integer::sum, IdentityHashMap::new)));
         MerchantFunds.pay(player, menu.trader, plan.balance()); // before anything is booked: what other mods add comes out of what is left
         MerchantSession.of(player, menu).merchantChanged();
         TradeBooking.book(player, menu.trader, plan.bookings());

@@ -6,6 +6,7 @@ import com.drehverschluss.tradescope.limit.Limit;
 import com.drehverschluss.tradescope.limit.Limits;
 import com.drehverschluss.tradescope.limit.MerchantFunds;
 import com.drehverschluss.tradescope.network.TradeNetwork;
+import com.drehverschluss.tradescope.sale.Sales;
 import com.drehverschluss.tradescope.stall.Handed;
 import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.trade.OfferInfo;
@@ -83,6 +84,7 @@ abstract class ServerPlayerMixin implements Handed, Bought.Holder {
     private void tradescope$showLocks(int containerId, MerchantOffers offers, int level, int xp, boolean showProgress, boolean canRestock, Operation<Void> send) {
         ServerPlayer self = (ServerPlayer) (Object) this;
         Merchant merchant = self.containerMenu instanceof MerchantMenu menu && !(menu instanceof StallMenu) && menu.containerId == containerId ? menu.trader : null;
+        if (merchant != null) Sales.apply(self, merchant); // before anybody looks at a price
         Map<Integer, Limit> limits = merchant == null ? Map.of() : Limits.of(self, merchant, offers);
         Map<Integer, OfferInfo> infos = merchant == null ? Map.of() : OfferLocks.infos(self, merchant, offers, limits);
         Funds funds = merchant == null ? null : MerchantFunds.of(self, merchant);

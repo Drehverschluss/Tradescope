@@ -91,6 +91,17 @@ public class NeoForgeClientHelper implements IClientHelper {
     }
 
     @Override
+    public int saleSignDistance() {
+        return ClientConfig.SALE_SIGN_DISTANCE.get();
+    }
+
+    @Override
+    public void setSaleSignDistance(int blocks) {
+        ClientConfig.SALE_SIGN_DISTANCE.set(blocks);
+        ClientConfig.SPEC.save();
+    }
+
+    @Override
     public Screen allSettings(Screen parent) {
         return new ConfigurationScreen(ModList.get().getModContainerById(Constants.MOD_ID).orElseThrow(), parent);
     }

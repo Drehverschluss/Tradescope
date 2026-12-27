@@ -41,16 +41,28 @@ public final class FoundItems {
      * @param base      the material
      * @param surcharge for the rarity
      * @param limit     the material counts less because the item can be bought for so little, null if that is not the case
+     * @param more      on top of that today, because the merchant looks for this kind
      * @param marked    it came from a merchant, so the rarity does not count
      */
-    record Price(Fraction value, Entry entry, Fraction base, Fraction surcharge, @Nullable Fraction limit, boolean marked) {}
+    record Price(Fraction value, Entry entry, Fraction base, Fraction surcharge, Fraction more, @Nullable Fraction limit, boolean marked) {}
 
-    /** What a merchant pays for one piece, null if it does not buy it. */
+    /** What a merchant pays for one piece on a usual day, null if it does not buy it. */
     @Nullable
     public static Fraction value(@Nullable ResourceLocation trader, ItemStack stack) {
+        return value(trader, stack, null);
+    }
+
+    /** The same on a day on which it looks for something, null for nothing. */
+    @Nullable
+    public static Fraction value(@Nullable ResourceLocation trader, ItemStack stack, @Nullable Demand demand) {
         if (trader == null || !Values.isReady() || Values.kinds(trader).stream().noneMatch(stack::is)) return null;
-        Price price = price(stack);
+        Price price = price(stack, demand);
         return price == null ? null : price.value;
+    }
+
+    /** Is it really worth more today? */
+    public static boolean isInDemand(ItemStack stack, @Nullable Demand demand) {
+        return demand != null && price(stack, demand) instanceof Price price && price.more.signum() > 0;
     }
 
     /** A picture for the found items of this merchant, empty if it does not buy any. */
@@ -70,6 +82,11 @@ public final class FoundItems {
     /** The same for every merchant, null if none of them buys it. */
     @Nullable
     static Price price(ItemStack stack) {
+        return price(stack, null);
+    }
+
+    @Nullable
+    private static Price price(ItemStack stack, @Nullable Demand demand) {
         if (!canBeSold(stack)) return null;
         Entry entry = Values.entry(stack.getItem());
         if (entry == null || !entry.isBought()) return null;
@@ -85,8 +102,10 @@ public final class FoundItems {
             limit = base = whole;
             surcharge = Fraction.ZERO;
         }
-        Fraction value = sum(stack, base, surcharge);
-        return value.signum() <= 0 ? null : new Price(value, entry, base, surcharge, limit, marked);
+        Fraction more = demand == null || surcharge.signum() == 0 || !demand.isAbout(stack) ? Fraction.ZERO : surcharge.times(demand.percent()).dividedBy(100);
+        if (more.signum() > 0 && whole != null) more = Values.less(more, whole.minus(base).minus(surcharge)); // bought with this rarity and sold on such a day
+        Fraction value = sum(stack, base, surcharge, more);
+        return value.signum() <= 0 ? null : new Price(value, entry, base, surcharge, more, limit, marked);
     }
 
     /** Nine tenths of what it can cost, or what is known already. */
@@ -98,8 +117,8 @@ public final class FoundItems {
     }
 
     /** The only place where the parts come together. More for a kind that is in demand today belongs to the surcharge alone, otherwise crafting would pay off. */
-    private static Fraction sum(ItemStack stack, Fraction base, Fraction surcharge) {
-        Fraction whole = base.plus(surcharge);
+    private static Fraction sum(ItemStack stack, Fraction base, Fraction surcharge, Fraction more) {
+        Fraction whole = base.plus(surcharge).plus(more);
         if (stack.isDamageableItem() && stack.getMaxDamage() > 0) whole = whole.times(Math.max(0, stack.getMaxDamage() - stack.getDamageValue())).dividedBy(stack.getMaxDamage());
         return new Fraction(whole.times(1000).floor(), 1000); // the sum of many pieces stays exact this way
     }

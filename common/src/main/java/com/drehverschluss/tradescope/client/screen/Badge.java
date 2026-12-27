@@ -20,8 +20,17 @@ final class Badge {
 
     /** @param y one below the upper edge, the sign is 9 high */
     static void draw(GuiGraphics graphics, Style style, int x, int y, int percent, boolean good) {
-        ground(graphics, style, x, y, width(percent), good ? StyleColor.BADGE_GOOD : StyleColor.BADGE_BAD);
-        TinyFont.draw(graphics, text(percent), x + 2, y + 1, style.color(good ? StyleColor.BADGE_GOOD_TEXT : StyleColor.BADGE_BAD_TEXT));
+        draw(graphics, style, x, y, percent, good ? StyleColor.BADGE_GOOD : StyleColor.BADGE_BAD, good ? StyleColor.BADGE_GOOD_TEXT : StyleColor.BADGE_BAD_TEXT);
+    }
+
+    /** In gold: a sale, or what the merchant looks for today. */
+    static void drawSale(GuiGraphics graphics, Style style, int x, int y, int percent) {
+        draw(graphics, style, x, y, percent, StyleColor.BADGE_SALE, StyleColor.BADGE_SALE_TEXT);
+    }
+
+    private static void draw(GuiGraphics graphics, Style style, int x, int y, int percent, StyleColor color, StyleColor text) {
+        ground(graphics, style, x, y, width(percent), color);
+        TinyFont.draw(graphics, text(percent), x + 2, y + 1, style.color(text));
     }
 
     private static void ground(GuiGraphics graphics, Style style, int x, int y, int width, StyleColor color) {

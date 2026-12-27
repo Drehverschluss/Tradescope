@@ -1,8 +1,11 @@
 package com.drehverschluss.tradescope.server;
 
 import com.drehverschluss.tradescope.limit.Funds;
+import com.drehverschluss.tradescope.limit.Limits;
 import com.drehverschluss.tradescope.limit.MerchantFunds;
 import com.drehverschluss.tradescope.network.TradeNetwork;
+import com.drehverschluss.tradescope.sale.SaleState;
+import com.drehverschluss.tradescope.sale.Sales;
 import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.stall.StallWorkerMenu;
 import com.drehverschluss.tradescope.trade.PriceReason;
@@ -45,6 +48,9 @@ public final class MerchantSession {
     /** The money of the merchant as the client knows it. */
     @Nullable
     private Funds funds;
+    /** The same for its sales, and how often the player has been here. */
+    @Nullable
+    private SaleState sales;
 
     private MerchantSession(ServerPlayer player, MerchantMenu menu) {
         openedIn = player.level().dimension();
@@ -69,6 +75,7 @@ public final class MerchantSession {
             if (player.containerMenu instanceof MerchantMenu menu && SESSIONS.get(menu) instanceof MerchantSession session) {
                 session.showItems(player, menu);
                 session.showFunds(player, menu);
+                session.showSales(player, menu);
             }
         }
     }
@@ -81,6 +88,22 @@ public final class MerchantSession {
         funds = now;
         OfferLocks.refresh(player, menu);
         if (now == null || menu.trader.getOffers().isEmpty()) TradeNetwork.sendUpdate(player); // nobody else tells it then
+    }
+
+    /** The same for sales: a new day, a command, new offers or the first trade of a day. */
+    private void showSales(ServerPlayer player, MerchantMenu menu) {
+        if (menu instanceof StallMenu) return;
+        boolean changed = Sales.apply(player, menu.trader);
+        SaleState now = Sales.state(player, menu.trader);
+        if (!changed && Objects.equals(now, sales)) return;
+        sales = now;
+        OfferLocks.refresh(player, menu);
+        if (menu.trader.getOffers().isEmpty() || !Limits.isShown(menu.trader)) TradeNetwork.sendUpdate(player); // nobody else tells it then
+    }
+
+    /** The client is about to hear this. */
+    public void salesShown(@Nullable SaleState now) {
+        sales = now;
     }
 
     /** The client is about to hear this. */
