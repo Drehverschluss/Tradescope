@@ -1,5 +1,7 @@
 package com.drehverschluss.tradescope.limit;
 
+import com.drehverschluss.tradescope.trade.ExactPrice;
+import com.drehverschluss.tradescope.trade.Started;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.trading.MerchantOffer;
 
@@ -10,6 +12,8 @@ public final class LimitedOffer extends MerchantOffer {
     LimitedOffer(MerchantOffer source, int left) {
         super(source.getItemCostA(), source.getItemCostB(), source.getResult(), 0, left, source.getXp(), source.getPriceMultiplier());
         this.source = source;
+        Started.copy(source, this);
+        ExactPrice.copy(source, this);
     }
 
     /** The one the merchant has. */

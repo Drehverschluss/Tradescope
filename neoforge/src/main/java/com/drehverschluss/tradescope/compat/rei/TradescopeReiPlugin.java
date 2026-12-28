@@ -1,5 +1,9 @@
 package com.drehverschluss.tradescope.compat.rei;
 
+import net.minecraft.world.item.ItemStack;
+import java.util.List;
+import me.shedaniel.rei.api.client.registry.entry.EntryRegistry;
+import com.drehverschluss.tradescope.coin.Coins;
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.TradescopeNeoForgeClient;
 import com.drehverschluss.tradescope.client.items.ItemLists;
@@ -35,6 +39,13 @@ public class TradescopeReiPlugin implements REIClientPlugin {
     public void registerItemComparators(ItemComparatorRegistry registry) {
         registry.registerComponents(Mystery.item);
         registry.register((context, stack) -> GamblerShop.kind(stack).hashCode(), Stalls.item); // the one of the gambler has a recipe of its own
+    }
+
+    /** REI shows every item there is, also what is in no tab of the creative inventory. Coins nobody can use do not belong there. */
+    @Override
+    public void registerEntries(EntryRegistry registry) {
+        List<ItemStack> shown = Coins.shown();
+        registry.removeEntryIf(entry -> entry.getValue() instanceof ItemStack stack && Coins.isOwn(stack) && shown.stream().noneMatch(coin -> stack.is(coin.getItem())));
     }
 
     @Override

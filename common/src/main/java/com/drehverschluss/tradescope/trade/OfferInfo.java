@@ -30,29 +30,39 @@ import net.minecraft.world.item.trading.MerchantOffers;
  * @param limit  how much this player can still trade, empty if nothing is limited
  * @param sale    the goods cost less today
  * @param gone    there is nothing left of it: the window does not show it at all
+ * @param started what has been traded of the next bundle already, only with coins, see {@link Started}
+ * @param exact   the price if it is something between whole emeralds, null if the offer says it
  * @param stopped the discount would be even larger without the limit of so many percent, 0 if it is as large as it should be
  */
-public record OfferInfo(Optional<Component> lock, List<Component> lines, Optional<WantedInfo> wanted, Optional<Limit> limit, int stopped, Optional<SaleInfo> sale, boolean gone) {
+public record OfferInfo(Optional<Component> lock, List<Component> lines, Optional<WantedInfo> wanted, Optional<Limit> limit, int stopped, Optional<SaleInfo> sale, boolean gone, Fraction started, @Nullable ExactPrice exact) {
     public static final OfferInfo NONE = new OfferInfo(Optional.empty(), List.of());
     private static final StreamCodec<RegistryFriendlyByteBuf, OfferInfo> USUAL = StreamCodec.composite(
         ByteBufCodecs.optional(ComponentSerialization.STREAM_CODEC), OfferInfo::lock, ComponentSerialization.STREAM_CODEC.apply(ByteBufCodecs.list()), OfferInfo::lines,
         ByteBufCodecs.optional(WantedInfo.STREAM_CODEC), OfferInfo::wanted, ByteBufCodecs.optional(Limit.STREAM_CODEC), OfferInfo::limit, ByteBufCodecs.VAR_INT, OfferInfo::stopped, ByteBufCodecs.optional(SaleInfo.STREAM_CODEC), OfferInfo::sale, OfferInfo::new);
     public static final StreamCodec<RegistryFriendlyByteBuf, OfferInfo> STREAM_CODEC = StreamCodec.of((buffer, info) -> {
         buffer.writeBoolean(info.gone);
+        buffer.writeVarLong(info.started.numerator()).writeVarLong(info.started.denominator());
+        ExactPrice.write(buffer, info.exact);
         USUAL.encode(buffer, info);
     }, buffer -> {
         boolean gone = buffer.readBoolean();
+        Fraction started = new Fraction(buffer.readVarLong(), buffer.readVarLong());
+        ExactPrice exact = ExactPrice.read(buffer);
         OfferInfo info = USUAL.decode(buffer);
-        return gone ? gone(info.lock.orElseThrow()) : info;
+        return gone ? gone(info.lock.orElseThrow()) : info.with(started, exact);
     });
 
     public OfferInfo(Optional<Component> lock, List<Component> lines, Optional<WantedInfo> wanted, Optional<Limit> limit, int stopped, Optional<SaleInfo> sale) {
-        this(lock, lines, wanted, limit, stopped, sale, false);
+        this(lock, lines, wanted, limit, stopped, sale, false, Fraction.ZERO, null);
+    }
+
+    public OfferInfo with(Fraction started, @Nullable ExactPrice exact) {
+        return new OfferInfo(lock, lines, wanted, limit, stopped, sale, gone, started, exact);
     }
 
     /** @param why for the window of the game, which shows every offer */
     public static OfferInfo gone(Component why) {
-        return new OfferInfo(Optional.of(why), List.of(), Optional.empty(), Optional.empty(), 0, Optional.empty(), true);
+        return new OfferInfo(Optional.of(why), List.of(), Optional.empty(), Optional.empty(), 0, Optional.empty(), true, Fraction.ZERO, null);
     }
 
     public OfferInfo(Optional<Component> lock, List<Component> lines) {

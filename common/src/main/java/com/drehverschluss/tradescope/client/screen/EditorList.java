@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.client.screen;
 
+import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.client.editor.DraftEntry;
 import com.drehverschluss.tradescope.client.editor.DraftPool;
 import com.drehverschluss.tradescope.client.style.Style;
@@ -152,7 +153,10 @@ final class EditorList {
             boolean free = price != null && price == 0;
             if (entry.buys()) for (ItemStack extra : extras) left = amount(graphics, font, style, "+", extra, "" + extra.getCount(), StyleColor.PRICE, left, y);
             if (!free || extras.isEmpty()) {
-                left = amount(graphics, font, style, entry.buys() && !extras.isEmpty() ? "=" : "", MerchantWindow.EMERALD, entry.priceText(), entry.missing() != null ? StyleColor.PRICE_WORSE : StyleColor.PRICE, left, y);
+                String prefix = entry.buys() && !extras.isEmpty() ? "=" : "";
+                StyleColor color = entry.missing() != null ? StyleColor.PRICE_WORSE : StyleColor.PRICE;
+                if (Currency.current().hasPurse() && entry.money() != null) left = coins(graphics, font, style, prefix, entry, color, left, y);
+                else left = amount(graphics, font, style, prefix, Money.emerald(), entry.priceText(), color, left, y);
             }
             if (!entry.buys()) for (ItemStack extra : extras) left = amount(graphics, font, style, "", extra, "" + extra.getCount(), StyleColor.PRICE, left, y);
             status = switch (entry.kind()) {
@@ -171,6 +175,14 @@ final class EditorList {
     /** What stands for an entry in a slot. */
     static ItemStack shown(DraftEntry entry) {
         return entry.stack().isEmpty() ? UNREADABLE : entry.stack();
+    }
+
+    private static int coins(GuiGraphics graphics, Font font, Style style, String prefix, DraftEntry entry, StyleColor color, int x, int y) {
+        if (!prefix.isEmpty()) {
+            graphics.drawString(font, prefix, x, y + 1, style.color(StyleColor.PRICE), style.textShadow());
+            x += font.width(prefix) + 1;
+        }
+        return Money.left(graphics, font, Money.price(entry.money(), entry.buys()), x, y + 1, style.color(color), style.textShadow()) + GAP;
     }
 
     private static int amount(GuiGraphics graphics, Font font, Style style, String prefix, ItemStack icon, String amount, StyleColor color, int x, int y) {

@@ -1,10 +1,12 @@
 package com.drehverschluss.tradescope.limit;
 
+import com.drehverschluss.tradescope.trade.Started;
 import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.sale.OfferSale;
 import com.drehverschluss.tradescope.sale.Sales;
 import com.drehverschluss.tradescope.stall.StallMenu;
+import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trade.WantedOffer;
 import com.drehverschluss.tradescope.trader.OfferLocks;
 import com.drehverschluss.tradescope.trader.TraderFiles;
@@ -102,9 +104,9 @@ public final class Limits {
         for (int i = 0; i < offers.size(); i++) {
             Goods goods = Goods.of(offers.get(i), player.registryAccess());
             int most = most(merchant, offers.get(i), goods), pool = i;
-            long left = Math.max(0, (long) most * goods.bundle() - bought.count(place.visitor, place.name, goods.key()));
-            if (hasStock(merchant)) left = Math.min(left, (long) stock(offers.get(i)) * goods.bundle());
-            limits.put(i, new Limit(most, left, goods.bundle(), pools.computeIfAbsent(goods.key(), key -> pool)));
+            Fraction left = Fraction.of((long) most * goods.bundle()).minus(bought.exact(place.visitor, place.name, goods.key())).max(Fraction.ZERO);
+            if (hasStock(merchant)) left = left.min(Fraction.of(stock(offers.get(i))).minus(Started.of(offers.get(i))).times(goods.bundle())).max(Fraction.ZERO);
+            limits.put(i, new Limit(most, left.floor(), goods.bundle(), pools.computeIfAbsent(goods.key(), key -> pool), left.minus(Fraction.of(left.floor()))));
         }
         return limits;
     }
@@ -121,15 +123,15 @@ public final class Limits {
         if (booking) return false;
         Goods goods = Goods.of(offer, player.registryAccess());
         Place place = place(merchant, false);
-        return (long) most(merchant, offer, goods) * goods.bundle() - bought(player).count(place.visitor, place.name, goods.key()) < goods.bundle();
+        return Fraction.of((long) most(merchant, offer, goods) * goods.bundle()).minus(bought(player).exact(place.visitor, place.name, goods.key())).compareTo(Fraction.of(goods.bundle())) < 0;
     }
 
     /** Call in the same moment in which the items change hands. The merchant knows its village from now on. */
-    public static void count(ServerPlayer player, Merchant merchant, MerchantOffer offer, int trades) {
+    public static void count(ServerPlayer player, Merchant merchant, MerchantOffer offer, Fraction trades) {
         if (!applies(merchant)) return;
         Goods goods = Goods.of(offer, player.registryAccess());
         Place place = place(merchant, true);
-        bought(player).add(place.visitor, place.name, goods.key(), (long) trades * goods.bundle());
+        bought(player).add(place.visitor, place.name, goods.key(), trades.times(goods.bundle()));
     }
 
     /** Runs the result slot of the game for trades that are counted already. */

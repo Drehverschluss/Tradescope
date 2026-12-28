@@ -1,5 +1,7 @@
 package com.drehverschluss.tradescope.limit;
 
+import com.drehverschluss.tradescope.trade.ExactPrice;
+import com.drehverschluss.tradescope.coin.Purses;
 import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.limit.Funds.Town;
 import com.drehverschluss.tradescope.platform.Services;
@@ -33,7 +35,11 @@ public final class MerchantFunds {
     @Nullable
     private static Extra extra;
 
-    private record Extra(ServerPlayer player, Merchant merchant) {}
+    /**
+     * @param funds there is an end to the money of the merchant
+     * @param share how much of what stands in the offer it really pays, 1 except for prices that are not whole
+     */
+    private record Extra(ServerPlayer player, Merchant merchant, boolean funds, Fraction share) {}
 
     private MerchantFunds() {}
 
@@ -101,7 +107,7 @@ public final class MerchantFunds {
     public static Fraction payout(MerchantOffer offer) {
         if (WantedOffers.data(offer) != null) return Fraction.ZERO; // nobody can use it there
         OfferTerms terms = OfferTerms.of(Currency.current(), offer);
-        return terms.kind() == OfferTerms.Kind.SELL ? terms.balance() : Fraction.ZERO;
+        return terms.kind() == OfferTerms.Kind.SELL ? Currency.current().worth(offer.getResult()).min(terms.balance()) : Fraction.ZERO; // only whole emeralds there
     }
 
     /** Is there too little left for one trade? Nobody can be asked there. */
@@ -135,7 +141,9 @@ public final class MerchantFunds {
     /** The merchant and all other mods hear about a trade that is paid already. If it was one for money, whatever comes on top has to come out of the funds as well. */
     public static void withExtra(ServerPlayer player, Merchant merchant, MerchantOffer offer, Runnable run) {
         Extra before = extra;
-        extra = applies(merchant) && Currency.current().isMoney(offer.getResult()) ? new Extra(player, merchant) : null;
+        Fraction paid = Currency.current().worth(offer.getResult());
+        boolean funds = applies(merchant), coins = Currency.current().hasPurse() && OfferTerms.of(Currency.current(), offer).kind() == OfferTerms.Kind.SELL; // emeralds for a block of them are goods for goods
+        extra = paid.signum() > 0 && (funds && !Currency.current().hasPurse() || coins) ? new Extra(player, merchant, funds, ExactPrice.paid(offer).dividedBy(paid)) : null;
         try {
             run.run();
         } finally {
@@ -143,9 +151,32 @@ public final class MerchantFunds {
         }
     }
 
+    /**
+     * With coins nobody gets emeralds for a trade, whoever hands them out: the same amount goes into the purse, as far as the merchant has it. What has no room there comes as coins.
+     *
+     * @return false if it has nothing to do with that. Otherwise nothing is left of the stack
+     */
+    public static boolean isPaidInCoins(Player player, ItemStack stack) {
+        Currency currency = Currency.current();
+        if (extra == null || extra.player != player || !currency.hasPurse() || !currency.isMoney(stack)) return false;
+        Extra now = extra;
+        Fraction amount = currency.worth(stack).times(now.share);
+        if (now.funds) amount = amount.min(of(now.player, now.merchant).money());
+        long units = currency.units(currency.roundedDown(amount));
+        stack.setCount(0);
+        pay(now.player, now.merchant, currency.inEmeralds(units));
+        extra = null; // the coins themselves are no money that comes on top
+        try {
+            Purses.earned(now.player, units);
+        } finally {
+            extra = now;
+        }
+        return true;
+    }
+
     /** How many of these the merchant can still pay on top, below 0 if they have nothing to do with a trade. */
     public static int payable(Player player, ItemStack stack) {
-        if (extra == null || extra.player != player || !Currency.current().isMoney(stack)) return -1;
+        if (extra == null || !extra.funds || extra.player != player || !Currency.current().isMoney(stack)) return -1;
         Fraction one = Currency.current().worth(stack.copyWithCount(1));
         return (int) Math.min(stack.getCount(), of(extra.player, extra.merchant).money().dividedBy(one).floor());
     }

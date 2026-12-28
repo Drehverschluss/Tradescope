@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.value;
 
+import java.util.Set;
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.trade.Currency;
@@ -70,6 +71,9 @@ public final class Values {
     /** What decides about the lowest prices there can be. */
     private static String lowest = "";
 
+    /** Only with coins: what is worth less than the file says. */
+    private static final Map<Item, Entry> lower = new HashMap<>();
+
     private Values() {}
 
     private static String lowest() {
@@ -93,6 +97,7 @@ public final class Values {
     }
 
     public static void clear() {
+        lower.clear();
         state = null;
         rules = null;
         version++;
@@ -158,19 +163,27 @@ public final class Values {
         long read = System.nanoTime();
         List<Way> recipes = Materials.recipes(server);
         Predicate<Item> wanted = item -> FoundItems.isWanted(both, new ItemStack(item));
-        ValueList list = ValueList.create(offers, recipes, both, wanted);
+        ValueList list = ValueList.create(offers, recipes, both, false, wanted);
         if (anew || broken) generated.items().clear();
         int before = generated.items().size();
         list.entries().forEach(generated.items()::putIfAbsent); // what is there stays, new mods are added
+        lower.clear();
+        if (Currency.current().hasPurse()) { // emeralds are worth less then, and so is what is made of them. The file stays as it is, somebody may go back
+            list = ValueList.create(offers, recipes, both, true, wanted);
+            for (Map.Entry<Item, Entry> one : list.entries().entrySet()) {
+                Entry written = generated.items().get(one.getKey());
+                if (written != null && Set.of("recipe", "money").contains(one.getValue().source()) && written.value().compareTo(one.getValue().value()) > 0) lower.put(one.getKey(), one.getValue());
+            }
+        }
         boolean write = anew || broken || generated.items().size() > before;
 
         Materials cheapest = new Materials();
         ValueList.fixMoney(cheapest);
-        for (Item item : list.materials().known()) if (!isMoney(item)) cheapest.begin(item, list.materials().cost(item));
+        for (Item item : list.materials().known()) if (Currency.current().hasPurse() || !isMoney(item)) cheapest.begin(item, list.materials().cost(item));
         List<Way> ways = new ArrayList<>(recipes);
         for (Known known : offers) {
             // Found gear always brings less than an emerald if any merchant sells it. For material it is enough to know the largest discount.
-            Way way = wanted.test(known.offer().getResult().getItem()) ? ValueList.way(known.trader().toString(), known.offer(), 1) : ValueList.way(known, true);
+            Way way = wanted.test(known.offer().getResult().getItem()) ? ValueList.way(known.trader().toString(), known.offer(), Known.least(known.offer(), 1)) : ValueList.way(known, true);
             if (way != null) ways.add(way);
         }
         cheapest.settle(ways);
@@ -253,7 +266,7 @@ public final class Values {
     @Nullable
     static Entry entry(Item item) {
         for (ValueFile file : List.of(rules.custom, rules.packs, state.generated)) {
-            Entry entry = file.entry(item);
+            Entry entry = file == state.generated && lower.containsKey(item) ? lower.get(item) : file.entry(item);
             if (entry != null) return entry;
         }
         return null;
@@ -375,7 +388,7 @@ public final class Values {
     private static boolean note(MerchantOffer offer, boolean remember) {
         ItemStack goods = offer.getResult();
         if (goods.isEmpty() || Currency.current().isMoney(goods) || !FoundItems.isWanted(goods)) return false;
-        Way way = ValueList.way("a trader", offer, 1);
+        Way way = ValueList.way("a trader", offer, Known.least(offer, 1));
         long cost = way == null ? -1 : state.cheapest.cost(way);
         if (cost < 0) return false; // it wants something nobody sells
         Fraction surcharge = isFromMerchant(goods) ? Fraction.ZERO : surcharge(goods), price = new Fraction(cost / goods.getCount() * 1000 / Materials.EMERALD, 1000);

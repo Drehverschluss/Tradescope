@@ -56,6 +56,21 @@ final class LevelRolls {
      * @param player somebody on the server, null if nobody is there
      */
     static Outcome renew(Villager villager, MerchantOffers offers, Set<String> pools, @Nullable ServerPlayer player) {
+        if (offers.stream().noneMatch(OfferMark::isStanding)) return renewDrawn(villager, offers, pools, player);
+        // What nobody has drawn stays, whatever comes out.
+        MerchantOffers drawn = new MerchantOffers(), now = new MerchantOffers();
+        offers.stream().filter(offer -> !OfferMark.isStanding(offer)).forEach(drawn::add);
+        AbstractVillagerAccessor access = (AbstractVillagerAccessor) villager;
+        Outcome outcome = renewDrawn(villager, drawn, pools, player);
+        if (outcome == Outcome.ROLLED) {
+            now.addAll(access.tradescope$offers());
+            offers.stream().filter(OfferMark::isStanding).forEach(now::add);
+        }
+        access.tradescope$offers(outcome == Outcome.ROLLED ? now : offers);
+        return outcome;
+    }
+
+    private static Outcome renewDrawn(Villager villager, MerchantOffers offers, Set<String> pools, @Nullable ServerPlayer player) {
         VillagerData reached = villager.getVillagerData();
         ResourceLocation trader = Traders.idOf(villager);
         TraderFile file = TraderFiles.file(trader);
@@ -102,7 +117,7 @@ final class LevelRolls {
                 access.tradescope$offers(new MerchantOffers());
                 villager.setVillagerData(reached.setLevel(level));
                 access.tradescope$updateTrades();
-                fresh.put(level, List.copyOf(villager.getOffers()));
+                fresh.put(level, villager.getOffers().stream().filter(offer -> !OfferMark.isStanding(offer)).toList());
             }
         } finally {
             villager.setVillagerData(reached);

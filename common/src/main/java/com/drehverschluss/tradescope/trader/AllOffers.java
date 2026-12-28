@@ -1,5 +1,8 @@
 package com.drehverschluss.tradescope.trader;
 
+import com.drehverschluss.tradescope.trade.Fraction;
+import com.drehverschluss.tradescope.trade.ExactPrice;
+import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.trader.OriginalOffers.Original;
@@ -41,6 +44,19 @@ public final class AllOffers {
          * The first price with the largest discount there can be. A villager who likes the player goes down to a single piece. Nobody else has a memory for that, but
          * things like the hat of Reliquified Artifacts still take off up to three quarters.
          */
+        public Fraction least() {
+            return least(offer, leastPrice());
+        }
+
+        /** @param whole the least without a sale */
+        public static Fraction least(MerchantOffer offer, int whole) {
+            Fraction usual = Fraction.of(offer.getBaseCostA().getCount()), least = Fraction.of(whole);
+            // With coins a sale also takes off parts of an emerald. Whatever a trader pays with stays as it is.
+            if (!Currency.current().hasPurse() || !Currency.current().isMoney(offer.getBaseCostA()) || !Services.CONFIG.hasSales() && !Services.CONFIG.hasRegularSales()) return least;
+            return least.min(Services.CONFIG.limitsDiscounts() ? usual.times(100 - Services.CONFIG.mostDiscount()).dividedBy(100) : Fraction.ZERO);
+        }
+
+        /** The same without the parts of an emerald a sale can take off with coins. */
         public int leastPrice() {
             int usual = offer.getBaseCostA().getCount();
             if (Traders.isProfession(trader)) return 1;
@@ -51,12 +67,12 @@ public final class AllOffers {
     }
 
     /** Something a trader file buys because of its properties. That is no single item, so it is not among the offers. */
-    public record Asked(ResourceLocation trader, Wanted wanted, int count, int price, List<ItemCost> extra) {}
+    public record Asked(ResourceLocation trader, Wanted wanted, int count, Fraction price, List<ItemCost> extra) {}
 
     public static List<Asked> asked() {
         List<Asked> all = new ArrayList<>();
         for (ResourceLocation trader : TraderFiles.traders().stream().sorted().toList()) for (TraderEntry entry : TraderFiles.file(trader).entries().values()) {
-            if (entry.goods() instanceof TraderEntry.Goods.Matching matching) all.add(new Asked(trader, matching.wanted(), entry.count(), entry.price(), entry.extra()));
+            for (Wanted wanted : entry.asked()) all.add(new Asked(trader, wanted, entry.count(), entry.price(), entry.extra()));
         }
         return all;
     }
@@ -97,12 +113,13 @@ public final class AllOffers {
                 offers.forEach(offer -> add(all, new Known(trader, pool, offer, false)));
             }
         });
+        file.standing().forEach((pool, entries) -> entries.stream().flatMap(entry -> entry.possible().stream()).forEach(offer -> add(all, new Known(trader, pool, offer, false))));
     }
 
     /** The same offer is only kept once. */
     private static void add(Map<String, Known> all, Known known) {
         MerchantOffer offer = known.offer();
-        all.putIfAbsent(known.trader() + " " + known.pool() + " " + known.replaced() + " " + text(offer.getBaseCostA()) + text(offer.getCostB()) + text(offer.getResult()), known);
+        all.putIfAbsent(known.trader() + " " + known.pool() + " " + known.replaced() + " " + text(offer.getBaseCostA()) + text(offer.getCostB()) + text(offer.getResult()) + (ExactPrice.of(offer) instanceof ExactPrice price ? price.base() : ""), known);
     }
 
     private static String text(ItemStack stack) {

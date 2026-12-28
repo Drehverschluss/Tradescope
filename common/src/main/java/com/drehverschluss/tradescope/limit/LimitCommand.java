@@ -1,5 +1,7 @@
 package com.drehverschluss.tradescope.limit;
 
+import com.drehverschluss.tradescope.trade.Currency;
+import com.drehverschluss.tradescope.coin.Coins;
 import com.drehverschluss.tradescope.gambler.OwnTrader;
 import com.drehverschluss.tradescope.gambler.OwnTraders;
 import com.drehverschluss.tradescope.platform.Services;
@@ -137,7 +139,8 @@ public final class LimitCommand {
         goods.forEach((key, pieces) -> {
             if (key.equals(MerchantFunds.MONEY)) {
                 Fraction emeralds = new Fraction(pieces, Funds.UNITS);
-                lines.add(Component.literal(" - ").append(text("money", "money paid out: %s emeralds", emeralds.denominator() == 1 ? "" + emeralds.numerator() : String.format(Locale.ROOT, "%.2f", (double) pieces / Funds.UNITS))).withStyle(ChatFormatting.GOLD));
+                if (Currency.current().hasPurse()) lines.add(Component.literal(" - ").append(text("money.coins", "money paid out: %s", Coins.text(Currency.current(), emeralds))).withStyle(ChatFormatting.GOLD));
+                else lines.add(Component.literal(" - ").append(text("money", "money paid out: %s emeralds", emeralds.denominator() == 1 ? "" + emeralds.numerator() : String.format(Locale.ROOT, "%.2f", (double) pieces / Funds.UNITS))).withStyle(ChatFormatting.GOLD));
                 return;
             }
             ResourceLocation item = ResourceLocation.tryParse(Goods.item(key));

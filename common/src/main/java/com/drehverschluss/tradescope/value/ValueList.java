@@ -1,5 +1,7 @@
 package com.drehverschluss.tradescope.value;
 
+import com.drehverschluss.tradescope.trader.AllOffers;
+import com.drehverschluss.tradescope.trade.ExactPrice;
 import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trader.AllOffers.Known;
@@ -35,6 +37,8 @@ import net.minecraft.world.item.trading.MerchantOffer;
  * @param materials what things cost to make, not yet reduced
  */
 record ValueList(Map<Item, Entry> entries, Materials materials) {
+    /** Stands for an emerald in the price of an offer while players pay with coins: the item is something else then. */
+    static final Item MONEY = Items.AIR;
     /** Crafted things are worth less than their material, only once and not for each step. */
     private static final Fraction CRAFTED = new Fraction(4, 5);
     /** Axes hit harder than swords and are not worth more. */
@@ -48,9 +52,10 @@ record ValueList(Map<Item, Entry> entries, Materials materials) {
 
     /**
      * @param own    values somebody has written, they count for everything made of these items as well
+     * @param coins  emeralds are only material. Never for the file: that one is the same whatever players pay with
      * @param wanted could somebody buy this as a found item? Only then a level of RarityCore alone is enough for a value
      */
-    static ValueList create(List<Known> offers, List<Way> recipes, ValueFile own, java.util.function.Predicate<Item> wanted) {
+    static ValueList create(List<Known> offers, List<Way> recipes, ValueFile own, boolean coins, java.util.function.Predicate<Item> wanted) {
         Currency currency = Currency.current();
         Map<Item, Price> buys = new HashMap<>(), sells = new HashMap<>();
         for (Known known : offers) {
@@ -60,13 +65,13 @@ record ValueList(Map<Item, Entry> entries, Materials materials) {
             boolean wants = currency.isMoney(result);
             ItemStack item = wants ? cost : result;
             if (!item.getComponentsPatch().isEmpty()) continue;
-            Fraction emeralds = currency.worth(wants ? result : cost);
+            Fraction emeralds = wants ? ExactPrice.paid(offer) : ExactPrice.of(offer) instanceof ExactPrice exact ? exact.base() : currency.worth(cost);
             Price price = new Price(emeralds.times(Materials.EMERALD).dividedBy(item.getCount()).floor(), known.trader().toString());
             (wants ? buys : sells).merge(item.getItem(), price, (a, b) -> a.emeralds <= b.emeralds ? a : b);
         }
 
         Materials materials = new Materials();
-        fixMoney(materials);
+        fixMoney(materials, coins);
         Set<Item> written = new HashSet<>();
         for (Item item : BuiltInRegistries.ITEM) {
             Entry entry = own.entry(item);
@@ -84,11 +89,11 @@ record ValueList(Map<Item, Entry> entries, Materials materials) {
         Set<Item> made = recipes.stream().map(Way::out).collect(java.util.stream.Collectors.toSet());
         Map<Item, Entry> entries = new LinkedHashMap<>();
         for (Item item : BuiltInRegistries.ITEM) {
-            if (written.contains(item)) continue;
+            if (written.contains(item) || item == MONEY) continue;
             Long cost = materials.cost(item);
             Way way = materials.way(item);
             Entry entry = null;
-            if (currency.isMoney(new ItemStack(item))) entry = new Entry(Materials.emeralds(cost), "money", "", false);
+            if (coins ? cost != null && currency.isMoney(new ItemStack(item)) : item == Items.EMERALD || item == Items.EMERALD_BLOCK) entry = new Entry(Materials.emeralds(cost), "money", "", false);
             else if (buys.containsKey(item)) entry = new Entry(Materials.emeralds(cost), "trader buys", buys.get(item).trader, false);
             else if (way != null) entry = new Entry(Materials.emeralds(new Fraction(cost, 1).times(CRAFTED.numerator()).dividedBy(CRAFTED.denominator()).floor()), "recipe", way.name(), !sure.contains(item));
             else {
@@ -102,8 +107,24 @@ record ValueList(Map<Item, Entry> entries, Materials materials) {
         return new ValueList(entries, materials);
     }
 
+    /** With coins an emerald is material: what somebody pays for it, otherwise half of what it stands for. */
+    private static Fraction emerald() {
+        ItemStack emerald = new ItemStack(Items.EMERALD);
+        return AllOffers.asked().stream().filter(asked -> asked.wanted().isOneItem() && asked.wanted().isBought(emerald)).map(asked -> asked.price().dividedBy(asked.count())).max(Fraction::compareTo).orElse(new Fraction(1, 2));
+    }
+
     static void fixMoney(Materials materials) {
-        for (Item item : List.of(Items.EMERALD, Items.EMERALD_BLOCK)) materials.money(item, Materials.of(Currency.current().worth(new ItemStack(item))));
+        fixMoney(materials, Currency.current().hasPurse());
+    }
+
+    private static void fixMoney(Materials materials, boolean coins) {
+        if (coins) {
+            materials.money(MONEY, Materials.EMERALD);
+            for (Currency.Coin coin : Currency.current().coins()) materials.money(coin.item(), Materials.of(Currency.current().inEmeralds(coin.value()))); // a pack can use items that are material as well
+            long emerald = Materials.of(emerald());
+            materials.fix(Items.EMERALD, emerald);
+            materials.fix(Items.EMERALD_BLOCK, 9 * emerald);
+        } else for (Item item : List.of(Items.EMERALD, Items.EMERALD_BLOCK)) materials.money(item, Materials.of(Currency.current().worth(new ItemStack(item))));
     }
 
     /** Of iron and diamond gear, in emeralds. Only used for guesses, never for an amount of a trade. */
@@ -174,16 +195,30 @@ record ValueList(Map<Item, Entry> entries, Materials materials) {
      */
     @Nullable
     static Way way(Known known, boolean discount) {
-        return way(known.trader().toString(), known.offer(), discount ? known.leastPrice() : known.offer().getBaseCostA().getCount());
+        return way(known.trader().toString(), known.offer(), discount ? known.least() : Fraction.of(known.offer().getBaseCostA().getCount()));
     }
 
     /** @param price pieces of the first price */
     @Nullable
-    static Way way(String merchant, MerchantOffer offer, int price) {
+    static Way way(String merchant, MerchantOffer offer, Fraction price) {
         ItemStack result = offer.getResult(), first = offer.getBaseCostA(), second = offer.getCostB();
         if (result.isEmpty() || Currency.current().isMoney(result)) return null;
-        List<Need> needs = new ArrayList<>(List.of(new Need(List.of(first.getItem()), price)));
+        int pieces = Math.toIntExact(price.ceil());
+        if (Currency.current().hasPurse() && (Currency.current().isMoney(first) || Currency.current().isMoney(second))) return paid(merchant, offer, price);
+        List<Need> needs = new ArrayList<>(List.of(new Need(List.of(first.getItem()), pieces)));
         if (!second.isEmpty()) needs.add(new Need(List.of(second.getItem()), second.getCount()));
         return new Way(merchant, needs, result.getItem(), result.getCount(), result.getComponentsPatch().isEmpty(), true);
+    }
+
+    /** With coins: the exact amount of money, and what has to be given besides. */
+    private static Way paid(String merchant, MerchantOffer offer, Fraction price) {
+        Currency currency = Currency.current();
+        ItemStack first = offer.getBaseCostA(), second = offer.getCostB(), result = offer.getResult();
+        Fraction money = currency.worth(first.copyWithCount(1)).times(price).plus(currency.worth(second)).minus(ExactPrice.rounded(offer));
+        int whole = Math.max(1, Math.toIntExact(money.ceil()));
+        List<Need> needs = new ArrayList<>(List.of(new Need(List.of(MONEY), whole)));
+        if (!currency.isMoney(first)) needs.add(new Need(List.of(first.getItem()), Math.toIntExact(price.ceil())));
+        if (!second.isEmpty() && !currency.isMoney(second)) needs.add(new Need(List.of(second.getItem()), second.getCount()));
+        return new Way(merchant, needs, result.getItem(), result.getCount(), result.getComponentsPatch().isEmpty(), true, Materials.of(Fraction.of(whole).minus(money)));
     }
 }

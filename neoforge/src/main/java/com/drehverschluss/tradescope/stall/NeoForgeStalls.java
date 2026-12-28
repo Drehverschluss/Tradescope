@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.config.ServerConfig;
+import com.drehverschluss.tradescope.coin.Coins;
 import com.drehverschluss.tradescope.gambler.GamblerShop;
 import com.drehverschluss.tradescope.gambler.NeoForgeGambler;
 import com.drehverschluss.tradescope.gambler.ShopRecipe;
@@ -118,6 +119,7 @@ public final class NeoForgeStalls {
                 output.accept(Stalls.item);
                 if (hasGamblerShop.getAsBoolean()) output.accept(GamblerShop.item());
                 output.accept(NeoForgeGambler.egg);
+                Coins.toList().forEach(output::accept);
             }).build());
             for (ResourceLocation what : StallStatistics.ALL) event.register(Registries.CUSTOM_STAT, what, () -> what);
             event.register(Registries.MENU, id, () -> StallMenu.type = new MenuType<>(StallMenu::new, FeatureFlags.VANILLA_SET));

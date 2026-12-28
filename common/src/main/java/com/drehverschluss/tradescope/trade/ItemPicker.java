@@ -33,7 +33,7 @@ public final class ItemPicker {
 
     /** Is nothing taken from this slot unless the player clicks it? The hotbar holds weapons and tools, but money counts everywhere. */
     public static boolean isProtected(Currency currency, int slot, ItemStack stack) {
-        return slot < Inventory.getSelectionSize() && !currency.isMoney(stack);
+        return slot < Inventory.getSelectionSize() && !currency.pays(stack);
     }
 
     /**
@@ -56,6 +56,19 @@ public final class ItemPicker {
             long needed = (long) perBundle * bundles;
             if (!search.take(needed, uses)) return new Pick(search.whyNot(needed), List.of());
         }
+        uses.forEach(use -> left.take(use.slot(), use.count()));
+        return new Pick(TradeReason.OK, uses);
+    }
+
+    /** The same for single pieces of an offer that takes any number of them: as many as there are, but not more than this. */
+    public static Pick pickPieces(Currency currency, OfferTerms terms, long atMost, InventoryDraft left, @Nullable Clicked clicked) {
+        boolean first = terms.itemsA() > 0;
+        ItemCost cost = first ? terms.offer().getItemCostA() : terms.offer().getItemCostB().orElseThrow();
+        Clicked here = clicked != null && terms.accepts(first, clicked.like()) ? clicked : null;
+        Search search = new Search(currency, terms, first, cost, left, new int[left.size()], here, clicked != null && clicked.slot() < Inventory.getSelectionSize());
+        long pieces = Math.min(atMost, search.count(false, false));
+        List<SlotUse> uses = new ArrayList<>();
+        if (pieces <= 0 || !search.take(pieces, uses)) return new Pick(search.whyNot(1), List.of());
         uses.forEach(use -> left.take(use.slot(), use.count()));
         return new Pick(TradeReason.OK, uses);
     }

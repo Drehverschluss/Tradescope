@@ -1,5 +1,9 @@
 package com.drehverschluss.tradescope.trader;
 
+import java.math.BigInteger;
+import java.math.BigDecimal;
+import com.drehverschluss.tradescope.trade.Fraction;
+import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.mystery.MysteryFiles;
 import com.drehverschluss.tradescope.mystery.MysteryGoods;
 import com.drehverschluss.tradescope.mystery.Thing;
@@ -60,7 +64,7 @@ public final class TraderFileReader {
     private static final Set<String> FILE_KEYS = Set.of("trader", "mode", "funds", "sale", "levels", "groups"),
         POOL_KEYS = Set.of("name", "group_chance", "pick", "pick_sells", "pick_buys", "sells", "buys"),
         LEVEL_KEYS = Set.of("name", "group_chance", "pick", "pick_sells", "pick_buys", "sells", "buys", "groups", "max_offers"),
-        ENTRY_KEYS = Set.of("id", "item", "tag", "original", "match", "mystery", "with", "count", "components", "price", "extra", "limit", "per_day", "sale", "xp", "price_multiplier", "chance", "types", "except_types", "name", "tooltip", "requires", "requires_text", "icon", "unless"),
+        ENTRY_KEYS = Set.of("id", "item", "tag", "original", "match", "mystery", "with", "count", "components", "price", "extra", "limit", "per_day", "sale", "xp", "price_multiplier", "chance", "types", "except_types", "name", "tooltip", "requires", "requires_text", "icon", "unless", "standing", "only_with"),
         COST_KEYS = Set.of("item", "count", "components");
     static final Map<String, Integer> CHANCES = Map.of("rare", 1, "normal", 4, "often", 12);
     /** Instead of a word. */
@@ -121,6 +125,9 @@ public final class TraderFileReader {
     private final PropertySet properties;
     private final List<Rejected> rejected = new ArrayList<>();
     private boolean damaged;
+    /** By level: what is never drawn. */
+    private final Map<String, List<TraderEntry>> standing = new LinkedHashMap<>();
+    private boolean levels;
 
     TraderFileReader(String source, HolderLookup.Provider registries, Predicate<ResourceLocation> advancements, Report report) {
         this(source, registries, PropertyFiles.current(), advancements, report);
@@ -175,6 +182,7 @@ public final class TraderFileReader {
             if (mode != null && !mode.equals("replace") && !mode.equals("add")) {
                 reject(root.get("mode"), "mode", "mode", "expected \"replace\" or \"add\", found \"%s\"; using \"replace\"", mode);
             }
+            levels = Traders.isProfession(trader);
             Map<String, Pool> pools = new LinkedHashMap<>();
             Set<String> ids = new HashSet<>();
             Map<Integer, Integer> funds = funds(root.get("funds"), Traders.hasLevels(trader));
@@ -195,7 +203,7 @@ public final class TraderFileReader {
                 if (groups != null) for (String group : groups.keySet()) pool(groups, group, "groups." + group, group + "/", Defaults.of(trader, group), false, false, pools, ids);
                 if (root.has("sells") || root.has("buys")) pool(root, null, "", "", Defaults.of(trader, ""), false, false, pools, ids);
             }
-            return new TraderFile(source, trader, "add".equals(mode), pools, funds, sales, damaged, root);
+            return new TraderFile(source, trader, "add".equals(mode), pools, funds, sales, standing, damaged, root);
         } catch (Wrong e) {
             report.problem(source, "", e.message());
             return null;
@@ -284,9 +292,27 @@ public final class TraderFileReader {
                 damaged = true;
             }
         }
+        if (level) {
+            List<TraderEntry> always = pool(chance, both, sellsPick, buysPick, sells, buys, groups, most).all().stream().filter(TraderEntry::standing).toList();
+            if (!always.isEmpty()) {
+                standing.put(name, always);
+                sells = drawn(sells);
+                buys = drawn(buys);
+                groups.replaceAll((group, one) -> new Pool(one.chance(), one.pick(), one.pickSells(), one.pickBuys(), drawn(one.sells()), drawn(one.buys()), one.groups(), one.most()));
+                written = false; // also with nothing else in it the level is written as it should be
+            }
+        }
         // Nothing usable is left: the level keeps its normal offers. Written as empty on purpose it stays empty.
         Pool pool = new Pool(chance, both, sellsPick, buysPick, sells, buys, groups, most);
         if (!written || !pool.all().isEmpty()) pools.put(name == null ? "" : name, pool);
+    }
+
+    private static Pool pool(double chance, @Nullable Pick pick, @Nullable Pick sellsPick, @Nullable Pick buysPick, List<TraderEntry> sells, List<TraderEntry> buys, Map<String, Pool> groups, @Nullable Integer most) {
+        return new Pool(chance, pick, sellsPick, buysPick, sells, buys, groups, most);
+    }
+
+    private static List<TraderEntry> drawn(List<TraderEntry> entries) {
+        return entries.stream().filter(entry -> !entry.standing()).toList();
     }
 
     @Nullable
@@ -355,6 +381,13 @@ public final class TraderFileReader {
                     continue;
                 }
                 if (!(array.get(i) instanceof JsonObject json)) throw new Wrong("entry", "expected { \"item\": ..., \"price\": ... }, found %s", array.get(i));
+                if (json.has("only_with")) {
+                    if (!(json.get("only_with") instanceof JsonPrimitive word) || !word.getAsString().equals("coins")) throw new Wrong("only_with", "\"only_with\": expected \"coins\", found %s", json.get("only_with"));
+                    if (!Currency.current().hasPurse()) {
+                        rejected.add(new Rejected(json, place, new Message("only_with_coins", "not there, because players do not pay with coins"))); // nothing is wrong with it
+                        continue;
+                    }
+                }
                 drafts.add(entry(json, buys, place, id + side + "/", defaults, drawn));
             } catch (Wrong e) {
                 reject(array.get(i), place, e.message());
@@ -393,7 +426,7 @@ public final class TraderFileReader {
                 for (int n = 2; !ids.add(id); n++) id = base + "#" + n;
             }
             entries.add(new TraderEntry(id, entry.buys(), entry.goods(), entry.count(), entry.price(), entry.extra(), entry.limit(), entry.xp(), entry.priceMultiplier(), entry.perDay(), entry.sale(), entry.weight(), entry.kinds(),
-                entry.name(), entry.tooltip(), entry.requires(), entry.requiresText(), entry.icon(), entry.raw()));
+                entry.name(), entry.tooltip(), entry.requires(), entry.requiresText(), entry.icon(), entry.standing(), entry.raw()));
         }
         return entries;
     }
@@ -442,10 +475,10 @@ public final class TraderFileReader {
             extra = extra(json);
         }
 
-        Integer price = null;
+        Fraction price = null;
         MysteryGoods mystery = goods instanceof Goods.Hidden known ? known.goods() : null;
-        if (mystery != null && !json.has("price") && extra.isEmpty()) price = mystery.price();
-        if (json.has("price")) price = whole(json, "price", 1, buys || !extra.isEmpty() ? MAX_PRICE : 2 * MAX_PRICE);
+        if (mystery != null && !json.has("price") && extra.isEmpty() && mystery.price() != null) price = Fraction.of(mystery.price());
+        if (json.has("price")) price = price(json, buys, original, hidden, goods, place, buys || !extra.isEmpty() ? MAX_PRICE : 2 * MAX_PRICE);
         if (!original && !(hidden && mystery == null)) {
             if (buys && price == null) throw new Wrong("price_buys", "expected \"price\": the emeralds the trader pays, from 1 to %s", MAX_PRICE);
             if (price == null && extra.isEmpty()) throw new Wrong("price_sells", "expected \"price\" in emeralds or \"extra\" for a swap");
@@ -456,7 +489,7 @@ public final class TraderFileReader {
             }
         }
 
-        if (hidden && price == null && extra.isEmpty()) price = 1; // a client that does not know the template, it only shows it
+        if (hidden && price == null && extra.isEmpty()) price = Fraction.of(1); // a client that does not know the template, it only shows it
 
         JsonElement chance = json.get("chance");
         Integer weight = weight(chance);
@@ -486,8 +519,52 @@ public final class TraderFileReader {
             json.has("xp") ? (Integer) whole(json, "xp", 0, MAX_NUMBER) : original ? null : (Integer) defaults.xp(buys),
             json.has("price_multiplier") ? (Float) decimal(json, "price_multiplier") : original ? null : (Float) defaults.priceMultiplier(),
             json.has("per_day") ? (Integer) whole(json, "per_day", 1, MAX_NUMBER) : null,
-            sale(json, place + ".sale"), weight, new VillagerKinds(types(json, "types", place), types(json, "except_types", place)), name, List.copyOf(lines), requires, requiresText, matching && json.has("icon") ? icon(json.get("icon")) : TraderEntry.Icon.USUAL, json);
+            sale(json, place + ".sale"), weight, new VillagerKinds(types(json, "types", place), types(json, "except_types", place)), name, List.copyOf(lines), requires, requiresText, matching && json.has("icon") ? icon(json.get("icon")) : TraderEntry.Icon.USUAL, standing(json, place), json);
         return new Draft(entry, place, id != null, "" + sorted(json.get("count")) + sorted(json.get("price")) + sorted(json.get("extra")));
+    }
+
+    private boolean standing(JsonObject json, String place) {
+        if (!json.has("standing")) return false;
+        boolean yes = json.get("standing") instanceof JsonPrimitive value && value.isBoolean() && value.getAsBoolean();
+        if (!yes && !json.get("standing").equals(new JsonPrimitive(false))) reject(json.get("standing"), place + ".standing", "sale", "expected true or false, found %s", json.get("standing"));
+        else if (yes && !levels) problem(place + ".standing", "standing", "only works for professions of villagers");
+        return yes && levels;
+    }
+
+    /**
+     * Emeralds, also parts of one. Those only count with coins. Without them the price is rounded in favor of the trader, and what would bring less than an emerald is not there.
+     */
+    private Fraction price(JsonObject json, boolean buys, boolean original, boolean hidden, Goods goods, String place, int most) throws Wrong {
+        boolean coins = Currency.current().hasPurse();
+        Fraction price = part(json.get("price"), most);
+        if (price == null) price = Fraction.of(whole(json, "price", 1, most));
+        boolean small = price.compareTo(Fraction.of(1)) < 0;
+        if (goods instanceof Goods.Single single && coins && Currency.current().isMoney(new ItemStack(single.item())) && !buys) throw new Wrong("price_money", "with coins emeralds cannot be sold, only bought");
+        if (price.denominator() == 1) {
+            if (buys && goods instanceof Goods.Single single && !single.data().isEmpty() && coins && Currency.current().isMoney(new ItemStack(single.item()))) throw new Wrong("price_data", "a price below one emerald, and emeralds themselves, only work for items without own data; use \"match\" and \"with\"");
+            return price;
+        }
+        if (hidden) throw new Wrong("price_mystery", "the price of mystery goods has to be whole emeralds, found %s", json.get("price"));
+        if (buys && small) {
+            if (original) throw new Wrong("price_original", "a price below one emerald is not possible for an \"original\", write the item instead");
+            if (goods instanceof Goods.Single single && !single.data().isEmpty() || goods instanceof Goods.Tag tag && !tag.data().isEmpty()) throw new Wrong("price_data", "a price below one emerald, and emeralds themselves, only work for items without own data; use \"match\" and \"with\"");
+            if (!coins) throw new Wrong("price_small", "a price below one emerald only works with coins, found %s", json.get("price"));
+        }
+        if (!coins) problem(place + ".price", "price_rounded", "prices are whole emeralds without coins, %s counts as %s", json.get("price"), buys ? price.floor() : price.ceil());
+        return price;
+    }
+
+    /** A number with at most six decimals that is not whole, null for everything else. */
+    @Nullable
+    private static Fraction part(JsonElement value, int most) {
+        if (!(value instanceof JsonPrimitive number) || !number.isNumber()) return null;
+        try {
+            BigDecimal exact = number.getAsBigDecimal().stripTrailingZeros();
+            if (exact.scale() <= 0 || exact.scale() > 6 || exact.signum() <= 0 || exact.compareTo(BigDecimal.valueOf(most)) > 0) return null;
+            return new Fraction(exact.unscaledValue().longValueExact(), BigInteger.TEN.pow(exact.scale()).longValueExact());
+        } catch (NumberFormatException | ArithmeticException e) {
+            return null;
+        }
     }
 
     /** Null if it is neither a word nor a number. */

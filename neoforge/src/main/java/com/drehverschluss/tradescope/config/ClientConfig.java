@@ -8,6 +8,7 @@ public final class ClientConfig {
     public static final ModConfigSpec.BooleanValue SCREEN_ENABLED;
     public static final ModConfigSpec.ConfigValue<String> STYLE;
     public static final ModConfigSpec.BooleanValue HOTBAR_SHOWN;
+    public static final ModConfigSpec.BooleanValue PURSE_BUTTON;
     public static final ModConfigSpec.IntValue SALE_SIGN_DISTANCE;
     public static final ModConfigSpec.BooleanValue MYSTERY_SOUND;
     public static final ModConfigSpec.BooleanValue MYSTERY_NEWS;
@@ -41,6 +42,9 @@ public final class ClientConfig {
             .comment("Show the hotbar below the inventory. Nothing is ever taken from it by itself, only what you click there (and money).",
                 "Off: a smaller window, and nothing but money can be used from the hotbar.")
             .define("showHotbar", true);
+        PURSE_BUTTON = builder
+            .comment("On servers with coins: show your purse in the normal inventory as well. A click on it opens it.")
+            .define("purseButton", true);
         builder.pop();
         builder.comment("Traders in the world").push("traders");
         SALE_SIGN_DISTANCE = builder

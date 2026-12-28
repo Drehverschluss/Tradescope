@@ -1,5 +1,7 @@
 package com.drehverschluss.tradescope.limit;
 
+import com.drehverschluss.tradescope.trade.Fraction;
+import com.drehverschluss.tradescope.trade.ExactPrice;
 import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.sale.OfferSale;
@@ -50,10 +52,43 @@ public record PriceRules(boolean steady, int discount, int bonus) {
         PriceRules rules = current;
         OfferSale sale = OfferSale.of(offer);
         int without = rules == null ? normal : rules.limited(offer, cost, normal);
-        if (sale == null) return without;
-        // A sale and other discounts add up, but never below the limit for all of them together. And a sale alone never makes the goods cheaper than what somebody else pays for them.
-        int with = Math.max(rules == null ? normal - sale.less() : rules.free(offer, cost, normal) - sale.less(), rules == null ? 1 : rules.least(offer, cost));
-        return Math.min(without, Math.max(with, sale.floor()));
+        return sale == null ? without : Math.toIntExact(withSale(rules, offer, cost, normal, without, sale).ceil());
+    }
+
+    /** A sale and other discounts add up, but never below the limit for all of them together. And a sale alone never makes the goods cheaper than what somebody else pays for them. */
+    private static Fraction withSale(@Nullable PriceRules rules, MerchantOffer offer, ItemCost cost, int normal, int without, OfferSale sale) {
+        boolean coins = Currency.current().hasPurse();
+        Fraction least = rules == null ? Fraction.of(coins ? 0 : 1) : coins ? rules.leastExact(offer, cost) : Fraction.of(rules.least(offer, cost));
+        Fraction with = Fraction.of(rules == null ? normal : rules.free(offer, cost, normal)).minus(sale.less()).max(least);
+        return with.max(sale.floor()).min(Fraction.of(without));
+    }
+
+    // ---------------------------------------------------------------- with coins
+
+    /** Pieces of the first price, also parts of them. Only a sale makes any, every other discount is about whole ones like in the game. */
+    public static Fraction exact(MerchantOffer offer) {
+        PriceRules rules = current;
+        OfferSale sale = OfferSale.of(offer);
+        ItemCost cost = offer.getItemCostA();
+        int normal = ((ExactPrice.Holder) offer).tradescope$normal(), without = rules == null ? normal : rules.limited(offer, cost, normal);
+        return sale == null ? Fraction.of(without) : withSale(rules, offer, cost, normal, without, sale);
+    }
+
+    /** Pieces of the first price with the demand, but without anything special for this player. */
+    public static int withoutSpecial(MerchantOffer offer) {
+        ItemCost cost = offer.getItemCostA();
+        return Mth.clamp(cost.count() + (current != null && current.steady ? 0 : demand(offer, cost)), 1, cost.itemStack().getMaxStackSize());
+    }
+
+    /** The limit for all discounts together, for a price that is not whole. */
+    public static Fraction atLeast(Fraction price, Fraction usual) {
+        PriceRules rules = current;
+        return rules == null ? price : price.max(usual.times(100 - rules.discount).dividedBy(100));
+    }
+
+    private Fraction leastExact(MerchantOffer offer, ItemCost cost) {
+        long usual = Mth.clamp(cost.count() + (steady ? 0 : demand(offer, cost)), 1, cost.itemStack().getMaxStackSize());
+        return Fraction.of(usual * (100 - discount)).dividedBy(100);
     }
 
     /** What it would be without the sale. Only for showing it, changes another mod makes to the result do not count. */
@@ -65,9 +100,10 @@ public record PriceRules(boolean steady, int discount, int bonus) {
     }
 
     /** The lowest price all discounts together may ever lead to, as long as nobody has bought any of it. */
-    public static int leastWithoutDemand(MerchantOffer offer) {
+    public static Fraction leastWithoutDemand(MerchantOffer offer) {
         PriceRules rules = current;
-        return rules == null ? 1 : Math.max(1, Mth.positiveCeilDiv(offer.getItemCostA().count() * (100 - rules.discount), 100));
+        if (Currency.current().hasPurse()) return rules == null ? Fraction.ZERO : Fraction.of((long) offer.getItemCostA().count() * (100 - rules.discount)).dividedBy(100);
+        return Fraction.of(rules == null ? 1 : Math.max(1, Mth.positiveCeilDiv(offer.getItemCostA().count() * (100 - rules.discount), 100)));
     }
 
     /** Without a sale. */
@@ -107,7 +143,9 @@ public record PriceRules(boolean steady, int discount, int bonus) {
         if (Mystery.isSoldBy(offer)) return 0; // no discount ever counts there
         ItemCost cost = offer.getItemCostA();
         OfferSale sale = OfferSale.of(offer);
-        int wanted = Mth.clamp(cost.count() + (steady ? 0 : demand(offer, cost)) + offer.getSpecialPriceDiff() - (sale == null ? 0 : sale.less()), 1, cost.itemStack().getMaxStackSize());
-        return wanted >= least(offer, cost) ? 0 : isPayout(offer) ? bonus : discount;
+        boolean exact = sale != null && Currency.current().hasPurse();
+        int normal = cost.count() + (steady ? 0 : demand(offer, cost)) + offer.getSpecialPriceDiff(), largest = cost.itemStack().getMaxStackSize();
+        Fraction wanted = Fraction.of(sale == null ? Mth.clamp(normal, 1, largest) : normal).minus(sale == null ? Fraction.ZERO : sale.less()).max(Fraction.of(exact ? 0 : 1)).min(Fraction.of(largest));
+        return wanted.compareTo(exact ? leastExact(offer, cost) : Fraction.of(least(offer, cost))) >= 0 ? 0 : isPayout(offer) ? bonus : discount;
     }
 }

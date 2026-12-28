@@ -22,6 +22,9 @@ public interface IClientHelper {
     /** Saves it as well. */
     void setHotbarShown(boolean shown);
 
+    /** Show the purse in the inventory of the game? */
+    boolean purseButton();
+
     /** May other players ask for a trade? */
     boolean tradeRequests();
 

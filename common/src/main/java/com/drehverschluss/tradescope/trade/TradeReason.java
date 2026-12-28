@@ -36,10 +36,14 @@ public enum TradeReason {
     FOUND_NOT_BOUGHT,
     /** Only found items on the table, and together they do not even bring the smallest coin. */
     FOUND_TOO_LITTLE,
+    /** The same with coins and for all goods: not even the smallest coin. */
+    TOO_LITTLE,
     ONLY_IN_HOTBAR,
     CLICK_IN_HOTBAR,
     NOT_ENOUGH_MONEY,
     INVENTORY_FULL,
+    /** The money would have no room in the purse. */
+    PURSE_FULL,
     // the money of the merchant
     FUNDS_EMPTY,
     /** Something can be taken back, and the player still gets the same money. */

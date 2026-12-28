@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.limit;
 
+import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.sale.RegularDays;
 import java.util.Collections;
 import java.util.Iterator;
@@ -18,6 +19,8 @@ import net.minecraft.server.MinecraftServer;
  */
 public final class Bought {
     public static final String KEY = "tradescope_bought";
+    private static final String VISITOR = "visitor\n", RESTS = "rests";
+    private static final long FINEST = 1_000_000_000;
     /** Merchants that leave again. Nobody knows when they are gone for good, so the oldest are forgotten. */
     private static final int MOST_VISITORS = 50;
     /** Professions in villages where a player is a regular customer. Those the player has not been at for the longest time are forgotten. */
@@ -30,6 +33,8 @@ public final class Bought {
 
     private int day, resets;
     private final Map<String, Map<String, Long>> today = new LinkedHashMap<>(), visitors = new LinkedHashMap<>(16, 0.75F, true);
+    /** Parts of a piece on top of that, by place and goods. Only with coins, where a single piece can be more or less than one of a normal bundle. */
+    private final Map<String, Fraction> rests = new LinkedHashMap<>();
     /** By village and profession, whoever was visited last stands at the end. */
     private final Map<String, RegularDays> regular = new LinkedHashMap<>();
 
@@ -40,10 +45,12 @@ public final class Bought {
             resets = now.resets(player);
             visitors.clear();
             today.clear();
+            rests.clear();
         }
         if (Villages.isToday(day, now.number())) return;
         day = now.number();
         today.clear();
+        rests.keySet().removeIf(key -> !key.startsWith(VISITOR));
     }
 
     private Map<String, Map<String, Long>> places(boolean visitor) {
@@ -52,6 +59,28 @@ public final class Bought {
 
     long count(boolean visitor, String place, String goods) {
         return places(visitor).getOrDefault(place, Map.of()).getOrDefault(goods, 0L);
+    }
+
+    /** A place never has a line break in its name. */
+    private static String rest(boolean visitor, String place, String goods) {
+        return (visitor ? VISITOR : "") + place + "\n" + goods;
+    }
+
+    /** The same exactly. */
+    Fraction exact(boolean visitor, String place, String goods) {
+        Fraction rest = rests.isEmpty() ? null : rests.get(rest(visitor, place, goods)), whole = Fraction.of(count(visitor, place, goods));
+        return rest == null ? whole : whole.plus(rest);
+    }
+
+    /** @param pieces also parts of one, the whole ones and the rest are counted on their own */
+    void add(boolean visitor, String place, String goods, Fraction pieces) {
+        String key = rest(visitor, place, goods);
+        Fraction all = pieces.plus(rests.getOrDefault(key, Fraction.ZERO));
+        if (all.denominator() > FINEST) all = new Fraction(all.times(FINEST).ceil(), FINEST); // never more for the player
+        add(visitor, place, goods, all.floor());
+        Fraction rest = all.minus(Fraction.of(all.floor()));
+        if (rest.signum() == 0) rests.remove(key);
+        else rests.put(key, rest);
     }
 
     void add(boolean visitor, String place, String goods, long pieces) {
@@ -108,6 +137,11 @@ public final class Bought {
         tag.putInt("day", day);
         tag.putInt("resets", resets);
         if (!today.isEmpty()) tag.put("today", save(today));
+        if (!rests.isEmpty()) {
+            CompoundTag parts = new CompoundTag();
+            rests.forEach((key, rest) -> parts.putLongArray(key, new long[] {rest.numerator(), rest.denominator()}));
+            tag.put(RESTS, parts);
+        }
         ListTag list = new ListTag(); // the order says which one is the oldest
         visitors.forEach((who, goods) -> {
             CompoundTag one = new CompoundTag();
@@ -130,7 +164,10 @@ public final class Bought {
     public void write(CompoundTag player) {
         int now = TradeDay.current();
         if (now == 0) return;
-        if (!Villages.isToday(day, now)) today.clear();
+        if (!Villages.isToday(day, now)) {
+            today.clear();
+            rests.keySet().removeIf(key -> !key.startsWith(VISITOR));
+        }
         regular.values().removeIf(days -> days.isOver(now));
         CompoundTag tag = save();
         if (!tag.isEmpty()) player.put(KEY, tag);
@@ -142,6 +179,12 @@ public final class Bought {
         today.clear();
         visitors.clear();
         regular.clear();
+        rests.clear();
+        CompoundTag parts = tag.getCompound(RESTS);
+        for (String key : parts.getAllKeys()) {
+            long[] rest = parts.getLongArray(key);
+            if (rest.length == 2 && rest[0] > 0 && rest[1] > rest[0]) rests.put(key, new Fraction(rest[0], rest[1]));
+        }
         for (Tag one : tag.getList("regular", Tag.TAG_COMPOUND)) regular.put(((CompoundTag) one).getString("place"), RegularDays.load((CompoundTag) one));
         CompoundTag places = tag.getCompound("today");
         for (String place : places.getAllKeys()) today.put(place, goods(places.getCompound(place)));

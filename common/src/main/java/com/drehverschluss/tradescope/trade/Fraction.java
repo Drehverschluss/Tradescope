@@ -1,5 +1,9 @@
 package com.drehverschluss.tradescope.trade;
 
+import javax.annotation.Nullable;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.codec.ByteBufCodecs;
+import io.netty.buffer.ByteBuf;
 import java.math.BigInteger;
 
 /**
@@ -9,11 +13,24 @@ import java.math.BigInteger;
 public record Fraction(long numerator, long denominator) implements Comparable<Fraction> {
     public static final Fraction ZERO = new Fraction(0, 1);
 
+    public static final StreamCodec<ByteBuf, Fraction> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_LONG, Fraction::numerator, ByteBufCodecs.VAR_LONG, Fraction::denominator, Fraction::new);
+
     public Fraction {
         if (denominator <= 0) throw new ArithmeticException("denominator must be positive: " + denominator);
         long gcd = BigInteger.valueOf(numerator).gcd(BigInteger.valueOf(denominator)).longValueExact();
         numerator /= gcd;
         denominator /= gcd;
+    }
+
+    /** What {@link #toString} has written, null for anything else. */
+    @Nullable
+    public static Fraction parse(String text) {
+        String[] parts = text.split("/");
+        try {
+            return new Fraction(Long.parseLong(parts[0]), parts.length == 2 ? Long.parseLong(parts[1]) : 1);
+        } catch (NumberFormatException | ArithmeticException e) {
+            return null;
+        }
     }
 
     public static Fraction of(long whole) {
@@ -41,6 +58,18 @@ public record Fraction(long numerator, long denominator) implements Comparable<F
 
     public Fraction times(long factor) {
         return of(BigInteger.valueOf(numerator).multiply(BigInteger.valueOf(factor)), BigInteger.valueOf(denominator));
+    }
+
+    public Fraction times(Fraction factor) {
+        return of(BigInteger.valueOf(numerator).multiply(BigInteger.valueOf(factor.numerator)), BigInteger.valueOf(denominator).multiply(BigInteger.valueOf(factor.denominator)));
+    }
+
+    public Fraction max(Fraction other) {
+        return compareTo(other) >= 0 ? this : other;
+    }
+
+    public Fraction min(Fraction other) {
+        return compareTo(other) <= 0 ? this : other;
     }
 
     public Fraction dividedBy(long divisor) {

@@ -18,8 +18,20 @@ public final class ServerConfig {
         }
     }
 
+    /** What players pay with. */
+    public enum Money {
+        AUTOMATIC, EMERALDS, COINS;
+
+        public boolean hasCoins(Preset preset) {
+            return this == AUTOMATIC ? preset == Preset.RPG : this == COINS;
+        }
+    }
+
     public static final ModConfigSpec SPEC;
     public static final ModConfigSpec.EnumValue<Preset> PRESET;
+    public static final ModConfigSpec.EnumValue<Money> CURRENCY;
+    public static final ModConfigSpec.IntValue PURSE_LIMIT;
+    public static final ModConfigSpec.IntValue PURSE_LOSS;
     public static final ModConfigSpec.EnumValue<Extra> BUY_FOUND_ITEMS;
     public static final ModConfigSpec.EnumValue<Extra> DAILY_LIMIT;
     public static final ModConfigSpec.DoubleValue BUY_PER_DAY;
@@ -103,6 +115,18 @@ public final class ServerConfig {
         STEADY_PRICES = builder
             .comment("Prices do not rise when players buy a lot, so nobody pays more because of somebody else. \"automatic\" follows the preset.")
             .defineEnum("steadyPrices", Extra.AUTOMATIC);
+        builder.pop();
+        builder.comment("What players pay with").push("money");
+        CURRENCY = builder
+            .comment("\"emeralds\": like in the game. \"coins\": only bronze, silver and gold out of a purse, and goods can be traded one by one. All prices stay the same, 1 emerald is 1 silver. Emeralds are goods then. A data pack can use",
+                "other coins, see docs/coins.md. \"automatic\": emeralds, with the preset \"rpg\" coins.")
+            .defineEnum("currency", Money.AUTOMATIC);
+        PURSE_LIMIT = builder
+            .comment("How many of the largest coin fit into a purse, with all smaller ones on top. If it is less than somebody has, nothing is lost, there is only no room for more.")
+            .defineInRange("purseLimit", 99_999, 1, 1_000_000_000);
+        PURSE_LOSS = builder
+            .comment("How much of the purse falls to the ground as coins when a player dies, in percent. 0: the purse is safe. With keepInventory nothing falls.")
+            .defineInRange("purseLossOnDeath", 0, 0, 100);
         builder.pop();
         builder.comment("How much of each thing a player can trade in a day").push("dailyLimit");
         DAILY_LIMIT = builder

@@ -41,8 +41,13 @@ final class Materials {
      * @param name  the recipe or the merchant
      * @param plain nothing special is on the item that comes out
      * @param trade a merchant and no recipe
+     * @param off   so much less than all of that together, because a price with coins can be between whole emeralds
      */
-    record Way(String name, List<Need> needs, Item out, int count, boolean plain, boolean trade) {}
+    record Way(String name, List<Need> needs, Item out, int count, boolean plain, boolean trade, long off) {
+        Way(String name, List<Need> needs, Item out, int count, boolean plain, boolean trade) {
+            this(name, needs, out, count, plain, trade, 0);
+        }
+    }
 
     private final Map<Item, Long> costs = new HashMap<>();
     private final Map<Item, Way> ways = new HashMap<>();
@@ -169,7 +174,7 @@ final class Materials {
             sum += best * need.count;
             if (sum >= TOO_MUCH) return -1;
         }
-        return sum;
+        return recipe.off == 0 ? sum : Math.max(1, sum - recipe.off);
     }
 
     /** The same with one of the ingredients bought, -1 if none of them can be. */

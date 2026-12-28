@@ -1,5 +1,9 @@
 package com.drehverschluss.tradescope.client.screen;
 
+import net.minecraft.network.chat.MutableComponent;
+import com.drehverschluss.tradescope.trade.Fraction;
+import com.drehverschluss.tradescope.trade.Currency;
+import com.drehverschluss.tradescope.coin.Coins;
 import static com.drehverschluss.tradescope.client.screen.Hints.bad;
 import static com.drehverschluss.tradescope.client.screen.Hints.muted;
 import static com.drehverschluss.tradescope.client.screen.Hints.text;
@@ -69,7 +73,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
     private static final int WIDE_WIDTH = 88, MODE_Y = 34, RESTORE_Y = 97, NOTE_Y = 49, WHOLE_Y = 86;
     private static final int RIGHT_X = 206, RIGHT_WIDTH = 66, NAME_Y = 38, DELETE_Y = 57, SAVE_Y = 76, BACK_Y = 97, BUTTON_HEIGHT = 16;
     private static final int COLUMNS = 9, HOTBAR = 9, ROWS = 3;
-    private static final int LARGE_STEP = 10, MAX_DIGITS = 7;
+    private static final int LARGE_STEP = 10, MAX_DIGITS = 7, MAX_COIN_DIGITS = 9;
     private static final int TINY_GROUND = 0x90000000;
     /** Typed in where the name of the pool stands, and not in the place of a number. */
     private static final int NAME_ROW = -1;
@@ -78,10 +82,16 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
     /** The mouse may move that far during a click. */
     private static final int CLICK_DISTANCE = 8;
     /** One number with its two buttons. */
-    private record Value(Component name, String shown, boolean enabled, boolean problem, IntConsumer step, Consumer<String> typed, List<Component> hint) {
-        /** What stands in the field when it is typed in. */
-        String plain() {
-            return shown.replace("%", "");
+    private record Value(Component name, String shown, boolean enabled, boolean problem, IntConsumer step, Consumer<String> typed, List<Component> hint, List<Money.Part> coins, String plain) {
+        Value(Component name, String shown, boolean enabled, boolean problem, IntConsumer step, Consumer<String> typed, List<Component> hint) {
+            this(name, shown, enabled, problem, step, typed, hint, List.of(), shown.replace("%", ""));
+        }
+
+        /** An amount of coins. It is typed in as a number of the smallest one. */
+        static Value money(Component name, Fraction emeralds, boolean paidOut, boolean problem, IntConsumer step, Consumer<String> typed, List<Component> hint) {
+            Currency currency = Currency.current();
+            long units = currency.units(paidOut ? currency.roundedDown(emeralds) : currency.roundedUp(emeralds));
+            return new Value(name, "" + units, true, problem, step, typed, hint, Money.price(emeralds, paidOut), "" + units);
         }
     }
 
@@ -354,21 +364,36 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
         if (entry.kind() == DraftEntry.Kind.BROKEN) return List.of();
         boolean item = entry.kind() == DraftEntry.Kind.ITEM || entry.kind() == DraftEntry.Kind.MATCHING, random = entry.kind() == DraftEntry.Kind.ORIGINAL;
         List<Component> steps = List.of(muted(text("editor.hint.steps")));
-        List<Component> price = new ArrayList<>(List.of(text(entry.buys() ? "editor.hint.price_buys" : random ? "editor.hint.price_random" : "editor.hint.price")));
+        boolean coins = Currency.current().hasPurse();
+        List<Component> price = new ArrayList<>(List.of(entry.buys() ? moneyText("editor.hint.price_buys") : random ? text("editor.hint.price_random") : moneyText("editor.hint.price")));
+        if (coins) price.add(muted(typedCoins()));
         price.addAll(steps);
+        Consumer<String> typedPrice = typed -> price(() -> {
+            if (typed.isEmpty()) entry.setPrice(null);
+            else number(typed, number -> entry.setMoney(coins ? Currency.current().inEmeralds(number) : Fraction.of(number)));
+        });
+        Component priceName = text("editor.price");
         List<Value> values = new ArrayList<>(List.of(
             new Value(text("editor.count"), random ? "-" : "" + entry.count(), item, false, by -> entry.setCount(entry.count() + by), typed -> number(typed, entry::setCount),
                 item ? steps : entry.kind() == DraftEntry.Kind.MYSTERY ? List.of(text("editor.hint.mystery_count")) : List.of(text(random ? "editor.hint.random" : "editor.hint.tag", entry.tag()))),
-            new Value(text("editor.price"), entry.priceText(), true, entry.missing() != null, by -> price(() -> entry.stepPrice(by)), typed -> price(() -> {
-                if (typed.isEmpty()) entry.setPrice(null);
-                else number(typed, entry::setPrice);
-            }), price),
+            coins && entry.money() != null ? Value.money(priceName, entry.money(), entry.buys(), entry.missing() != null, by -> price(() -> entry.stepPrice(by)), typedPrice, price)
+                : new Value(priceName, entry.priceText(), true, entry.missing() != null, by -> price(() -> entry.stepPrice(by)), typedPrice, price),
             new Value(text("editor.stock"), entry.limit() == 0 ? "..." : TradeScreen.number(entry.limit()), true, false, by -> entry.setLimit(entry.limit() + by), typed -> {
                 if (typed.isEmpty()) entry.resetLimit();
                 else number(typed, entry::setLimit);
             }, List.of(text("editor.hint.stock"), steps.getFirst()))));
         if (hasPerDay()) values.add(perDay(entry, steps.getFirst()));
         return values;
+    }
+
+    /** With coins some hints have another text. */
+    private static MutableComponent moneyText(String key, Object... more) {
+        return text(Currency.current().hasPurse() ? key + ".coins" : key, more);
+    }
+
+    /** What a number means that is typed in: "25 is 2 Silver 5 Bronze" */
+    private static Component typedCoins() {
+        return text("editor.hint.typed_coins", 25, Coins.text(Currency.current(), 25));
     }
 
     /** In brackets as long as it follows from the stock. */
@@ -389,10 +414,17 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
     private Value funds() {
         boolean usual = draft.isUsualFunds(pool);
         String number = TradeScreen.number(draft.funds(pool)), shown = usual && font.width("(" + number + ")") <= NUMBER_WIDTH ? "(" + number + ")" : number;
-        List<Component> hint = new ArrayList<>(List.of(text(draft.hasLevels() ? "editor.hint.funds" : "editor.hint.funds_visit")));
-        if (usual) hint.add(text("editor.hint.funds.automatic", draft.funds(pool)));
+        Currency currency = Currency.current();
+        Fraction money = Fraction.of(draft.funds(pool));
+        List<Component> hint = new ArrayList<>(List.of(moneyText(draft.hasLevels() ? "editor.hint.funds" : "editor.hint.funds_visit")));
+        if (usual) hint.add(text("editor.hint.funds.automatic", currency.hasPurse() ? Coins.text(currency, money) : draft.funds(pool)));
+        if (currency.hasPurse()) hint.add(muted(typedCoins()));
         hint.add(muted(text("editor.hint.per_day.reset")));
         hint.add(muted(text("editor.hint.steps")));
+        if (currency.hasPurse()) return Value.money(text("editor.funds"), money, true, false, by -> draft.setFunds(pool, draft.funds(pool) + by), typed -> {
+            if (typed.isEmpty()) draft.setFunds(pool, null);
+            else number(typed, units -> draft.setFunds(pool, (int) currency.inEmeralds(units).floor()));
+        }, hint);
         return new Value(text("editor.funds"), shown, true, false, by -> draft.setFunds(pool, draft.funds(pool) + by), typed -> {
             if (typed.isEmpty()) draft.setFunds(pool, null);
             else number(typed, emeralds -> draft.setFunds(pool, emeralds));
@@ -475,7 +507,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
         numberRow = row;
         number = addRenderableWidget(new SearchBox(font, left + NUMBER_X, top + valueY(row), NUMBER_WIDTH, valueSize(), null));
         number.style = this::style;
-        number.setMaxLength(MAX_DIGITS);
+        number.setMaxLength(values().get(row).coins().isEmpty() ? MAX_DIGITS : MAX_COIN_DIGITS);
         number.setFilter(typed -> typed.matches(selected == null ? "[\\d.,-]*" : "\\d*"));
         if (value.plain().matches("[\\d.-]+")) number.setValue(value.plain());
         number.moveCursorToEnd(false);
@@ -625,7 +657,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
             return;
         }
         if (entry.price() != null && entry.price() > DraftEntry.MAX_PRICE) {
-            refuse(text("editor.notice.high_price", DraftEntry.MAX_PRICE));
+            refuse(moneyText("editor.notice.high_price", Currency.current().hasPurse() ? Coins.text(Currency.current(), Fraction.of(DraftEntry.MAX_PRICE)) : DraftEntry.MAX_PRICE));
             return;
         }
         List<ItemStack> extras = new ArrayList<>(entry.extras());
@@ -1220,7 +1252,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
         boolean swap = selected.price() != null && selected.price() == 0;
         if (selected.canMatch() || selected.kind() == DraftEntry.Kind.MYSTERY) return; // the way to the conditions is there, and the row says what is missing
         if (selected.missing() != null) tiny(graphics, style, swap ? "editor.tiny.no_extra" : "editor.tiny.no_price", VALUES_X, STATUS_Y, StyleColor.FIELD_PROBLEM);
-        else if (swap) tiny(graphics, style, "editor.tiny.swap", VALUES_X, STATUS_Y, StyleColor.FIELD_PAYOUT);
+        else if (swap) tiny(graphics, style, Currency.current().hasPurse() ? "editor.tiny.swap.coins" : "editor.tiny.swap", VALUES_X, STATUS_Y, StyleColor.FIELD_PAYOUT);
         else if (isForSome(selected)) tiny(graphics, style, "editor.tiny.types", VALUES_X, STATUS_Y, StyleColor.FIELD_TEXT);
     }
 
@@ -1291,9 +1323,16 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
             graphics.drawString(font, fit(value.name(), VALUES_X, textY(i), MINUS_X - VALUES_X - 2), VALUES_X, textY(i), style.color(StyleColor.FIELD_TEXT));
             if (number != null && numberRow == i) continue;
             int color = style.color(value.problem() ? StyleColor.FIELD_PROBLEM : StyleColor.FIELD_TEXT);
-            if (font.width(value.shown()) <= NUMBER_WIDTH) graphics.drawString(font, value.shown(), NUMBER_MIDDLE - font.width(value.shown()) / 2, textY(i), color);
+            if (!value.coins().isEmpty()) coins(graphics, value.coins(), textY(i), color);
+            else if (font.width(value.shown()) <= NUMBER_WIDTH) graphics.drawString(font, value.shown(), NUMBER_MIDDLE - font.width(value.shown()) / 2, textY(i), color);
             else if (TinyFont.canWrite(value.shown())) TinyFont.draw(graphics, value.shown(), NUMBER_MIDDLE - TinyFont.width(value.shown()) / 2, textY(i) + 1, color);
         }
+    }
+
+    /** Small, or as much of it as there is room for: the hint has all of it. */
+    private static void coins(GuiGraphics graphics, List<Money.Part> parts, int y, int color) {
+        while (parts.size() > 1 && Money.tinyWidth(parts) > NUMBER_WIDTH) parts = parts.subList(0, parts.size() - 1);
+        Money.tiny(graphics, parts, NUMBER_MIDDLE - Money.tinyWidth(parts) / 2, y + 1, color);
     }
 
     private void inventory(GuiGraphics graphics, Style style, int x, int y) {

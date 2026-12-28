@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.sale;
 
+import com.drehverschluss.tradescope.trade.ExactPrice;
 import com.drehverschluss.tradescope.limit.Goods;
 import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.limit.Limits;
@@ -33,7 +34,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.WeakHashMap;
-import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
@@ -54,8 +54,8 @@ import net.minecraft.world.item.trading.MerchantOffers;
  * one. Everything is worked out and nothing about it is saved, so carrying merchants around or loading the world again changes nothing. Server thread only.
  */
 public final class Sales {
-    /** Goods that can be on sale: {@code usual} is the first price without anything taken off. */
-    private record Candidate(MerchantOffer offer, String key, int usual, int floor) {}
+    /** Goods that can be on sale: {@code usual} is the first price without anything taken off. All prices are pieces of the first thing it costs, with coins also parts of one. */
+    private record Candidate(MerchantOffer offer, String key, Fraction usual, Fraction floor) {}
 
     /** What was found out about a merchant, until something about its offers or the settings changes. */
     private static final class Known {
@@ -72,7 +72,7 @@ public final class Sales {
     }
 
     /** One thing that costs less for a player. */
-    record Sale(MerchantOffer offer, int price, int floor, boolean regular) {}
+    record Sale(MerchantOffer offer, Fraction price, Fraction floor, boolean regular) {}
 
     private static final Map<Merchant, Known> KNOWN = new WeakHashMap<>();
     /** Goes up whenever anything may be on sale that was not before. */
@@ -193,31 +193,77 @@ public final class Sales {
         Currency currency = Currency.current();
         Kind kind = OfferTerms.of(currency, offer).kind();
         if (kind != Kind.BUY && kind != Kind.BUY_WITH_ITEM || !currency.isMoney(offer.getBaseCostA())) return null;
-        int usual = offer.getItemCostA().count(), floor = Resale.floor(offer);
-        return floor >= usual ? null : new Candidate(offer, Goods.of(offer, ((Entity) merchant).registryAccess()).key(), usual, Math.max(floor, PriceRules.leastWithoutDemand(offer)));
+        Fraction usual = usual(offer), floor = Resale.least(offer);
+        return floor.compareTo(usual) >= 0 ? null : new Candidate(offer, Goods.of(offer, ((Entity) merchant).registryAccess()).key(), usual, floor.max(PriceRules.leastWithoutDemand(offer)));
+    }
+
+    private static Fraction one(MerchantOffer offer) {
+        return Currency.current().worth(offer.getBaseCostA().copyWithCount(1));
+    }
+
+    /** Pieces of the first price without anything taken off. Only a price in a trader file can be something between whole ones. */
+    static Fraction usual(MerchantOffer offer) {
+        Fraction count = Fraction.of(offer.getItemCostA().count()), rounded = ExactPrice.rounded(offer);
+        return rounded.signum() == 0 ? count : count.minus(rounded.dividedBy(one(offer)));
+    }
+
+    /** What all of it costs with this first price, in emeralds. */
+    static Fraction money(MerchantOffer offer, Fraction price) {
+        return one(offer).times(price).plus(Currency.current().worth(offer.getCostB()));
     }
 
     /** How much less it is in percent of everything that is paid with money. */
-    private static Fraction percent(Candidate goods, int price) {
+    private static Fraction percent(Candidate goods, Fraction price) {
+        return one(goods.offer).times(goods.usual.minus(price)).times(100).dividedBy(money(goods.offer, goods.usual));
+    }
+
+    /** Prices that are possible, the lowest first: whole emeralds, or with coins one of the smallest more every time. */
+    private record Prices(Fraction lowest, Fraction step, long count) {
+        private static final Prices NONE = new Prices(Fraction.ZERO, Fraction.of(1), 0);
+
+        /** From one price to another one, both are possible if they are a number of steps. */
+        static Prices between(Fraction from, Fraction to, Fraction step) {
+            long first = from.dividedBy(step).ceil(), last = to.dividedBy(step).floor();
+            return last < first ? NONE : new Prices(step.times(first), step, last - first + 1);
+        }
+
+        boolean isEmpty() {
+            return count == 0;
+        }
+
+        Fraction get(int number) {
+            return lowest.plus(step.times(number));
+        }
+
+        int size() {
+            return (int) Math.min(Integer.MAX_VALUE, count);
+        }
+    }
+
+    /** The smallest difference between two prices, in pieces of the first price. */
+    private static Fraction step(MerchantOffer offer) {
         Currency currency = Currency.current();
-        Fraction one = currency.worth(goods.offer.getBaseCostA().copyWithCount(1)), all = one.times(goods.usual);
-        ItemStack second = goods.offer.getCostB();
-        if (currency.isMoney(second)) all = all.plus(currency.worth(second));
-        return one.times(goods.usual - price).times(100).dividedBy(all);
+        return currency.hasPurse() ? currency.inEmeralds(currency.step()).dividedBy(one(offer)) : Fraction.of(1);
     }
 
     /** @param percent somebody wants just this much, 0 for everything that is usual */
-    private static List<Integer> prices(Candidate goods, int percent) {
+    private static Prices prices(Candidate goods, int percent) {
+        Fraction step = step(goods.offer), whole = money(goods.offer, goods.usual).dividedBy(one(goods.offer)).dividedBy(100); // one percent of everything
+        Fraction lowest = goods.floor.max(step), highest = goods.usual.dividedBy(step).ceil() > 0 ? step.times(goods.usual.dividedBy(step).ceil() - 1) : Fraction.ZERO; // always less than usual
         if (percent > 0) {
-            // The whole price that comes closest, and nothing at all if it would be far away from what was said.
-            return IntStream.range(goods.floor, goods.usual).boxed().filter(price -> distance(goods, price, percent).compareTo(Fraction.of(10)) <= 0)
-                .min(Comparator.<Integer, Fraction>comparing(price -> distance(goods, price, percent)).thenComparing(Comparator.reverseOrder())).stream().toList();
+            // The price that comes closest, and nothing at all if it would be far away from what was said.
+            Prices all = Prices.between(lowest, highest, step);
+            if (all.isEmpty()) return all;
+            long wanted = goods.usual.minus(whole.times(percent)).minus(all.lowest).dividedBy(step).floor();
+            Fraction low = all.get((int) Math.clamp(wanted, 0, all.size() - 1)), high = all.get((int) Math.clamp(wanted + 1, 0, all.size() - 1));
+            Fraction best = distance(goods, high, percent).compareTo(distance(goods, low, percent)) <= 0 ? high : low;
+            return distance(goods, best, percent).compareTo(Fraction.of(10)) <= 0 ? new Prices(best, step, 1) : Prices.NONE;
         }
-        Fraction least = Fraction.of(Math.min(Services.CONFIG.leastSale(), Services.CONFIG.mostSale())), most = Fraction.of(Math.max(Services.CONFIG.leastSale(), Services.CONFIG.mostSale()));
-        return IntStream.range(goods.floor, goods.usual).boxed().filter(price -> percent(goods, price).compareTo(least) >= 0 && percent(goods, price).compareTo(most) <= 0).toList();
+        long least = Math.min(Services.CONFIG.leastSale(), Services.CONFIG.mostSale()), most = Math.max(Services.CONFIG.leastSale(), Services.CONFIG.mostSale());
+        return Prices.between(lowest.max(goods.usual.minus(whole.times(most))), highest.min(goods.usual.minus(whole.times(least))), step);
     }
 
-    private static Fraction distance(Candidate goods, int price, int percent) {
+    private static Fraction distance(Candidate goods, Fraction price, int percent) {
         Fraction away = percent(goods, price).minus(Fraction.of(percent));
         return away.signum() < 0 ? away.negate() : away;
     }
@@ -243,7 +289,7 @@ public final class Sales {
         possible.stream().filter(goods -> !known.chosen.contains(goods.key)).sorted(Comparator.comparingLong((Candidate goods) -> roll(merchant, "goods", day, name, goods.key)).thenComparing(Candidate::key))
             .limit(Math.max(0, count - known.chosen.size())).forEach(goods -> known.chosen.add(goods.key));
         return known.forEverybody = possible.stream().filter(goods -> known.chosen.contains(goods.key)).map(goods -> {
-            List<Integer> prices = prices(goods, percent);
+            Prices prices = prices(goods, percent);
             return new Sale(goods.offer, prices.get(SaleDice.pick(prices.size(), roll(merchant, "price", day, name, goods.key))), goods.floor, false);
         }).toList();
     }
@@ -293,11 +339,11 @@ public final class Sales {
         Candidate favorite = isDue(regular, today) ? favorite(player, merchant, known, regular) : null;
         if (favorite == null) return sales;
         if (begin && regular.from() == 0) regular.begin(today);
-        List<Integer> prices = prices(favorite, 0);
+        Prices prices = prices(favorite, 0);
         Sale own = new Sale(favorite.offer, prices.get(SaleDice.pick(prices.size(), roll(merchant, "own", regular.counted(), Limits.place(merchant, false).name(), player.getUUID(), favorite.key))), favorite.floor, true);
         // Never both on the same goods, the better one counts.
         Sale other = sales.stream().filter(sale -> sale.offer == own.offer).findFirst().orElse(null);
-        if (other != null && other.price < own.price) return sales;
+        if (other != null && other.price.compareTo(own.price) < 0) return sales;
         sales.remove(other);
         sales.add(own);
         return sales;
@@ -332,7 +378,7 @@ public final class Sales {
         boolean changed = false;
         for (MerchantOffer offer : offers) {
             Sale sale = now.get(offer);
-            changed |= OfferSale.set(offer, sale == null ? null : new OfferSale(merchant, player, offer.getItemCostA().count() - sale.price, sale.floor, sale.regular));
+            changed |= OfferSale.set(offer, sale == null ? null : new OfferSale(merchant, player, usual(offer).minus(sale.price), sale.floor.plus(Fraction.of(offer.getItemCostA().count()).minus(usual(offer))), sale.regular));
         }
         return changed;
     }
@@ -380,8 +426,8 @@ public final class Sales {
     public static SaleInfo info(MerchantOffer offer) {
         OfferSale sale = OfferSale.of(offer);
         if (sale == null) return null;
-        int usual = offer.getItemCostA().count();
-        long percent = percent(new Candidate(offer, "", usual, 1), usual - sale.less()).rounded();
+        Fraction usual = usual(offer);
+        long percent = percent(new Candidate(offer, "", usual, Fraction.of(1)), usual.minus(sale.less())).rounded();
         return new SaleInfo(sale.regular(), (int) percent, PriceRules.withoutSale(offer));
     }
 

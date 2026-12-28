@@ -1,5 +1,7 @@
 package com.drehverschluss.tradescope.mixin;
 
+import com.drehverschluss.tradescope.trader.Traders;
+import com.drehverschluss.tradescope.trader.TraderFiles;
 import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.trader.RollOrders;
 import com.drehverschluss.tradescope.trader.Rolled;
@@ -29,6 +31,9 @@ abstract class AbstractVillagerMixin implements Rolled {
     /** Which version of the trader files the offers were last checked with. */
     @Unique
     private int tradescope$checked;
+    /** Its level at that time. */
+    @Unique
+    private int tradescope$level;
     @Unique
     private long tradescope$rolled;
 
@@ -37,6 +42,12 @@ abstract class AbstractVillagerMixin implements Rolled {
     private void tradescope$refresh(CallbackInfoReturnable<MerchantOffers> info) {
         AbstractVillager self = (AbstractVillager) (Object) this;
         if (self.level().isClientSide) return;
+        int level = Traders.levelOf(self);
+        if (offers == null) tradescope$checked = -1; // new ones are looked at again
+        else if (tradescope$checked != TraderFiles.revision() || tradescope$level != level) {
+            offers = TraderOffers.standing(self, offers);
+            tradescope$level = level;
+        }
         RollOrders.check(self, this, offers != null);
         if (offers != null) tradescope$checked = TraderOffers.refresh(self, offers, tradescope$checked);
     }

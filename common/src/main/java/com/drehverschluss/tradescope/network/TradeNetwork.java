@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.network;
 
+import com.drehverschluss.tradescope.coin.Purses;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.MerchantSession;
 import com.drehverschluss.tradescope.server.Reroll;
@@ -26,7 +27,7 @@ import net.minecraft.world.item.trading.Merchant;
 /** Requests of the clients, handled on the server thread one after the other. Every request gets an answer. */
 public final class TradeNetwork {
     /** Raise it when a packet changes. */
-    public static final String VERSION = "27";
+    public static final String VERSION = "29";
 
     /** Which properties a client has got, by {@link PropertyFiles#version}. */
     private static final Map<ServerPlayer, Integer> TOLD = new WeakHashMap<>();
@@ -110,6 +111,7 @@ public final class TradeNetwork {
 
     private static void answer(ServerPlayer player, int containerId, TradeReason reason) {
         if (player.containerMenu instanceof MerchantMenu menu && !(menu instanceof StallMenu)) noticed(menu.trader);
+        Purses.tell(player, null);
         Services.NETWORK.sendToPlayer(player, TraderState.of(player, containerId, reason, false));
     }
 }

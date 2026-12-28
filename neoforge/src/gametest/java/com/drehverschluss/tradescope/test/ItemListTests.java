@@ -59,6 +59,7 @@ final class ItemListTests {
         parts.put("conditions", () -> { ready(false); conditions(); });
         parts.put("stall", ItemListTests::stall);
         parts.put("gambler", ItemListTests::gambler);
+        parts.put("coins", ItemListTests::coins);
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
         parts.forEach((name, part) -> { if (only.stream().anyMatch(name::startsWith)) part.run(); });
     }
@@ -268,6 +269,27 @@ final class ItemListTests {
             s.act("gone", () -> s.check("his shop stays in the list", find(ItemListTests::isHisShop, 0) == null));
         }
         s.act("usual", () -> server(player -> { com.drehverschluss.tradescope.config.ServerConfig.GAMBLER.set(com.drehverschluss.tradescope.config.ServerConfig.Extra.AUTOMATIC); return null; }));
+        search("");
+    }
+
+    /** The three coins, as long as players pay with them. A click on one in the list gives nobody any money. */
+    private static void coins() {
+        trade(1, "farmer", FARMER);
+        waitFor("the list is loaded", ItemListTests::loaded);
+        s.pause(60);
+        s.act("cheat mode", () -> cheat(false));
+        for (boolean on : new boolean[] {false, true, false, true, false}) {
+            s.act("coins: " + on, () -> server(player -> { if (on) CoinTests.on(player.server); else CoinTests.off(player.server); return null; }));
+            waitFor("the client knows it", () -> com.drehverschluss.tradescope.trade.Currency.current().hasPurse() == on);
+            s.pause(20);
+            waitFor("the list is loaded", ItemListTests::loaded);
+            s.pause(40);
+            search("");
+            search("coin");
+            for (var id : List.of(com.drehverschluss.tradescope.coin.Coins.BRONZE, com.drehverschluss.tradescope.coin.Coins.SILVER, com.drehverschluss.tradescope.coin.Coins.GOLD))
+                s.act("" + id, () -> s.same(id + " is in the list", find(stack -> stack.is(CoinTests.coin(id)), 0) != null, on));
+            if (on) shot("coins_" + mod);
+        }
         search("");
     }
 

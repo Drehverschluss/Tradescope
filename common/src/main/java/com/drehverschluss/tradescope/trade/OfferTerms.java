@@ -1,5 +1,7 @@
 package com.drehverschluss.tradescope.trade;
 
+import javax.annotation.Nullable;
+import com.drehverschluss.tradescope.limit.Limit;
 import com.drehverschluss.tradescope.inventory.InventoryDraft;
 import com.drehverschluss.tradescope.mystery.Mystery;
 import java.util.List;
@@ -15,8 +17,9 @@ import net.minecraft.world.item.trading.MerchantOffer;
  * @param itemsB  the same for the second cost
  * @param balance emeralds per bundle, negative if the player pays
  * @param goods   items the player gets for one bundle, empty if it is only money
+ * @param single  every number of pieces can be traded and not only whole bundles: goods for money, with coins that are small enough
  */
-public record OfferTerms(MerchantOffer offer, Kind kind, int bundle, int itemsA, int itemsB, Fraction balance, List<ItemStack> goods) {
+public record OfferTerms(MerchantOffer offer, Kind kind, int bundle, int itemsA, int itemsB, Fraction balance, List<ItemStack> goods, boolean single) {
     public enum Kind {
         /** Money for goods. */
         BUY,
@@ -31,7 +34,8 @@ public record OfferTerms(MerchantOffer offer, Kind kind, int bundle, int itemsA,
     public static OfferTerms of(Currency currency, MerchantOffer offer) {
         if (offer instanceof ExactOffer exact) return of(currency, exact);
         ItemStack costA = offer.getCostA(), costB = offer.getCostB(), result = offer.getResult();
-        boolean moneyA = currency.isMoney(costA), moneyB = currency.isMoney(costB), pays = currency.isMoney(result);
+        // What is asked for because of its properties is never the price, not even an emerald.
+        boolean moneyA = !(offer instanceof WantedOffer) && currency.isMoney(costA), moneyB = currency.isMoney(costB), pays = currency.isMoney(result);
         if (pays && moneyA && (moneyB || costB.isEmpty())) moneyA = moneyB = pays = false;
 
         int itemsA = moneyA ? 0 : costA.getCount(), itemsB = moneyB ? 0 : costB.getCount();
@@ -39,10 +43,13 @@ public record OfferTerms(MerchantOffer offer, Kind kind, int bundle, int itemsA,
         if (moneyA) balance = balance.minus(currency.worth(costA));
         if (moneyB) balance = balance.minus(currency.worth(costB));
         if (pays) balance = balance.plus(currency.worth(result));
+        ExactPrice exact = currency.hasPurse() && balance.signum() != 0 ? ExactPrice.of(offer) : null;
+        if (exact != null) balance = pays ? exact.now() : exact.now().negate();
 
         Kind kind = pays ? Kind.SELL : !moneyA && !moneyB ? Kind.BARTER : itemsA + itemsB > 0 ? Kind.BUY_WITH_ITEM : Kind.BUY;
         int bundle = !pays ? result.getCount() : itemsA > 0 ? itemsA : itemsB;
-        return new OfferTerms(offer, kind, Math.max(1, bundle), itemsA, itemsB, balance, pays ? List.of() : List.of(result));
+        boolean single = currency.hasPurse() && (kind == Kind.BUY || kind == Kind.SELL && (itemsA == 0 || itemsB == 0));
+        return new OfferTerms(offer, kind, Math.max(1, bundle), itemsA, itemsB, balance, pays ? List.of() : List.of(result), single);
     }
 
     /** At the stall of a player it is clear which side is which: what the stall wants never counts as money, and it may pay with two things. */
@@ -51,23 +58,23 @@ public record OfferTerms(MerchantOffer offer, Kind kind, int bundle, int itemsA,
         if (offer.isWanted()) {
             for (ItemStack pay : offer.results()) balance = balance.plus(currency.worth(pay));
             int items = offer.getCostA().getCount();
-            return new OfferTerms(offer, Kind.SELL, Math.max(1, items), items, 0, balance, offer.results().stream().filter(pay -> !currency.isMoney(pay)).toList());
+            return new OfferTerms(offer, Kind.SELL, Math.max(1, items), items, 0, balance, offer.results().stream().filter(pay -> !currency.isMoney(pay)).toList(), false);
         }
         ItemStack costA = offer.getCostA(), costB = offer.getCostB();
         int itemsA = currency.isMoney(costA) ? 0 : costA.getCount(), itemsB = currency.isMoney(costB) ? 0 : costB.getCount();
         balance = balance.minus(currency.worth(costA)).minus(currency.worth(costB));
         Kind kind = balance.signum() == 0 ? Kind.BARTER : itemsA + itemsB > 0 ? Kind.BUY_WITH_ITEM : Kind.BUY;
-        return new OfferTerms(offer, kind, Math.max(1, offer.getResult().getCount()), itemsA, itemsB, balance, offer.results());
+        return new OfferTerms(offer, kind, Math.max(1, offer.getResult().getCount()), itemsA, itemsB, balance, offer.results(), false);
     }
 
     /** Puts the goods in as they are handed out. False if not everything fits. */
-    boolean handOut(InventoryDraft slots, int bundles) {
+    boolean handOut(InventoryDraft slots, int pieces) {
         boolean fits = true;
         if (offer instanceof ExactOffer exact && exact.handed() != null) {
             for (ItemStack real : exact.handed()) fits = fits && slots.insert(real, real.getCount());
             return fits;
         }
-        for (ItemStack one : goods.isEmpty() || offer instanceof ExactOffer ? goods : List.of(offer.assemble())) fits = fits && slots.insert(one, (long) one.getCount() * bundles);
+        for (ItemStack one : goods.isEmpty() || offer instanceof ExactOffer ? goods : List.of(offer.assemble())) fits = fits && slots.insert(one, (long) one.getCount() * pieces / bundle);
         return fits;
     }
 
@@ -99,8 +106,18 @@ public record OfferTerms(MerchantOffer offer, Kind kind, int bundle, int itemsA,
         return balance.times(pieces).dividedBy(bundle);
     }
 
-    /** Bundles left in stock. */
+    /** Bundles left in stock, a started one counts. */
     public long stock() {
         return offer.isOutOfStock() ? 0 : (long) offer.getMaxUses() - offer.getUses();
+    }
+
+    /** Pieces left in stock, without those that are gone from a started bundle. */
+    public long pieces() {
+        return single ? Math.max(0, Fraction.of(stock()).minus(Started.of(offer)).times(bundle).floor()) : stock() * bundle;
+    }
+
+    /** The same for one player. The limit counts every single piece, so nothing of a started bundle has to be taken off again. */
+    public long pieces(@Nullable Limit limit) {
+        return !single || limit == null ? pieces() : limit.exact().times(bundle).dividedBy(limit.bundle()).floor();
     }
 }

@@ -63,7 +63,7 @@ public final class TraderOffers {
             if (pool.most() != null && drawn.size() > pool.most()) drawn = keep(drawn, pool.most(), random);
             for (Drawn one : drawn) {
                 OfferMark mark = OfferMark.of(one.offer);
-                OfferMark.set(one.offer, new OfferMark(mark.entry(), mark.gated(), name));
+                OfferMark.set(one.offer, mark.at(name));
                 offers.add(one.offer);
             }
         });
@@ -133,7 +133,7 @@ public final class TraderOffers {
                 }
                 for (MerchantOffer offer : entry.roll(trader, merchant, merchant.getRandom())) {
                     OfferMark mark = OfferMark.of(offer);
-                    OfferMark.set(offer, new OfferMark(mark.entry(), mark.gated(), "" + level));
+                    OfferMark.set(offer, mark.at("" + level));
                     now.add(offer);
                 }
             }
@@ -143,6 +143,30 @@ public final class TraderOffers {
         return same ? null : now;
     }
 
+    /**
+     * Puts in what everybody of this kind has without drawing it, and takes out what is over. That is the only way anything comes to a merchant that has its offers already.
+     *
+     * @return the very same list if nothing changes, otherwise another one: somebody may be walking through the old one
+     */
+    public static MerchantOffers standing(Merchant merchant, MerchantOffers offers) {
+        TraderFile file = plain == Thread.currentThread() ? null : TraderFiles.file(Traders.idOf(merchant));
+        List<TraderEntry> entries = file == null || file.standing().isEmpty() ? List.of() : file.standingAt(Traders.levelOf(merchant)).stream().filter(entry -> entry.kinds().fits(merchant)).toList();
+        if (entries.isEmpty() && offers.stream().noneMatch(OfferMark::isStanding)) return offers;
+        MerchantOffers now = new MerchantOffers();
+        offers.stream().filter(offer -> !OfferMark.isStanding(offer)).forEach(now::add);
+        for (TraderEntry entry : entries) {
+            List<MerchantOffer> known = offers.stream().filter(offer -> OfferMark.isStanding(offer) && OfferMark.of(offer).entry().equals(entry.id())).toList();
+            now.addAll(known);
+            if (known.isEmpty()) for (MerchantOffer offer : entry.roll(Traders.idOf(merchant), merchant, ((LivingEntity) merchant).getRandom())) {
+                OfferMark.set(offer, OfferMark.of(offer).at(OfferMark.STANDING));
+                now.add(offer);
+            }
+        }
+        boolean same = now.size() == offers.size();
+        for (int i = 0; same && i < now.size(); i++) same = now.get(i) == offers.get(i);
+        return same ? offers : now;
+    }
+
     /** Call when offers are used, with the revision they were last checked with. Returns the present one. */
     public static int refresh(Merchant merchant, MerchantOffers offers, int checked) {
         int now = TraderFiles.revision();
@@ -150,7 +174,7 @@ public final class TraderOffers {
         for (int i = 0; i < offers.size(); i++) {
             OfferMark mark = OfferMark.of(offers.get(i));
             TraderEntry entry = mark == null ? null : TraderFiles.entry(merchant, mark);
-            if (mark != null && entry == null && mark.gated() && !TraderFiles.isUnknown(merchant)) OfferMark.set(offers.get(i), new OfferMark(mark.entry(), false, mark.pool())); // taken out of the file on purpose
+            if (mark != null && entry == null && mark.gated() && !TraderFiles.isUnknown(merchant)) OfferMark.set(offers.get(i), new OfferMark(mark.entry(), false, mark.pool(), mark.price())); // taken out of the file on purpose
             MerchantOffer renewed = entry == null ? null : entry.renewed(offers.get(i), merchant);
             if (renewed != null) offers.set(i, renewed); // no change of the size: someone may be walking through the list
         }

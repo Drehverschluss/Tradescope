@@ -1,11 +1,15 @@
 package com.drehverschluss.tradescope.trader;
 
+import com.drehverschluss.tradescope.trade.ExactPrice;
 import com.drehverschluss.tradescope.limit.Limit;
 import com.drehverschluss.tradescope.limit.PriceRules;
 import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.mystery.MysteryFiles;
 import com.drehverschluss.tradescope.sale.SaleInfo;
 import com.drehverschluss.tradescope.sale.Sales;
+import com.drehverschluss.tradescope.trade.Currency;
+import com.drehverschluss.tradescope.trade.Fraction;
+import com.drehverschluss.tradescope.trade.Started;
 import com.drehverschluss.tradescope.trade.OfferInfo;
 import com.drehverschluss.tradescope.trade.WantedInfo;
 import com.drehverschluss.tradescope.wanted.Wanted;
@@ -89,6 +93,8 @@ public final class OfferLocks {
         PriceRules rules = PriceRules.current();
         Map<Integer, OfferInfo> infos = new TreeMap<>();
         for (int i = 0; i < offers.size(); i++) {
+            Fraction started = Currency.current().hasPurse() ? Started.of(offers.get(i)) : Fraction.ZERO;
+            ExactPrice exact = ExactPrice.of(offers.get(i));
             OfferMark mark = OfferMark.of(offers.get(i));
             Optional<Limit> limit = Optional.ofNullable(limits.get(i));
             int stopped = rules == null ? 0 : rules.stoppedAt(offers.get(i));
@@ -98,7 +104,7 @@ public final class OfferLocks {
                 continue;
             }
             if (mark == null) {
-                if (limit.isPresent() || stopped > 0 || sale.isPresent()) infos.put(i, new OfferInfo(Optional.empty(), List.of(), Optional.empty(), limit, stopped, sale));
+                if (limit.isPresent() || stopped > 0 || sale.isPresent() || started.signum() > 0 || exact != null) infos.put(i, new OfferInfo(Optional.empty(), List.of(), Optional.empty(), limit, stopped, sale).with(started, exact));
                 continue;
             }
             TraderEntry entry = TraderFiles.entry(merchant, mark);
@@ -106,7 +112,7 @@ public final class OfferLocks {
             WantedOffers.Data data = WantedOffers.data(offers.get(i));
             Wanted wanted = data == null ? null : WantedOffers.wanted(data);
             if (data != null && wanted == null && lock == null) lock = TraderFiles.message("lock.unreadable", "Cannot be used at the moment, a mod or a setting is missing.");
-            OfferInfo info = new OfferInfo(Optional.ofNullable(lock), entry == null ? List.of() : lines(entry), wanted == null ? Optional.empty() : Optional.of(new WantedInfo(limit.isPresent() ? limit.get().left() : Math.max(0, data.limit() - offers.get(i).getUses()), wanted.group(), wanted.conditions(), wanted.icon(entry == null ? ItemStack.EMPTY : entry.icon().item(), entry == null ? null : entry.icon().style()))), limit, wanted == null ? stopped : 0, sale);
+            OfferInfo info = new OfferInfo(Optional.ofNullable(lock), entry == null ? List.of() : lines(entry), wanted == null ? Optional.empty() : Optional.of(new WantedInfo(limit.isPresent() ? limit.get().left() : Math.max(0, data.limit() - offers.get(i).getUses()), wanted.group(), wanted.conditions(), wanted.icon(entry == null ? ItemStack.EMPTY : entry.icon().item(), entry == null ? null : entry.icon().style()), data.plain())), limit, wanted == null ? stopped : 0, sale).with(started, exact);
             if (!info.equals(OfferInfo.NONE)) infos.put(i, info);
         }
         return infos;

@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.value;
 
+import com.drehverschluss.tradescope.trade.ExactPrice;
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.Boxes;
@@ -59,7 +60,7 @@ public final class PriceCheck {
         List<Known> offers = AllOffers.collect(server).stream().filter(known -> !known.replaced()).toList();
         List<Made> made = new ArrayList<>();
         List<Way> recipes = Materials.recipes(server, made);
-        Materials worth = ValueList.create(offers, recipes, new ValueFile("none"), item -> false).materials();
+        Materials worth = ValueList.create(offers, recipes, new ValueFile("none"), Currency.current().hasPurse(), item -> false).materials();
         Materials usual = materials(offers, recipes, worth, false), least = materials(offers, recipes, worth, true);
         List<Finding> normal = new ArrayList<>(resold(offers, usual, false));
         Set<String> seen = normal.stream().map(finding -> finding.item + finding.buyer).collect(Collectors.toSet());
@@ -94,7 +95,7 @@ public final class PriceCheck {
         for (Known known : offers) {
             MerchantOffer offer = known.offer();
             ItemStack first = offer.getBaseCostA(), second = offer.getCostB();
-            Fraction pays = Currency.current().worth(offer.getResult());
+            Fraction pays = ExactPrice.paid(offer);
             if (pays.signum() == 0 || Currency.current().isMoney(first) || !first.getComponentsPatch().isEmpty()) continue;
             int count = discount ? known.leastPrice() : first.getCount();
             List<Need> needs = new ArrayList<>(List.of(new Need(List.of(first.getItem()), count)));
@@ -150,7 +151,7 @@ public final class PriceCheck {
         if (best.isEmpty()) return null;
         long all = least * asked.count();
         for (ItemCost extra : asked.extra()) if (materials.cost(extra.item().value()) instanceof Long cost) all += cost * extra.count();
-        Fraction costs = new Fraction(all, Materials.EMERALD), pays = Fraction.of(asked.price());
+        Fraction costs = new Fraction(all, Materials.EMERALD), pays = asked.price();
         if (costs.compareTo(pays) >= 0) return null;
         return new Finding(ValueFile.id(best.getItem()) + (best.getComponentsPatch().isEmpty() ? "" : " (with data)"), asked.count(), costs, pays, how, asked.trader() + " " + asked.wanted().text(), crafted);
     }
@@ -187,6 +188,7 @@ public final class PriceCheck {
         Need bought = materials.boughtNeed(way);
         String needs = way.needs().stream().map(need -> {
             Item used = need == bought ? materials.cheapestBought(need) : materials.cheapest(need);
+            if (used == ValueList.MONEY) return ValueFile.text(new Fraction((long) need.count() * Materials.EMERALD - way.off(), Materials.EMERALD)) + " emeralds in coins";
             String name = need.count() + " x " + ValueFile.id(used);
             if (Currency.current().isMoney(new ItemStack(used))) return name;
             return name + (need == bought ? " [" + how(materials, used, depth - 1) + "]" : " (" + ValueFile.text(new Fraction(materials.cost(used), Materials.EMERALD)) + " each)");

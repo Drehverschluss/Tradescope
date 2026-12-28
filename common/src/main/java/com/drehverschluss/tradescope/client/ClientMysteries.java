@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.client;
 
+import com.drehverschluss.tradescope.coin.Coins;
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.screen.EditorScreen;
 import com.drehverschluss.tradescope.client.screen.MysteryScreen;
@@ -80,7 +81,9 @@ public final class ClientMysteries {
         ClientPacketListener connection = minecraft.getConnection();
         if (own == null || connection == null || minecraft.player == null || search.getDisplayItems().isEmpty()) return; // nobody has opened it yet
         var parameters = new CreativeModeTab.ItemDisplayParameters(connection.enabledFeatures(), minecraft.player.canUseGameMasterBlocks() && minecraft.options.operatorItemsTab().get(), connection.registryAccess());
+        List<ItemStack> coins = Coins.listed();
         own.buildContents(parameters);
+        Coins.listed(coins);
         search.buildContents(parameters);
         List<ItemStack> all = List.copyOf(search.getDisplayItems());
         connection.searchTrees().updateCreativeTooltips(connection.registryAccess(), all);

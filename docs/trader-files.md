@@ -124,7 +124,7 @@ Every entry has exactly one of `item`, `tag`, `original`, `match` or `mystery`.
 | `match`, `with`, `icon` | Only in `buys`: everything with certain properties, see [below](#purchases-with-conditions) | |
 | `mystery` | Only in `sells`: something nobody knows before it is bought, see [below](#mystery-goods) | |
 | `count` | Pieces per trade | 1 |
-| `price` | Always in emeralds. In `sells` what the player pays, in `buys` what the trader pays. 1 to 64, in `sells` without `extra` up to 128. | required, except for a swap |
+| `price` | Always in emeralds. In `sells` what the player pays, in `buys` what the trader pays. 1 to 64, in `sells` without `extra` up to 128. With [coins](coins.md) also parts of an emerald, see [below](#prices-with-coins). | required, except for a swap |
 | `extra` | Something the player also has to give: `"minecraft:book"` or `{ "item": "minecraft:gold_ingot", "count": 2 }` | nothing |
 | `limit` | Trades until the stock is used up | 12 in `sells`, 16 in `buys` |
 | `per_day` | Only with a [limit for each day](#a-limit-for-each-day): how often one player can trade this in a day. For traders without levels it counts for as long as they stay. | follows from `limit` |
@@ -135,6 +135,8 @@ Every entry has exactly one of `item`, `tag`, `original`, `match` or `mystery`.
 | `types` | Only villagers of these types offer it. The type is the biome a villager comes from: `"minecraft:desert"`, `jungle`, `plains`, `savanna`, `snow`, `swamp`, `taiga`, or one of a mod. One name or a list. | everybody |
 | `except_types` | Villagers of these types do not offer it. | nobody |
 | `unless` | The name of a mystery goods template or a list of them. If all of them are there, this entry is not sold. So a general kind makes room for the narrower ones of a mod: `"unless": ["tradescope:one_handed", "tradescope:two_handed"]` | always sold |
+| `standing` | Only in `levels`: `true` means the entry is never drawn. Every trader who has reached this level has it for as long as it stands in the file, also those who are there already, and `pick` does not count it. | drawn like all others |
+| `only_with` | `"coins"`: the entry is only there while players pay with [coins](coins.md). | always there |
 | `name`, `tooltip` | Own lines below the item tooltip, only in the trade window of Tradescope. Text or a translation key, `tooltip` can be a list. The item itself stays as it is. | nothing |
 | `requires` | An advancement the player needs, for example `"minecraft:nether/root"`. Until then the entry is visible but locked, in the vanilla window as well. | open |
 | `requires_text` | Your own reason for the lock. Text or a translation key. | name of the advancement |
@@ -206,6 +208,30 @@ Commands for operators, the console and command blocks:
 | `/tradescope sale stop [trader or all] [here]` | Ends sales that were started like this. |
 | `/tradescope sale show` | What is on sale around you, and what is in demand. |
 | `/tradescope sale regular <player> <days> [trader]` | Sets the days of a regular customer in the village you are in. |
+
+### Prices with coins
+
+With `currency = "COINS"` or `preset = "RPG"` players pay with [coins](coins.md). Files stay in emeralds, and every price is worth the same: 1 emerald is 1 silver.
+
+- **Between whole emeralds:** `"price": 0.5` is 5 bronze and `"price": 1.3` is 1 silver 3 bronze, with at most six decimals. This butcher sells 3 steaks for 7 bronze and pays 3 bronze for an apple:
+
+```json
+{
+  "trader": "minecraft:butcher",
+  "mode": "add",
+  "levels": {
+    "1": {
+      "sells": [ { "item": "minecraft:cooked_beef", "count": 3, "price": 0.7 } ],
+      "buys": [ { "item": "minecraft:apple", "price": 0.3 } ]
+    }
+  }
+}
+```
+
+- **Without coins** such a price is rounded to whole emeralds, always in favor of the trader: 1.3 costs 2 in `sells` and brings 1 in `buys`. What would bring less than an emerald is not there. The log and operators read about both.
+- **Emeralds** can stand in `buys` as goods, see the [cleric](coins.md#emeralds). In `sells` they cannot.
+- A price below one emerald in `buys` works for `item` without own data, `tag` and `match`, but not for `original`. The price of mystery goods is always whole.
+- In the editor prices and funds are shown as coins. Typed in they are a number of the smallest coin: 25 is 2 silver 5 bronze.
 
 ### Swaps without emeralds
 

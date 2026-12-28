@@ -1,5 +1,9 @@
 package com.drehverschluss.tradescope.sale;
 
+import net.minecraft.world.item.trading.MerchantOffer;
+import com.drehverschluss.tradescope.trade.Fraction;
+import com.drehverschluss.tradescope.trade.Currency;
+import com.drehverschluss.tradescope.coin.Coins;
 import com.drehverschluss.tradescope.limit.Limits;
 import com.drehverschluss.tradescope.limit.TradeDay;
 import com.drehverschluss.tradescope.limit.Village;
@@ -183,13 +187,18 @@ public final class SaleCommand {
             if (sales.isEmpty() && demand == null) continue;
             lines.add(Component.empty().append(name(Traders.idOf(merchant))).append(" (" + Sales.where(merchant).toShortString() + ")"));
             if (!sales.isEmpty()) found++;
-            for (Sales.Sale sale : sales) lines.add(text("goods", " - %s: %s instead of %s", sale.offer().getResult().getHoverName(), sale.price(), sale.offer().getItemCostA().count()).withStyle(ChatFormatting.GRAY));
+            for (Sales.Sale sale : sales) lines.add(text("goods", " - %s: %s instead of %s", sale.offer().getResult().getHoverName(), price(sale.offer(), sale.price()), price(sale.offer(), Sales.usual(sale.offer()))).withStyle(ChatFormatting.GRAY));
             if (demand != null) lines.add(text("demand", " - pays %s%% more for the rarity of %s", demand.percent(), "#" + demand.kind()).withStyle(ChatFormatting.GRAY));
         }
         if (lines.isEmpty()) lines.add(text("nothing", "Nothing is on sale around here today."));
         for (Component line : lines.subList(0, Math.min(LINES, lines.size()))) source.sendSuccess(() -> line, false);
         if (lines.size() > LINES) source.sendSuccess(() -> Component.translatableWithFallback("tradescope.limits.more", "%s more lines", lines.size() - LINES).withStyle(ChatFormatting.GRAY), false);
         return found;
+    }
+
+    /** Emeralds as a number, coins with their names. */
+    private static Object price(MerchantOffer offer, Fraction price) {
+        return Currency.current().hasPurse() ? Coins.text(Currency.current(), Currency.current().units(Currency.current().roundedUp(Sales.money(offer, price)))) : price.floor();
     }
 
     // ---------------------------------------------------------------- regular customers

@@ -1,5 +1,9 @@
 package com.drehverschluss.tradescope.client.editor;
 
+import java.math.RoundingMode;
+import java.math.BigDecimal;
+import com.drehverschluss.tradescope.trade.Fraction;
+import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.client.ClientMysteries;
 import com.drehverschluss.tradescope.client.TagNames;
 import com.drehverschluss.tradescope.mystery.Mystery;
@@ -282,18 +286,24 @@ public final class DraftEntry {
         set("count", Math.clamp(count, 1, maxCount()), 1);
     }
 
-    /** Null as long as nobody has decided it, or if a random offer keeps its own. */
+    /** Emeralds. Null as long as nobody has decided it, or if a random offer keeps its own. */
+    @Nullable
+    public Fraction money() {
+        if (json instanceof JsonObject object && object.has("price")) return read == null ? null : read.price();
+        if (swap) return Fraction.ZERO;
+        return kind == Kind.MYSTERY && shelf() != null && shelf().price() > 0 ? Fraction.of(shelf().price()) : null;
+    }
+
+    /** The same in whole emeralds, 0 only if it costs none at all. */
     @Nullable
     public Integer price() {
-        if (json instanceof JsonObject object && object.has("price")) return read == null ? null : read.price();
-        if (swap) return 0;
-        return kind == Kind.MYSTERY && shelf() != null && shelf().price() > 0 ? shelf().price() : null;
+        return money() == null ? null : (Integer) (int) money().ceil();
     }
 
     public String priceText() {
-        if (price() != null) return "" + price();
+        if (money() != null) return money().denominator() == 1 ? "" + price() : decimal(money(), RoundingMode.DOWN).toPlainString();
         if (kind != Kind.ORIGINAL) return "?";
-        if (read != null && read.goods() instanceof Goods.Hidden hidden && hidden.goods() != null && read.price() != null) return "" + read.price();
+        if (read != null && read.goods() instanceof Goods.Hidden hidden && hidden.goods() != null && read.price() != null) return "" + read.price().ceil();
         Sample sample = sample();
         return sample == null || sample.maxPrice() == 0 ? "..." : sample.minPrice() == sample.maxPrice() ? "" + sample.minPrice() : sample.minPrice() + "-" + sample.maxPrice();
     }
@@ -303,28 +313,50 @@ public final class DraftEntry {
         return buys || kind != Kind.ORIGINAL && !extras().isEmpty() ? MAX_PRICE : 2 * MAX_PRICE;
     }
 
-    public int minPrice() {
-        return buys || kind == Kind.ORIGINAL ? 1 : 0;
+    /** With coins the smallest one, wherever a trader file can say that. */
+    private Fraction minPrice() {
+        if (!buys && kind != Kind.ORIGINAL) return Fraction.ZERO;
+        return buys && (kind == Kind.ORIGINAL || kind != Kind.MATCHING && !stack().getComponentsPatch().isEmpty()) ? Fraction.of(1) : step();
+    }
+
+    /** The smallest difference between two prices, in emeralds. The price of mystery goods is always whole. */
+    private Fraction step() {
+        Currency currency = Currency.current();
+        return currency.hasPurse() && kind != Kind.MYSTERY ? currency.inEmeralds(currency.step()) : Fraction.of(1);
     }
 
     /** @param price null gives a random offer its own price back */
     public void setPrice(@Nullable Integer price) {
+        setMoney(price == null ? null : Fraction.of(price));
+    }
+
+    /** @param price emeralds, null gives a random offer its own price back */
+    public void setMoney(@Nullable Fraction price) {
         if (kind == Kind.BROKEN || price == null && kind != Kind.ORIGINAL) return;
-        if (price != null) price = Math.clamp(price, minPrice(), maxPrice());
-        swap = price != null && price == 0;
+        if (price != null) {
+            if (kind == Kind.MYSTERY) price = Fraction.of(price.ceil());
+            price = price.max(minPrice()).min(Fraction.of(maxPrice()));
+        }
+        swap = price != null && price.signum() == 0;
         if (price == null || swap) object().remove("price");
-        else set("price", price, null);
+        else if (price.denominator() == 1) object().addProperty("price", price.numerator());
+        else object().addProperty("price", decimal(price, buys ? RoundingMode.UP : RoundingMode.DOWN)); // so it is still the same number of coins if it has no end
         refresh();
     }
 
+    private static BigDecimal decimal(Fraction price, RoundingMode rounding) {
+        return BigDecimal.valueOf(price.numerator()).divide(BigDecimal.valueOf(price.denominator()), 6, rounding).stripTrailingZeros();
+    }
+
     public void stepPrice(int by) {
-        Integer now = price();
-        if (now == null) now = kind == Kind.ORIGINAL && sample() != null ? sample().minPrice() : 0;
-        else if (now + by < minPrice() && kind == Kind.ORIGINAL) {
+        Fraction now = money(), step = step();
+        if (now == null) now = Fraction.of(kind == Kind.ORIGINAL && sample() != null ? sample().minPrice() : 0);
+        else if (now.plus(step.times(by)).compareTo(minPrice()) < 0 && kind == Kind.ORIGINAL) {
             setPrice(null);
             return;
         }
-        setPrice(now + by);
+        Fraction steps = now.dividedBy(step);
+        setMoney(step.times(Math.max(0, (by > 0 ? steps.floor() : steps.ceil()) + by)));
     }
 
     public int limit() {

@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.trade;
 
+import net.minecraft.world.item.trading.ItemCost;
 import java.util.function.Predicate;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.trading.MerchantOffer;
@@ -12,11 +13,26 @@ public final class WantedOffer extends MerchantOffer {
     private final MerchantOffer source;
     private final Predicate<ItemStack> fits;
 
+    /** Not empty: only this item without any conditions, so it is shown and taken like in every other offer. */
+    private final ItemStack plain;
+
     /** @param left trades that are possible until it restocks */
     public WantedOffer(MerchantOffer source, int left, Predicate<ItemStack> fits) {
-        super(source.getItemCostA(), source.getItemCostB(), source.getResult(), 0, left, source.getXp(), 0);
+        this(source, left, fits, ItemStack.EMPTY);
+    }
+
+    public WantedOffer(MerchantOffer source, int left, Predicate<ItemStack> fits, ItemStack plain) {
+        super(plain.isEmpty() ? source.getItemCostA() : new ItemCost(plain.getItem(), source.getItemCostA().count()), source.getItemCostB(), source.getResult(), 0, left, source.getXp(), 0);
         this.source = source;
         this.fits = fits;
+        this.plain = plain;
+        Started.copy(source, this);
+        ExactPrice.copy(source, this);
+    }
+
+    /** Can it be chosen without looking at every single item? */
+    public boolean isPlain() {
+        return !plain.isEmpty();
     }
 
     /** The one the merchant has. */
@@ -26,7 +42,7 @@ public final class WantedOffer extends MerchantOffer {
 
     /** The same with another number of trades that are possible. */
     public WantedOffer withStock(int left) {
-        return new WantedOffer(source, left, fits);
+        return new WantedOffer(source, left, fits, plain);
     }
 
     /** Is a single piece something the merchant wants here? */
@@ -54,6 +70,6 @@ public final class WantedOffer extends MerchantOffer {
 
     @Override
     public MerchantOffer copy() {
-        return new WantedOffer(source, getMaxUses(), fits);
+        return new WantedOffer(source, getMaxUses(), fits, plain);
     }
 }

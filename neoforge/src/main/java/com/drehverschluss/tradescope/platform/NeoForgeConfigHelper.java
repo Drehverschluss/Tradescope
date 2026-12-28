@@ -7,6 +7,21 @@ import java.util.List;
 
 public class NeoForgeConfigHelper implements IConfigHelper {
     @Override
+    public boolean usesCoins() {
+        return ServerConfig.CURRENCY.get().hasCoins(ServerConfig.PRESET.get());
+    }
+
+    @Override
+    public int purseLimit() {
+        return ServerConfig.PURSE_LIMIT.get();
+    }
+
+    @Override
+    public int purseLossOnDeath() {
+        return ServerConfig.PURSE_LOSS.get();
+    }
+
+    @Override
     public boolean buysFoundItems() {
         return ServerConfig.BUY_FOUND_ITEMS.get().isOn(ServerConfig.PRESET.get());
     }

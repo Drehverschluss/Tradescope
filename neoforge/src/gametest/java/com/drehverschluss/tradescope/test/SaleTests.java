@@ -1,5 +1,7 @@
 package com.drehverschluss.tradescope.test;
 
+import com.drehverschluss.tradescope.trade.Currency;
+import java.util.stream.LongStream;
 import static com.drehverschluss.tradescope.test.Deals.*;
 import static com.drehverschluss.tradescope.test.LimitTests.*;
 import static com.drehverschluss.tradescope.test.Scene.check;
@@ -523,7 +525,7 @@ final class SaleTests {
     }
 
     private static int look5(MerchantOffer offer) {
-        return 25 - (int) Mods.call(Mods.call(offer, "tradescope$sale"), "less");
+        return 25 - (int) com.drehverschluss.tradescope.sale.OfferSale.of(offer).less().floor();
     }
 
     private static void neverSaved(Scene scene) {
@@ -624,7 +626,8 @@ final class SaleTests {
 
     /** Every offer of every merchant in this run at the lowest price a sale can have, all of them on the same day, checked the other way round with {@link PriceCheck}. */
     @SuppressWarnings("unchecked")
-    private static void everyOffer(Scene scene) {
+    static void everyOffer(Scene scene) {
+        boolean coins = Currency.current().hasPurse();
         MinecraftServer server = scene.level.getServer();
         Resale.clear();
         ready(scene);
@@ -642,6 +645,18 @@ final class SaleTests {
                 continue;
             }
             usual.add(known);
+            if (coins && Ledger.worth(offer.getCostA()) > 0) { // every price in steps of a bronze
+                possible++;
+                Fraction least = Resale.least(offer);
+                long all = count * 10L, now = LongStream.rangeClosed((all * 6 + 9) / 10, all * 8 / 10).filter(bronze -> new Fraction(bronze, 10).compareTo(least) >= 0).findFirst().orElse(all);
+                if (now == all) never.add(BuiltInRegistries.ITEM.getKey(offer.getResult().getItem()).getPath() + " " + count);
+                if (now != (all * 6 + 9) / 10) kept++;
+                MerchantOffer sale = new MerchantOffer(new ItemCost(offer.getItemCostA().item().value(), (int) Math.ceilDiv(now, 10L)), offer.getItemCostB(), offer.getResult(), 0, 12, 1, 0);
+                // The same way a price in a trader file is written down
+                ((com.drehverschluss.tradescope.trader.OfferMark.Holder) sale).tradescope$mark(new com.drehverschluss.tradescope.trader.OfferMark("sale", false, "1", new Fraction(now, 10).plus(Fraction.of(Ledger.worth(offer.getCostB())))));
+                onSale.add(new Known(known.trader(), known.pool(), sale, false));
+                continue;
+            }
             int floor = Resale.floor(offer), lowest = count;
             if (floor > 1 && Ledger.worth(offer.getCostA()) > 0) bought.add(offer.getResult().getCount() + "x " + BuiltInRegistries.ITEM.getKey(offer.getResult().getItem()).getPath() + " for " + count + ": not below " + floor);
             for (int price = count - 1; price >= 1; price--) if (Ledger.worth(offer.getCostA()) > 0 && 100 * (count - price) >= 20 * count && 100 * (count - price) <= 40 * count && price >= floor) lowest = price;
@@ -656,6 +671,7 @@ final class SaleTests {
         Map<String, Fraction> before = findings(usual, recipes, false), after = findings(onSale, recipes, false), paid = findings(usual, recipes, true), paidAfter = findings(onSale, recipes, true);
         List<String> worse = after.entrySet().stream().filter(one -> !before.containsKey(one.getKey()) || before.get(one.getKey()).compareTo(one.getValue()) < 0).map(one -> one.getKey() + " +" + one.getValue()).toList();
         TestMod.LOG.info("[INFO] {} offers, {} of them for 3 emeralds or more, for {} the sale is limited because somebody buys it, never on sale {}, bought by somebody {}, {} ways to make money without a sale and {} with one, {} ms", offers.size(), possible, kept, never, bought, before.size(), after.size(), (System.nanoTime() - start) / 1_000_000);
+        paidAfter.keySet().stream().filter(one -> !paid.containsKey(one)).forEach(one -> TestMod.LOG.info("[INFO] new with a sale: {}", HOW.get(one)));
         same(paidAfter.entrySet().stream().filter(one -> !paid.containsKey(one.getKey()) || paid.get(one.getKey()).compareTo(one.getValue()) < 0).map(one -> one.getKey() + " +" + one.getValue()).toList(), List.of(), "a sale makes money if everything is bought, " + paid.size() + " ways without a sale");
         List<Item> dear = offers.stream().filter(known -> Ledger.worth(known.offer().getCostA()) > 2 && Resale.floor(known.offer()) > 2 * known.offer().getItemCostA().count()).map(known -> known.offer().getResult().getItem()).distinct().limit(12).toList();
         for (Item item : dear) TestMod.LOG.info("[INFO] worth far more than it costs: {}", Mods.call(Resale.class, "how", item));
@@ -664,18 +680,20 @@ final class SaleTests {
         check(check.written(), "the command works with sales");
     }
 
-    /** What the check for prices finds, and how much it brings. */
+    private static final Map<String, String> HOW = new HashMap<>();
+
     /** @param onlyMoney every part has to be bought, otherwise found things count with their value */
     private static Map<String, Fraction> findings(List<Known> offers, List<?> recipes, boolean onlyMoney) {
         Class<?> file = Mods.type("com.drehverschluss.tradescope.value.ValueFile");
         java.util.function.Predicate<Item> nothing = item -> false;
-        Object worth = Mods.call(Mods.call(Mods.type("com.drehverschluss.tradescope.value.ValueList"), "create", offers, recipes, Mods.create(file.getName(), "none"), nothing), "materials");
+        Object worth = Mods.call(Mods.call(Mods.type("com.drehverschluss.tradescope.value.ValueList"), "create", offers, recipes, Mods.create(file.getName(), "none"), Currency.current().hasPurse(), nothing), "materials");
         if (onlyMoney) worth = Mods.create("com.drehverschluss.tradescope.value.Materials");
         Object materials = Mods.call(PriceCheck.class, "materials", offers, recipes, worth, false);
         Map<String, Fraction> found = new HashMap<>();
         for (Object one : (List<?>) Mods.call(PriceCheck.class, "resold", offers, materials, false)) {
             PriceCheck.Finding finding = (PriceCheck.Finding) one;
             found.put(finding.item() + " to " + finding.buyer(), finding.pays().minus(finding.costs()));
+            HOW.put(finding.item() + " to " + finding.buyer(), "" + finding);
         }
         return found;
     }

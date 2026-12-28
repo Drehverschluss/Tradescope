@@ -1,5 +1,8 @@
 package com.drehverschluss.tradescope;
 
+import com.drehverschluss.tradescope.coin.CurrencyFile;
+import com.drehverschluss.tradescope.coin.NeoForgeCoins;
+import com.drehverschluss.tradescope.coin.Purses;
 import com.drehverschluss.tradescope.compat.create.CreateCannon;
 import com.drehverschluss.tradescope.config.ServerConfig;
 import com.drehverschluss.tradescope.gambler.GamblerSpawner;
@@ -88,6 +91,7 @@ public class TradescopeNeoForge {
         modContainer.registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC);
         modEventBus.addListener(NeoForgeNetwork::register);
         NeoForgeStalls.register(modEventBus);
+        NeoForgeCoins.register(modEventBus);
         NeoForgeGambler.register(modEventBus);
         modEventBus.addListener(FMLCommonSetupEvent.class, event -> event.enqueueWork(() -> {
             for (ResourceLocation what : StallStatistics.ALL) Stats.CUSTOM.get(what, StatFormatter.DEFAULT); // only those somebody has asked for are in the list of the game
@@ -99,6 +103,7 @@ public class TradescopeNeoForge {
         // Trader files: before the first merchant of the world loads, and again when /reload is done.
         NeoForge.EVENT_BUS.addListener(ServerAboutToStartEvent.class, event -> {
             PriceRules.update();
+            CurrencyFile.apply(event.getServer());
             PropertyFiles.apply(event.getServer());
             TemplateFiles.apply();
             MysteryFiles.apply(event.getServer());
@@ -110,6 +115,8 @@ public class TradescopeNeoForge {
         NeoForge.EVENT_BUS.addListener(LevelEvent.Load.class, event -> { if (event.getLevel() instanceof ServerLevel level && level.dimension() == Level.OVERWORLD) RollOrders.ready(level.getServer()); });
         NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> {
             TraderFiles.clear();
+            CurrencyFile.stopped();
+            Purses.stopped();
             OwnTraders.clear();
             ShopRecipe.stopped();
             RollOrders.stopped();
@@ -140,6 +147,7 @@ public class TradescopeNeoForge {
                 MysteryEditing.tell(event.getPlayer());
                 return;
             }
+            CurrencyFile.tell(server, CurrencyFile.apply(server));
             PropertyFiles.tell(server, PropertyFiles.apply(server));
             TemplateFiles.apply();
             MysteryFiles.tell(server, MysteryFiles.apply(server));
@@ -155,6 +163,7 @@ public class TradescopeNeoForge {
         NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, event -> TradescopeCommand.register(event.getDispatcher()));
         NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> {
             PriceRules.update();
+            CurrencyFile.tick(event.getServer());
             TradeDay.tick(event.getServer());
             Values.tick(event.getServer());
             Resale.tick(event.getServer());
@@ -163,6 +172,7 @@ public class TradescopeNeoForge {
             Reveals.tick(event.getServer());
             MysteryEditing.tick(event.getServer());
             MerchantSession.tick(event.getServer());
+            Purses.tick(event.getServer());
             OfferLocks.tick(event.getServer());
             BusyMerchants.tick();
             ChatNotes.tick();

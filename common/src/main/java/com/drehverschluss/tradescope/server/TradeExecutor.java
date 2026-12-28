@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.server;
 
+import com.drehverschluss.tradescope.coin.Purses;
 import com.drehverschluss.tradescope.limit.Funds;
 import com.drehverschluss.tradescope.limit.Limit;
 import com.drehverschluss.tradescope.limit.Limits;
@@ -10,6 +11,7 @@ import com.drehverschluss.tradescope.sale.Sales;
 import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trade.SlotUse;
+import com.drehverschluss.tradescope.trade.Started;
 import com.drehverschluss.tradescope.trade.TradeLine;
 import com.drehverschluss.tradescope.trade.TradePlan;
 import com.drehverschluss.tradescope.trade.TradeReason;
@@ -71,7 +73,7 @@ public final class TradeExecutor {
         if (!request.knowsWorth(found)) return TradeReason.OFFERS_CHANGED;
 
         Funds funds = MerchantFunds.of(player, menu.trader);
-        TradePlan plan = TradePlan.create(Currency.current(), offers, locked(menu.trader, own), limits, funds == null ? null : funds.money(), inventory.items, request.lines(), found);
+        TradePlan plan = TradePlan.create(Currency.current(), offers, locked(menu.trader, own), limits, funds == null ? null : funds.money(), inventory.items, Purses.wallet(player), request.lines(), found);
         if (!plan.reason().ok()) return plan.reason();
         if (!request.agreesTo(plan)) return TradeReason.FUNDS_CHANGED;
 
@@ -79,8 +81,13 @@ public final class TradeExecutor {
         // The inventory is complete before the first booking: listeners of other mods may add items or change the offers.
         MerchantSession.of(player, menu).advance();
         plan.slots().writeTo(inventory);
-        for (TradePlan.Booking booking : plan.bookings()) Limits.count(player, menu.trader, TradeBooking.source(booking), booking.bundles());
-        Sales.traded(player, menu.trader, plan.bookings().stream().filter(booking -> booking.bundles() > booking.unpaid()).collect(Collectors.toMap(TradeBooking::source, TradePlan.Booking::bundles, Integer::sum, IdentityHashMap::new)));
+        Purses.traded(player, plan.wallet());
+        for (TradePlan.Booking booking : plan.bookings()) {
+            Limits.count(player, menu.trader, TradeBooking.source(booking), booking.trades());
+            if (booking.started() != null) Started.set(TradeBooking.source(booking), booking.started());
+        }
+        Sales.traded(player, menu.trader, plan.bookings().stream().filter(booking -> booking.trades().compareTo(Fraction.of(booking.unpaid())) > 0)
+            .collect(Collectors.toMap(TradeBooking::source, booking -> (int) booking.trades().ceil(), Integer::sum, IdentityHashMap::new)));
         MerchantFunds.pay(player, menu.trader, plan.balance()); // before anything is booked: what other mods add comes out of what is left
         MerchantSession.of(player, menu).merchantChanged();
         TradeBooking.book(player, menu.trader, plan.bookings());

@@ -158,7 +158,12 @@ public final class Wanted {
      * with something in it can match, but nobody may hand it over, see {@link Boxes#isLocked}.
      */
     public boolean isBought(ItemReading item) {
-        return matches(item) && !Currency.current().isMoney(item.stack) && (asksForDurability() || Property.durability(item.stack) > 0);
+        return matches(item) && !isMoney(item.stack) && (asksForDurability() || Property.durability(item.stack) > 0);
+    }
+
+    /** With coins an emerald is no money, but only somebody who asks for just that gets it. */
+    private boolean isMoney(ItemStack stack) {
+        return Currency.current().isMoney(stack) && (Currency.current().pays(stack) || !isOneItem() || !asked.isEmpty());
     }
 
     public boolean isBought(ItemStack stack) {

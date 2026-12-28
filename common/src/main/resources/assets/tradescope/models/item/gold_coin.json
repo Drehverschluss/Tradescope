@@ -1,0 +1,26 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "tradescope:item/gold_coin"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "tradescope:pile": 0.03
+      },
+      "model": "tradescope:item/gold_coin_0"
+    },
+    {
+      "predicate": {
+        "tradescope:pile": 0.25
+      },
+      "model": "tradescope:item/gold_coin_1"
+    },
+    {
+      "predicate": {
+        "tradescope:pile": 0.75
+      },
+      "model": "tradescope:item/gold_coin_2"
+    }
+  ]
+}

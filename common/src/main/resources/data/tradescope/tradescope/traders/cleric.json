@@ -1,0 +1,20 @@
+{
+  "trader": "minecraft:cleric",
+  "mode": "add",
+  "levels": {
+    "1": {
+      "buys": [
+        {
+          "id": "tradescope:emeralds",
+          "item": "minecraft:emerald",
+          "price": 0.5,
+          "limit": 16,
+          "per_day": 16,
+          "xp": 1,
+          "standing": true,
+          "only_with": "coins"
+        }
+      ]
+    }
+  }
+}

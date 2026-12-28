@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.value;
 
+import com.drehverschluss.tradescope.trade.ExactPrice;
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.limit.PriceRules;
 import com.drehverschluss.tradescope.platform.Services;
@@ -92,7 +93,7 @@ public final class Resale {
             List<Known> offers = AllOffers.collect(server);
             List<Made> made = new ArrayList<>();
             List<Way> recipes = Materials.recipes(server, made);
-            use(offers, recipes, made, ValueList.create(offers, recipes, new ValueFile("none"), item -> false).materials());
+            use(offers, recipes, made, ValueList.create(offers, recipes, new ValueFile("none"), Currency.current().hasPurse(), item -> false).materials());
         } else if (seenMore || revision != TraderFiles.revision() || !Objects.equals(state.rules, PriceRules.current())) {
             if (revision != TraderFiles.revision()) written = AllOffers.fromFiles(server);
             revision = TraderFiles.revision();
@@ -123,6 +124,11 @@ public final class Resale {
     // ---------------------------------------------------------------- the calculation
 
     /** Pieces for the first price if the player has every discount there is. */
+    private static Fraction least(Known known) {
+        Fraction least = known.least();
+        return least.compareTo(Fraction.of(known.leastPrice())) < 0 ? least : Fraction.of(leastPieces(known, false));
+    }
+
     private static int leastPieces(Known known, boolean payout) {
         PriceRules rules = PriceRules.current();
         int usual = known.offer().getBaseCostA().getCount(), least = known.leastPrice();
@@ -140,7 +146,7 @@ public final class Resale {
         for (Item item : values.known()) if (least.cost(item) == null) least.begin(item, values.cost(item));
         List<Way> ways = new ArrayList<>(recipes.stream().filter(Way::plain).toList());
         for (Known known : offers) {
-            Way way = ValueList.way(known.trader().toString(), known.offer(), leastPieces(known, false));
+            Way way = ValueList.way(known.trader().toString(), known.offer(), least(known));
             if (way != null && way.plain()) ways.add(way);
         }
         least.settle(ways);
@@ -149,7 +155,7 @@ public final class Resale {
         ValueList.fixMoney(usual);
         List<Way> usualWays = new ArrayList<>(recipes.stream().filter(Way::plain).toList());
         for (Known known : offers) {
-            Way way = known.replaced() ? null : ValueList.way(known.trader().toString(), known.offer(), known.offer().getBaseCostA().getCount());
+            Way way = known.replaced() ? null : ValueList.way(known.trader().toString(), known.offer(), Fraction.of(known.offer().getBaseCostA().getCount()));
             if (way != null && way.plain()) usualWays.add(way);
         }
         usual.settle(usualWays);
@@ -158,7 +164,7 @@ public final class Resale {
         List<Buyer> buyers = new ArrayList<>();
         for (Known known : offers) {
             MerchantOffer offer = known.offer();
-            Fraction pays = currency.worth(offer.getResult());
+            Fraction pays = ExactPrice.paid(offer);
             if (pays.signum() == 0 || currency.isMoney(offer.getBaseCostA()) && (offer.getCostB().isEmpty() || currency.isMoney(offer.getCostB()))) continue;
             // An offer with two things: the other one has to be paid for as well.
             int first = leastPieces(known, true), second = offer.getCostB().getCount();
@@ -172,12 +178,13 @@ public final class Resale {
         }
         State now = new State(PriceRules.current(), collected, recipes, made, values, least, usual, Map.copyOf(worth), worth, buyers, new HashMap<>());
         Map<Item, Path> paths = now.paths;
-        for (Made one : made) spread(one.way(), withData(now, one.stack()), least, worth, paths); // nothing goes on from there
+        Materials returned = currency.hasPurse() ? usual : least; // prices in parts of an emerald are close enough to each other that a cheap bottle would make a difference
+        for (Made one : made) spread(one.way(), withData(now, one.stack()), least, returned, worth, paths); // nothing goes on from there
         for (int round = 0; round < MOST_ROUNDS; round++) {
             boolean more = false;
             for (Way way : ways) {
                 Long out = worth.get(way.out());
-                if (out != null) more |= spread(way, Math.min(out, elsewhere(usual, way.out())), least, worth, paths);
+                if (out != null) more |= spread(way, Math.min(out, elsewhere(usual, way.out())), least, returned, worth, paths);
             }
             if (!more) break;
         }
@@ -193,13 +200,14 @@ public final class Resale {
     }
 
     private static long each(Asked asked, Materials least) {
-        long all = asked.price() * Materials.EMERALD;
+        long all = Materials.of(asked.price());
         for (ItemCost extra : asked.extra()) all -= cost(least, extra.itemStack(), extra.count());
         return Math.ceilDiv(all, asked.count());
     }
 
     /** What nobody knows a price for counts as free, that is the careful way. */
     private static long cost(Materials least, ItemStack stack, int count) {
+        if (Currency.current().hasPurse() && Currency.current().isMoney(stack)) return Materials.of(Currency.current().worth(stack.copyWithCount(count)));
         Long one = stack.isEmpty() ? null : least.cost(stack.getItem());
         return one == null ? 0 : one * count;
     }
@@ -211,8 +219,12 @@ public final class Resale {
         else buyers.add(new Buyer(cost, each));
     }
 
-    /** What the things are worth that go into this, if so much comes out of it. True if any of them is worth more than before. */
-    private static boolean spread(Way way, long out, Materials least, Map<Item, Long> worth, Map<Item, Path> paths) {
+    /**
+     * What the things are worth that go into this, if so much comes out of it. True if any of them is worth more than before.
+     *
+     * @param returned what an empty bucket is worth that comes back
+     */
+    private static boolean spread(Way way, long out, Materials least, Materials returned, Map<Item, Long> worth, Map<Item, Path> paths) {
         if (out <= 0 || out > TOO_MUCH) return false;
         long all = out * way.count();
         Path path = way.plain() && paths.containsKey(way.out()) ? paths.get(way.out()) : new Path(way.out(), "", null);
@@ -225,11 +237,12 @@ public final class Resale {
                 if (one == null) rest = 0; // nobody can get it
                 else rest -= one * other.count();
             }
+            rest += way.off();
             if (rest <= 0) continue;
             for (Item item : need.any()) {
-                if (Currency.current().isMoney(new ItemStack(item))) continue;
+                if (Currency.current().hasPurse() ? item == ValueList.MONEY : Currency.current().isMoney(new ItemStack(item))) continue;
                 Item back = way.trade() ? null : item.getCraftingRemainingItem(); // the bucket comes back
-                long each = Math.ceilDiv(rest, need.count()) + (back == null ? 0 : Objects.requireNonNullElse(least.cost(back), 0L));
+                long each = Math.ceilDiv(rest, need.count()) + (back == null ? 0 : Objects.requireNonNullElseGet(returned.cost(back), () -> Objects.requireNonNullElse(least.cost(back), 0L)));
                 if (each <= worth.getOrDefault(item, 0L) + STEP || path.has(item)) continue;
                 worth.put(item, each);
                 paths.put(item, new Path(item, way.name(), path));
@@ -249,17 +262,23 @@ public final class Resale {
         return best;
     }
 
-    /** The lowest first price at which nobody can make money with these goods. Can be more than they cost now. */
+    /** The lowest first price at which nobody can make money with these goods, in whole pieces. Can be more than they cost now. */
     public static int floor(MerchantOffer offer) {
+        return (int) Math.clamp(least(offer).ceil(), 1, Integer.MAX_VALUE);
+    }
+
+    /** The same exactly, with coins it can be between whole emeralds. */
+    public static Fraction least(MerchantOffer offer) {
         Currency currency = Currency.current();
         ItemStack goods = offer.getResult();
         long made = Math.min(state.worth.getOrDefault(goods.getItem(), 0L), elsewhere(state.usual, goods.getItem()));
         // What somebody pays for the very same thing always counts.
         long each = Math.max(made, Math.max(state.direct.getOrDefault(goods.getItem(), 0L), withData(state, goods))), unit = Materials.of(currency.worth(offer.getBaseCostA().copyWithCount(1)));
-        if (each == 0 || unit <= 0) return 1;
-        if (each >= TOO_MUCH) return Integer.MAX_VALUE;
+        boolean coins = currency.hasPurse();
+        if (each == 0 || unit <= 0) return Fraction.of(coins ? 0 : 1);
+        if (each >= TOO_MUCH) return Fraction.of(Integer.MAX_VALUE);
         long needed = each * goods.getCount() - cost(state.least, offer.getCostB(), offer.getCostB().getCount());
-        return (int) Math.clamp(Math.ceilDiv(needed, unit), 1, Integer.MAX_VALUE);
+        return coins ? new Fraction(Math.max(0, needed), unit) : Fraction.of(Math.clamp(Math.ceilDiv(needed, unit), 1, Integer.MAX_VALUE));
     }
 
     /** What becomes of it until somebody pays that much, for tests. */
@@ -275,7 +294,7 @@ public final class Resale {
         Currency currency = Currency.current();
         for (MerchantOffer offer : merchant.getOffers()) {
             ItemStack wants = offer.getBaseCostA();
-            Fraction pays = currency.worth(offer.getResult());
+            Fraction pays = ExactPrice.paid(offer);
             if (pays.signum() == 0 || wants.isEmpty() || currency.isMoney(wants) || !offer.getCostB().isEmpty() || !offer.getItemCostA().components().asPatch().isEmpty()) continue;
             PriceRules rules = PriceRules.current();
             int count = rules == null || rules.bonus() < 0 ? 1 : Mth.positiveCeilDiv(wants.getCount() * 100, 100 + rules.bonus());

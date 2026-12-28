@@ -1,5 +1,9 @@
 package com.drehverschluss.tradescope.trader;
 
+import java.util.Objects;
+import com.google.gson.JsonParser;
+import com.drehverschluss.tradescope.trade.Fraction;
+import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.mystery.MysteryFiles;
@@ -37,7 +41,7 @@ import net.minecraft.world.item.trading.MerchantOffer;
  * @param id           lasting name of the entry within the file, see {@link TraderFileReader}
  * @param buys         the trader wants it (otherwise sells it)
  * @param count        pieces per trade; for {@link Goods.Original} not used
- * @param price        emeralds, null if there are none or an original entry keeps its price
+ * @param price        emeralds, also parts of one (they only count with coins), null if there are none or an original entry keeps its price
  * @param extra        what the player gives besides the emeralds
  * @param limit        trades until the stock is used up, null keeps the one of an original entry; the same for the next two
  * @param perDay       trades of one player a day if they are limited, null for the usual number
@@ -49,10 +53,11 @@ import net.minecraft.world.item.trading.MerchantOffer;
  * @param requires     advancement a player needs
  * @param requiresText own reason why it is locked
  * @param icon         the picture of something that is wanted because of its properties
+ * @param standing     it is never drawn: everybody of this level has it for as long as it stands here, also those who are there already
  * @param raw          the entry as it was written
  */
-public record TraderEntry(String id, boolean buys, Goods goods, int count, @Nullable Integer price, List<ItemCost> extra, @Nullable Integer limit, @Nullable Integer xp,
-                          @Nullable Float priceMultiplier, @Nullable Integer perDay, boolean sale, int weight, VillagerKinds kinds, @Nullable String name, List<String> tooltip, @Nullable ResourceLocation requires, @Nullable String requiresText, Icon icon, JsonObject raw) {
+public record TraderEntry(String id, boolean buys, Goods goods, int count, @Nullable Fraction price, List<ItemCost> extra, @Nullable Integer limit, @Nullable Integer xp,
+                          @Nullable Float priceMultiplier, @Nullable Integer perDay, boolean sale, int weight, VillagerKinds kinds, @Nullable String name, List<String> tooltip, @Nullable ResourceLocation requires, @Nullable String requiresText, Icon icon, boolean standing, JsonObject raw) {
     /** @param item empty: one of those that are wanted, @param style null: the usual one */
     public record Icon(ItemStack item, @Nullable WantedIcon.Style style) {
         public static final Icon USUAL = new Icon(ItemStack.EMPTY, null);
@@ -79,7 +84,17 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
     }
 
     OfferMark mark(@Nullable String pool) {
-        return new OfferMark(id, requires != null, pool);
+        return new OfferMark(id, requires != null, pool, price == null || price.denominator() == 1 ? null : price);
+    }
+
+    /** What stands in the offer: rounded in favor of the merchant. */
+    private int emeralds() {
+        return Math.toIntExact(buys ? price.floor() : price.ceil());
+    }
+
+    /** The game cannot buy this: it brings less than an emerald, or it is one. */
+    private boolean isBeyondTheGame(Holder<Item> item) {
+        return buys && price != null && (price.compareTo(Fraction.of(1)) < 0 || Currency.current().hasPurse() && Currency.current().isMoney(new ItemStack(item)));
     }
 
     static ItemCost cost(Holder<Item> item, int count, DataComponentPatch data) {
@@ -120,8 +135,20 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
         return offers;
     }
 
-    /** Every offer that can come out of this entry, not only the one that is drawn. Not for {@link Goods.Original} and not for {@link Goods.Matching}: that is no single item. */
+    /** Every offer that can come out of this entry, not only the one that is drawn. Not for {@link Goods.Original} and not for what {@link #asked} has. */
     List<MerchantOffer> possible() {
+        List<MerchantOffer> offers = all().stream().filter(offer -> WantedOffers.data(offer) == null).toList();
+        offers.forEach(offer -> OfferMark.set(offer, mark(null)));
+        return offers;
+    }
+
+    /** Everything that is wanted and that no offer of the game can say. */
+    List<Wanted> asked() {
+        if (goods instanceof Goods.Matching matching) return List.of(matching.wanted());
+        return all().stream().map(WantedOffers::data).filter(Objects::nonNull).map(WantedOffers::wanted).filter(Objects::nonNull).toList();
+    }
+
+    private List<MerchantOffer> all() {
         return switch (goods) {
             case Goods.Single single -> List.of(offer(single.item(), single.data(), 0, 0));
             case Goods.Tag tag -> items(tag.tag(), count).stream().limit(buys ? MAX_TAG_ITEMS : Long.MAX_VALUE).map(item -> offer(item, tag.data(), 0, 0)).toList();
@@ -149,7 +176,7 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
     /** What the player gives besides the goods. */
     private List<ItemCost> costs() {
         List<ItemCost> costs = new ArrayList<>();
-        if (price != null) for (int open = price; open > 0; open -= 64) costs.add(new ItemCost(Items.EMERALD, Math.min(64, open)));
+        if (price != null) for (int open = emeralds(); open > 0; open -= 64) costs.add(new ItemCost(Items.EMERALD, Math.min(64, open)));
         costs.addAll(extra);
         return costs;
     }
@@ -161,16 +188,21 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
     }
 
     private MerchantOffer offer(Holder<Item> item, DataComponentPatch data, int uses, int demand) {
+        if (isBeyondTheGame(item)) return beyond(WantedOffers.plain(item.value()), true, uses);
         ItemStack goods = new ItemStack(item, count, data);
         List<ItemCost> costs = buys ? new ArrayList<>(List.of(cost(item, count, data))) : costs();
         if (buys) costs.addAll(extra);
-        return new MerchantOffer(costs.getFirst(), costs.size() > 1 ? Optional.of(costs.get(1)) : Optional.empty(), buys ? new ItemStack(Items.EMERALD, price) : goods,
+        return new MerchantOffer(costs.getFirst(), costs.size() > 1 ? Optional.of(costs.get(1)) : Optional.empty(), buys ? new ItemStack(Items.EMERALD, emeralds()) : goods,
             uses, limit, xp, priceMultiplier, demand);
     }
 
     /** Nobody but Tradescope can use it. */
     private MerchantOffer offer(Goods.Matching matching, int uses) {
-        return WantedOffers.create(new WantedOffers.Data(id, requires != null, matching.wanted().text(), limit), count, extra.stream().findFirst(), new ItemStack(Items.EMERALD, price), uses, xp);
+        return beyond(matching.wanted().text(), false, uses);
+    }
+
+    private MerchantOffer beyond(String wants, boolean plain, int uses) {
+        return WantedOffers.create(new WantedOffers.Data(id, requires != null, wants, limit, price.denominator() == 1 ? null : price, plain), count, extra.stream().findFirst(), new ItemStack(Items.EMERALD, Math.max(1, emeralds())), uses, xp);
     }
 
     /** An original offer with the values this entry sets itself. */
@@ -179,11 +211,11 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
         ItemCost first = offer.getItemCostA();
         Optional<ItemCost> second = offer.getItemCostB();
         ItemStack result = offer.getResult();
-        if (price != null && buys) result = new ItemStack(Items.EMERALD, price);
+        if (price != null && buys) result = new ItemStack(Items.EMERALD, emeralds());
         else if (price != null) {
             Optional<ItemCost> item = first.itemStack().is(Items.EMERALD) ? second.filter(cost -> !cost.itemStack().is(Items.EMERALD)) : Optional.of(first);
-            first = new ItemCost(Items.EMERALD, Math.min(64, price));
-            second = price > 64 ? Optional.of(new ItemCost(Items.EMERALD, price - 64)) : item;
+            first = new ItemCost(Items.EMERALD, Math.min(64, emeralds()));
+            second = emeralds() > 64 ? Optional.of(new ItemCost(Items.EMERALD, emeralds() - 64)) : item;
         }
         return new MerchantOffer(first, second, result, uses, limit == null ? offer.getMaxUses() : limit, xp == null ? offer.getXp() : xp,
             priceMultiplier == null ? offer.getPriceMultiplier() : priceMultiplier, demand);
@@ -201,11 +233,12 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
         int demand = merchant instanceof Villager ? old.getDemand() : 0; // nobody else has one, Goblin Traders mixes it up with the experience when it loads
         MerchantOffer now = switch (goods) {
             case Goods.Single single when same(old, single.item(), single.data()) -> offer(single.item(), single.data(), old.getUses(), demand);
-            case Goods.Tag tag when buys && same(old, old.getItemCostA().item(), tag.data()) && old.getBaseCostA().is(tag.tag())
+            case Goods.Tag tag when buys && plainItem(old) instanceof Holder<Item> item && item.is(tag.tag()) -> offer(item, tag.data(), old.getUses(), demand);
+            case Goods.Tag tag when buys && WantedOffers.data(old) == null && same(old, old.getItemCostA().item(), tag.data()) && old.getBaseCostA().is(tag.tag())
                 || !buys && same(old, old.getResult().getItemHolder(), tag.data()) && old.getResult().is(tag.tag()) ->
                 offer(buys ? old.getItemCostA().item() : old.getResult().getItemHolder(), tag.data(), old.getUses(), demand);
             case Goods.Original original when buys == old.getResult().is(Items.EMERALD) -> changed(old, old.getUses(), demand);
-            case Goods.Matching matching when WantedOffers.data(old) != null -> offer(matching, old.getUses());
+            case Goods.Matching matching when WantedOffers.data(old) instanceof WantedOffers.Data data && !data.plain() -> offer(matching, old.getUses());
             case Goods.Hidden hidden when hidden.goods() != null && Mystery.isSoldBy(old) -> offer(hidden, Traders.idOf(merchant), old.getUses());
             default -> old;
         };
@@ -218,7 +251,17 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
         return now;
     }
 
+    /** What an offer is about that the game cannot do, null for every other one. */
+    @Nullable
+    private static Holder<Item> plainItem(MerchantOffer old) {
+        WantedOffers.Data data = WantedOffers.data(old);
+        if (data == null || !data.plain()) return null;
+        ResourceLocation id = ResourceLocation.tryParse(JsonParser.parseString(data.wants()).getAsJsonObject().get("match").getAsString());
+        return id == null ? null : BuiltInRegistries.ITEM.getHolder(id).orElse(null);
+    }
+
     private boolean same(MerchantOffer old, Holder<Item> item, DataComponentPatch data) {
+        if (WantedOffers.data(old) != null) return buys && item.equals(plainItem(old));
         return ItemStack.isSameItemSameComponents(buys ? old.getBaseCostA() : old.getResult(), buys ? cost(item, 1, data).itemStack() : new ItemStack(item, 1, data));
     }
 

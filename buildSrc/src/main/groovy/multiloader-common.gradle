@@ -54,11 +54,11 @@ repositories {
 
 // Ship the MIT license text in the root of the jar.
 tasks.named('sourcesJar', Jar) {
-    from(rootProject.file('LICENSE'))
+    from(rootProject.file('LICENSE'), rootProject.file('CREDITS.md'), rootProject.file('THIRD_PARTY_NOTICES.md'))
 }
 
 tasks.named('jar', Jar) {
-    from(rootProject.file('LICENSE'))
+    from(rootProject.file('LICENSE'), rootProject.file('CREDITS.md'), rootProject.file('THIRD_PARTY_NOTICES.md'))
 }
 
 tasks.withType(JavaCompile).configureEach {

@@ -1,5 +1,7 @@
 package com.drehverschluss.tradescope.value;
 
+import com.drehverschluss.tradescope.trade.Currency;
+import com.drehverschluss.tradescope.coin.Coins;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.value.FoundItems.Price;
 import com.drehverschluss.tradescope.value.PriceCheck.Finding;
@@ -71,31 +73,38 @@ public final class ValueCommand {
         List<ResourceLocation> buyers = FoundItems.buyers(stack);
         Entry entry = Values.entry(stack.getItem());
         Price price = buyers.isEmpty() ? null : FoundItems.price(stack);
-        lines.add((price == null ? text("not_bought", "%s: no trader buys it as a found item.", stack.getDisplayName()) : text("bought", "%s: %s emeralds.", stack.getDisplayName(), ValueFile.text(price.value()))).withStyle(price == null ? ChatFormatting.YELLOW : ChatFormatting.GREEN));
+        lines.add((price == null ? text("not_bought", "%s: no trader buys it as a found item.", stack.getDisplayName()) : Currency.current().hasPurse() ? text("bought.coins", "%s: %s.", stack.getDisplayName(), money(price.value())) : text("bought", "%s: %s emeralds.", stack.getDisplayName(), money(price.value()))).withStyle(price == null ? ChatFormatting.YELLOW : ChatFormatting.GREEN));
         if (!FoundItems.canBeSold(stack)) lines.add(text("never", "- Never bought: money, a box, or in the item tag %s.", "#tradescope:found/never"));
         else if (buyers.isEmpty()) lines.add(text("no_kind", "- It is in none of the item tags the traders buy (%s).", "#tradescope:found/..."));
         else if (price != null) lines.add(text("buyers", "- Bought by: %s", buyers.stream().map(ResourceLocation::toString).collect(Collectors.joining(", "))));
         if (entry == null) lines.add(text("no_value", "- Nothing is known about its value. Write it into %s.", "config/tradescope/values/custom.json"));
         else {
-            lines.add(text("material", "- Material: %s (%s)", ValueFile.text(entry.value()), entry.source() + (entry.from().isEmpty() ? "" : ": " + entry.from())));
+            lines.add(text("material", "- Material: %s (%s)", money(entry.value()), entry.source() + (entry.from().isEmpty() ? "" : ": " + entry.from())));
             if (entry.source().equals(Entry.SOLD)) lines.add(text("only_sold", "- Traders only sell it, so nobody buys it. To change that, write its value into %s.", "config/tradescope/values/custom.json"));
             else if (entry.check()) lines.add(text("guess", "- This is only a guess, please check it."));
         }
         if (price != null) {
             Fraction limit = price.limit();
             if (price.marked()) lines.add(text("marked", "- It came from a trader, so its rarity does not count."));
-            if (limit != null) lines.add(text("limit", "- Counts with %s at most, because it can be bought or made for so little (%s).", ValueFile.text(limit), cheapest(stack)));
-            if (price.surcharge().signum() > 0) lines.add(text("rarity", "- Rarity: +%s", ValueFile.text(price.surcharge())));
+            if (limit != null) lines.add(text("limit", "- Counts with %s at most, because it can be bought or made for so little (%s).", money(limit), cheapest(stack)));
+            if (price.surcharge().signum() > 0) lines.add(text("rarity", "- Rarity: +%s", money(price.surcharge())));
             if (stack.isDamaged()) lines.add(text("wear", "- Durability: %s of %s", stack.getMaxDamage() - stack.getDamageValue(), stack.getMaxDamage()));
         }
         lines.stream().skip(1).forEach(line -> line.withStyle(ChatFormatting.GRAY));
         return lines;
     }
 
-    private static String cheapest(ItemStack stack) {
+    /** A number of emeralds, or coins with their names. */
+    private static Object money(Fraction emeralds) {
+        return Currency.current().hasPurse() ? Coins.text(Currency.current(), emeralds) : ValueFile.text(emeralds);
+    }
+
+    private static Component cheapest(ItemStack stack) {
         Fraction cheapest = Values.cheapest(stack.getItem(), Fraction.ZERO);
         String way = Values.cheapestWay(stack.getItem());
-        return (cheapest == null ? "" : ValueFile.text(cheapest)) + (way.isEmpty() ? "" : ", " + way);
+        MutableComponent text = Component.empty();
+        if (cheapest != null) text.append(money(cheapest) instanceof Component coins ? coins : Component.literal(ValueFile.text(cheapest)));
+        return way.isEmpty() ? text : text.append(", " + way);
     }
 
     private static int check(CommandContext<CommandSourceStack> context) {

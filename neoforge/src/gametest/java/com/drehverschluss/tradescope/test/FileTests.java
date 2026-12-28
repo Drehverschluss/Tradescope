@@ -243,7 +243,7 @@ final class FileTests {
         int files = 0;
         for (String block : text.replace("\r", "").split("```json\n")) {
             String json = block.substring(0, Math.max(0, block.indexOf("```")));
-            if (!json.contains("\"trader\"")) continue;
+            if (!json.contains("\"trader\"") || json.contains("\"price\": 0.")) continue; // prices between whole emeralds need coins, see coin34
             good(scene, "example", json);
             files++;
         }
@@ -291,7 +291,7 @@ final class FileTests {
         String[][] wrong = {
             {"{ 'item': 'minecraft:braed', 'price': 1 }", "minecraft:braed"}, {"{ 'item': 'Bread!', 'price': 1 }", "Bread!"}, {"{ 'price': 1 }", "exactly one of"},
             {"{ 'item': 'minecraft:bread', 'tag': 'c:crops', 'price': 1 }", "exactly one of"}, {"{ 'item': 'minecraft:bread' }", "price"}, {"{ 'item': 'minecraft:bread', 'price': 0 }", "from 1 to"},
-            {"{ 'item': 'minecraft:bread', 'price': -3 }", "from 1 to"}, {"{ 'item': 'minecraft:bread', 'price': 1.5 }", "whole number"}, {"{ 'item': 'minecraft:bread', 'price': 'one' }", "whole number"},
+            {"{ 'item': 'minecraft:bread', 'price': -3 }", "from 1 to"}, {"{ 'item': 'minecraft:bread', 'price': 'one' }", "whole number"},
             {"{ 'item': 'minecraft:bread', 'price': 129 }", "from 1 to 128"}, {"{ 'item': 'minecraft:bread', 'price': 65, 'extra': 'minecraft:egg' }", "from 1 to 64"},
             {"{ 'item': 'minecraft:bread', 'price': 1, 'extra': [ 'minecraft:egg', 'minecraft:apple' ] }", "room for two"}, {"{ 'item': 'minecraft:bread', 'extra': [ 'minecraft:egg', 'minecraft:apple', 'minecraft:stick' ] }", "room for two"},
             {"{ 'item': 'minecraft:bread', 'count': 65, 'price': 1 }", "from 1 to 64"}, {"{ 'item': 'minecraft:diamond_sword', 'count': 2, 'price': 1 }", "do not fit"}, {"{ 'item': 'minecraft:air', 'price': 1 }", "air"},
@@ -311,7 +311,8 @@ final class FileTests {
             {"'sells': [ { 'item': 'minecraft:bread', 'price': 1, 'chance': 'sometimes' } ]", "chance"}, {"'sells': [ { 'item': 'minecraft:bread', 'price': 1, 'chance': 'rare' } ]", "no effect"},
             {"'pick_sells': 'two', 'sells': [ " + fine + " ]", "pick_sells"}, {"'pick': 1, 'pick_sells': 1, 'sells': [ " + fine + " ]", "pick"}, {"'pcik_sells': 1, 'sells': [ " + fine + " ]", "unknown setting"},
             {"'sells': [ { 'item': 'minecraft:bread', 'price': 1, 'requires': 'minecraft:nether/roof' } ]", "no advancement"}, {"'sells': [ { 'item': 'minecraft:bread', 'price': 1, 'requires_text': 'x' } ]", "no effect"},
-            {"'buys': 5, 'sells': [ " + fine + " ]", "buys"}, {"'group_chance': 2, 'sells': [ " + fine + " ]", "from 0 to 1"}
+            {"'buys': 5, 'sells': [ " + fine + " ]", "buys"}, {"'group_chance': 2, 'sells': [ " + fine + " ]", "from 0 to 1"},
+            {"'sells': [ { 'item': 'minecraft:bread', 'price': 1.5 } ]", "whole emeralds without coins, 1.5 counts as 2"}, {"'buys': [ { 'item': 'minecraft:apple', 'price': 0.5 } ], 'sells': [ " + fine + " ]", "only works with coins"}
         };
         for (String[] one : small) {
             Report report = Files.use(scene, "farmer", farmer(one[0]));

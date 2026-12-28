@@ -1,5 +1,9 @@
 package com.drehverschluss.tradescope;
 
+import com.drehverschluss.tradescope.client.ClientPurse;
+import com.drehverschluss.tradescope.client.screen.InventoryPurse;
+import com.drehverschluss.tradescope.coin.Coins;
+import com.drehverschluss.tradescope.coin.Purses;
 import com.drehverschluss.tradescope.client.ClientGamblerShop;
 import com.drehverschluss.tradescope.client.ClientMysteries;
 import com.drehverschluss.tradescope.client.ClientMystery;
@@ -53,11 +57,15 @@ import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.stall.Stalls;
 import com.drehverschluss.tradescope.wanted.ClientProperties;
 import com.mojang.blaze3d.platform.InputConstants;
+import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.client.renderer.item.ItemProperties;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
@@ -69,6 +77,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ContainerScreenEvent;
@@ -103,6 +112,7 @@ public class TradescopeNeoForgeClient {
         stalls(modEventBus);
         toasts(modEventBus);
         mysteries(modEventBus);
+        purse(modEventBus);
         Gambler.onClientTick = Dice::tick;
         modEventBus.addListener(EntityRenderersEvent.RegisterRenderers.class, event -> event.registerEntityRenderer(Gambler.type, GamblerRenderer::new));
         modEventBus.addListener(RegisterClientReloadListenersEvent.class, event -> {
@@ -110,6 +120,7 @@ public class TradescopeNeoForgeClient {
             event.registerReloadListener(new TagNames());
             event.registerReloadListener((ResourceManagerReloadListener) manager -> {
                 Veil.clear();
+                InventoryPurse.closed();
                 MysteryItemModel.clear();
                 StallIcon.clear();
                 StallLooks.refresh(); // somebody may have the pictures of a skin now
@@ -178,6 +189,30 @@ public class TradescopeNeoForgeClient {
     /** Where a message about the own stalls is right now, for the lists of items beside a window. */
     public static Optional<Rect2i> message(Screen screen) {
         return screen instanceof AbstractContainerScreen<?> window ? StallToasts.area(window, area(window)) : Optional.empty();
+    }
+
+    private static void purse(IEventBus modEventBus) {
+        Purses.onClient = () -> ClientPurse.wallet().money();
+        modEventBus.addListener(FMLClientSetupEvent.class, event -> event.enqueueWork(() -> {
+            for (ResourceLocation coin : List.of(Coins.BRONZE, Coins.SILVER, Coins.GOLD)) {
+                ItemProperties.register(BuiltInRegistries.ITEM.get(coin), ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "pile"), (stack, level, entity, seed) -> stack.getCount() <= 1 ? 0 : (float) stack.getCount() / stack.getMaxStackSize());
+            }
+        }));
+        NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> ClientPurse.clear());
+        // First of all: whatever lies below the small window is out of reach for every other mod.
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ScreenEvent.MouseButtonPressed.Pre.class, event -> {
+            if (event.getScreen() instanceof InventoryScreen screen && InventoryPurse.clicked(screen, area(screen), event.getMouseX(), event.getMouseY(), event.getButton())) event.setCanceled(true);
+        });
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ScreenEvent.MouseButtonReleased.Pre.class, event -> { if (event.getScreen() instanceof InventoryScreen && InventoryPurse.released()) event.setCanceled(true); });
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ScreenEvent.MouseDragged.Pre.class, event -> { if (event.getScreen() instanceof InventoryScreen && InventoryPurse.isPressed()) event.setCanceled(true); });
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ScreenEvent.MouseScrolled.Pre.class, event -> {
+            if (InventoryPurse.scrolled(event.getScreen(), event.getMouseX(), event.getMouseY(), event.getScrollDeltaY())) event.setCanceled(true);
+        });
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ScreenEvent.KeyPressed.Pre.class, event -> { if (event.getKeyCode() == GLFW.GLFW_KEY_ESCAPE && InventoryPurse.escape(event.getScreen())) event.setCanceled(true); });
+        NeoForge.EVENT_BUS.addListener(ScreenEvent.Closing.class, event -> { if (event.getScreen() instanceof InventoryScreen) InventoryPurse.closed(); });
+        NeoForge.EVENT_BUS.addListener(ScreenEvent.Render.Post.class, event -> {
+            if (event.getScreen() instanceof InventoryScreen screen) InventoryPurse.render(event.getGuiGraphics(), screen, area(screen), event.getMouseX(), event.getMouseY(), event.getPartialTick());
+        });
     }
 
     private static void toasts(IEventBus modEventBus) {

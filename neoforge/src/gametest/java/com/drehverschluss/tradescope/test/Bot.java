@@ -212,6 +212,8 @@ final class Bot {
             case PlaceAnswer answer -> encoded(PlaceAnswer.STREAM_CODEC, answer);
             case com.drehverschluss.tradescope.network.WantedItems items -> encoded(com.drehverschluss.tradescope.network.WantedItems.STREAM_CODEC, items);
             case TraderState state -> encoded(TraderState.STREAM_CODEC, state);
+            case com.drehverschluss.tradescope.network.PurseNews news -> encoded(com.drehverschluss.tradescope.network.PurseNews.STREAM_CODEC, news);
+            case com.drehverschluss.tradescope.network.CurrencyNews news -> encoded(com.drehverschluss.tradescope.network.CurrencyNews.STREAM_CODEC, news);
             case com.drehverschluss.tradescope.network.MysteryAnswer answer -> encoded(com.drehverschluss.tradescope.network.MysteryAnswer.STREAM_CODEC, answer);
             case com.drehverschluss.tradescope.network.MysteryShelf shelf -> encoded(com.drehverschluss.tradescope.network.MysteryShelf.STREAM_CODEC, shelf);
             default -> packet;

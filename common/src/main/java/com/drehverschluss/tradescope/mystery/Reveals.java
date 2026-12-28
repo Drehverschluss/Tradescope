@@ -1,5 +1,7 @@
 package com.drehverschluss.tradescope.mystery;
 
+import com.drehverschluss.tradescope.trade.Currency;
+import com.drehverschluss.tradescope.coin.Purses;
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.inventory.InventoryDraft;
 import com.drehverschluss.tradescope.network.MysteryNews;
@@ -138,13 +140,20 @@ public final class Reveals {
         boolean own = slot < inventory.items.size();
         InventoryDraft draft = new InventoryDraft(inventory.items, Inventory.getSelectionSize());
         boolean fits = !own || draft.take(slot, 1);
-        for (ItemStack stack : price) fits = fits && draft.insert(stack, stack.getCount());
+        Currency currency = Currency.current();
+        long money = 0; // with coins the price was one of them, never emeralds
+        for (ItemStack stack : price) {
+            if (currency.hasPurse() && currency.isMoney(stack)) money += currency.units(currency.worth(stack));
+            else fits = fits && draft.insert(stack, stack.getCount());
+        }
+        fits = fits && money <= Purses.wallet(player).room();
         if (!fits) {
             if (stuck(player, id)) player.sendSystemMessage(Component.translatable("tradescope.mystery.empty.no_room", name));
             return;
         }
         if (!own) closed.shrink(1);
         draft.writeTo(inventory);
+        if (money > 0) Purses.give(player, money);
         Constants.LOG.info("Nothing is left in the mystery goods {}, {} got the price back", id, player.getScoreboardName());
         player.sendSystemMessage(Component.translatable("tradescope.mystery.empty.back", name));
     }

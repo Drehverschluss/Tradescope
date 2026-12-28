@@ -55,6 +55,9 @@ final class Mirror {
     /** The merchant as Tradescope sees it now, also from messages nobody asked for. */
     TraderState state;
     int updates;
+    /** The own money and what players pay with, the last message about it. */
+    com.drehverschluss.tradescope.network.PurseNews purse;
+    com.drehverschluss.tradescope.network.CurrencyNews currency;
     /** Answers about mystery goods, oldest first, and the list of all of them. */
     final List<com.drehverschluss.tradescope.network.MysteryAnswer> mysteries = new ArrayList<>();
     com.drehverschluss.tradescope.network.MysteryShelf shelf;
@@ -165,6 +168,8 @@ final class Mirror {
                 else answers.add(now);
             }
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.FoundValues now -> found.add(now);
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.PurseNews now -> purse = now;
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.CurrencyNews now -> currency = now;
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.SaleSigns now -> signs.add(now);
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.WantedItems now -> wanted.add(now);
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.MysteryAnswer answer -> mysteries.add(answer);

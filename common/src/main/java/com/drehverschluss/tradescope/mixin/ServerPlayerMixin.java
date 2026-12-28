@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.mixin;
 
+import com.drehverschluss.tradescope.coin.Purse;
 import com.drehverschluss.tradescope.limit.Bought;
 import com.drehverschluss.tradescope.limit.Funds;
 import com.drehverschluss.tradescope.limit.Limit;
@@ -31,19 +32,22 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ServerPlayer.class)
-abstract class ServerPlayerMixin implements Handed, Bought.Holder, Opened.Holder {
+abstract class ServerPlayerMixin implements Handed, Bought.Holder, Opened.Holder, Purse.Holder {
     @Unique
     private Mark tradescope$handed;
     @Unique
     private final Bought tradescope$bought = new Bought();
     @Unique
     private final Opened tradescope$opened = new Opened();
+    @Unique
+    private final Purse tradescope$purse = new Purse();
 
     @Inject(method = "addAdditionalSaveData", at = @At("TAIL"))
     private void tradescope$save(CompoundTag tag, CallbackInfo info) {
         Mark.save(tradescope$handed, tag);
         tradescope$bought.write(tag);
         tradescope$opened.write(tag);
+        tradescope$purse.write(tag);
     }
 
     @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
@@ -51,6 +55,7 @@ abstract class ServerPlayerMixin implements Handed, Bought.Holder, Opened.Holder
         tradescope$handed = Mark.load(tag);
         tradescope$bought.load(tag.getCompound(Bought.KEY));
         tradescope$opened.load(tag);
+        tradescope$purse.load(tag);
     }
 
     /** After dying the player is another object. */
@@ -59,17 +64,24 @@ abstract class ServerPlayerMixin implements Handed, Bought.Holder, Opened.Holder
         tradescope$handed = ((Handed) old).tradescope$handed();
         tradescope$bought.take(((Bought.Holder) old).tradescope$bought());
         tradescope$opened.take(((Opened.Holder) old).tradescope$opened());
+        tradescope$purse.take(((Purse.Holder) old).tradescope$purse());
     }
 
     /** Money another mod gives for a trade that is just being booked, see {@link MerchantFunds#withExtra}. */
     @WrapMethod(method = "drop(Lnet/minecraft/world/item/ItemStack;ZZ)Lnet/minecraft/world/entity/item/ItemEntity;")
     private ItemEntity tradescope$dropFromFunds(ItemStack stack, boolean around, boolean trace, Operation<ItemEntity> drop) {
         if (Mystery.isDoubled((ServerPlayer) (Object) this, stack)) return null;
+        if (MerchantFunds.isPaidInCoins((ServerPlayer) (Object) this, stack)) return null;
         int payable = MerchantFunds.payable((ServerPlayer) (Object) this, stack);
         if (payable < 0) return drop.call(stack, around, trace);
         ItemEntity dropped = payable == 0 ? null : drop.call(stack.copyWithCount(payable), around, trace);
         if (dropped != null) MerchantFunds.added(stack, payable);
         return dropped;
+    }
+
+    @Override
+    public Purse tradescope$purse() {
+        return tradescope$purse;
     }
 
     @Override
@@ -102,6 +114,6 @@ abstract class ServerPlayerMixin implements Handed, Bought.Holder, Opened.Holder
         Map<Integer, OfferInfo> infos = merchant == null ? Map.of() : OfferLocks.infos(self, merchant, offers, limits);
         Funds funds = merchant == null ? null : MerchantFunds.of(self, merchant);
         send.call(containerId, OfferInfo.forVanilla(Limits.shown(offers, limits), infos, merchant == null ? null : Limits.refill(self.server, merchant), funds), level, xp, showProgress, canRestock);
-        if (merchant != null && Limits.isShown(merchant) || offers.stream().anyMatch(offer -> OfferMark.of(offer) != null)) TradeNetwork.sendUpdate(self); // also if the last lock is gone
+        if (merchant != null && Limits.isShown(merchant) || offers.stream().anyMatch(offer -> OfferMark.of(offer) != null) || infos.values().stream().anyMatch(info -> info.started().signum() > 0)) TradeNetwork.sendUpdate(self); // also if the last lock is gone
     }
 }

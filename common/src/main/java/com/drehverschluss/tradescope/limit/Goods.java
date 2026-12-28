@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.limit;
 
+import com.google.gson.JsonParser;
 import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.mystery.MysteryData;
 import com.drehverschluss.tradescope.trade.Currency;
@@ -32,6 +33,7 @@ public record Goods(boolean sold, String key, int bundle) {
     /** @param offer as the merchant has it */
     public static Goods of(MerchantOffer offer, HolderLookup.Provider registries) {
         WantedOffers.Data wanted = WantedOffers.data(offer);
+        if (wanted != null && wanted.plain()) return new Goods(true, "" + SOLD + SEPARATOR + JsonParser.parseString(wanted.wants()).getAsJsonObject().get("match").getAsString(), offer.getItemCostA().count());
         if (wanted != null) return new Goods(true, "" + SOLD + SEPARATOR + MATCHING + sum(wanted.wants()), offer.getItemCostA().count());
         OfferTerms terms = OfferTerms.of(Currency.current(), offer);
         boolean sold = terms.kind() == Kind.SELL;

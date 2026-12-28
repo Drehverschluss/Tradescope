@@ -69,7 +69,7 @@ final class Scene implements AutoCloseable {
             int usual = offer.getItemCostA().count(), price = offer.getCostA().getCount();
             check(DayLedger.hasSales() && merchant.getTradingPlayer() != null && sale.player().get() == merchant.getTradingPlayer(), what + ": a sale without a customer: " + Deals.text(offer));
             check(Ledger.worth(offer.getCostA()) > 0 && Ledger.worth(offer.getResult()) == 0 && Deals.matching(offer) < 0, what + ": on sale: " + Deals.text(offer));
-            check(2 * price >= usual && sale.less() > 0 && 2 * sale.less() <= usual, what + ": " + usual + " became " + price + " with " + sale.less() + " less: " + Deals.text(offer));
+            check(2 * price >= usual && sale.less().signum() > 0 && sale.less().times(2).compareTo(com.drehverschluss.tradescope.trade.Fraction.of(usual)) <= 0, what + ": " + usual + " became " + price + " with " + sale.less() + " less: " + Deals.text(offer));
         }
     }
 

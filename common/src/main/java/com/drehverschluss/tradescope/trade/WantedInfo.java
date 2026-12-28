@@ -13,8 +13,13 @@ import net.minecraft.network.codec.StreamCodec;
  * @param left       trades until it restocks: the offer itself never has any stock, see {@link WantedOffer}
  * @param group      what the items are called together
  * @param conditions what each one has to have
+ * @param plain      only one item and no conditions, it is no special offer for the player
  */
-public record WantedInfo(int left, Component group, List<Line> conditions, WantedIcon icon) {
+public record WantedInfo(int left, Component group, List<Line> conditions, WantedIcon icon, boolean plain) {
+    public WantedInfo(int left, Component group, List<Line> conditions, WantedIcon icon) {
+        this(left, group, conditions, icon, false);
+    }
+
     /**
      * One condition.
      *
@@ -27,5 +32,5 @@ public record WantedInfo(int left, Component group, List<Line> conditions, Wante
     }
 
     public static final StreamCodec<RegistryFriendlyByteBuf, WantedInfo> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, WantedInfo::left, ComponentSerialization.STREAM_CODEC, WantedInfo::group,
-        Line.STREAM_CODEC.apply(ByteBufCodecs.list()), WantedInfo::conditions, WantedIcon.STREAM_CODEC, WantedInfo::icon, WantedInfo::new);
+        Line.STREAM_CODEC.apply(ByteBufCodecs.list()), WantedInfo::conditions, WantedIcon.STREAM_CODEC, WantedInfo::icon, ByteBufCodecs.BOOL, WantedInfo::plain, WantedInfo::new);
 }

@@ -807,7 +807,7 @@ final class FoundTests {
         bot.client.messages.clear();
         bot.run(command);
         bot.read();
-        return bot.client.messages.stream().map(Component::getString).filter(line -> !line.startsWith("[Round")).toList(); // other mods talk to everybody
+        return bot.client.messages.stream().map(Component::getString).filter(line -> !line.startsWith("[Round") && !line.startsWith("Round ")).toList(); // other mods talk to everybody
     }
 
     private static void commands(Scene scene) {

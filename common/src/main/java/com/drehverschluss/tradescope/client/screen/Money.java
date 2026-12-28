@@ -1,0 +1,188 @@
+package com.drehverschluss.tradescope.client.screen;
+
+import com.drehverschluss.tradescope.trade.Fraction;
+import com.drehverschluss.tradescope.trade.Currency;
+import com.drehverschluss.tradescope.trade.Currency.Coin;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.texture.SpriteContents;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+
+/**
+ * Amounts with small pictures of the coins beside the numbers. A picture that is small enough is drawn as it is, pixel by pixel; an item that fills its whole place (a coin of another
+ * mod) with half its size. Everything here is measured, a pack can have other coins and other steps between them.
+ */
+final class Money {
+    /** Up to here a picture is a small coin. */
+    private static final int LARGEST = 10, LINE = 8, GAP = 2;
+    private static final Map<Item, Picture> PICTURES = new HashMap<>();
+
+    /** The part of an item that is not empty, and its two main colors for the smallest pictures of all. */
+    private record Picture(TextureAtlasSprite sprite, boolean whole, int x, int y, int width, int height, int light, int dark) {}
+
+    /** One coin and how many there are of it. */
+    record Part(Coin coin, String number) {}
+
+    private Money() {}
+
+    /** Another resource pack can have other pictures. */
+    static void clear() {
+        PICTURES.clear();
+    }
+
+    private static Picture picture(Coin coin) {
+        TextureAtlasSprite sprite = Minecraft.getInstance().getItemRenderer().getModel(new ItemStack(coin.item()), null, null, 0).getParticleIcon();
+        Picture known = PICTURES.get(coin.item());
+        if (known == null || known.sprite != sprite) PICTURES.put(coin.item(), known = measure(sprite));
+        return known;
+    }
+
+    private static Picture measure(TextureAtlasSprite sprite) {
+        SpriteContents contents = sprite.contents();
+        int size = contents.width(), left = size, top = size, right = -1, bottom = -1;
+        for (int x = 0; x < size; x++) for (int y = 0; y < contents.height(); y++) {
+            if (contents.isTransparent(0, x, y)) continue;
+            left = Math.min(left, x);
+            top = Math.min(top, y);
+            right = Math.max(right, x);
+            bottom = Math.max(bottom, y);
+        }
+        int[] colors = PictureColors.of(sprite);
+        // Of a finer picture still whole pixels of the window.
+        int scale = Math.max(1, size / 16), x = left / scale, y = top / scale, width = right / scale + 1 - x, height = bottom / scale + 1 - y;
+        boolean small = right >= 0 && width <= LARGEST && height <= LARGEST;
+        return small ? new Picture(sprite, false, x, y, width, height, colors[0], colors[1]) : new Picture(sprite, true, 0, 0, 8, 8, colors[0], colors[1]);
+    }
+
+    static int width(Coin coin) {
+        return picture(coin).width;
+    }
+
+    static int height(Coin coin) {
+        return picture(coin).height;
+    }
+
+    /** @param y of the text beside it, the picture stands in the middle of that line */
+    static void coin(GuiGraphics graphics, Coin coin, int x, int y) {
+        Picture picture = picture(coin);
+        int top = y + Math.floorDiv(LINE - picture.height, 2);
+        if (picture.whole) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(x, top, 0);
+            graphics.pose().scale(0.5F, 0.5F, 0.02F); // flat, or it would stick out in front of the hints
+            graphics.renderItem(new ItemStack(coin.item()), 0, 0);
+            graphics.pose().popPose();
+        } else graphics.blit(x - picture.x, top - picture.y, 0, 16, 16, picture.sprite);
+    }
+
+    // ---------------------------------------------------------------- what is written
+
+    /** The whole amount, without coins there are none of. */
+    static List<Part> parts(Currency currency, long units) {
+        long[] counts = currency.split(units);
+        List<Part> parts = new ArrayList<>();
+        for (int i = 0; i < counts.length; i++) if (counts[i] > 0 || i == counts.length - 1 && parts.isEmpty()) parts.add(new Part(currency.coins().get(i), "" + counts[i]));
+        return parts;
+    }
+
+    /** A price as it is written somewhere, rounded like in a trade. */
+    static List<Part> price(Fraction emeralds, boolean paidOut) {
+        Currency currency = Currency.current();
+        return parts(currency, currency.units(paidOut ? currency.roundedDown(emeralds) : currency.roundedUp(emeralds)));
+    }
+
+    /** The picture beside a number of whole emeralds: with coins the one that is worth just as much, if there is one. */
+    static ItemStack emerald() {
+        Currency currency = Currency.current();
+        return !currency.hasPurse() ? MerchantWindow.EMERALD : currency.coins().stream().filter(coin -> coin.value() == currency.emeraldValue()).findFirst().map(coin -> new ItemStack(coin.item())).orElse(MerchantWindow.EMERALD);
+    }
+
+    /**
+     * Only for the own money: what matters at this amount, never more than there is. Below 10 of the largest coin everything, from there on without the smallest one, and from 1000 on only
+     * the largest. If that is still too wide, the smallest one that is shown goes first.
+     */
+    static List<Part> brief(Font font, Currency currency, long units, int room) {
+        long most = units / currency.coins().getFirst().value();
+        if (most >= 1000) return List.of(new Part(currency.coins().getFirst(), thousands(most)));
+        long[] counts = currency.split(units);
+        for (int shown = most >= 10 ? Math.min(2, counts.length) : counts.length; ; shown--) {
+            List<Part> parts = new ArrayList<>();
+            for (int i = 0; i < shown; i++) if (counts[i] > 0) parts.add(new Part(currency.coins().get(i), "" + counts[i]));
+            if (parts.isEmpty()) parts.add(new Part(currency.coins().get(shown - 1), "0"));
+            if (shown == 1 || width(font, parts) <= room) return parts;
+        }
+    }
+
+    /** "1k", "1.2k", "99.9k" */
+    static String thousands(long count) {
+        String unit = count < 1_000_000 ? "k" : "M";
+        long tenths = count / (count < 1_000_000 ? 100 : 100_000);
+        return tenths / 10 + (tenths % 10 == 0 ? "" : "." + tenths % 10) + unit;
+    }
+
+    static int width(Font font, List<Part> parts) {
+        return parts.stream().mapToInt(part -> width(part.coin) + font.width(part.number)).sum() + GAP * (parts.size() - 1);
+    }
+
+    /** First the number, then the coin: for amounts at the right edge. Returns where they begin. */
+    static int right(GuiGraphics graphics, Font font, List<Part> parts, int right, int y, int color) {
+        return right(graphics, font, parts, right, y, color, GAP);
+    }
+
+    /** The same with one pixel less between the coins, for a long word in front of it. */
+    static int rightTight(GuiGraphics graphics, Font font, List<Part> parts, int right, int y, int color) {
+        return right(graphics, font, parts, right, y, color, GAP - 1);
+    }
+
+    private static int right(GuiGraphics graphics, Font font, List<Part> parts, int right, int y, int color, int gap) {
+        int start = right - width(font, parts) + (GAP - gap) * (parts.size() - 1), x = start;
+        for (Part part : parts) {
+            graphics.drawString(font, part.number, x, y, color);
+            x += font.width(part.number);
+            coin(graphics, part.coin, x, y);
+            x += width(part.coin) + gap;
+        }
+        return start;
+    }
+
+    /** First the coin, then the number: for prices in a list. Returns where they end. */
+    static int left(GuiGraphics graphics, Font font, List<Part> parts, int x, int y, int color, boolean shadow) {
+        for (Part part : parts) {
+            coin(graphics, part.coin, x, y);
+            x += width(part.coin) + 1;
+            graphics.drawString(font, part.number, x, y, color, shadow);
+            x += font.width(part.number) - 1 + GAP;
+        }
+        return x - GAP;
+    }
+
+    static int leftWidth(Font font, List<Part> parts) {
+        return parts.stream().mapToInt(part -> width(part.coin) + font.width(part.number)).sum() + GAP * (parts.size() - 1);
+    }
+
+    // ---------------------------------------------------------------- beside the small font
+
+    static int tinyWidth(List<Part> parts) {
+        return parts.stream().mapToInt(part -> TinyFont.width(part.number) + 4).sum() + GAP * (parts.size() - 1);
+    }
+
+    /** Numbers of 5 pixels height, and coins of 3 x 5 that only have the color of the real ones. */
+    static void tiny(GuiGraphics graphics, List<Part> parts, int x, int y, int color) {
+        for (Part part : parts) {
+            TinyFont.draw(graphics, part.number, x, y, color);
+            x += TinyFont.width(part.number) + 1;
+            Picture picture = picture(part.coin);
+            graphics.fill(x, y, x + 3, y + 5, picture.dark);
+            graphics.fill(x, y + 1, x + 2, y + 4, picture.light);
+            graphics.fill(x + 1, y, x + 2, y + 4, picture.light);
+            x += 3 + GAP;
+        }
+    }
+}

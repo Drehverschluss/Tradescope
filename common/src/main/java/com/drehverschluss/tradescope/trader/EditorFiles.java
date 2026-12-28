@@ -177,7 +177,7 @@ public final class EditorFiles {
         Candidate broken = candidates.stream().findFirst().orElse(null);
         if (used == null) {
             for (TraderFiles.Source source : TraderFiles.dataPacks(player.server, new Report(), new boolean[1])) {
-                if (!(source.json() instanceof JsonObject json) || !(json.get("trader") instanceof JsonPrimitive id) || !trader.equals(ResourceLocation.tryParse(id.getAsString()))) continue;
+                if (!(source.json() instanceof JsonObject json) || !(json.get("trader") instanceof JsonPrimitive id) || !trader.equals(ResourceLocation.tryParse(id.getAsString())) || TraderFiles.isBase(json)) continue;
                 Reading read = read(player, source.name(), json);
                 if (!read.usable()) continue;
                 return new Found(broken == null ? free(trader) : broken.path, broken == null ? null : broken.bytes, source.name(), true, json, read, broken == null ? null : broken.problem(),
@@ -252,6 +252,7 @@ public final class EditorFiles {
         if (file != null && !Traders.hasLevels(trader) && Stream.of("groups", "sells", "buys").anyMatch(file::has)) return none; // without levels a file is about everything, or only about the funds
         JsonObject all = TraderExport.create(player, trader, seen);
         if (all == null) return none;
+        if (all.get("levels") instanceof JsonObject levels) TraderFiles.addBase(trader, levels);
         if (file != null && file.get("levels") instanceof JsonObject levels) for (String level : levels.keySet()) if (levels.get(level) instanceof JsonObject) all.getAsJsonObject("levels").remove(level);
         return all;
     }

@@ -39,6 +39,11 @@ public class NeoForgeClientHelper implements IClientHelper {
     }
 
     @Override
+    public boolean purseButton() {
+        return ClientConfig.PURSE_BUTTON.get();
+    }
+
+    @Override
     public boolean tradeRequests() {
         return ClientConfig.TRADE_REQUESTS.get();
     }

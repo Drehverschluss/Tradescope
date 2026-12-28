@@ -5,6 +5,15 @@ import java.util.List;
 
 /** The server config. Only valid while a world is loaded. */
 public interface IConfigHelper {
+    /** Do players pay with coins out of a purse, and not with emeralds? */
+    boolean usesCoins();
+
+    /** How many of the largest coin fit into a purse, with all smaller ones on top. */
+    int purseLimit();
+
+    /** How much of the purse falls to the ground when a player dies, in percent. */
+    int purseLossOnDeath();
+
     /** Do merchants buy gear the player has found? */
     boolean buysFoundItems();
 

@@ -16,6 +16,7 @@
     "LevelChunkMixin",
     "MapSearchMixin",
     "MerchantContainerMixin",
+    "MerchantMenuMixin",
     "MerchantOfferMixin",
     "MerchantResultSlotMixin",
     "MinecraftServerAccessor",
@@ -35,6 +36,8 @@
     "WanderingTraderMixin"
   ],
   "client": [
+    "client.AbstractContainerScreenMixin",
+    "client.ClientSideMerchantMixin",
     "client.ClientLanguageAccessor",
     "client.EntityRendererMixin",
     "client.RenderSectionMixin",

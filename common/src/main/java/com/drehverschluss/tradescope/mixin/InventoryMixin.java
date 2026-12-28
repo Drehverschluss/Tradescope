@@ -24,6 +24,7 @@ abstract class InventoryMixin {
             stack.setCount(0);
             return true;
         }
+        if (MerchantFunds.isPaidInCoins(player, stack)) return true;
         int payable = MerchantFunds.payable(player, stack);
         if (payable < 0) return add.call(slot, stack);
         ItemStack kind = stack.copy();

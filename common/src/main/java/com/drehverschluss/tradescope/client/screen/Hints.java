@@ -5,6 +5,7 @@ import com.drehverschluss.tradescope.client.TradeTable;
 import com.drehverschluss.tradescope.client.TradeTable.Attempt;
 import com.drehverschluss.tradescope.client.TradeTable.Entry;
 import com.drehverschluss.tradescope.client.style.Styles;
+import com.drehverschluss.tradescope.coin.Coins;
 import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.limit.Funds;
 import com.drehverschluss.tradescope.limit.Limit;
@@ -13,6 +14,7 @@ import com.drehverschluss.tradescope.network.FoundValues;
 import com.drehverschluss.tradescope.network.WantedItems;
 import com.drehverschluss.tradescope.sale.SaleInfo;
 import com.drehverschluss.tradescope.sale.SaleState;
+import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trade.OfferTerms;
 import com.drehverschluss.tradescope.trade.PriceComparison;
@@ -82,6 +84,16 @@ final class Hints {
         return text(amount.equals(Fraction.of(1)) ? "money.one" : "money.many", amount.toString());
     }
 
+    /** An amount in the money the player has: "4 emeralds" or "3 Gold 2 Silver 4 Bronze". */
+    static MutableComponent amount(TradeTable table, Fraction emeralds) {
+        return table.currency().hasPurse() ? Coins.text(table.currency(), emeralds) : emeralds(emeralds);
+    }
+
+    /** The same without a word for emeralds, for sentences that are about money anyway. */
+    private static Object worth(TradeTable table, Fraction emeralds) {
+        return table.currency().hasPurse() ? Coins.text(table.currency(), emeralds) : worth(emeralds);
+    }
+
     /** At most one decimal place. */
     private static Component decimal(Fraction amount) {
         long tenths = amount.times(10).rounded();
@@ -97,8 +109,10 @@ final class Hints {
         return text("money.decimal", whole, digits).getString();
     }
 
-    /** "0.9 emeralds" */
+    /** "0.9 emeralds", or "9 Bronze" */
     static MutableComponent worthEmeralds(Fraction amount) {
+        Currency coins = Currency.current();
+        if (coins.hasPurse()) return Coins.text(coins, amount);
         String worth = worth(amount);
         return text(worth.equals("1") ? "money.one" : "money.many", worth);
     }
@@ -117,8 +131,8 @@ final class Hints {
         List<Component> lines = new ArrayList<>();
         TradePlan plan = table.plan();
         if (plan.isShort()) {
-            lines.add(text("funds.short", worth(plan.balance()), worth(plan.worth())).withStyle(ChatFormatting.GOLD));
-            lines.add(text("funds.short.ask", worth(plan.balance())));
+            lines.add(text("funds.short", worth(table, plan.balance()), worth(table, plan.worth())).withStyle(ChatFormatting.GOLD));
+            lines.add(text("funds.short.ask", worth(table, plan.balance())));
             lines.addAll(neverEnough(table));
             lines.add(muted(text("funds.short.else")));
         }
@@ -175,19 +189,33 @@ final class Hints {
 
     /** At the own money: that of the player and that of the merchant. */
     static List<Component> money(TradeTable table) {
-        List<Component> lines = new ArrayList<>(List.of(emeralds(table.money()), muted(text(table.isStall() ? "shop.hint.money" : "hint.money"))));
+        List<Component> lines = new ArrayList<>(List.of(amount(table, table.money())));
+        if (table.currency().hasPurse()) lines.addAll(purse(table));
+        else lines.add(muted(text(table.isStall() ? "shop.hint.money" : "hint.money")));
         Funds funds = table.funds();
         if (funds == null) return lines;
         if (funds.isEmpty()) {
             lines.addAll(noMoney(table));
         } else {
             boolean visitor = funds.refill().kind() == Refill.Kind.NEVER;
-            MutableComponent left = text(visitor ? "funds.visit" : "funds.day", worth(funds.money()), worth(funds.full()));
+            MutableComponent left = text(visitor ? "funds.visit" : "funds.day", worth(table, funds.money()), worth(table, funds.full()));
             lines.add(visitor ? left : left.append(" ").append(everybody(table)));
         }
         if (funds.grows() && funds.town() != Funds.Town.CLOSED) lines.add(muted(text("funds.grows")));
         if (!funds.isNone() && (funds.town() == Funds.Town.LAST || funds.town() == Funds.Town.LAST_UNUSED)) lines.add(lastTown(table));
         return lines;
+    }
+
+    /** Where the money is, only what there is any of. */
+    private static List<Component> purse(TradeTable table) {
+        List<Component> lines = new ArrayList<>(List.of(muted(text("purse.in_purse", Coins.text(table.currency(), table.wallet().money())))));
+        if (table.coins().signum() > 0) lines.add(muted(text("purse.in_inventory", amount(table, table.coins()))));
+        return lines;
+    }
+
+    /** At the purse itself. */
+    static List<Component> bag() {
+        return List.of(text("purse"), muted(text("purse.open")));
     }
 
     /** "Counts for all Farmers in this village." */
@@ -233,8 +261,29 @@ final class Hints {
         lines.addAll(reasons(reasons, withoutSale(table, attempt.offer())));
         if (table.info(attempt.offer()).stopped() > 0) lines.add(stopped(table.info(attempt.offer()).stopped()));
         if (price.usual() > price.base()) lines.add(bad(text("price.demand")));
+        lines.addAll(single(table, attempt.offer(), price));
         lines.add(attempt.reason().ok() ? muted(text("hint.click")) : bad(refused(table, attempt)));
+        if (attempt.reason().ok() && terms.single() && terms.bundle() > 1) lines.add(muted(text("hint.click_piece")));
         if (!table.info(attempt.offer()).isLocked()) lines.addAll(limit(table, attempt.offer()));
+        return lines;
+    }
+
+    /** With coins: the usual price if there was no room for it in the row, and what a single piece costs. */
+    private static List<Component> single(TradeTable table, int offer, PriceComparison price) {
+        OfferTerms terms = table.terms(offer);
+        Currency currency = table.currency();
+        List<Component> lines = new ArrayList<>();
+        if (!currency.hasPurse()) return lines;
+        if (terms.balance().signum() < 0 && terms.itemsA() == 0 && !price.isNormal() && table.info(offer).sale().isEmpty()) {
+            lines.add(text("hint.usual_price", price(table, terms.balance().negate()), price(table, OfferRow.normal(currency, terms, price))));
+        }
+        if (!terms.single() || terms.bundle() == 1) return lines;
+        Fraction each = terms.balanceFor(1);
+        if (each.signum() < 0) lines.add(text("hint.piece_costs", amount(table, currency.roundedUp(each.negate()))));
+        else {
+            long pieces = currency.inEmeralds(currency.step()).dividedBy(each).ceil(); // one alone may not even bring the smallest coin
+            if (pieces < terms.bundle()) lines.add(text("hint.pieces_bring", pieces, amount(table, each.times(pieces))));
+        }
         return lines;
     }
 
@@ -253,9 +302,18 @@ final class Hints {
         int more = one.getCostB().is(one.getCostA().getItem()) ? one.getCostB().getCount() : 0; // 70 emeralds are 64 and 6
         List<Component> lines = new ArrayList<>(List.of(text(sale.regular() ? "sale.own" : "sale", sale.percent()).withStyle(ChatFormatting.GOLD)));
         boolean visitor = table.sales() != null && table.sales().until().kind() == Refill.Kind.NEVER;
-        lines.add(text(visitor ? "sale.prices.now" : "sale.prices", price.base() + more, price.now() + more));
+        lines.add(text(visitor ? "sale.prices.now" : "sale.prices", price.exact() != null ? price(table, price.exact().base()) : worth(table, price.base() + more), price.exact() != null ? price(table, price.exact().now()) : worth(table, price.now() + more)));
         if (table.sales() != null) lines.add(until(table.sales().until()));
         return lines;
+    }
+
+    /** What the player pays, rounded like at the end of a trade. */
+    private static Component price(TradeTable table, Fraction emeralds) {
+        return amount(table, table.currency().roundedUp(emeralds));
+    }
+
+    private static Object worth(TradeTable table, int emeralds) {
+        return table.currency().hasPurse() ? Coins.text(table.currency(), Fraction.of(emeralds)) : emeralds;
     }
 
     private static Component until(Refill refill) {
@@ -335,7 +393,7 @@ final class Hints {
         TradePlan plan = table.plan();
         if (plan.reason() == TradeReason.NOTHING_ON_TABLE) return List.of(muted(plan.reason().message()));
         List<Component> lines = new ArrayList<>();
-        if (plan.missing().signum() > 0) lines.add(bad(text("hint.missing_money", emeralds(plan.missing()))));
+        if (plan.missing().signum() > 0) lines.add(bad(text("hint.missing_money", amount(table, plan.missing()))));
         if (plan.reason() == TradeReason.FUNDS_EMPTY && table.funds() != null) {
             lines.addAll(noMoney(table));
             lines.addAll(neverEnough(table));
@@ -343,7 +401,7 @@ final class Hints {
         }
         if (plan.reason() == TradeReason.FUNDS_TOO_MUCH) {
             table.given().stream().filter(entry -> entry.line() == plan.culprit()).findFirst().ifPresent(entry -> lines.add(bad(text("funds.too_much")).append(" ")
-                .append(text("funds.too_much.back", spare(table, entry), worth(plan.balance())).withStyle(ChatFormatting.WHITE))));
+                .append(text("funds.too_much.back", spare(table, entry), worth(table, plan.balance())).withStyle(ChatFormatting.WHITE))));
             return lines;
         }
         if (plan.reason() == TradeReason.FOUND_TOO_LITTLE) {
@@ -375,7 +433,7 @@ final class Hints {
         OfferTerms terms = table.terms(entry.offer());
         WantedInfo wanted = table.info(entry.offer()).wanted().orElse(null);
         boolean mixed = wanted != null && table.given().stream().filter(other -> other.line() == entry.line()).count() > 1; // "2x Iron Sword" would be wrong for two kinds of swords
-        return text("funds.too_much.pieces", bundles * (terms.itemsA() > 0 ? terms.itemsA() : terms.itemsB()), mixed ? TagNames.of(wanted.group()) : entry.stack().getHoverName());
+        return text("funds.too_much.pieces", terms.single() ? table.plan().spare() : bundles * (terms.itemsA() > 0 ? terms.itemsA() : terms.itemsB()), mixed ? TagNames.of(wanted.group()) : entry.stack().getHoverName());
     }
 
     /** How far the special prices change one side of the settlement, null if they do not. */
@@ -386,7 +444,9 @@ final class Hints {
         if (percent == 0) return null;
         List<Component> lines = new ArrayList<>();
         Component change = Component.literal(Badge.text(percent)).withStyle(percent < 0 != buying ? ChatFormatting.RED : buying && table.hasSale() ? ChatFormatting.GOLD : ChatFormatting.GREEN);
-        lines.add(text("hint.change", change, decimal(buying ? plan.bought() : plan.sold()), text("money.many", decimal(buying ? table.usual().bought() : table.usual().sold()))));
+        Fraction now = buying ? plan.bought() : plan.sold(), usual = buying ? table.usual().bought() : table.usual().sold();
+        if (table.currency().hasPurse()) lines.add(text("hint.change", change, amount(table, now), amount(table, usual)));
+        else lines.add(text("hint.change", change, decimal(now), text("money.many", decimal(usual))));
         boolean cheaper = false, dearer = false;
         int stopped = 0;
         for (TradeLine line : table.lines()) {

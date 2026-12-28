@@ -1,10 +1,12 @@
 package com.drehverschluss.tradescope.client;
 
+import com.drehverschluss.tradescope.trade.ExactPrice;
 import com.drehverschluss.tradescope.network.RerollRequest;
 import com.drehverschluss.tradescope.network.TradeRequest;
 import com.drehverschluss.tradescope.network.TraderState;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.stall.StallMenu;
+import com.drehverschluss.tradescope.trade.Started;
 import com.drehverschluss.tradescope.trade.OfferInfo;
 import com.drehverschluss.tradescope.trade.SlotUse;
 import com.drehverschluss.tradescope.trade.TradeLine;
@@ -61,6 +63,11 @@ public final class ClientTrading {
         if (player == null || !(player.containerMenu instanceof MerchantMenu open) || open.containerId != answer.containerId()) return;
         menu = new WeakReference<>(open);
         state = answer;
+        answer.infos().forEach((offer, info) -> {
+            if (offer >= answer.offers().size()) return;
+            Started.set(answer.offers().get(offer), info.started());
+            ExactPrice.set(answer.offers().get(offer), info.exact());
+        });
         if (!answer.update()) asked = new WeakReference<>(null);
         if (answer.reroll() == TradeReason.MENU_CLOSED) return; // no offers at all is something else: a goblin can roll none
         // The vanilla window is in use if the player has turned ours off. It knows no locks.

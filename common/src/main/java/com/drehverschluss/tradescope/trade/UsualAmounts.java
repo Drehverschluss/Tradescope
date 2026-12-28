@@ -18,8 +18,7 @@ public record UsualAmounts(Fraction bought, Fraction sold) {
         try {
             for (TradePlan.Found one : found) sold = sold.plus(one.value().times(one.use().count())); // always the same
             for (TradeLine line : lines) {
-                MerchantOffer offer = offers.get(line.offer()), usual = offer.copy();
-                usual.resetSpecialPriceDiff();
+                MerchantOffer offer = offers.get(line.offer()), usual = ExactPrice.usual(offer);
                 Fraction amount = OfferTerms.of(currency, usual).balanceFor(line.pieces());
                 if (OfferTerms.of(currency, offer).balance().signum() < 0) bought = bought.minus(amount);
                 else sold = sold.plus(amount);
@@ -45,8 +44,7 @@ public record UsualAmounts(Fraction bought, Fraction sold) {
      * money it counts the items the merchant asks for.
      */
     public static int offerPercent(Currency currency, MerchantOffer offer) {
-        MerchantOffer usual = offer.copy();
-        usual.resetSpecialPriceDiff();
+        MerchantOffer usual = ExactPrice.usual(offer);
         OfferTerms now = OfferTerms.of(currency, offer), before = OfferTerms.of(currency, usual);
         if (now.kind() == OfferTerms.Kind.SELL) return percent(now.balanceFor(1), before.balanceFor(1));
         return now.itemsA() == 0 ? percent(now.balance().negate(), before.balance().negate())

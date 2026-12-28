@@ -76,7 +76,7 @@ public final class TraderExport {
 
     /** @param copies own traders have no other offers than those of a file: it is copied out of its data pack, to be changed */
     public static Result write(ServerPlayer player, ResourceLocation trader, boolean copies) {
-        TraderFile used = TraderFiles.file(trader);
+        TraderFile used = TraderFiles.isWritten(TraderFiles.file(trader)) ? TraderFiles.file(trader) : null;
         if (used != null && copies && Traders.isOwn(trader) && !used.source().startsWith("config/")) return copy(trader, used);
         if (used != null) return new Result(trader, Outcome.HAS_FILE, used.source());
         Path path = TraderFiles.folder().resolve(EditorFiles.fileName(trader) + ".json");
@@ -85,6 +85,7 @@ public final class TraderExport {
         Seen seen = new Seen();
         JsonObject file = create(player, trader, seen);
         if (file == null) return new Result(trader, Outcome.UNKNOWN, "");
+        if (file.get("levels") instanceof JsonObject levels) TraderFiles.addBase(trader, levels);
         try {
             Files.createDirectories(path.getParent());
             Files.writeString(path, TraderFileWriter.write(file), java.nio.file.StandardOpenOption.CREATE_NEW);
@@ -232,7 +233,7 @@ public final class TraderExport {
             Constants.LOG.warn("New offers of {} cannot be tried out: {}", trader, e.toString());
             return null;
         }
-        return List.copyOf(merchant.getOffers());
+        return merchant.getOffers().stream().filter(offer -> !OfferMark.isStanding(offer)).toList();
     }
 
     /** One group. @param name the level or group it belongs to, @param id what its written ids begin with */

@@ -8,6 +8,7 @@ import com.drehverschluss.tradescope.client.ClientBoxes;
 import com.drehverschluss.tradescope.client.ClientEditing;
 import com.drehverschluss.tradescope.client.ClientFound;
 import com.drehverschluss.tradescope.client.ClientMystery;
+import com.drehverschluss.tradescope.client.ClientPurse;
 import com.drehverschluss.tradescope.client.ClientStall;
 import com.drehverschluss.tradescope.client.ClientTrading;
 import com.drehverschluss.tradescope.client.ClientWanted;
@@ -24,6 +25,7 @@ import com.drehverschluss.tradescope.client.style.Styles;
 import com.drehverschluss.tradescope.limit.Funds;
 import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.network.FoundValues.Worth;
+import com.drehverschluss.tradescope.network.PurseRequest;
 import com.drehverschluss.tradescope.network.TraderState;
 import com.drehverschluss.tradescope.network.WantedItems.Fitting;
 import com.drehverschluss.tradescope.server.Boxes;
@@ -31,6 +33,7 @@ import com.drehverschluss.tradescope.skin.Skin;
 import com.drehverschluss.tradescope.skin.Skins;
 import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.sale.SaleState;
+import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trade.ItemPicker.Clicked;
 import com.drehverschluss.tradescope.trade.OfferTerms;
@@ -83,11 +86,13 @@ public class TradeScreen extends MerchantWindow {
     static final int GIVE_X = 110, GET_X = 200, TABLE_Y = 32, TABLE_COLUMNS = 4, TABLE_PLACES = 8;
     private static final int SUM_X = 110, SUM_Y = 71, SUM_WIDTH = 94, BOUGHT_Y = SUM_Y + 4, SOLD_Y = SUM_Y + 16, BALANCE_Y = SUM_Y + 32;
     static final int TRADE_X = 206, CLEAR_X = 255, BUTTON_Y = 71, TRADE_WIDTH = 47, CLEAR_WIDTH = 17, BUTTON_HEIGHT = 18;
+    /** In front of all items, their numbers and signs, and behind the hints. */
+    private static final int PURSE_DEPTH = 360;
     private static final int VALUE_COLOR = 0x80FF20, SALE_COLOR = 0xFFC428;
     /** The small buttons in the header, from right to left. */
     static final int HEADER_X = 258, HEADER_STEP = 17, HEADER_Y = 5, HEADER_SIZE = 14;
     static final int INVENTORY_X = 110, INVENTORY_Y = 126, HOTBAR_Y = 184;
-    private static final int MONEY_X = 206, MONEY_Y = 91, MONEY_WIDTH = 66, MONEY_HEIGHT = 23, FUNDS_WIDTH = 47;
+    private static final int MONEY_X = 206, MONEY_Y = 91, MONEY_WIDTH = 66, MONEY_HEIGHT = 23, FUNDS_WIDTH = 47, BAG_X = MONEY_X + 1, BAG_Y = MONEY_Y + 3;
     private static final int EXPERIENCE_X = 104, EXPERIENCE_MAX_X = 152, EXPERIENCE_Y = 9, EXPERIENCE_WIDTH = 102, EXPERIENCE_HEIGHT = 5, LEAST_EXPERIENCE_WIDTH = 78, EXPERIENCE_END = 4;
     /** The days of a regular customer: pixels between the bar and the first one, their size, and how many of them have room. */
     private static final int DAYS_GAP = 5, DAY_SIZE = 5, DAY_STEP = 8, MOST_DOTS = 5;
@@ -145,8 +150,9 @@ public class TradeScreen extends MerchantWindow {
     /** Goods and items on the table are in no real slot. This one stands for them, but only while their tooltip is drawn. */
     @Nullable
     private Slot displaySlot;
-    private boolean scrolling;
+    private boolean scrolling, hoversBag;
     private SearchBox search;
+    private final PurseWindow purse = new PurseWindow();
     private StyledButton trade, clear, stall, reroll, edit;
     /** Those that were there when the window opened, in their places. One that goes leaves a gap, so nothing jumps to where the mouse is. */
     private final List<HeaderButton> places = new ArrayList<>();
@@ -167,6 +173,7 @@ public class TradeScreen extends MerchantWindow {
             slot.y = !shown ? HIDDEN : margin + 1 + (i < Inventory.getSelectionSize() ? HOTBAR_Y : INVENTORY_Y + (i / 9 - 1) * 18);
         }
         list.stretch(extraHeight());
+        purse.place(left + MONEY_X - 2, top + MONEY_Y + MONEY_HEIGHT, left + BAG_X + 8);
         demandsVersion = -1; // the hotbar may have come or gone
         search = addRenderableWidget(new SearchBox(font, left + SEARCH_X, top + SEARCH_Y + offsets.search(), SEARCH_WIDTH, SEARCH_HEIGHT, search));
         search.setResponder(value -> {
@@ -283,6 +290,7 @@ public class TradeScreen extends MerchantWindow {
         }
         table.limitedBy(state == null ? null : state.refill().orElse(null), state == null ? null : state.funds().orElse(null), state == null ? "" : state.trader());
         table.sales(state == null ? null : state.sales().orElse(null));
+        table.paidWith(Currency.current(), ClientPurse.wallet());
         MerchantOffers before = table.offers();
         boolean boughtFound = !table.foundPicture().isEmpty();
         if (!table.update(menu.getOffers(), state == null ? Map.of() : state.infos(), ClientFound.of(menu), ClientWanted.of(menu), minecraft.player.getInventory().items, minecraft.player.registryAccess()) && refusal == null) refuse(TradeReason.OFFERS_CHANGED);
@@ -336,6 +344,7 @@ public class TradeScreen extends MerchantWindow {
     /** Coordinates relative to the window. */
     @Nullable
     private Target targetAt(double x, double y) {
+        if (purse.covers(x + left, y + top)) return null;
         Optional<OfferList.Row> row = list.rowAt(x, y);
         if (row.isPresent()) return row.get().offer() == TradeTable.FOUND ? new Target.Found() : new Target.Offer(row.get().offer());
         for (boolean given : new boolean[] {true, false}) {
@@ -374,7 +383,11 @@ public class TradeScreen extends MerchantWindow {
     private Attempt attempt(Target target, Amount amount) {
         return switch (target) {
             case Target.Offer offer when table.isWanted(offer.index()) -> pickedFor(offer.index()) instanceof Clicked item ? table.piece(item.slot(), offer.index(), amount) : null;
-            case Target.Offer offer -> amount == Amount.MOST ? table.most(offer.index(), pickedFor(offer.index())) : table.one(offer.index(), pickedFor(offer.index()));
+            case Target.Offer offer -> switch (amount) {
+                case MOST -> table.most(offer.index(), pickedFor(offer.index()));
+                case PIECE -> table.pieces(offer.index(), pickedFor(offer.index()), 1);
+                default -> table.one(offer.index(), pickedFor(offer.index()));
+            };
             case Target.Stack stack -> table.use(stack.slot().getContainerSlot(), demands[stack.slot().getContainerSlot()], amount, showsFound(), shownWanted());
             default -> null;
         };
@@ -385,6 +398,14 @@ public class TradeScreen extends MerchantWindow {
         sync();
         if (getFocused() != null && !getFocused().isMouseOver(mouseX, mouseY)) setFocused(null);
         double x = mouseX - left, y = mouseY - top;
+        if (onBag(x, y) && button == 0) {
+            purse.toggle();
+            return true;
+        }
+        if (purse.isOpen()) {
+            purse.clicked(mouseX, mouseY, button);
+            return true;
+        }
         if (button == 0 && list.maxScroll() > 0 && inside(x, y, SCROLLER_X, SCROLLER_Y, SCROLLER_WIDTH, scrollTrack())) {
             scrolling = true;
             dragScroller(y);
@@ -394,6 +415,11 @@ public class TradeScreen extends MerchantWindow {
         if (target != null) {
             if (button == 0) click(target, hasShiftDown() ? Amount.MOST : Amount.ONE);
             else if (button == 1 && target instanceof Target.Stack) click(target, Amount.HALF);
+            else if (button == 1 && target instanceof Target.Offer offer && table.isSingle(offer.index())) click(target, Amount.PIECE);
+            else if (button == 1 && target instanceof Target.OnTable onTable && table.isSingle(onTable.entry().offer())) {
+                table.takePieceBack(onTable.entry());
+                play(SoundEvents.UI_BUTTON_CLICK.value());
+            }
             return true;
         }
         super.mouseClicked(mouseX, mouseY, button);
@@ -426,6 +452,7 @@ public class TradeScreen extends MerchantWindow {
                 foundPinned = false;
                 picked = null;
             }
+            case Target.Stack stack when table.currency().coin(table.left(stack.slot().getContainerSlot())) != null -> ClientPurse.send(amount == Amount.MOST ? PurseRequest.storeAll() : PurseRequest.store(stack.slot().getContainerSlot()));
             default -> {
                 hover(target);
                 if (target instanceof Target.Stack stack && isLockedBox(stack.slot().getContainerSlot())) {
@@ -460,7 +487,7 @@ public class TradeScreen extends MerchantWindow {
 
     /** Why a click on this item of the inventory has nothing to do. */
     private Component noUse(int slot) {
-        if (table.currency().isMoney(table.left(slot))) return text("hint.is_money");
+        if (table.currency().pays(table.left(slot))) return text("hint.is_money");
         if (demands[slot].isEmpty()) {
             if (!table.isStall() && Mystery.isRefused(table.left(slot))) return TradeReason.LUCKY_ITEM.message();
             return demands[slot].closed().isEmpty() ? text(table.isStall() ? "shop.hint.not_wanted" : "hint.not_wanted")
@@ -489,12 +516,20 @@ public class TradeScreen extends MerchantWindow {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (purse.covers(mouseX, mouseY)) {
+            purse.scrolled(mouseY, scrollY);
+            return true;
+        }
         if (inside(mouseX - left, mouseY - top, 0, 0, SCROLLER_X + SCROLLER_WIDTH + 1, windowHeight())) list.scrollBy(scrollY);
         return true;
     }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == 256 && purse.isOpen()) { // only the small window, not the trade
+            purse.close();
+            return true;
+        }
         if (search.canConsumeInput() && keyCode != 256) { // everything but Escape belongs to the search
             search.keyPressed(keyCode, scanCode, modifiers);
             return true;
@@ -510,11 +545,13 @@ public class TradeScreen extends MerchantWindow {
         sync();
         list.glide();
         hover(scrolling ? null : targetAt(mouseX - left, mouseY - top));
+        hoversBag = onBag(mouseX - left, mouseY - top);
         if (askedVersion >= 0 && !inside(mouseX - left, mouseY - top, TRADE_X, BUTTON_Y, TRADE_WIDTH, BUTTON_HEIGHT)) {
             askedVersion = -1; // the player has thought better of it
             sync();
         }
         super.render(graphics, mouseX, mouseY, partialTick);
+        purse.render(graphics, mouseX, mouseY, partialTick, PURSE_DEPTH);
         notice(graphics);
         tooltip(graphics, mouseX, mouseY);
     }
@@ -720,21 +757,77 @@ public class TradeScreen extends MerchantWindow {
             plan.reason() == TradeReason.NOT_ENOUGH_MONEY || plan.reason() == TradeReason.FOUND_TOO_LITTLE || plan.isShort() && plan.balance().signum() == 0 ? StyleColor.FIELD_PROBLEM : plan.isShort() ? StyleColor.FIELD_SHORT : pays ? StyleColor.FIELD_TEXT : StyleColor.FIELD_PAYOUT, 0, false, false);
     }
 
+    /** What stands before the last amount. If it is so high that there is no room for that, a shorter word. */
+    private String balanceName(boolean pays, int room) {
+        String key = pays ? "screen.pay.short" : "screen.receive.short";
+        return font.width(text(key)) - 1 <= room ? key : "screen.total"; // the last column of a word is empty
+    }
+
+    /** The words for buying and selling, both short as soon as one of them has no room beside its amount. */
+    private String sumName(String key) {
+        for (String one : new String[] {"screen.bought", "screen.sold"}) {
+            boolean cost = one.equals("screen.bought");
+            if (font.width(text(one)) - 1 > SUM_WIDTH - 10 - Money.width(font, coins(cost ? table.plan().bought() : table.plan().sold(), cost))) return key + ".short";
+        }
+        return key;
+    }
+
+    /** In the sums nothing is rounded yet. The player never reads less to pay or more to get than it is. */
+    private List<Money.Part> coins(Fraction value, boolean cost) {
+        Currency currency = table.currency();
+        return Money.parts(currency, currency.units(cost ? currency.roundedUp(value) : currency.roundedDown(value)));
+    }
+
     /** One row; the percentage gets a sign behind the name if there is room, the hint explains it either way. */
     private void amount(GuiGraphics graphics, Style style, String key, Fraction value, int y, StyleColor color, int percent, boolean good, boolean sale) {
+        if (table.currency().hasPurse()) {
+            // The whole amount, whatever room it takes
+            List<Money.Part> parts = coins(value, y == BOUGHT_Y);
+            int x = SUM_X + 4, right = SUM_X + SUM_WIDTH - 4, room = right - Money.width(font, parts) - x;
+            String name = fit(text(y == BALANCE_Y ? balanceName(key.equals("screen.pay"), room - 2) : sumName(key)), x, y, room - 1);
+            boolean tight = room - font.width(name) < 3;
+            int left = tight ? Money.rightTight(graphics, font, parts, right, y, style.color(color)) : Money.right(graphics, font, parts, right, y, style.color(color));
+            graphics.drawString(font, name, x, y, style.color(StyleColor.FIELD_TEXT));
+            badge(graphics, style, x + font.width(name) + 2, left, y, percent, good, sale);
+            return;
+        }
         String amount = Hints.worth(value);
         int right = SUM_X + SUM_WIDTH - 12, left = right - font.width(amount), x = SUM_X + 4;
         smallItem(graphics, EMERALD, right + 1, y - 1);
         graphics.drawString(font, amount, left, y, style.color(color));
         String name = fit(text(key), x, y, left - 2 - x);
         graphics.drawString(font, name, x, y, style.color(StyleColor.FIELD_TEXT));
-        int badge = x + font.width(name) + 2;
+        badge(graphics, style, x + font.width(name) + 2, left, y, percent, good, sale);
+    }
+
+    private static void badge(GuiGraphics graphics, Style style, int badge, int left, int y, int percent, boolean good, boolean sale) {
         if (percent == 0 || badge + Badge.width(percent) + 2 > left) return;
         if (sale) Badge.drawSale(graphics, style, badge, y, percent);
         else Badge.draw(graphics, style, badge, y, percent, good);
     }
 
+    /** Does the small window of the purse lie at this place of the screen? */
+    boolean isPurseAt(double mouseX, double mouseY) {
+        return purse != null && purse.covers(mouseX, mouseY); // the game asks while the window is still being made
+    }
+
+    private boolean onBag(double x, double y) {
+        return table.currency().hasPurse() && inside(x, y, BAG_X - 1, BAG_Y - 1, 18, 18);
+    }
+
+    /** The own money with coins: the purse that opens with a click, and what matters of the amount. The hint has all of it. */
+    private void purse(GuiGraphics graphics, Style style, int y) {
+        int right = MONEY_X + MONEY_WIDTH - 4;
+        PurseWindow.bag(graphics, style, BAG_X, BAG_Y, purse.isOpen() || hoversBag);
+        Money.right(graphics, font, Money.brief(font, table.currency(), table.currency().units(table.money()), right - BAG_X - 16), right, y, style.color(StyleColor.FIELD_TEXT));
+    }
+
     private void money(GuiGraphics graphics, Style style) {
+        if (table.currency().hasPurse()) {
+            purse(graphics, style, MONEY_Y + (table.funds() == null ? 8 : 4));
+            if (table.funds() != null) funds(graphics, style, table.funds());
+            return;
+        }
         long money = table.money().floor();
         String amount = font.width("" + money) <= MONEY_WIDTH - 25 ? "" + money : number(money);
         graphics.renderItem(EMERALD, MONEY_X + 3, MONEY_Y + 3);
@@ -747,10 +840,35 @@ public class TradeScreen extends MerchantWindow {
         Component text = fundsText(funds);
         int right = MONEY_X + MONEY_WIDTH - 3, y = MONEY_Y + 14;
         boolean low = !funds.isEmpty() && table.plan().isShort();
+        if (table.currency().hasPurse() && !funds.isEmpty() && TinyFont.canWrite(text("funds.label", "0").getString())) {
+            coinFunds(graphics, style, funds, right, y, low);
+            return;
+        }
         if (funds.isEmpty() || low) {
             Badge.draw(graphics, font, style, right - Badge.width(font, text) + 1, y, text, low ? StyleColor.FUNDS_LOW : StyleColor.FUNDS_EMPTY, low ? StyleColor.FUNDS_LOW_TEXT : StyleColor.FUNDS_EMPTY_TEXT);
         } else if (TinyFont.canWrite(text.getString())) TinyFont.draw(graphics, text.getString(), right - 1 - TinyFont.width(text.getString()), y + 1, style.color(StyleColor.FUNDS_TEXT));
         else graphics.drawString(font, text, right - 1 - font.width(text), y, style.color(StyleColor.FUNDS_TEXT), false);
+    }
+
+    /** Only what is left, with coins as small as the font. The word goes first if there is no room for both. */
+    private void coinFunds(GuiGraphics graphics, Style style, Funds funds, int right, int y, boolean low) {
+        Currency currency = table.currency();
+        List<Money.Part> parts = Money.parts(currency, currency.units(currency.roundedDown(funds.money())));
+        String label = text("funds.label", "").getString().strip();
+        int room = right - BAG_X - 17, width = Money.tinyWidth(parts), all = TinyFont.width(label) + 3 + width;
+        if (all > room) {
+            label = "";
+            all = width;
+        }
+        int x = right - 1 - all;
+        boolean sign = low && style.color(StyleColor.FUNDS_LOW) >>> 24 != 0;
+        if (sign) {
+            graphics.fill(x - 2, y - 1, right + 1, y + 8, style.color(StyleColor.BADGE_BORDER));
+            graphics.fill(x - 1, y, right, y + 7, style.color(StyleColor.FUNDS_LOW));
+        }
+        int color = style.color(low ? StyleColor.FUNDS_LOW_TEXT : StyleColor.FUNDS_TEXT);
+        if (!label.isEmpty()) TinyFont.draw(graphics, label, x, y + 1, color);
+        Money.tiny(graphics, parts, right - 1 - width, y + 1, color);
     }
 
     /** "Funds 60/64", or only the first number if both have no room. */
@@ -780,13 +898,17 @@ public class TradeScreen extends MerchantWindow {
             if (demand.offers().contains(shownWanted())) frame(graphics, Styles.active(), slot.x, slot.y);
             else dim(graphics, Styles.active(), slot.x, slot.y);
         } else if (showsFound() && demand.found()) worth(graphics, Styles.active(), table.worth(left), slot.x, slot.y);
-        else if (showsFound() || demand.isEmpty() && !ClientMystery.isFresh(slot.getContainerSlot(), left)) dim(graphics, Styles.active(), slot.x, slot.y);
+        else if (showsFound() || demand.isEmpty() && table.currency().coin(left) == null && !ClientMystery.isFresh(slot.getContainerSlot(), left)) dim(graphics, Styles.active(), slot.x, slot.y);
         if (picked != null && picked.slot() == slot.getContainerSlot()) highlight(graphics, slot.x, slot.y);
     }
 
     /** What one piece brings, in place of the number of pieces. Below one emerald with a decimal, never more than it really is. */
     private void worth(GuiGraphics graphics, Style style, Worth worth, int x, int y) {
         Fraction value = worth.value();
+        if (table.currency().hasPurse()) {
+            coinWorth(graphics, style, worth, x, y);
+            return;
+        }
         int color = style.color(worth.more() ? StyleColor.BADGE_SALE : StyleColor.VALUE_TEXT);
         String number = value.compareTo(Fraction.of(1)) >= 0 ? number(value.floor()) : text("money.decimal", 0, value.times(10).floor()).getString();
         boolean small = font.width(number) > 16;
@@ -800,11 +922,28 @@ public class TradeScreen extends MerchantWindow {
         graphics.pose().popPose();
     }
 
+    /** With coins: how many of the largest one, the tooltip has all of it. */
+    private void coinWorth(GuiGraphics graphics, Style style, Worth worth, int x, int y) {
+        Currency currency = table.currency();
+        List<Money.Part> parts = Money.parts(currency, currency.units(currency.roundedDown(worth.value()))).subList(0, 1);
+        int width = Money.tinyWidth(parts) + 1;
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 350); // over the number of the game
+        graphics.renderOutline(x - 1, y - 1, 18, 18, style.color(StyleColor.VALUE_FRAME));
+        graphics.fill(x + 15 - width, y + 9, x + 16, y + 16, style.color(StyleColor.VALUE_BACK));
+        Money.tiny(graphics, parts, x + 16 - width, y + 10, style.color(worth.more() ? StyleColor.BADGE_SALE : StyleColor.VALUE_TEXT));
+        graphics.pose().popPose();
+    }
+
     // ---------------------------------------------------------------- tooltips
 
     private void tooltip(GuiGraphics graphics, int mouseX, int mouseY) {
         if (scrolling) return;
         int x = mouseX - left, y = mouseY - top;
+        if (purse.covers(mouseX, mouseY)) {
+            purse.drawHint(graphics, mouseX, mouseY);
+            return;
+        }
         if (clickProblem != null) {
             hint(graphics, List.of(bad(clickProblem)), mouseX, mouseY);
             return;
@@ -825,9 +964,9 @@ public class TradeScreen extends MerchantWindow {
         List<Component> lines = new ArrayList<>(Hints.wanted(table.info(offer).wanted().get(), table.terms(offer).itemsA()));
         lines.addAll(table.info(offer).lines());
         Attempt attempt = hoverAttempt;
-        long left = table.terms(offer).stock();
+        long left = table.available(offer) / table.terms(offer).bundle();
         if (table.info(offer).isLocked()) lines.add(bad(table.info(offer).lock().get()));
-        else if (left == 0) lines.add(bad(Hints.message(table, TradeReason.SOLD_OUT)));
+        else if (table.available(offer) <= 0) lines.add(bad(Hints.message(table, TradeReason.SOLD_OUT)));
         else {
             if (table.info(offer).limit().isEmpty()) lines.add(muted(text("screen.stock", number(left))));
             lines.add(attempt != null && !attempt.reason().ok() ? bad(Hints.refused(table, attempt)) : muted(text(attempt != null ? "hint.click" : wantedPinned == offer ? "hint.wanted.hide" : "hint.wanted.show")));
@@ -904,6 +1043,7 @@ public class TradeScreen extends MerchantWindow {
         if (inside(x, y, SUM_X, BOUGHT_Y - 2, SUM_WIDTH, 12)) return Hints.change(table, true, priceReasons());
         if (inside(x, y, SUM_X, SOLD_Y - 2, SUM_WIDTH, 12)) return Hints.change(table, false, priceReasons());
         if (inside(x, y, SUM_X, BALANCE_Y - 2, SUM_WIDTH, 12) && table.plan().reason().ok() && !table.foundUses().isEmpty() && table.plan().sold().denominator() != 1) return List.of(muted(text("hint.found_rounded")));
+        if (onBag(x, y)) return Hints.bag();
         if (inside(x, y, MONEY_X, MONEY_Y, MONEY_WIDTH, MONEY_HEIGHT)) return Hints.money(table);
         Header header = header();
         if (header.width > 0 && inside(x, y, header.days - 2, EXPERIENCE_Y - 2, header.width + 4, EXPERIENCE_HEIGHT + 4)) return Hints.regular(regular());

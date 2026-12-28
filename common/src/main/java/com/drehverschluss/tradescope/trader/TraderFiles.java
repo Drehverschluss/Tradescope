@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.trader;
 
+import com.google.gson.JsonArray;
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.mystery.MysteryFiles;
@@ -48,6 +49,8 @@ public final class TraderFiles {
 
     /** Read from other threads too: villagers of a structure get their offers while the world is generated. */
     private static volatile Map<ResourceLocation, Active> active = Map.of();
+    /** What Tradescope has for merchants of the game itself, only with coins. */
+    private static volatile Map<ResourceLocation, TraderFile> base = Map.of();
     /** A file could not be read at all, so nobody knows which trader it was for. */
     private static volatile boolean unreadable;
     /** Changes whenever other files apply. Every merchant remembers the one its offers were checked with. */
@@ -72,9 +75,16 @@ public final class TraderFiles {
         boolean[] broken = new boolean[1];
         Map<ResourceLocation, Active> next = new HashMap<>();
         read(server, config(report, broken), report, next, "");
-        read(server, dataPacks(server, report, broken), report, next, "data pack file ");
+        List<Source> packs = dataPacks(server, report, broken);
+        read(server, packs.stream().filter(source -> !isBase(source.json())).toList(), report, next, "data pack file ");
+        base = bases(server, packs);
+        base.forEach((trader, own) -> {
+            Active used = next.get(trader);
+            TraderFile file = used == null ? own : used.file().with(own);
+            if (used == null || file != used.file()) next.put(trader, new Active(file, file.entries()));
+        });
         for (Active used : next.values()) {
-            if (!isOwn(used.file().raw())) { // nobody has written it, so nobody needs to hear about it
+            if (!isOwn(used.file().raw()) && !isBase(used.file().raw())) { // nobody has written it, so nobody needs to hear about it
                 report.files++;
                 report.entries += used.entries().size();
             }
@@ -101,6 +111,7 @@ public final class TraderFiles {
     /** After the server has stopped: the next world may have other data packs. */
     public static void clear() {
         active = Map.of();
+        base = Map.of();
         running = false;
         unreadable = false;
         revision++;
@@ -179,12 +190,49 @@ public final class TraderFiles {
 
     /** The file of the gambler just as it comes with Tradescope, and not one of a pack at the same place. */
     private static boolean isOwn(JsonElement file) {
-        if (!(file instanceof JsonObject json) || !json.has("trader") || !json.get("trader").toString().equals('"' + Gambler.ID.toString() + '"')) return false;
-        try (InputStream stream = TraderFiles.class.getResourceAsStream("/data/" + Constants.MOD_ID + "/" + FOLDER + "/gambler.json")) {
+        return isShipped(file, Gambler.ID.toString(), "gambler");
+    }
+
+    private static boolean isShipped(@Nullable JsonElement file, String trader, String name) {
+        if (!(file instanceof JsonObject json) || !json.has("trader") || !json.get("trader").toString().equals('"' + trader + '"')) return false;
+        try (InputStream stream = TraderFiles.class.getResourceAsStream("/data/" + Constants.MOD_ID + "/" + FOLDER + "/" + name + ".json")) {
             return stream != null && JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).equals(file);
         } catch (IOException | JsonParseException e) {
             return false;
         }
+    }
+
+    /** What Tradescope has for a merchant of the game itself. It is no file anybody has to know about, and it only adds something. */
+    static boolean isBase(@Nullable JsonElement file) {
+        return isShipped(file, "minecraft:cleric", "cleric");
+    }
+
+    private static Map<ResourceLocation, TraderFile> bases(MinecraftServer server, List<Source> packs) {
+        Map<ResourceLocation, TraderFile> bases = new HashMap<>();
+        for (Source source : packs) {
+            if (!isBase(source.json())) continue;
+            TraderFile file = new TraderFileReader(source.name(), server.registryAccess(), id -> true, new Report()).read(source.json());
+            if (file != null && !file.standing().isEmpty()) bases.put(file.trader(), new TraderFile(file.source(), file.trader(), true, Map.of(), Map.of(), true, file.standing(), false, file.raw()));
+        }
+        return Map.copyOf(bases);
+    }
+
+    /** Is there a file for this merchant that somebody has written? */
+    static boolean isWritten(@Nullable TraderFile file) {
+        return file != null && file != base.get(file.trader());
+    }
+
+    /** Puts what Tradescope has for a merchant itself into a file that has all of its offers. */
+    static void addBase(ResourceLocation trader, JsonObject levels) {
+        TraderFile own = base.get(trader);
+        if (own != null) own.standing().forEach((level, entries) -> {
+            if (!(levels.get(level) instanceof JsonObject pool)) return;
+            for (TraderEntry entry : entries) {
+                String side = entry.buys() ? "buys" : "sells";
+                if (!pool.has(side)) pool.add(side, new JsonArray());
+                pool.getAsJsonArray(side).add(entry.raw().deepCopy());
+            }
+        });
     }
 
     /** Offers of the game and other mods can be gone after an update. They are looked up again for every roll, this is only the message. */
@@ -291,11 +339,11 @@ public final class TraderFiles {
     /** Is an entry missing for another reason than that somebody has taken it out? Its file has a mistake, or is gone as a whole. */
     static boolean isUnknown(Merchant merchant) {
         TraderFile file = file(Traders.idOf(merchant));
-        return file == null || file.damaged();
+        return !isWritten(file) || file.damaged();
     }
 
     /** Nobody has a file for this merchant, and none was left out because of a mistake. */
     static boolean isGone(Merchant merchant) {
-        return file(Traders.idOf(merchant)) == null && !unreadable;
+        return !isWritten(file(Traders.idOf(merchant))) && !unreadable;
     }
 }

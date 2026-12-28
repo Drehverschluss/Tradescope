@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.network;
 
 import com.drehverschluss.tradescope.mystery.MysteryEditing;
 import com.drehverschluss.tradescope.network.LockedSlots;
+import com.drehverschluss.tradescope.coin.Purses;
 import com.drehverschluss.tradescope.market.MarketWatch;
 import com.drehverschluss.tradescope.network.market.MarketView;
 import com.drehverschluss.tradescope.network.market.PlaceAnswer;
@@ -70,6 +71,9 @@ public final class NeoForgeNetwork {
         toClient(registrar, SomebodyWaits.TYPE, SomebodyWaits.STREAM_CODEC);
         toClient(registrar, LockedSlots.TYPE, LockedSlots.STREAM_CODEC);
         toClient(registrar, FoundValues.TYPE, FoundValues.STREAM_CODEC);
+        toClient(registrar, CurrencyNews.TYPE, CurrencyNews.STREAM_CODEC);
+        toClient(registrar, PurseNews.TYPE, PurseNews.STREAM_CODEC);
+        toServer(registrar, PurseRequest.TYPE, PurseRequest.STREAM_CODEC, Purses::onRequest);
         toClient(registrar, SaleSigns.TYPE, SaleSigns.STREAM_CODEC);
         toClient(registrar, com.drehverschluss.tradescope.network.WantedItems.TYPE, com.drehverschluss.tradescope.network.WantedItems.STREAM_CODEC);
         toClient(registrar, com.drehverschluss.tradescope.network.PropertyList.TYPE, com.drehverschluss.tradescope.network.PropertyList.STREAM_CODEC);

@@ -1,8 +1,11 @@
 package com.drehverschluss.tradescope.mixin;
 
+import com.drehverschluss.tradescope.trade.ExactPrice;
 import com.drehverschluss.tradescope.limit.PriceRules;
 import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.sale.OfferSale;
+import com.drehverschluss.tradescope.trade.Fraction;
+import com.drehverschluss.tradescope.trade.Started;
 import com.drehverschluss.tradescope.trader.OfferMark;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
@@ -21,7 +24,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** An offer remembers the entry of the trader file it came from. */
 @Mixin(MerchantOffer.class)
-abstract class MerchantOfferMixin implements OfferMark.Holder, OfferSale.Holder {
+abstract class MerchantOfferMixin implements OfferMark.Holder, OfferSale.Holder, Started.Holder, ExactPrice.Holder {
     @Unique
     @Nullable
     private OfferMark tradescope$mark;
@@ -53,8 +56,53 @@ abstract class MerchantOfferMixin implements OfferMark.Holder, OfferSale.Holder 
         tradescope$sale = sale;
     }
 
+    @Unique
+    @Nullable
+    private Fraction tradescope$started;
+
+    @Override
+    @Nullable
+    public Fraction tradescope$started() {
+        return tradescope$started;
+    }
+
+    @Override
+    public void tradescope$started(@Nullable Fraction part) {
+        tradescope$started = part;
+    }
+
+    @Unique
+    @Nullable
+    private ExactPrice tradescope$exact;
+    /** Somebody wants to know the price without our own rules. */
+    @Unique
+    private boolean tradescope$plain;
+
+    @Override
+    @Nullable
+    public ExactPrice tradescope$exact() {
+        return tradescope$exact;
+    }
+
+    @Override
+    public void tradescope$exact(@Nullable ExactPrice price) {
+        tradescope$exact = price;
+    }
+
+    @Override
+    public int tradescope$normal() {
+        tradescope$plain = true;
+        try {
+            return ((MerchantOffer) (Object) this).getCostA().getCount();
+        } finally {
+            tradescope$plain = false;
+        }
+    }
+
     @Inject(method = "<init>(Lnet/minecraft/world/item/trading/MerchantOffer;)V", at = @At("RETURN"))
     private void tradescope$copyMark(MerchantOffer other, CallbackInfo info) {
+        Started.copy(other, (MerchantOffer) (Object) this);
+        tradescope$exact = ((ExactPrice.Holder) other).tradescope$exact();
         tradescope$mark = OfferMark.of(other);
     }
 
@@ -63,7 +111,7 @@ abstract class MerchantOfferMixin implements OfferMark.Holder, OfferSale.Holder 
     private int tradescope$priceRules(ItemCost cost, Operation<Integer> normal) {
         if (Mystery.isSoldBy((MerchantOffer) (Object) this)) return cost.count();
         int price = normal.call(cost);
-        return PriceRules.current() == null && tradescope$sale == null ? price : PriceRules.count((MerchantOffer) (Object) this, cost, price);
+        return tradescope$plain || PriceRules.current() == null && tradescope$sale == null ? price : PriceRules.count((MerchantOffer) (Object) this, cost, price);
     }
 
     /** Mystery goods have one price for everybody: no reputation, no hero, no hat of another mod, and no demand. */

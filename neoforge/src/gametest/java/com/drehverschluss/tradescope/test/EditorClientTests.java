@@ -416,7 +416,7 @@ final class EditorClientTests {
 
     // ---------------------------------------------------------------- numbers
 
-    private static void type(int row, String text, int end) {
+    static void type(int row, String text, int end) {
         clickAt(number(row), 0);
         s.act("open", () -> s.check("a field for the number", Mods.get(MC.screen, "number") != null));
         s.act("type " + text, () -> { if (text.isEmpty()) key(GLFW.GLFW_KEY_BACKSPACE); else ClientInput.type(text); });

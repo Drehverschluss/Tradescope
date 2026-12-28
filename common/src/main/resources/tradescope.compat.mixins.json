@@ -6,7 +6,8 @@
   "mixins": [
     "AutoTraderMixin",
     "GoblinEntityMixin",
-    "GoblinOfferMixin"
+    "GoblinOfferMixin",
+    "RedMerchantMixin"
   ],
   "injectors": {
     "defaultRequire": 0
