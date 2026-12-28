@@ -9,6 +9,42 @@
     "minecraft:netherite_chestplate",
     "minecraft:netherite_leggings",
     "minecraft:netherite_boots",
-    "minecraft:trident"
+    "minecraft:trident",
+    {
+      "id": "#rpg_series:loot_tier/tier_3_weapons",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:loot_tier/tier_3_armors",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:loot_tier/tier_3_accessories",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:loot_tier/tier_4_weapons",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:loot_tier/tier_4_armors",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:loot_tier/tier_4_accessories",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:loot_tier/tier_5_weapons",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:loot_tier/tier_5_armors",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:loot_tier/tier_5_accessories",
+      "required": false
+    }
   ]
 }

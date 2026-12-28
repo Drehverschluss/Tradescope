@@ -1,0 +1,20 @@
+{
+  "name": "tradescope.mystery.shield",
+  "icon": [
+    "paladins:iron_kite_shield",
+    "minecraft:shield"
+  ],
+  "kind": "#tradescope:random/shield",
+  "add": [
+    {
+      "item": "minecraft:shield",
+      "tier": 2
+    }
+  ],
+  "price": 10,
+  "limit": 3,
+  "only_with": [
+    "#rpg_series:weapon_type/shield"
+  ],
+  "place": 4
+}

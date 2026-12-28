@@ -50,6 +50,35 @@ public interface IPlatformHelper {
     @Nullable
     java.util.function.BiPredicate<String, String> together(net.minecraft.resources.ResourceLocation component, net.minecraft.core.HolderLookup.Provider registries);
 
+    /** Is there a mod that gives items affixes, and can it be asked? */
+    boolean givesAffixes();
+
+    /** Does this item have affixes of another mod? */
+    boolean hasAffixes(ItemStack stack);
+
+    /**
+     * Server only: gives a new item affixes in the same way as any other loot for this player, but only with these dice. The stack may be changed. Null if it cannot have any.
+     *
+     * @param player null: only to try it out
+     */
+    @Nullable
+    ItemStack withAffixes(ItemStack stack, net.minecraft.util.RandomSource random, net.minecraft.server.level.ServerLevel level, @Nullable ServerPlayer player);
+
+    /** Is there a mod that gives items power levels, and can it be asked? */
+    boolean givesPowerLevels();
+
+    /** The power level of this item, 0 if it has none. */
+    int powerLevel(ItemStack stack);
+
+    /** Server only: the same item on this power level, in the way the mod does it itself. The stack that is given stays as it is, and it comes back if the mod has no level for it. */
+    ItemStack withPowerLevel(ItemStack stack, int level);
+
+    /** The world tier of this player, from 1 to 5. 1 without a mod for it. */
+    int worldTier(ServerPlayer player);
+
+    /** Server only: tells other mods and scripts what has come out of mystery goods, they may change it. What comes back is one item with the mark on it, whatever they have done. */
+    ItemStack mysteryRevealed(ServerPlayer player, ItemStack found, String goods, int tier, boolean affixes);
+
     /** How far the time of day usually moves in a tick: 1 in the game, other mods can make days longer. */
     double dayTimePerTick(net.minecraft.server.level.ServerLevel level);
 

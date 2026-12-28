@@ -24,13 +24,14 @@ import net.minecraft.world.item.enchantment.ItemEnchantments;
  * @param tries     how many
  * @param nothing   and how often nothing came out
  * @param tiers     how often each tier came
- * @param enchanted items with enchantments
+ * @param enchanted items with enchantments, or with affixes if Apotheosis gives them
+ * @param levels    how often each power level came, 0 for items without one. Empty if nobody gives any
  * @param books     with one, two and three enchantments, empty if these are no books
  * @param matching  books with three that go together, the perfect ones too
  * @param perfect   and each of them on its highest level
  * @param items     how often each item came, the most frequent ones first
  */
-public record MysteryTrial(int tries, int nothing, Map<Integer, Integer> tiers, int enchanted, List<Integer> books, int matching, int perfect, List<Hit> items) {
+public record MysteryTrial(int tries, int nothing, Map<Integer, Integer> tiers, int enchanted, Map<Integer, Integer> levels, List<Integer> books, int matching, int perfect, List<Hit> items) {
     public record Hit(Item item, int times) {
         static final StreamCodec<RegistryFriendlyByteBuf, Hit> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.registry(Registries.ITEM), Hit::item, ByteBufCodecs.VAR_INT, Hit::times, Hit::new);
     }
@@ -40,16 +41,17 @@ public record MysteryTrial(int tries, int nothing, Map<Integer, Integer> tiers, 
         buffer.writeVarInt(trial.nothing);
         buffer.writeMap(trial.tiers, (to, tier) -> to.writeVarInt(tier), (to, times) -> to.writeVarInt(times));
         buffer.writeVarInt(trial.enchanted);
+        buffer.writeMap(trial.levels, (to, level) -> to.writeVarInt(level), (to, times) -> to.writeVarInt(times));
         ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list()).encode(buffer, trial.books);
         buffer.writeVarInt(trial.matching);
         buffer.writeVarInt(trial.perfect);
         Hit.STREAM_CODEC.apply(ByteBufCodecs.list()).encode(buffer, trial.items);
-    }, buffer -> new MysteryTrial(buffer.readVarInt(), buffer.readVarInt(), buffer.readMap(from -> from.readVarInt(), from -> from.readVarInt()), buffer.readVarInt(), ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list()).decode(buffer), buffer.readVarInt(),
+    }, buffer -> new MysteryTrial(buffer.readVarInt(), buffer.readVarInt(), buffer.readMap(from -> from.readVarInt(), from -> from.readVarInt()), buffer.readVarInt(), buffer.readMap(from -> from.readVarInt(), from -> from.readVarInt()), ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list()).decode(buffer), buffer.readVarInt(),
         buffer.readVarInt(), Hit.STREAM_CODEC.apply(ByteBufCodecs.list()).decode(buffer)));
 
     static MysteryTrial run(MysteryGoods goods, int tries, ServerLevel level, @Nullable ServerPlayer player) {
         RandomSource random = RandomSource.create();
-        Map<Integer, Integer> tiers = new TreeMap<>();
+        Map<Integer, Integer> tiers = new TreeMap<>(), levels = new TreeMap<>();
         Map<Item, Integer> items = new HashMap<>();
         boolean book = goods.content() instanceof MysteryGoods.Content.Book;
         Integer[] books = {0, 0, 0};
@@ -68,13 +70,14 @@ public record MysteryTrial(int tries, int nothing, Map<Integer, Integer> tiers, 
                 continue;
             }
             tiers.merge(find.tier(), 1, Integer::sum);
-            if (stack.isEnchanted()) enchanted++;
+            if (MysteryFiles.mods().affixes() ? find.affixes() : stack.isEnchanted()) enchanted++;
+            if (MysteryFiles.mods().power()) levels.merge(com.drehverschluss.tradescope.platform.Services.PLATFORM.powerLevel(stack), 1, Integer::sum);
             items.merge(stack.getItem(), 1, Integer::sum);
         }
         List<Hit> hits = new ArrayList<>();
         items.forEach((item, times) -> hits.add(new Hit(item, times)));
         hits.sort(java.util.Comparator.comparingInt(Hit::times).reversed().thenComparing(hit -> hit.item.toString()));
-        return new MysteryTrial(tries, nothing, tiers, enchanted, book ? List.of(books) : List.of(), matching, perfect, hits);
+        return new MysteryTrial(tries, nothing, tiers, enchanted, levels, book ? List.of(books) : List.of(), matching, perfect, hits);
     }
 
     /** How many were there at all. */

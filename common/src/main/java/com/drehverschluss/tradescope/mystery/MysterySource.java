@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.mystery;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.value.Rarity;
 import java.util.Comparator;
 import java.util.List;
 import javax.annotation.Nullable;
@@ -25,6 +26,10 @@ public interface MysterySource {
         return tag.getNamespace().equals(Constants.MOD_ID) && (tag.getPath().startsWith("random") || tag.equals(NEVER));
     }
 
+    static boolean isKind(ResourceLocation tag) {
+        return tag.getNamespace().equals(Constants.MOD_ID) && tag.getPath().startsWith(KINDS);
+    }
+
     static ResourceLocation tierTag(int tier) {
         return ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "random_tier/" + tier);
     }
@@ -47,19 +52,52 @@ public interface MysterySource {
     @Nullable
     MysteryGoods template(ResourceLocation id);
 
+    /** The mod a template has nothing to offer without, null if that is not why it is not there. */
+    @Nullable
+    default String missing(ResourceLocation template) {
+        return null;
+    }
+
+    /** Who has a say on the server. */
+    default MysteryMods mods() {
+        return MysteryFiles.mods();
+    }
+
     /** How likely everything is for everybody. */
     Odds odds();
 
-    /** How good an item is, from 1 to {@link Odds#MOST_TIERS}: a kind says what something is, never how good. 0 if nobody has said it, then it does not come into anything by itself. */
-    default int tier(Item item) {
+    /** What the tags say about how good an item is, 0 if they say nothing. */
+    default int known(Item item) {
         for (int tier = Odds.MOST_TIERS; tier > 0; tier--) if (isIn(tierTag(tier), item)) return tier;
         return 0;
     }
 
-    /** For something a pack has put in by hand without saying how good it is: the rarity the item has itself. */
+    /**
+     * How good an item is, from 1 to {@link Odds#MOST_TIERS}: a kind says what something is, never how good. 0 if no tag has said it, then it does not come into anything by itself. With RarityCore only that mod
+     * says how good, the tags just that somebody knows the item.
+     */
+    default int tier(Item item) {
+        int known = known(item);
+        return known == 0 || !mods().rarity() ? known : level(new ItemStack(item), known);
+    }
+
+    /**
+     * The same for an item of this kind. Tradescope only takes what somebody has said something about out of the tags of other mods, but what a pack has put into the tag of a kind itself always counts.
+     */
+    default int tier(ResourceLocation kind, Item item) {
+        int tier = tier(item);
+        return tier == 0 && MysteryFiles.isChosen(kind, item) ? guessTier(new ItemStack(item)) : tier;
+    }
+
+    private static int level(ItemStack stack, int otherwise) {
+        int level = Rarity.shown(stack);
+        return level < 1 ? otherwise : Math.min(level, Odds.MOST_TIERS);
+    }
+
+    /** For something a pack has put in by hand without saying how good it is: the rarity the item has itself. With RarityCore always exactly what it says about this very item. */
     default int guessTier(ItemStack stack) {
-        int tier = tier(stack.getItem());
-        return tier > 0 ? tier : Math.min(stack.getRarity().ordinal(), 3) + 1;
+        int tier = known(stack.getItem()), usual = tier > 0 ? tier : Math.min(stack.getRarity().ordinal(), 3) + 1;
+        return mods().rarity() ? level(stack, usual) : usual;
     }
 
     /** Never comes out of anything, whoever has put it in. */

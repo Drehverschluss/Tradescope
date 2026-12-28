@@ -19,6 +19,18 @@
     "minecraft:golden_leggings",
     "minecraft:golden_boots",
     "minecraft:bow",
-    "minecraft:crossbow"
+    "minecraft:crossbow",
+    {
+      "id": "#rpg_series:loot_tier/tier_0_weapons",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:loot_tier/tier_0_armors",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:loot_tier/tier_0_accessories",
+      "required": false
+    }
   ]
 }

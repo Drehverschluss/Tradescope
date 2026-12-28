@@ -67,7 +67,10 @@ public final class MysteryEditing {
     /** For the creative inventory. */
     private static MysteryShelf shelf() {
         List<MysteryShelf.Entry> entries = new ArrayList<>();
-        MysteryFiles.templates().forEach((id, goods) -> entries.add(new MysteryShelf.Entry(goods.closed(id.toString(), List.of()).get(Mystery.DATA), goods.price() == null ? 0 : goods.price(), goods.limit())));
+        for (ResourceLocation id : MysteryFiles.inOrder()) {
+            MysteryGoods goods = MysteryFiles.templates().get(id);
+            entries.add(new MysteryShelf.Entry(goods.closed(id.toString(), List.of()).get(Mystery.DATA), goods.price() == null ? 0 : goods.price(), goods.limit()));
+        }
         return new MysteryShelf(true, entries);
     }
 
@@ -160,7 +163,7 @@ public final class MysteryEditing {
         JsonObject json = EditorFiles.parse(request.json().getBytes(StandardCharsets.UTF_8)), odds = request.odds().isEmpty() ? null : EditorFiles.parse(request.odds().getBytes(StandardCharsets.UTF_8));
         if (json == null || odds == null && !request.odds().isEmpty()) return Draft.refused(Component.translatable("tradescope.editor.answer.no_draft"));
         List<String> problems = new ArrayList<>();
-        Odds forAll = odds == null ? MysteryFiles.odds() : Odds.read(odds, Odds.USUAL, (place, problem) -> problems.add(place + ": " + problem));
+        Odds forAll = odds == null ? MysteryFiles.odds() : Odds.read(odds, MysteryFiles.mods().usual(), (place, problem) -> problems.add(place + ": " + problem));
         if (!problems.isEmpty()) return Draft.refused(invalid(problems.getFirst()));
         MysterySource source = new MysterySource() {
             @Override
@@ -171,6 +174,11 @@ public final class MysteryEditing {
             @Override
             public Odds odds() {
                 return forAll;
+            }
+
+            @Override
+            public String missing(ResourceLocation id) {
+                return MysteryFiles.SERVER.missing(id);
             }
         };
         // What was wrong before may stay as it is, somebody has written it by hand.
@@ -272,6 +280,13 @@ public final class MysteryEditing {
     /** Reads all files again, like /reload does. Traders have the new look and content at once. */
     private static void apply(MinecraftServer server) {
         MysteryFiles.tell(server, MysteryFiles.apply(server));
+        TraderFiles.apply(server);
+        refreshLooks(server);
+    }
+
+    /** The same without a word: nobody has changed a file, only another mod says something else about items. */
+    static void renew(MinecraftServer server) {
+        MysteryFiles.apply(server);
         TraderFiles.apply(server);
         refreshLooks(server);
     }

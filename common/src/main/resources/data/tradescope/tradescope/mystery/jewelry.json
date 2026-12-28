@@ -1,0 +1,14 @@
+{
+  "name": "tradescope.mystery.jewelry",
+  "icon": [
+    "jewelry:diamond_ring"
+  ],
+  "kind": "#tradescope:random/jewelry",
+  "price": 16,
+  "limit": 3,
+  "only_with": [
+    "#jewelry:rings",
+    "#jewelry:necklaces"
+  ],
+  "place": 8
+}

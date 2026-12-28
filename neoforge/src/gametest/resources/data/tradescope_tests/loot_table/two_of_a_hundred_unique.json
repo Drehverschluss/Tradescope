@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:stone_sword",
+          "weight": 98
+        },
+        {
+          "type": "minecraft:tag",
+          "name": "tradescope_tests:very_good",
+          "expand": true,
+          "weight": 2
+        }
+      ]
+    }
+  ]
+}

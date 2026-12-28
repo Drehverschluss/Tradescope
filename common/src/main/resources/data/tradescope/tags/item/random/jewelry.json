@@ -1,0 +1,12 @@
+{
+  "values": [
+    {
+      "id": "#jewelry:rings",
+      "required": false
+    },
+    {
+      "id": "#jewelry:necklaces",
+      "required": false
+    }
+  ]
+}

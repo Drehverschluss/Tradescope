@@ -267,6 +267,8 @@ A trader can sell things nobody knows before they are bought: an "Unknown Weapon
 | `tradescope:tool` | pickaxes, shovels, hoes and axes | 10 | 3 |
 | `tradescope:book` | an enchanted book with any enchantment on any level, sometimes with two or three | 15 | 3 |
 
+With mods of the RPG Series there are eight more, see [With other mods](#with-other-mods).
+
 - **What the entry can change:** `price`, `extra`, `limit`, `per_day`, `xp`, `chance`, `requires`, and how it looks: `name` and `tooltip` (text or translation key) and `icon` (an item, Tradescope dyes it violet and puts a question mark on it). For mystery goods they stand on the item itself, so everybody sees them everywhere. `count`, `components`, `price_multiplier` and `sale` are not possible.
 - **The price is the same for everybody:** no reputation, no Hero of the Village, no demand, no sale and no other mod changes it.
 - **When it opens:** on the server, as soon as it lies in the inventory or the other hand of a player in survival or adventure mode, in the same slot. In chests, backpacks, bundles, hoppers and machines it stays closed, and in creative mode as well, so you can put it into chests and quests.
@@ -280,7 +282,7 @@ A trader can sell things nobody knows before they are bought: an "Unknown Weapon
 
 You need no file for this. In creative mode, everything is at the item itself:
 
-1. Open the creative inventory, tab "Tradescope". There are the five ready-made kinds, "New mystery goods" and all of your own ones. JEI, REI and EMI show them as well.
+1. Open the creative inventory, tab "Tradescope". There are the five ready-made kinds, "New mystery goods" and all of your own ones. JEI, REI and EMI show them as well. Kinds of other mods come first, so you can see how they are made.
 2. Take "New mystery goods" and right-click with it.
 3. Put an item in the place "Icon", for example a sword. It turns violet, and the type becomes "Weapons" by itself. You can choose another type beside it.
 4. Type a name and press "Save". The item in your hand is the new one now, and you find it in the creative inventory.
@@ -288,7 +290,7 @@ You need no file for this. In creative mode, everything is at the item itself:
 
 You can put the same item into quests, chests and loot.
 
-- **On the left** you see everything that can come out. Click an item to switch it off or on, put more in from your inventory, and change its tier with Shift and the wheel. For books it is a list of enchantments.
+- **On the left** you see everything that can come out. Click an item to switch it off or on, put more in from your inventory, and change its tier with Shift and the wheel (with RarityCore that mod decides the tier). For books it is a list of enchantments.
 - **Chances:** "For all" changes them for all mystery goods, "Only this" just here. The last tier always gets what is left to 100 percent. You can type `8`, `0.05 %` or `1:2000`.
 - **Try it** opens 1000 of them and shows what came out, for books also how many had three matching enchantments and how many were perfect. Nothing of it is real.
 - **More:** the text of the tooltip and a loot table.
@@ -328,20 +330,21 @@ Instead of the name of a template, `mystery` can be an item tag, or an object wi
 | `kind` | An item tag. By itself only items with a tier come out of it, see below. |
 | `add`, `remove` | Items, tags with a `#`, or lists of them. In `add` also `{ "item": ..., "components": ..., "tier": 4 }`. With `components` it comes out exactly like that. |
 | `enchantments` | An enchantment tag: an enchanted book instead of an item. |
+| `filter` | What a smart filter of FTB Filter System has found. The window writes it, see [below](#a-smart-filter-as-the-content). |
 | `loot_table` | A loot table that gives exactly one item every time, like `"minecraft:gameplay/fishing/treasure"`. Tables with none or several are refused, the log says why. What other mods add to loot everywhere does not come along. |
 | `chances`, `enchanted`, ... | Only for these goods, see [below](#the-chances). |
 
-Exactly one of `template`, `kind`, `enchantments` or `loot_table`. Only a list in `add` works as well.
+Exactly one of `template`, `kind`, `enchantments`, `loot_table` or `filter`. Only a list in `add` works as well.
 
 - **Kinds are tags:** `tradescope:random/weapon`, `ranged`, `armor` and `tool`, and for books the enchantment tag `tradescope:random/book` (the same as `#minecraft:on_random_loot`, curses included). Make your own ones in that folder, for example `data/tradescope/tags/item/random/spears.json`. Tags that begin with `tradescope:random` are not sent to clients.
-- **Tiers** say how good an item is, from 1 to 7: the item tags `tradescope:random_tier/1` and so on. Wood and leather are 1, stone, chainmail, gold, bow and crossbow 2, iron 3, diamond 4, netherite and the trident 5. An item without a tier never comes into a kind by itself. In `add` it gets one after its rarity if you do not say it.
-- **Never:** whatever is in the item tag `tradescope:never_random` never comes out, whoever has added it. The mace and the elytra are in it.
+- **Tiers** say how good an item is, from 1 to 7 (with RarityCore that mod says it, see [With other mods](#with-other-mods)): the item tags `tradescope:random_tier/1` and so on. Wood and leather are 1, stone, chainmail, gold, bow and crossbow 2, iron 3, diamond 4, netherite and the trident 5. An item without a tier never comes into a kind by itself. In `add` it gets one after its rarity if you do not say it.
+- **Never:** whatever is in the item tag `tradescope:never_random` never comes out, whoever has added it. The mace and the elytra are in it. Only a [loot table](#a-loot-table-as-the-content) decides everything itself.
 - Wood, leather and gold are left out in the templates.
 - The luck of the player changes nothing.
 
 #### Templates
 
-Write your own ones into `config/tradescope/mystery/<name>.json`, they are called `config:<name>`. A file in a folder, `config/tradescope/mystery/<namespace>/<name>.json`, replaces the template of a mod or a data pack with this name. In data packs they are in `data/<namespace>/tradescope/mystery/<name>.json`. They have everything of the last table, and `name`, `icon`, `tooltip`, `price` and `limit`:
+Write your own ones into `config/tradescope/mystery/<name>.json`, they are called `config:<name>`. A file in a folder, `config/tradescope/mystery/<namespace>/<name>.json`, replaces the template of a mod or a data pack with this name. In data packs they are in `data/<namespace>/tradescope/mystery/<name>.json`. They have everything of the last table, and `name`, `icon`, `tooltip`, `price`, `limit`, `requires`, `only_with` and `place`:
 
 ```json
 {
@@ -352,6 +355,11 @@ Write your own ones into `config/tradescope/mystery/<name>.json`, they are calle
   "limit": 2
 }
 ```
+
+- `icon` can also be a list, then the first item that is there counts.
+- `requires`: a mod or a list of mods. Without all of them the template is not there.
+- `only_with`: a list of item tags. The template is only there if at least one of them has something in it. That is better than `requires` if many mods can bring items for it.
+- `place`: a number. Templates with one stand at the top of the lists, the lowest first.
 
 #### The chances
 
@@ -370,8 +378,157 @@ They are the same for all mystery goods and stand in one place, `config/tradesco
 - Numbers are percent, decimals are fine. `"1:1000"` is exactly one of a thousand. One tier gets the `"rest"` to 100 percent.
 - If a kind has nothing on a tier, its chance goes to the next lower one that has something, otherwise to the next higher one. So the ranged weapons are bows and crossbows, and 1 of 1000 is a trident.
 - `enchanted`: how many items have enchantments, thrown like at the enchanting table with a level from `enchanting_levels`, without curses.
+- `affixes`: how many items have affixes, only with Apotheosis. Then `enchanted` does not count, but it stays in the file for the day you remove that mod.
+- `power_level`: only with Dungeon Difficulty, see [Power levels](#power-levels).
 - `two_enchantments`, `three_enchantments`: how many books have two or three. They need not fit together, only the same one never comes twice.
-- Everybody online reads a line in the chat when somebody finds something of tier 5, a book with three enchantments that go together on one item, or the perfect book with all three on their highest level. Turn it off with `announceFinds` in `tradescope-server.toml`. Every player can turn it off in the own settings.
+- Everybody online reads a line in the chat when somebody finds something of tier 5, a book with three enchantments that go together on one item, or the perfect book with all three on their highest level. With RarityCore it is something mythical or unique instead of tier 5. Out of a loot table it only counts if the table seldom gives something that good, at most 1 of 100 times. Turn it off with `announceFinds` in `tradescope-server.toml`. Every player can turn it off in the own settings.
+
+#### With other mods
+
+Tradescope finds these mods by itself, there is nothing to switch on. Without them everything is as described above.
+
+| Mod | What it changes |
+|---|---|
+| **RarityCore** | Seven levels with its names and colors instead of five tiers. Only RarityCore says which level an item has, also with everything a pack has set there. The tags `random_tier` and a `tier` in `add` do not say how good an item is any more, only that it is known. |
+| **Apotheosis** | Affixes instead of enchantments. How rare they are depends on the world tier and the luck of the player who opens it, like with any other loot. |
+| **RPG Series** | Eight more kinds, and long bows, short bows, rapid and heavy crossbows among the ranged weapons. |
+| **FTB Filter System** | A smart filter can be the content. |
+| **Dungeon Difficulty** | Every item gets a power level. With Dungeon Difficulty Addition jewelry and relics too. |
+
+These chances count with RarityCore and Apotheosis if you have set none:
+
+```json
+{
+  "chances": { "1": "rest", "2": 28, "3": 12, "4": 4, "5": "1:250", "6": "1:800", "7": "1:4000" },
+  "affixes": 30
+}
+```
+
+With Dungeon Difficulty and Apotheosis there is `"power_level": { "world_tier": [0, 0] }` as well.
+
+- 1 is common, 2 uncommon, 3 rare, 4 epic, 5 legendary, 6 mythical and 7 unique. If your own file has chances already, they stay as they are, and levels that are not in it have none.
+- **Missing levels:** the chance goes down like without RarityCore. But the ones of mythical and unique items never go to each other, and nothing that is missing ever makes them more likely.
+- **Affixes** have the same chance on every level, on unique items too. Items Apotheosis has no category for never have any. The luck of the player only counts for how rare the affixes are, never for the chances you set here.
+- After a crash the same item comes out again with the same affixes and the same name.
+- Tradescope notices when RarityCore changes a level while the server is running.
+
+| Template | What is in it | Price |
+|---|---|---|
+| `tradescope:one_handed` | swords, daggers, maces, sickles, the knuckles of Forcemaster and the axes of Berserker | 12 |
+| `tradescope:two_handed` | claymores, double axes, glaives, hammers, spears | 12 |
+| `tradescope:staff` | staves and wands for damage and healing | 12 |
+| `tradescope:shield` | shields | 10 |
+| `tradescope:magic_armor`, `tradescope:melee_armor`, `tradescope:archery_armor` | all four pieces of armor | 14 |
+| `tradescope:jewelry` | rings and necklaces of Jewelry and of mods with the same tags | 16 |
+
+They are made of the tags of the RPG Series, so every mod that uses these tags is in them by itself. Something only comes in by itself if it has a type (`rpg_series:weapon_type/...`, `rpg_series:armor_type/...`) and a loot tier (`rpg_series:loot_tier/...`). What you put into one of the tags `tradescope:random/...` yourself, with a data pack or a script, always counts, also without a loot tier. Or put it in by hand in the window.
+
+More examples. A chest for warriors with better chances, only for these goods:
+
+```json
+{
+  "kind": "#tradescope:random/two_handed",
+  "name": "Chest of the Warlord",
+  "icon": "minecraft:chest",
+  "only_with": "#rpg_series:weapon_type/claymore",
+  "chances": { "3": "rest", "4": 20, "5": 2, "6": "1:300", "7": "1:1500" },
+  "affixes": 60,
+  "price": 48
+}
+```
+
+An own kind out of tags of other mods, in `data/tradescope/tags/item/random/daggers.json`. It is in the list of types in the window at once:
+
+```json
+{
+  "values": [
+    { "id": "#rpg_series:weapon_type/dagger", "required": false },
+    "minecraft:iron_sword"
+  ]
+}
+```
+
+Items that shall never come out of anything belong into `data/tradescope/tags/item/never_random.json`, for example weapons only a boss may drop.
+
+#### Power levels
+
+With Dungeon Difficulty there is a line "Power Level" at the bottom of the page "Chances". Click it to choose:
+
+| Choice | In a file | What it does |
+|---|---|---|
+| **Off** | `"off"` | Tradescope leaves the item as it is. |
+| **Fixed** | `3` or `[1, 5]` | Always this level, or one out of this range. |
+| **World Tier** | `{ "world_tier": [0, 2] }` | The world tier of the player who opens it (Haven 1 to Pinnacle 5) plus 0 to 2. Only with Apotheosis. |
+
+```json
+{
+  "template": "tradescope:weapon",
+  "name": "Sharpened Weapon",
+  "power_level": [1, 5]
+}
+```
+
+- Each higher level is half as likely as the one before it. From 1 to 5 that is 51.6, 25.8, 12.9, 6.5 and 3.2 percent.
+- Without a setting it is the world tier with Apotheosis, and off without it. Books never have a level. The highest one is 100000.
+- The level is part of the same dice as the item, so after a crash it is the same again. Dungeon Difficulty adds a small random part of its own to the damage of weapons, that one is new every time.
+- Affixes come first and then the level, like with loot of a boss. An item out of a loot table that brings a level above 1 keeps it.
+- Nobody who buys it sees the setting anywhere. "Try it" shows how often each level came.
+
+#### A loot table as the content
+
+Write down exactly what you want, also items of mods without any tags for this. First the table, for example in `data/my_pack/loot_table/blades.json`. It has to give exactly one item every time:
+
+```json
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        { "type": "minecraft:item", "name": "minecraft:iron_sword", "weight": 60 },
+        { "type": "minecraft:item", "name": "minecraft:diamond_sword", "weight": 20 },
+        { "type": "minecraft:item", "name": "minecraft:netherite_sword", "weight": 1 }
+      ]
+    }
+  ]
+}
+```
+
+Then the mystery goods, in `data/my_pack/tradescope/mystery/blade.json`, or in the window with "More" and its name:
+
+```json
+{
+  "loot_table": "my_pack:blades",
+  "name": "Unknown Blade",
+  "icon": "minecraft:iron_sword",
+  "affixes": 30,
+  "power_level": { "world_tier": [0, 2] },
+  "price": 14
+}
+```
+
+- What comes out and how rare it is, only the table decides. The page "Chances" just shows what comes on top: affixes and the power level.
+- `affixes` counts like for other goods. An item that brings affixes from the table stays as it is, and with 0 the table decides everything. Without Apotheosis the line is about enchantments, and it is 0 as long as these goods do not say something else themselves.
+- Tables that other mods fill when they are loaded, like those of the RPG Series, work too. What mods add to all loot in the world does not come along, that would be a second item.
+- `never_random` does not count here: what stands in the table comes out.
+
+#### A smart filter as the content
+
+With FTB Filter System choose the type "FTB filter" and put a Smart Filter in from your inventory. It is only read, you keep it. Tradescope asks it about every item once and shows what fits. Switch off single items or put more in like always.
+
+- The list is saved. It does not change by itself later, and it also counts without FTB Filter System. Put the filter in again to ask it again.
+- `never_random` counts more than the filter, and items that stack are left out.
+- More than 200 items are refused, and so is a filter that is empty or broken.
+
+#### Changing what comes out
+
+Right before the item lies in the inventory Tradescope fires an event on the event bus of NeoForge: `com.drehverschluss.tradescope.api.MysteryRevealEvent`. It comes for loot tables as well, and after affixes and power level. It knows the player, the item, the goods, the tier and whether there are affixes, and you can change the item or put another one in its place. Afterwards Tradescope makes sure that it is one item with the mark on it. If nothing usable is left, the player gets what it was before. With KubeJS, in `kubejs/server_scripts/`:
+
+```js
+NativeEvents.onEvent('com.drehverschluss.tradescope.api.MysteryRevealEvent', event => {
+  if (event.getGoods() == 'tradescope:weapon' && event.getTier() <= 2) event.setItem(Item.of('minecraft:iron_sword'))
+})
+```
 
 | Command | What it does |
 |---|---|

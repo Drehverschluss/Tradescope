@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:tag",
+          "name": "tradescope_tests:very_good",
+          "expand": true,
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

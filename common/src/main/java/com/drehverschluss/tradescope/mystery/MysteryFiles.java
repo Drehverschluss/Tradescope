@@ -19,12 +19,14 @@ import java.util.TreeMap;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.LootTable;
 
@@ -38,14 +40,19 @@ public final class MysteryFiles {
     public static final String OWN = "config";
     private static final String FOLDER = "tradescope/mystery", ODDS = "tradescope/mystery.json";
     private static final int PROBLEMS_IN_CHAT = 3;
-    /** So often a loot table is tried out before anybody can buy from it. */
-    private static final int TRIES = 200;
+    /** So often a loot table is tried out before anybody can buy from it, and something in it is rare if it comes at most this often. */
+    private static final int TRIES = 2000, RARE = TRIES / 100;
 
     private static volatile Map<ResourceLocation, MysteryGoods> templates = Map.of();
     /** What trader files have changed about them, by {@link #idOf}. */
     private static volatile Map<String, MysteryGoods> entries = Map.of();
+    private static volatile MysteryMods mods = MysteryMods.NONE;
     private static volatile Odds odds = Odds.USUAL;
     private static volatile Map<ResourceKey<LootTable>, String> badTables = Map.of();
+    /** What came out of the loot tables when they were tried out. */
+    private static volatile Map<ResourceKey<LootTable>, Map<Item, Integer>> tried = Map.of();
+    /** What packs have put into the tag of a kind themselves. */
+    private static volatile Map<ResourceLocation, java.util.Set<Item>> chosen = Map.of();
     /** Null: no server is running, so nobody knows. */
     @Nullable
     private static volatile java.util.function.Predicate<ResourceKey<LootTable>> tables;
@@ -69,8 +76,19 @@ public final class MysteryFiles {
         public Odds odds() {
             return odds;
         }
+
+        @Override
+        public String missing(ResourceLocation id) {
+            return MysteryFiles.missing(written.get(id));
+        }
     };
     private static boolean triedOut;
+    /** Everything RarityCore has given a level, the levels it says now, and how many ticks nothing has changed any more. */
+    private static List<Pot.Choice> watched = List.of();
+    private static int[] levels = {};
+    private static int watchedAt, quiet;
+    private static boolean outdated, atOnce;
+    private static final int LOOKS = 25, CALM = 40;
 
     private MysteryFiles() {}
 
@@ -87,6 +105,34 @@ public final class MysteryFiles {
         return odds;
     }
 
+    /** Other mods that have a say on this server. */
+    public static MysteryMods mods() {
+        return mods;
+    }
+
+    /** The mod a template needs to have something in it, null if it needs none or if there is no such file. */
+    @Nullable
+    private static String missing(@Nullable JsonObject json) {
+        return json == null ? null : MysteryGoods.missingFor(json);
+    }
+
+    /** Kinds that only belong to templates that are not there: they would have nothing but a few items of the game in them. */
+    static java.util.Set<ResourceLocation> hiddenKinds() {
+        java.util.Set<ResourceLocation> hidden = new java.util.HashSet<>(), used = new java.util.HashSet<>();
+        for (JsonObject one : shipped.values()) {
+            ResourceLocation kind = one.get("kind") instanceof com.google.gson.JsonPrimitive name ? ResourceLocation.tryParse(name.getAsString().replaceFirst("^#", "")) : null;
+            if (kind != null) (missing(one) == null ? used : hidden).add(kind);
+        }
+        hidden.removeAll(used);
+        return hidden;
+    }
+
+    /** All templates as lists show them: those with a place first. */
+    static List<ResourceLocation> inOrder() {
+        return templates.keySet().stream().sorted(java.util.Comparator.<ResourceLocation>comparingInt(id -> written.containsKey(id) && written.get(id).get(MysteryGoods.PLACE) instanceof com.google.gson.JsonPrimitive place && place.isNumber() ? place.getAsInt() : Integer.MAX_VALUE)
+            .thenComparing(java.util.Comparator.naturalOrder())).toList();
+    }
+
     /** The content of an entry in a trader file. */
     public static MysteryGoods read(JsonObject json, net.minecraft.core.HolderLookup.Provider registries, java.util.function.BiConsumer<String, String> problems) throws MysteryGoods.Refused {
         return MysteryGoods.read(json, registries, SERVER, false, problems);
@@ -100,8 +146,12 @@ public final class MysteryFiles {
     public static void clear() {
         templates = Map.of();
         entries = Map.of();
+        mods = MysteryMods.NONE;
         odds = Odds.USUAL;
+        watch();
         badTables = Map.of();
+        tried = Map.of();
+        chosen = Map.of();
         tables = null;
         written = shipped = Map.of();
         writtenOdds = new JsonObject();
@@ -132,7 +182,95 @@ public final class MysteryFiles {
     public static void setEntries(Map<String, MysteryGoods> own) {
         entries = Map.copyOf(own);
         triedOut = false;
+        watch();
         version++;
+    }
+
+    // ---------------------------------------------------------------- RarityCore can change its mind
+
+    private static void watch() {
+        watched = !mods.rarity() ? List.of() : Stream.concat(templates.values().stream(), entries.values().stream()).filter(goods -> goods.content() instanceof MysteryGoods.Content.Items)
+            .flatMap(goods -> ((MysteryGoods.Content.Items) goods.content()).pot().tiers().values().stream()).flatMap(List::stream).distinct().toList();
+        levels = watched.stream().mapToInt(Pot.Choice::tier).toArray();
+        watchedAt = quiet = 0;
+        outdated = atOnce = false;
+    }
+
+    /** Still exactly the levels RarityCore says? It works some of them out after the start, and a pack can change them at any time. */
+    static boolean isCurrent(MysteryGoods goods) {
+        return !mods.rarity() || !(goods.content() instanceof MysteryGoods.Content.Items items) || items.pot().tiers().values().stream().flatMap(List::stream).allMatch(MysteryFiles::isCurrent);
+    }
+
+    static boolean isCurrent(Pot.Choice choice) {
+        return SERVER.guessTier(choice.thing().stack()) == choice.tier();
+    }
+
+    /** Somebody has noticed another level: everything is read again in the next tick. */
+    static void noticed() {
+        atOnce = true;
+    }
+
+    /** A few items in every tick. True: there are other levels, and they have not changed again for a while. */
+    private static boolean isOutdatedNow() {
+        if (watched.isEmpty() || atOnce) return atOnce;
+        for (int i = 0; i < Math.min(LOOKS, watched.size()); i++) {
+            int level = SERVER.guessTier(watched.get(watchedAt).thing().stack());
+            if (level != levels[watchedAt]) {
+                levels[watchedAt] = level;
+                outdated = true;
+                quiet = 0;
+            }
+            watchedAt = (watchedAt + 1) % watched.size();
+        }
+        return outdated && ++quiet > CALM + watched.size() / LOOKS;
+    }
+
+    // ---------------------------------------------------------------- what packs put into the tags of kinds
+
+    /** Has a pack put this item into the tag of this kind, and not only another mod into one of the tags Tradescope looks into? */
+    static boolean isChosen(ResourceLocation kind, Item item) {
+        return chosen.getOrDefault(kind, java.util.Set.of()).contains(item);
+    }
+
+    /** Everything that is not just there because of the tags Tradescope names itself. Scripts put things in without any file, so it is what is left over as well. */
+    private static Map<ResourceLocation, java.util.Set<Item>> chosen(MinecraftServer server) {
+        Map<ResourceLocation, java.util.Set<Item>> all = new HashMap<>();
+        BuiltInRegistries.ITEM.getTagNames().map(net.minecraft.tags.TagKey::location).filter(MysterySource::isKind).toList().forEach(kind -> {
+            String path = "tags/item/" + kind.getPath() + ".json";
+            JsonElement own = null;
+            try (var stream = MysteryFiles.class.getResourceAsStream("/data/" + kind.getNamespace() + "/" + path)) {
+                if (stream != null) own = JsonParser.parseReader(new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8));
+            } catch (IOException | JsonParseException e) {
+                Constants.LOG.warn("The tag {} of Tradescope cannot be read: {}", kind, e.toString());
+            }
+            java.util.Set<Item> items = new java.util.HashSet<>(SERVER.items(kind)), named = new java.util.HashSet<>();
+            items.removeAll(own == null ? java.util.Set.of() : named(own));
+            for (var resource : server.getResourceManager().getResourceStack(ResourceLocation.fromNamespaceAndPath(kind.getNamespace(), path))) {
+                JsonElement json = json(path, resource::openAsReader, new ArrayList<>());
+                if (json != null && !json.equals(own)) named.addAll(named(json));
+            }
+            named.retainAll(SERVER.items(kind));
+            items.addAll(named);
+            if (!items.isEmpty()) all.put(kind, java.util.Set.copyOf(items));
+        });
+        return Map.copyOf(all);
+    }
+
+    /** The items a tag file names, by themselves or with another tag. */
+    private static java.util.Set<Item> named(JsonElement json) {
+        java.util.Set<Item> items = new java.util.HashSet<>();
+        net.minecraft.tags.TagFile.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, json).result().ifPresent(file -> file.entries().forEach(entry -> entry.build(new net.minecraft.tags.TagEntry.Lookup<Item>() {
+            @Override
+            public Item element(ResourceLocation id) {
+                return BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+            }
+
+            @Override
+            public java.util.Collection<Item> tag(ResourceLocation id) {
+                return SERVER.items(id);
+            }
+        }, items::add)));
+        return items;
     }
 
     // ---------------------------------------------------------------- reading
@@ -143,7 +281,9 @@ public final class MysteryFiles {
         tables = table -> server.reloadableRegistries().getLootTable(table) != LootTable.EMPTY;
         badTables = Map.of();
         triedOut = false;
-        odds = Odds.USUAL;
+        mods = MysteryMods.here();
+        chosen = chosen(server);
+        odds = mods.usual();
         seen = look();
         writtenOdds = new JsonObject();
         // A data pack of the server is the safe place for them: a file in the config folder of a pack also lies on the computers of the players.
@@ -191,7 +331,7 @@ public final class MysteryFiles {
     @Nullable
     private static MysteryGoods read(MinecraftServer server, ResourceLocation id, Map<ResourceLocation, JsonObject> written, Map<ResourceLocation, String> names, Map<ResourceLocation, MysteryGoods> all, List<ResourceLocation> open, List<String> problems) {
         JsonObject json = written.get(id);
-        if (json == null || all.containsKey(id) || open.contains(id) || !com.drehverschluss.tradescope.skin.Requires.areThere(json)) return all.get(id);
+        if (json == null || all.containsKey(id) || open.contains(id) || !com.drehverschluss.tradescope.skin.Requires.areThere(json) || missing(json) != null) return all.get(id);
         open.add(id);
         try {
             all.put(id, MysteryGoods.read(json, server.registryAccess(), new MysterySource() {
@@ -203,6 +343,11 @@ public final class MysteryFiles {
                 @Override
                 public Odds odds() {
                     return odds;
+                }
+
+                @Override
+                public String missing(ResourceLocation other) {
+                    return MysteryFiles.missing(written.get(other));
                 }
             }, true, (place, problem) -> problems.add(names.get(id) + ", " + place + ": " + problem)));
         } catch (MysteryGoods.Refused e) {
@@ -335,15 +480,23 @@ public final class MysteryFiles {
 
     /** Every tick. A loot table needs a world, so it is only tried out as soon as there is one. Returns true if something has turned out to be of no use. */
     public static boolean tick(MinecraftServer server) {
+        if (isOutdatedNow()) {
+            Constants.LOG.info("RarityCore says something else about items in mystery goods now, they are read again");
+            MysteryEditing.renew(server);
+        }
         if (triedOut) return false;
         triedOut = true;
         Map<ResourceKey<LootTable>, String> bad = new HashMap<>();
+        Map<ResourceKey<LootTable>, Map<Item, Integer>> found = new HashMap<>();
         Stream.concat(templates.values().stream(), entries.values().stream()).forEach(goods -> {
-            if (goods.content() instanceof MysteryGoods.Content.Table table && isUsable(table.table()) && !bad.containsKey(table.table())) {
-                String why = tryOut(server, table.table());
+            if (goods.content() instanceof MysteryGoods.Content.Table table && isUsable(table.table()) && !bad.containsKey(table.table()) && !found.containsKey(table.table())) {
+                Map<Item, Integer> items = new HashMap<>();
+                String why = tryOut(server, table.table(), items);
                 if (why != null) bad.put(table.table(), why);
+                else found.put(table.table(), Map.copyOf(items));
             }
         });
+        tried = Map.copyOf(found);
         if (bad.isEmpty()) return false;
         bad.forEach((table, why) -> Constants.LOG.warn("Mystery goods: the loot table {} cannot be used: {}. Nobody sells these goods", table.location(), why));
         Map<ResourceKey<LootTable>, String> all = new HashMap<>(badTables);
@@ -356,17 +509,32 @@ public final class MysteryFiles {
     /** Tries a table out right now, for somebody who wants to use it. Null if it can be used. */
     @Nullable
     static String check(MinecraftServer server, ResourceKey<LootTable> table) {
-        return server.reloadableRegistries().getLootTable(table) == LootTable.EMPTY ? "there is no loot table " + table.location() : tryOut(server, table);
+        return server.reloadableRegistries().getLootTable(table) == LootTable.EMPTY ? "there is no loot table " + table.location() : tryOut(server, table, new HashMap<>());
     }
 
+    /**
+     * Does this table seldom give something this good? Then everybody hears about it, like with the best tiers of other goods. If all of it is that good nobody wants to read about each of them. False as long as
+     * nobody has tried it out: some tables only work for a player.
+     */
+    static boolean isRare(ResourceKey<LootTable> table, int tier) {
+        Map<Item, Integer> items = tried.get(table);
+        if (items == null || items.isEmpty() || tier < mods.rarest()) return false;
+        int times = 0;
+        for (Map.Entry<Item, Integer> one : items.entrySet()) if (SERVER.guessTier(new ItemStack(one.getKey())) >= tier) times += one.getValue();
+        return times <= RARE;
+    }
+
+    /** @param items how often each item came */
     @Nullable
-    private static String tryOut(MinecraftServer server, ResourceKey<LootTable> table) {
+    private static String tryOut(MinecraftServer server, ResourceKey<LootTable> table, Map<Item, Integer> items) {
         for (int i = 1; i <= TRIES; i++) {
             try {
                 List<ItemStack> all = MysteryDice.loot(server.overworld(), null, table, i);
                 if (all.size() != 1) return "it has to give exactly one item every time, but gave " + (all.isEmpty() ? "nothing" : all.size() + " of them: " + all);
+                items.merge(all.getFirst().getItem(), 1, Integer::sum);
             } catch (RuntimeException | LinkageError e) { // of another mod, and maybe it only works for a player
                 Constants.LOG.info("The loot table {} could not be tried out without a player: {}", table.location(), e.toString());
+                items.clear();
                 return null;
             }
         }

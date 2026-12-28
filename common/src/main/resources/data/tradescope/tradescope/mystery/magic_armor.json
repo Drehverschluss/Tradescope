@@ -1,0 +1,14 @@
+{
+  "name": "tradescope.mystery.magic_armor",
+  "icon": [
+    "wizards:wizard_robe_chest",
+    "paladins:priest_robe_chest"
+  ],
+  "kind": "#tradescope:random/magic_armor",
+  "price": 14,
+  "limit": 3,
+  "only_with": [
+    "#rpg_series:armor_type/magic"
+  ],
+  "place": 5
+}

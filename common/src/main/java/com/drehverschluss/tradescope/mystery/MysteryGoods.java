@@ -46,13 +46,24 @@ import net.minecraft.world.level.storage.loot.LootTable;
  */
 public record MysteryGoods(Content content, List<Layer> layers, Odds odds, @Nullable String name, @Nullable Thing picture, List<String> text, @Nullable Integer price, int limit) {
     public static final int USUAL_LIMIT = 3;
+    /** In a template: item tags, there has to be something in at least one of them. And where it stands in lists, those without a place come last. */
+    static final String ONLY_WITH = "only_with", PLACE = "place";
     /** Everything about the content, see docs/trader-files.md. */
-    private static final Set<String> CONTENT_KEYS = Set.of("template", "kind", "enchantments", "loot_table", "add", "remove"), TEMPLATE_KEYS = Set.of("name", "icon", "tooltip", "price", "limit", "requires");
+    private static final Set<String> CONTENT_KEYS = Set.of("template", "kind", "enchantments", "loot_table", "filter", "add", "remove"), TEMPLATE_KEYS = Set.of("name", "icon", "tooltip", "price", "limit", "requires", ONLY_WITH, PLACE);
     private static final int MOST_PRICE = 128, MOST_LIMIT = 1_000_000;
+    /** A wider filter was made by mistake. */
+    public static final int MOST_HITS = 200;
+
+    /**
+     * What a smart filter of FTB Filter System has found when somebody has put it in. From then on the list counts, also without that mod.
+     *
+     * @param text what stands in the filter
+     */
+    public record Filtered(String text, List<Item> items) {}
 
     public sealed interface Content {
         /** Items, and maybe enchantments on them. */
-        record Items(@Nullable ResourceLocation kind, Pot pot) implements Content {}
+        record Items(@Nullable ResourceLocation kind, @Nullable Filtered filter, Pot pot) implements Content {}
         /** An enchanted book with one of these, sometimes two or three. */
         record Book(ResourceLocation tag, List<Holder<Enchantment>> enchantments) implements Content {}
         /** Whatever a loot table gives, as long as it is one item. */
@@ -125,16 +136,17 @@ public record MysteryGoods(Content content, List<Layer> layers, Odds odds, @Null
      */
     public static MysteryGoods read(JsonObject json, HolderLookup.Provider registries, MysterySource source, boolean template, BiConsumer<String, String> problems) throws Refused {
         for (String key : json.keySet()) if (!CONTENT_KEYS.contains(key) && !Odds.KEYS.contains(key) && !(template && TEMPLATE_KEYS.contains(key))) problems.accept(key, "unknown setting, not used");
-        List<String> ways = List.of("template", "kind", "enchantments", "loot_table").stream().filter(json::has).toList();
-        if (ways.size() > 1 || ways.isEmpty() && !json.has("add")) throw new Refused("expected exactly one of \"template\", \"kind\", \"enchantments\" or \"loot_table\"", null);
+        List<String> ways = List.of("template", "kind", "enchantments", "loot_table", "filter").stream().filter(json::has).toList();
+        if (ways.size() > 1 || ways.isEmpty() && !json.has("add")) throw new Refused("expected exactly one of \"template\", \"kind\", \"enchantments\", \"loot_table\" or \"filter\"", null);
         Odds usual = source.odds();
         MysteryGoods base = null;
         if (json.has("template")) {
             ResourceLocation name = id(json.get("template"), "template", "tradescope:weapon");
             base = source.template(name);
-            if (base == null) throw new Refused("there is no template " + name, isMissing(name) ? name.getNamespace() : null);
+            if (base == null) throw new Refused("there is no template " + name, isMissing(name) ? name.getNamespace() : source.missing(name));
             usual = base.odds;
         }
+        if (json.has("loot_table")) usual = usual.forTables();
         Odds odds = Odds.read(json, usual, problems);
         List<Layer> layers = new ArrayList<>(base == null ? List.of() : base.layers);
         boolean book = json.has("enchantments") || base != null && base.content instanceof Content.Book;
@@ -150,24 +162,27 @@ public record MysteryGoods(Content content, List<Layer> layers, Odds odds, @Null
             content = base.content;
         } else {
             ResourceLocation kind = json.has("kind") ? id(json.get("kind"), "kind", "#tradescope:random/weapon") : base != null ? ((Content.Items) base.content).kind : null;
-            content = new Content.Items(kind, Pot.of(choices(kind, layers, source, false)));
+            Filtered filter = json.has("filter") ? filter(json.get("filter")) : base != null && !json.has("kind") ? ((Content.Items) base.content).filter : null;
+            content = new Content.Items(kind, filter, Pot.of(choices(kind, filter, layers, source, false), source.mods().rarity()));
         }
-        if (!(content instanceof Content.Items)) for (String key : book ? List.of("chances", "enchanted", "enchanting_levels") : List.of("add", "remove", "chances", "enchanted", "enchanting_levels")) if (json.has(key)) problems.accept(key, "has no effect here, only a kind of items has tiers and a list");
+        if (!(content instanceof Content.Items)) for (String key : book ? List.of("chances", "enchanted", "affixes", "enchanting_levels", Power.KEY) : List.of("add", "remove", "chances")) if (json.has(key)) problems.accept(key, "has no effect here, only a kind of items has tiers and a list");
         if (!template) return new MysteryGoods(content, layers, odds, base == null ? null : base.name, base == null ? null : base.picture, base == null ? List.of() : base.text, base == null ? null : base.price, base == null ? USUAL_LIMIT : base.limit);
         List<String> text = new ArrayList<>();
         if (json.has("tooltip")) for (JsonElement line : json.get("tooltip") instanceof JsonArray several ? several.asList() : List.of(json.get("tooltip"))) text.add(text(line, "tooltip"));
-        return new MysteryGoods(content, layers, odds, json.has("name") ? text(json.get("name"), "name") : base == null ? null : base.name, json.has("icon") ? picture(json.get("icon"), registries) : base == null ? null : base.picture,
+        return new MysteryGoods(content, layers, odds, json.has("name") ? text(json.get("name"), "name") : base == null ? null : base.name, json.has("icon") ? icon(json.get("icon"), registries) : base == null ? null : base.picture,
             List.copyOf(text), whole(json, "price", MOST_PRICE), Optional.ofNullable(whole(json, "limit", MOST_LIMIT)).orElse(USUAL_LIMIT));
     }
 
     /** @param withRemoved also everything that was left out, for whoever wants to put it in again */
-    static List<Choice> choices(@Nullable ResourceLocation kind, List<Layer> layers, MysterySource source, boolean withRemoved) {
+    static List<Choice> choices(@Nullable ResourceLocation kind, @Nullable Filtered filter, List<Layer> layers, MysterySource source, boolean withRemoved) {
         Map<Object, Choice> all = new LinkedHashMap<>();
-        // By itself only what everybody knows the tier of: an unknown item of another mod could be far too good.
+        // By itself only what everybody knows the tier of: an unknown item of another mod could be far too good. What a pack has put in itself always counts.
         if (kind != null) for (Item item : source.items(kind)) {
-            int tier = source.tier(item);
+            int tier = source.tier(kind, item);
             if (tier > 0) all.put(item, new Choice(Thing.of(new ItemStack(item)), tier, false));
         }
+        // Whoever has made a filter knows what is in it. Nothing that stacks: it would be a single one of something nobody buys alone.
+        if (filter != null) for (Item item : filter.items) if (item.getDefaultMaxStackSize() == 1) all.put(item, new Choice(Thing.of(new ItemStack(item)), source.guessTier(new ItemStack(item)), false));
         for (Layer layer : layers) {
             if (!withRemoved) all.values().removeIf(choice -> layer.remove.contains(BuiltInRegistries.ITEM.getKey(choice.thing().item().value())));
             for (Choice choice : layer.add) all.put(choice.exact() ? choice.thing() : choice.thing().item().value(), choice);
@@ -177,7 +192,7 @@ public record MysteryGoods(Content content, List<Layer> layers, Odds odds, @Null
 
     /** Everything there could be in it, also what was left out. Only for a kind of items. */
     public List<Choice> everything(MysterySource source) {
-        return content instanceof Content.Items items ? choices(items.kind, layers, source, true) : List.of();
+        return content instanceof Content.Items items ? choices(items.kind, items.filter, layers, source, true) : List.of();
     }
 
     private static List<Holder<Enchantment>> enchantments(ResourceLocation tag, List<Layer> layers, MysterySource source, HolderLookup.Provider registries) {
@@ -206,7 +221,7 @@ public record MysteryGoods(Content content, List<Layer> layers, Odds odds, @Null
                     continue;
                 }
                 Thing thing = picture(one, registries);
-                choices.add(new Choice(thing, tier == null ? source.guessTier(thing.stack()) : tier, !thing.data().isEmpty()));
+                choices.add(new Choice(thing, tier == null || source.mods().rarity() ? source.guessTier(thing.stack()) : tier, !thing.data().isEmpty()));
             } catch (Refused e) {
                 if (e.mod == null) problems.accept("add", e.getMessage());
             }
@@ -235,6 +250,20 @@ public record MysteryGoods(Content content, List<Layer> layers, Odds odds, @Null
         return names;
     }
 
+    /** Of several the first one that is there: a template for many mods does not know which of them somebody has. Null if there is none, then ordinary items take turns. */
+    @Nullable
+    private static Thing icon(JsonElement json, HolderLookup.Provider registries) throws Refused {
+        if (!(json instanceof JsonArray several)) return picture(json, registries);
+        for (JsonElement one : several) {
+            try {
+                return picture(one, registries);
+            } catch (Refused e) {
+                if (e.mod == null) throw e;
+            }
+        }
+        return null;
+    }
+
     /** One item with or without data. */
     static Thing picture(JsonElement json, HolderLookup.Provider registries) throws Refused {
         if (!(json instanceof JsonObject object)) return Thing.of(new ItemStack(item(id(json, "item", "minecraft:iron_sword"))));
@@ -249,6 +278,29 @@ public record MysteryGoods(Content content, List<Layer> layers, Odds odds, @Null
         Optional<Holder.Reference<Item>> item = BuiltInRegistries.ITEM.getHolder(name).filter(one -> one.value() != net.minecraft.world.item.Items.AIR);
         if (item.isEmpty()) throw new Refused("there is no item " + name, isMissing(name) ? name.getNamespace() : null);
         return item.get();
+    }
+
+    /** Items of a mod that is gone are left out and stay in the file. */
+    private static Filtered filter(JsonElement json) throws Refused {
+        if (!(json instanceof JsonObject object) || !(object.get("items") instanceof JsonArray names)) throw new Refused("\"filter\": expected { \"text\": ..., \"items\": [ ... ] }, the window of these goods writes it", null);
+        if (names.size() > MOST_HITS) throw new Refused("\"filter\": fits to more than " + MOST_HITS + " items, make it narrower", null);
+        List<Item> items = new ArrayList<>();
+        for (JsonElement name : names) BuiltInRegistries.ITEM.getOptional(id(name, "filter", "minecraft:iron_sword")).filter(item -> item != net.minecraft.world.item.Items.AIR).ifPresent(items::add);
+        return new Filtered(object.has("text") ? text(object.get("text"), "filter") : "", List.copyOf(items));
+    }
+
+    /** The mod a template has nothing to offer without: none of the tags it names has anything in it. Null if it can be used. */
+    @Nullable
+    static String missingFor(JsonObject template) {
+        if (!template.has(ONLY_WITH)) return null;
+        String mod = null;
+        for (JsonElement one : several(template.get(ONLY_WITH))) {
+            ResourceLocation tag = one instanceof JsonPrimitive text && text.isString() ? ResourceLocation.tryParse(text.getAsString().replaceFirst("^#", "")) : null;
+            if (tag == null) continue;
+            if (BuiltInRegistries.ITEM.getTag(net.minecraft.tags.TagKey.create(Registries.ITEM, tag)).filter(all -> all.size() > 0).isPresent()) return null;
+            if (mod == null) mod = tag.getNamespace();
+        }
+        return mod;
     }
 
     private static boolean isMissing(ResourceLocation name) {

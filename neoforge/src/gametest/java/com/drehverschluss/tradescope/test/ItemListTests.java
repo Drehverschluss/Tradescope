@@ -280,6 +280,8 @@ final class ItemListTests {
 
     /** The list leaves the window free. */
     private static void overlap(String what) {
+        waitFor("the list is loaded", ItemListTests::loaded); // EMI makes it again when mystery goods come or go, like after a change of the game mode
+        s.pause(10);
         s.act("overlap", () -> {
             List<String> covered = new ArrayList<>();
             int entries = 0;
@@ -297,6 +299,8 @@ final class ItemListTests {
     // ---------------------------------------------------------------- dragging
 
     static void grab(Supplier<int[]> from) {
+        waitFor("the list is loaded", ItemListTests::loaded); // not while EMI makes it again
+        s.pause(10);
         at(from);
         s.act("press", () -> { int[] at = from.get(); taken = listed(at[0] + left() + 0.5, at[1] + top() + 0.5); move(at[0], at[1]); button(0, true); });
         s.pause(12); // JEI waits a moment before it is a drag

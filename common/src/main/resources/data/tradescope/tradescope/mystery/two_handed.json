@@ -1,0 +1,22 @@
+{
+  "name": "tradescope.mystery.two_handed",
+  "icon": [
+    "paladins:iron_claymore",
+    "rogues:iron_double_axe",
+    "archers:iron_spear"
+  ],
+  "kind": "#tradescope:random/two_handed",
+  "remove": [
+    "paladins:wooden_great_hammer"
+  ],
+  "price": 12,
+  "limit": 3,
+  "only_with": [
+    "#rpg_series:weapon_type/claymore",
+    "#rpg_series:weapon_type/double_axe",
+    "#rpg_series:weapon_type/glaive",
+    "#rpg_series:weapon_type/hammer",
+    "#rpg_series:weapon_type/spear"
+  ],
+  "place": 2
+}

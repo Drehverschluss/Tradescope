@@ -63,6 +63,11 @@ public final class Rarities {
         return Component.translatableWithFallback("rarity.apotheosis:" + (name.equals("legendary") ? "mythic" : name), Property.readable(name));
     }
 
+    /** What RarityCore calls this level, from 1 to 7, in its color and without brackets. */
+    public static Component level(int level) {
+        return withoutBrackets(name(NAMES.get(Math.clamp(level, 1, NAMES.size()) - 1)));
+    }
+
     /** RarityCore writes "[Epic]" on its items. In a sentence or a list the name does without the brackets, everything else about the text stays. */
     public static Component withoutBrackets(Component text) {
         MutableComponent plain = !(text.getContents() instanceof TranslatableContents said) ? text.plainCopy()

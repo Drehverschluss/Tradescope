@@ -106,7 +106,7 @@ final class MysteryEditTests {
     }
 
     private static Kind kind(MysteryDraft draft, String name) {
-        return draft.kinds().stream().filter(kind -> kind.id() == null ? name.isEmpty() : kind.id().toString().equals("tradescope:random/" + name)).findFirst().orElseThrow();
+        return draft.kinds().stream().filter(kind -> kind.id() == null ? name.equals(kind.filter() ? "filter" : "") : kind.id().toString().equals("tradescope:random/" + name)).findFirst().orElseThrow();
     }
 
     private static Item item(MysteryDraft draft, net.minecraft.world.level.ItemLike item) {
@@ -176,7 +176,7 @@ final class MysteryEditTests {
             open(scene, bot, "tradescope:weapon");
             MysteryEditing.tell(bot.player());
             bot.read();
-            check(bot.client.shelf != null && bot.client.shelf.entries().size() == 5, "an operator gets the list");
+            check(bot.client.shelf != null && bot.client.shelf.entries().size() == MysteryFiles.templates().size(), "an operator gets the list");
         } finally {
             operators.remove(bot.player().getGameProfile());
         }
@@ -218,7 +218,7 @@ final class MysteryEditTests {
         check(draft.problem() != null && !draft.isChanged(), "nothing to save");
         same(why(ask(bot, Action.SAVE_NEW, draft, true, "Mine")), "mystery.window.nothing", "nothing in it");
         draft.setPicture(new ItemStack(Items.DIAMOND_SWORD));
-        check(draft.isChosen(kind(draft, "weapon")), "a sword means weapons: " + draft.kindName().getString());
+        check(draft.isChosen(kind(draft, MysteryTests.isRpg() ? "one_handed" : "weapon")), "a sword means weapons: " + draft.kindName().getString());
         check(!item(draft, Items.WOODEN_SWORD).on() && item(draft, Items.NETHERITE_SWORD).on(), "without wooden swords");
         same(why(ask(bot, Action.SAVE_NEW, draft, true, "  ")), "mystery.window.name", "without a name");
         MysteryAnswer saved = ask(bot, Action.SAVE_NEW, draft, true, "Größe: Klinge!");
@@ -227,7 +227,7 @@ final class MysteryEditTests {
         same(files().keySet().toString(), "[mystery/groesse_klinge.json]", "one file");
         ItemStack held = bot.player().getMainHandItem();
         same(held.get(Mystery.DATA).goods() + " " + held.getHoverName().getString(), "config:groesse_klinge Größe: Klinge!", "the item in the hand");
-        same(content(MysteryFiles.find("config:groesse_klinge")), content(MysteryFiles.find("tradescope:weapon")), "content");
+        same(content(MysteryFiles.find("config:groesse_klinge")), content(MysteryFiles.find(MysteryTests.isRpg() ? "tradescope:one_handed" : "tradescope:weapon")), "content");
         // Into the editor of a trader, like any other goods
         Villager villager = scene.villager("minecraft:cleric", 1, null);
         villager.getOffers();
@@ -336,8 +336,7 @@ final class MysteryEditTests {
         check(bot.player().getInventory().items.stream().filter(stack -> stack.has(Mystery.LUCKY)).allMatch(stack -> stack.is(net.minecraft.tags.ItemTags.HEAD_ARMOR) || stack.is(net.minecraft.tags.ItemTags.CHEST_ARMOR) || stack.is(net.minecraft.tags.ItemTags.LEG_ARMOR) || stack.is(net.minecraft.tags.ItemTags.FOOT_ARMOR)), "armor");
         MysteryDraft again = open(scene, editor, "config:mine");
         again.choose(kind(again, "ranged"));
-        again.toggle(item(again, Items.TRIDENT));
-        again.toggle(item(again, Items.CROSSBOW));
+        for (Item one : again.items()) if (one.on() && one.choice().thing().item().value() != Items.BOW) again.toggle(one);
         ask(editor, Action.SAVE, again, false, "");
         bot.player().getInventory().clearContent();
         bot.set(12, chest.copy());
@@ -429,8 +428,8 @@ final class MysteryEditTests {
             check(item(draft, item).on() == on && !draft.isChanged(), "and back " + item + ": " + draft.json());
         }
         // Another tier, only here, and back
-        draft.setTier(item(draft, Items.DIAMOND_SWORD), 5);
-        same(item(draft, Items.DIAMOND_SWORD).choice().tier(), 5, "tier");
+        if (!MysteryTests.RARITY) draft.setTier(item(draft, Items.DIAMOND_SWORD), 5);
+        if (!MysteryTests.RARITY) same(item(draft, Items.DIAMOND_SWORD).choice().tier(), 5, "tier");
         draft.setTier(item(draft, Items.DIAMOND_SWORD), 4);
         check(!draft.isChanged(), "tier back: " + draft.json());
         // Something else in it
@@ -468,7 +467,7 @@ final class MysteryEditTests {
         draft.choose(kind(draft, ""));
         check(draft.way() == Way.LIST && draft.problem() != null, "an empty list cannot be saved");
         check(draft.add(new ItemStack(Items.BREAD, 5)) == null && draft.add(new ItemStack(Items.TRIDENT)) == null && draft.problem() == null, "a mixture");
-        same(content(draft.goods()).toString(), "[minecraft:bread 1, minecraft:trident 5]", "tiers");
+        if (!MysteryTests.RARITY) same(content(draft.goods()).toString(), "[minecraft:bread 1, minecraft:trident 5]", "tiers");
         // A loot table
         draft.setTable("minecraft:gameplay/fishing/treasure");
         check(draft.way() == Way.TABLE && draft.problem() == null, "a loot table");
@@ -505,6 +504,7 @@ final class MysteryEditTests {
         same(Odds.step(new Fraction(1, 1000), 1) + " " + Odds.step(new Fraction(1, 200), 1) + " " + Odds.step(new Fraction(99, 100), 10) + " " + Odds.step(Fraction.ZERO, 1), "1/500 1/100 1 1/100", "steps up");
         Bot bot = creative(scene);
         MysteryDraft draft = open(scene, bot, "tradescope:weapon");
+        if (MysteryTests.RARITY) return; // mystery34_levels_in_the_window
         same(draft.tiers().toString(), "[5, 4, 3, 2]", "tiers with the rest at the end");
         draft.change(odds -> odds.with(4, new Fraction(99, 100)));
         check(draft.odds().share(4).equals(Fraction.of(1).minus(new Fraction(45, 100)).minus(new Fraction(1, 1000))) && draft.odds().share(2).signum() == 0, "never more than there is: " + draft.odds());
@@ -564,7 +564,7 @@ final class MysteryEditTests {
         check(bot.player().getInventory().isEmpty(), "items: " + bot.player().getInventory().items);
         same(com.drehverschluss.tradescope.mystery.Opened.of(bot.player()).count("tradescope:weapon"), 0, "dice of the player");
         same(bot.client.chat.size(), finds, "news");
-        same(MysteryFiles.odds(), Odds.USUAL, "odds");
+        same(MysteryFiles.odds(), MysteryFiles.mods().usual(), "odds");
     }
 
     private static void shelf(Scene scene) {
@@ -579,7 +579,7 @@ final class MysteryEditTests {
         bot.player().setGameMode(GameType.CREATIVE);
         MysteryEditing.tell(bot.player());
         bot.read();
-        same(bot.client.shelf.entries().stream().map(entry -> entry.item().goods() + " " + entry.price()).sorted().toList().toString(), "[tradescope:armor 14, tradescope:book 15, tradescope:ranged 12, tradescope:tool 12, tradescope:weapon 12]".replace("armor 14", "armor " + MysteryFiles.find("tradescope:armor").price()).replace("ranged 12", "ranged " + MysteryFiles.find("tradescope:ranged").price()).replace("tool 12", "tool " + MysteryFiles.find("tradescope:tool").price()), "ready-made ones");
+        same(bot.client.shelf.entries().stream().filter(entry -> MysteryTests.KINDS.contains(entry.item().goods().replace("tradescope:", ""))).map(entry -> entry.item().goods() + " " + entry.price()).sorted().toList().toString(), "[tradescope:armor 14, tradescope:book 15, tradescope:ranged 12, tradescope:tool 12, tradescope:weapon 12]".replace("armor 14", "armor " + MysteryFiles.find("tradescope:armor").price()).replace("ranged 12", "ranged " + MysteryFiles.find("tradescope:ranged").price()).replace("tool 12", "tool " + MysteryFiles.find("tradescope:tool").price()), "ready-made ones");
         MysteryShelf before = bot.client.shelf;
         MysteryEditing.tell(bot.player());
         bot.read();

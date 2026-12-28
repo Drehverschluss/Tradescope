@@ -25,6 +25,8 @@ import net.minecraft.world.item.ItemStack;
 public final class Reveals {
     /** Ticks until something is tried again that could not be opened. */
     private static final int PAUSE = 40;
+    /** When mystery goods were read again because of RarityCore. If it still says something else right after that, it changes its mind all the time, and nobody waits for that. */
+    private static int renewed = -PAUSE;
 
     /** @param version of the files, with others it is tried at once */
     private record Stuck(int version, int until) {}
@@ -36,6 +38,7 @@ public final class Reveals {
 
     public static void clear() {
         STUCK.clear();
+        renewed = -PAUSE;
     }
 
     public static void left(ServerPlayer player) {
@@ -84,6 +87,12 @@ public final class Reveals {
         if (into < 0) return null;
 
         MysteryGoods goods = MysteryFiles.find(id);
+        // Otherwise a restart could give something else than before: the same dice, but other items on this tier.
+        if (goods != null && !MysteryFiles.isCurrent(goods) && Math.abs(player.server.getTickCount() - renewed) >= PAUSE) {
+            renewed = player.server.getTickCount();
+            MysteryFiles.noticed();
+            return null;
+        }
         Find find = null;
         try {
             if (goods != null) find = MysteryDice.open(goods, MysteryDice.of(MysterySecret.of(player.server), player.getUUID(), id, Opened.of(player).count(id)), player.serverLevel(), player);
@@ -96,15 +105,18 @@ public final class Reveals {
             giveBack(player, slot, closed, data, id);
             return null;
         }
+        ItemStack found = Services.PLATFORM.mysteryRevealed(player, find.stack(), id, find.tier(), find.affixes() || Services.PLATFORM.hasAffixes(find.stack()));
+        if (inventory.getItem(slot) != closed || closed.isEmpty()) return null; // somebody who was told about it has taken it away
+        if (closed.getCount() > 1 && (into = inventory.getFreeSlot()) < 0) return null;
         // From here on nothing can go wrong: the item, its place and the number change together.
         Opened.of(player).add(id);
-        if (into == slot) inventory.setItem(slot, find.stack());
+        if (into == slot) inventory.setItem(slot, found);
         else {
             closed.shrink(1);
-            inventory.setItem(into, find.stack());
+            inventory.setItem(into, found);
         }
         STUCK.remove(player.getUUID());
-        if (find.isNews()) tellEverybody(player, find);
+        if (find.isNews()) tellEverybody(player, find, found);
         return new Shown(into, find.grade());
     }
 
@@ -138,11 +150,11 @@ public final class Reveals {
     }
 
     /** One line in the chat for everybody, never how unlikely it was. Every player can turn it off, see ClientMystery. */
-    private static void tellEverybody(ServerPlayer player, Find find) {
+    private static void tellEverybody(ServerPlayer player, Find find, ItemStack found) {
         List<ServerPlayer> all = player.server.getPlayerList().getPlayers();
         if (!Services.CONFIG.tellsAboutFinds() || all.size() < 2) return;
-        MysteryNews news = new MysteryNews(player.getDisplayName(), find.stack().copy(), find.book() == Find.BookLuck.PERFECT);
+        MysteryNews news = new MysteryNews(player.getDisplayName(), found.copy(), find.book() == Find.BookLuck.PERFECT);
         for (ServerPlayer one : all) Services.NETWORK.sendToPlayer(one, news);
-        Constants.LOG.info("{} has found something very rare in mystery goods: {}", player.getScoreboardName(), find.stack());
+        Constants.LOG.info("{} has found something very rare in mystery goods: {}", player.getScoreboardName(), found);
     }
 }

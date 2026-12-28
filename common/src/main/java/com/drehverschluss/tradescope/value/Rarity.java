@@ -30,6 +30,12 @@ public final class Rarity {
         return level(stack);
     }
 
+    /** Can RarityCore be asked at all? A version nobody knows counts as not there. */
+    public static boolean isThere() {
+        if (method == null) level(new ItemStack(net.minecraft.world.item.Items.STICK));
+        return method != null && !broken;
+    }
+
     /** The color of a level in RarityCore, white if nobody knows. */
     public static int color(int level) {
         if (broken || !Services.PLATFORM.isModLoaded("raritycore")) return 0xFFFFFF;

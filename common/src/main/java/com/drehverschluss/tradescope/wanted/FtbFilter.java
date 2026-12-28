@@ -77,6 +77,12 @@ public final class FtbFilter {
         }
     }
 
+    /** All items the filter fits to, as they are when somebody has just made them. Every item of the game is asked once. @throws WantedException if the filter is broken or empty */
+    public static List<net.minecraft.world.item.Item> itemsOf(String text, HolderLookup.Provider registries) throws WantedException {
+        Read filter = read(text, "ftb_filter", registries);
+        return net.minecraft.core.registries.BuiltInRegistries.ITEM.stream().filter(item -> item != net.minecraft.world.item.Items.AIR && filter.test.test(new ItemStack(item))).toList();
+    }
+
     /** Something in it that has room for other parts and none in it. */
     private static boolean isEmpty(Object filter) throws ReflectiveOperationException {
         Class<?> compound = Class.forName(PACKAGE + "api.filter.SmartFilter$Compound");

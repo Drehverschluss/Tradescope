@@ -1,0 +1,34 @@
+{
+  "values": [
+    "minecraft:wooden_sword",
+    "minecraft:stone_sword",
+    "minecraft:golden_sword",
+    "minecraft:iron_sword",
+    "minecraft:diamond_sword",
+    "minecraft:netherite_sword",
+    {
+      "id": "#rpg_series:weapon_type/sword",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:weapon_type/dagger",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:weapon_type/mace",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:weapon_type/sickle",
+      "required": false
+    },
+    {
+      "id": "#forcemaster_rpg:knuckles",
+      "required": false
+    },
+    {
+      "id": "#berserker_rpg:berserker_axes",
+      "required": false
+    }
+  ]
+}

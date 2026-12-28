@@ -1,0 +1,13 @@
+{
+  "name": "tradescope.mystery.archery_armor",
+  "icon": [
+    "archers:archer_armor_chest"
+  ],
+  "kind": "#tradescope:random/archery_armor",
+  "price": 14,
+  "limit": 3,
+  "only_with": [
+    "#rpg_series:armor_type/archery"
+  ],
+  "place": 7
+}

@@ -1,8 +1,10 @@
 package com.drehverschluss.tradescope.mystery;
 
+import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.mystery.Find.BookLuck;
 import com.drehverschluss.tradescope.mystery.MysteryGoods.Content;
 import com.drehverschluss.tradescope.mystery.Pot.Choice;
+import com.drehverschluss.tradescope.platform.Services;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -68,33 +70,83 @@ public final class MysteryDice {
     public static Find open(MysteryGoods goods, RandomSource random, ServerLevel level, @Nullable ServerPlayer player) {
         if (goods.isEmpty()) return null;
         Find find = switch (goods.content()) {
-            case Content.Items items -> item(items.pot(), goods.odds(), random, level);
+            case Content.Items items -> item(items.pot(), goods.odds(), random, level, player);
             case Content.Book book -> book(book.enchantments(), goods.odds(), random);
             case Content.Table table -> {
                 for (int i = 0; i < TRIES; i++) {
                     List<ItemStack> all = loot(level, player, table.table(), random.nextLong());
-                    if (all.size() == 1) yield new Find(all.getFirst(), 0, MysteryFiles.SERVER.guessTier(all.getFirst()), BookLuck.NONE);
+                    if (all.size() == 1) yield table(table.table(), all.getFirst(), goods.odds(), random, level, player);
                 }
                 yield null;
             }
         };
+        if (find != null && find.book() == BookLuck.NONE) find = withPower(find, goods.odds().power().with(MysteryFiles.mods()), random, player);
         if (find != null) find.stack().set(Mystery.LUCKY, Unit.INSTANCE);
         return find;
     }
 
-    private static Find item(Pot pot, Odds odds, RandomSource random, ServerLevel level) {
+    /** The table decides what it is and how rare that is. Only what it leaves out comes on top. */
+    private static Find table(ResourceKey<LootTable> table, ItemStack stack, Odds odds, RandomSource random, ServerLevel level, @Nullable ServerPlayer player) {
+        MysteryMods mods = MysteryFiles.mods();
+        boolean affixes = mods.affixes() && Services.PLATFORM.hasAffixes(stack);
+        // With affixes on it RarityCore would only say how rare those are.
+        int tier = MysteryFiles.SERVER.guessTier(affixes ? new ItemStack(stack.getItem()) : stack);
+        boolean second = Odds.hits(mods.affixes() ? odds.affixes() : odds.enchanted(), random);
+        if (second && mods.affixes() && !affixes) {
+            ItemStack with = Services.PLATFORM.withAffixes(stack.copy(), new XoroshiroRandomSource(random.nextLong(), random.nextLong()), level, player);
+            affixes = with != null;
+            if (with != null) stack = with;
+        } else if (second && !mods.affixes()) stack = enchanted(stack, random.nextIntBetweenInclusive(odds.from(), odds.to()), random, level);
+        return new Find(stack, MysteryFiles.isRare(table, tier) ? tier : 0, tier, BookLuck.NONE, affixes, mods.rarest());
+    }
+
+    /** Like at the enchanting table. What has enchantments already stays as it is. */
+    private static ItemStack enchanted(ItemStack stack, int strength, RandomSource random, ServerLevel level) {
+        if (stack.isEnchanted()) return stack;
+        var possible = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(EnchantmentTags.IN_ENCHANTING_TABLE);
+        return possible.isEmpty() ? stack : EnchantmentHelper.enchantItem(random, stack, strength, possible.get().stream().filter(one -> !one.is(EnchantmentTags.CURSE)));
+    }
+
+    /** Last of all, like at a boss: first the affixes, then the level. An item that brings a level of its own keeps it, the first one is just the ground everything stands on. */
+    private static Find withPower(Find find, Power power, RandomSource random, @Nullable ServerPlayer player) {
+        if (power.mode() == Power.Mode.OFF) return find;
+        int level = power.draw(random, player == null ? 1 : Services.PLATFORM.worldTier(player));
+        return Services.PLATFORM.powerLevel(find.stack()) > 1 ? find : new Find(Services.PLATFORM.withPowerLevel(find.stack(), level), find.drawn(), find.tier(), find.book(), find.affixes(), find.rarest());
+    }
+
+    private static Find item(Pot pot, Odds odds, RandomSource random, ServerLevel level, @Nullable ServerPlayer player) {
+        MysteryMods mods = MysteryFiles.mods();
         int drawn = odds.drawTier(random), tier = pot.instead(drawn);
         List<Choice> choices = pot.tiers().get(tier);
         Choice choice = choices.get(random.nextInt(choices.size()));
+        if (mods.rarity()) {
+            // Before there are affixes on it RarityCore has to say exactly the level that was drawn.
+            for (int i = 1; i < TRIES && !MysteryFiles.isCurrent(choice); i++) choice = choices.get(random.nextInt(choices.size()));
+            if (!MysteryFiles.isCurrent(choice)) {
+                choice = substitute(pot, tier);
+                tier = MysteryFiles.SERVER.guessTier(choice.thing().stack());
+            }
+        }
         ItemStack stack = choice.thing().stack();
         // Always both dice, so what comes next does not depend on what this one was.
-        boolean enchanted = Odds.hits(odds.enchanted(), random);
+        boolean enchanted = Odds.hits(mods.affixes() ? odds.affixes() : odds.enchanted(), random);
         int strength = random.nextIntBetweenInclusive(odds.from(), odds.to());
-        if (enchanted && !choice.exact() && !stack.isEnchanted()) {
-            var possible = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(EnchantmentTags.IN_ENCHANTING_TABLE);
-            if (possible.isPresent()) stack = EnchantmentHelper.enchantItem(random, stack, strength, possible.get().stream().filter(one -> !one.is(EnchantmentTags.CURSE)));
+        if (mods.affixes()) { // dice of their own, so nothing after them depends on how many Apotheosis needs
+            RandomSource own = new XoroshiroRandomSource(random.nextLong(), random.nextLong());
+            ItemStack with = enchanted && !choice.exact() ? Services.PLATFORM.withAffixes(stack.copy(), own, level, player) : null;
+            return new Find(with == null ? stack : with, drawn, tier, BookLuck.NONE, with != null, mods.rarest());
         }
-        return new Find(stack, drawn, tier, BookLuck.NONE);
+        if (enchanted && !choice.exact()) stack = enchanted(stack, strength, random, level);
+        return new Find(stack, drawn, tier, BookLuck.NONE, false, mods.rarest());
+    }
+
+    /** RarityCore says something else about everything that was tried: the first item it still gives this level, otherwise the best one below it. So nobody gets something better than what was drawn. */
+    private static Choice substitute(Pot pot, int tier) {
+        List<Choice> all = pot.tiers().values().stream().flatMap(List::stream).toList();
+        java.util.function.ToIntFunction<Choice> now = choice -> MysteryFiles.SERVER.guessTier(choice.thing().stack());
+        Choice found = all.stream().filter(choice -> now.applyAsInt(choice) <= tier).max(java.util.Comparator.comparingInt(now)).orElseGet(() -> all.stream().min(java.util.Comparator.comparingInt(now)).orElseThrow());
+        Constants.LOG.warn("RarityCore gives no item of these mystery goods the level {} any more, {} is taken instead", tier, found.thing().item().getRegisteredName());
+        return found;
     }
 
     /** Which enchantments and on which levels, by their place in the list. Any of them can come together, only never the same one twice. */
@@ -119,7 +171,7 @@ public final class MysteryDice {
         for (int i = 0; i < drawn.length; i += 2) enchantments.set(all.get(drawn[i]), drawn[i + 1]);
         stack.set(DataComponents.STORED_ENCHANTMENTS, enchantments.toImmutable());
         // What is really in the book counts: another mod may have limited it.
-        return new Find(stack, 0, 0, luck(stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY)));
+        return new Find(stack, 0, 0, luck(stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY)), false, MysteryFiles.mods().rarest());
     }
 
     static BookLuck luck(ItemEnchantments book) {

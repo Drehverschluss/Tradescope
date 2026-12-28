@@ -20,21 +20,26 @@ import net.minecraft.util.RandomSource;
  * @param tiers     for each tier but the one with the rest
  * @param rest      the tier everything goes to that is left to 100 percent
  * @param enchanted an item of a kind has enchantments
+ * @param affixes   the same with Apotheosis: it has affixes instead. Both stay in the file, so nothing is lost if the mod goes and comes back
  * @param from      the level of the enchanting table, at least
  * @param to        and at most
  * @param two       a book has two enchantments, @param three or even three
+ * @param power     the power level of Dungeon Difficulty
  */
-public record Odds(Map<Integer, Fraction> tiers, int rest, Fraction enchanted, int from, int to, Fraction two, Fraction three) {
+public record Odds(Map<Integer, Fraction> tiers, int rest, Fraction enchanted, Fraction affixes, int from, int to, Fraction two, Fraction three, Power power) {
     public static final int MOST_TIERS = 7;
     /** What these settings are called, in the file for everybody and in every single one. */
-    public static final Set<String> KEYS = Set.of("chances", "enchanted", "enchanting_levels", "two_enchantments", "three_enchantments");
+    public static final Set<String> KEYS = Set.of("chances", "enchanted", "affixes", "enchanting_levels", "two_enchantments", "three_enchantments", Power.KEY);
     private static final Fraction ALL = Fraction.of(1);
     private static final int MOST_OF = 1_000_000_000, MOST_LEVEL = 100;
     /** Below one percent, each of them about half of the one before. */
     private static final int[] STEPS = {100, 200, 500, 1000, 2000, 5000, 10_000, 20_000, 50_000, 100_000};
 
     /** As it comes with Tradescope, for gear of the game alone. */
-    public static final Odds USUAL = new Odds(Map.of(3, new Fraction(45, 100), 4, new Fraction(8, 100), 5, new Fraction(1, 1000)), 2, new Fraction(1, 2), 10, 30, new Fraction(12, 100), new Fraction(3, 100));
+    public static final Odds USUAL = new Odds(Map.of(3, new Fraction(45, 100), 4, new Fraction(8, 100), 5, new Fraction(1, 1000)), 2, new Fraction(1, 2), new Fraction(30, 100), 10, 30, new Fraction(12, 100), new Fraction(3, 100), Power.OFF);
+    /** The same with the seven levels of RarityCore. */
+    public static final Odds USUAL_RARITY = new Odds(Map.of(2, new Fraction(28, 100), 3, new Fraction(12, 100), 4, new Fraction(4, 100), 5, new Fraction(1, 250), 6, new Fraction(1, 800), 7, new Fraction(1, 4000)), 1,
+        USUAL.enchanted, USUAL.affixes, USUAL.from, USUAL.to, USUAL.two, USUAL.three, Power.OFF);
 
     public Odds {
         tiers = java.util.Collections.unmodifiableMap(new TreeMap<>(tiers));
@@ -53,7 +58,7 @@ public record Odds(Map<Integer, Fraction> tiers, int rest, Fraction enchanted, i
 
     // ---------------------------------------------------------------- dice
 
-    int drawTier(RandomSource random) {
+    public int drawTier(RandomSource random) {
         long all = 1;
         for (Fraction one : tiers.values()) all = common(all, one.denominator());
         long number = below(random, all);
@@ -100,7 +105,7 @@ public record Odds(Map<Integer, Fraction> tiers, int rest, Fraction enchanted, i
                 rest = ownRest;
             } else if (!(json.get("chances") instanceof JsonObject)) problems.accept("chances", "expected { \"2\": \"rest\", \"3\": 45, \"4\": 8, \"5\": \"1:1000\" }, found " + json.get("chances"));
         }
-        Fraction enchanted = share(json, "enchanted", usual.enchanted, problems), two = share(json, "two_enchantments", usual.two, problems), three = share(json, "three_enchantments", usual.three, problems);
+        Fraction enchanted = share(json, "enchanted", usual.enchanted, problems), affixes = share(json, "affixes", usual.affixes, problems), two = share(json, "two_enchantments", usual.two, problems), three = share(json, "three_enchantments", usual.three, problems);
         if (two.plus(three).compareTo(ALL) > 0) {
             problems.accept("two_enchantments", "together with \"three_enchantments\" that is more than 100 percent, both are not used");
             two = usual.two;
@@ -112,7 +117,13 @@ public record Odds(Map<Integer, Fraction> tiers, int rest, Fraction enchanted, i
                 to = Math.max(level(range.get(0)), level(range.get(1)));
             } else problems.accept("enchanting_levels", "expected two whole numbers from 1 to " + MOST_LEVEL + " like [10, 30], found " + json.get("enchanting_levels"));
         }
-        return new Odds(tiers, rest, enchanted, from, to, two, three);
+        Power power = usual.power;
+        if (json.has(Power.KEY)) {
+            Power own = Power.read(json.get(Power.KEY));
+            if (own == null) problems.accept(Power.KEY, Power.EXPECTED + ", found " + json.get(Power.KEY));
+            else power = own;
+        }
+        return new Odds(tiers, rest, enchanted, affixes, from, to, two, three, power);
     }
 
     /** Returns the tier with the rest, null if all of it is of no use. */
@@ -219,32 +230,52 @@ public record Odds(Map<Integer, Fraction> tiers, int rest, Fraction enchanted, i
         Map<Integer, Fraction> all = new TreeMap<>(tiers);
         Fraction most = share(tier).plus(share(rest));
         all.put(tier, share.compareTo(most) > 0 ? most : share);
-        return new Odds(all, rest, enchanted, from, to, two, three);
+        return new Odds(all, rest, enchanted, affixes, from, to, two, three, power);
     }
 
     public Odds withEnchanted(Fraction share) {
-        return new Odds(tiers, rest, share, from, to, two, three);
+        return new Odds(tiers, rest, share, affixes, from, to, two, three, power);
+    }
+
+    public Odds withAffixes(Fraction share) {
+        return new Odds(tiers, rest, enchanted, share, from, to, two, three, power);
+    }
+
+    public Odds withPower(Power power) {
+        return new Odds(tiers, rest, enchanted, affixes, from, to, two, three, power);
+    }
+
+    /** What counts for a loot table before it says something itself: it brings its own enchantments, so nobody puts more on the item just because other goods have them. */
+    public Odds forTables() {
+        return withEnchanted(Fraction.ZERO);
     }
 
     /** Books with two and with three, never more than all of them together. */
     public Odds withBooks(Fraction two, Fraction three) {
-        return two.plus(three).compareTo(ALL) > 0 ? this : new Odds(tiers, rest, enchanted, from, to, two, three);
+        return two.plus(three).compareTo(ALL) > 0 ? this : new Odds(tiers, rest, enchanted, affixes, from, to, two, three, power);
     }
 
-    /** Writes down how likely everything is, for books or for items. */
-    public void write(JsonObject into, boolean book) {
-        if (book) {
+    /** What the odds are about. */
+    public enum About { ITEMS, BOOK, TABLE }
+
+    /** Writes down how likely everything is. @param mods which of the two settings for the second dice counts, the other one stays as it is */
+    public void write(JsonObject into, About about, MysteryMods mods) {
+        if (about == About.BOOK) {
             into.add("two_enchantments", json(two));
             into.add("three_enchantments", json(three));
             return;
         }
-        JsonObject chances = new JsonObject();
-        for (int tier = 1; tier <= MOST_TIERS; tier++) {
-            if (tier == rest) chances.addProperty("" + tier, "rest");
-            else if (tiers.containsKey(tier)) chances.add("" + tier, json(tiers.get(tier)));
+        if (about == About.ITEMS) {
+            JsonObject chances = new JsonObject();
+            for (int tier = 1; tier <= MOST_TIERS; tier++) {
+                if (tier == rest) chances.addProperty("" + tier, "rest");
+                else if (tiers.containsKey(tier)) chances.add("" + tier, json(tiers.get(tier)));
+            }
+            into.add("chances", chances);
         }
-        into.add("chances", chances);
-        into.add("enchanted", json(enchanted));
+        if (mods.power()) into.add(Power.KEY, power.json());
+        if (mods.affixes()) into.add("affixes", json(affixes));
+        else into.add("enchanted", json(enchanted));
     }
 
     /** Rare things as "1:1000", nobody can read such small percent well. */

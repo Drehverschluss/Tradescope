@@ -1,0 +1,14 @@
+{
+  "name": "tradescope.mystery.melee_armor",
+  "icon": [
+    "paladins:paladin_armor_chest",
+    "rogues:warrior_armor_chest"
+  ],
+  "kind": "#tradescope:random/melee_armor",
+  "price": 14,
+  "limit": 3,
+  "only_with": [
+    "#rpg_series:armor_type/melee"
+  ],
+  "place": 6
+}

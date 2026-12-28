@@ -22,6 +22,8 @@ import com.drehverschluss.tradescope.mystery.MysteryTrial;
 import com.drehverschluss.tradescope.mystery.MysteryView;
 import com.drehverschluss.tradescope.mystery.MysteryView.Origin;
 import com.drehverschluss.tradescope.mystery.Odds;
+import com.drehverschluss.tradescope.mystery.Power;
+import com.drehverschluss.tradescope.mystery.Power.Mode;
 import com.drehverschluss.tradescope.network.MysteryAnswer;
 import com.drehverschluss.tradescope.network.MysteryRequest;
 import com.drehverschluss.tradescope.network.MysteryRequest.Action;
@@ -67,10 +69,17 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
     /** By tier, the last ones for whatever a pack has beyond the game. */
     private static final int[] TIERS = {0xFFB8B8B8, 0xFF55E05A, 0xFF55D8F0, 0xFFE07AF5, 0xFFFFC428, 0xFFFF7A66, 0xFFFF4040};
 
-    private enum Page { MAIN, ODDS, MORE, TRY }
+    /** The page for the power level: what kind of level, one below the other, and then the two ends. */
+    private static final int MODES_Y = FIELD_Y + 3, MODE = 12, EXAMPLE_TIER = 3, ENDS_Y = MODES_Y + 3 * MODE + 2, END = 13, EXAMPLE_Y = ENDS_Y + 2 * END + 4, MOST_LEVELS = 10;
 
-    /** One line with a share. @param set null: it is the rest, or cannot be changed */
-    private record Row(Component name, int color, Fraction share, @Nullable BiFunction<Odds, Fraction, Odds> set, List<Component> hint) {}
+    private enum Page { MAIN, ODDS, /** Belongs to the one before. */ POWER, MORE, TRY }
+
+    /** One line with a share. @param set null: it is the rest, or cannot be changed. @param shown instead of the share */
+    private record Row(Component name, int color, Fraction share, @Nullable BiFunction<Odds, Fraction, Odds> set, List<Component> hint, @Nullable String shown) {
+        Row(Component name, int color, Fraction share, @Nullable BiFunction<Odds, Fraction, Odds> set, List<Component> hint) {
+            this(name, color, share, set, hint, null);
+        }
+    }
 
     private static WeakReference<MysteryScreen> last = new WeakReference<>(null);
 
@@ -96,13 +105,15 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
     /** The name new goods were sent with. */
     private String named = "";
     private boolean leaveWhenSaved, leaving, scrolling, told;
-    private int scroll;
+    private int scroll, triedScroll;
     private StyledButton oddsPage, more, tryOut, again, remove, saveNew, usual, save, back;
     private SearchBox name, tooltip, table;
     /** Open while a number is typed in. */
     @Nullable
     private SearchBox number;
     private int numberRow;
+    /** What was chosen before for the two kinds of levels, so nothing is lost when somebody looks at the other one. */
+    private Power fixed = new Power(Mode.FIXED, 1, 5), world = Power.LIKE_THE_WORLD;
     @Nullable
     private MysteryAnswer missed;
     @Nullable
@@ -151,7 +162,7 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         oddsPage = button(VALUES_X, ODDS_Y, WIDE, LINE, text("mystery.window.odds"), () -> show(Page.ODDS));
         more = button(VALUES_X, MORE_Y, WIDE, LINE, text("mystery.window.more"), () -> show(Page.MORE));
         tryOut = button(VALUES_X, TRY_Y, WIDE, LINE, text("mystery.window.try"), this::tryOut);
-        again = button(VALUES_X, TRY_Y, WIDE, LINE, text("mystery.window.again"), this::tryOut);
+        again = button(RIGHT_X, NEW_Y, RIGHT_WIDTH, BUTTON_HEIGHT, text("mystery.window.again"), this::tryOut);
         remove = button(VALUES_X, TRY_Y, WIDE, LINE, text("editor.delete"), this::askDelete);
         saveNew = button(RIGHT_X, NEW_Y, RIGHT_WIDTH, BUTTON_HEIGHT, text("mystery.window.save_new"), this::askName);
         usual = button(RIGHT_X, NEW_Y, RIGHT_WIDTH, BUTTON_HEIGHT, text("mystery.window.odds.default"), () -> {
@@ -195,15 +206,15 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         name.active = tooltip.active = table.active = !busy;
         tooltip.visible = table.visible = page == Page.MORE;
         again.visible = page == Page.TRY;
-        oddsPage.active = !busy && draft.way() != Way.TABLE && draft.way() != Way.NOTHING;
+        oddsPage.active = !busy && draft.way() != Way.NOTHING;
         oddsPage.setMessage(text(draft.hasOwnOdds() ? "mystery.window.odds.own" : "mystery.window.odds"));
         tryOut.active = again.active = !busy && draft.problem() == null;
         remove.visible = page == Page.MORE && (draft.view.origin() == Origin.OWN || draft.view.origin() == Origin.CHANGED);
         remove.setMessage(text(draft.view.origin() == Origin.OWN ? "editor.delete" : "mystery.window.restore"));
         remove.active = !busy;
-        usual.visible = page == Page.ODDS && !draft.hasOwnOdds();
+        usual.visible = (page == Page.ODDS || page == Page.POWER) && !draft.hasOwnOdds();
         usual.active = !busy && !draft.isUsualOdds();
-        saveNew.visible = !usual.visible;
+        saveNew.visible = !usual.visible && !again.visible;
         saveNew.active = !busy && draft.problem() == null && !draft.isNew();
         save.active = !busy && (!changed || draft.problem() == null);
         save.color = changed ? StyleColor.FIELD_PROBLEM : StyleColor.FIELD_GAIN;
@@ -345,7 +356,7 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
 
     /** From another page to the first one, and from there out of the window. */
     private void back() {
-        if (page != Page.MAIN) show(Page.MAIN);
+        if (page != Page.MAIN) show(page == Page.POWER ? Page.ODDS : Page.MAIN);
         else leave();
     }
 
@@ -426,7 +437,7 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         if (showsTrial() || isBusy()) return;
         if (isPlus(cell)) {
             if (draft.isBook()) open = new Dropdown(otherSpells(), this::style, LIST_X, LIST_Y + cell * SPELL - scroll, LIST_WIDTH, 118);
-            else refuse(text("mystery.window.plus"));
+            else refuse(text(draft.way() == Way.FILTER ? "mystery.window.filter.plus" : "mystery.window.plus"));
             return;
         }
         if (draft.isBook()) draft.toggle(draft.spells().get(cell));
@@ -508,7 +519,7 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
             @Override
             public List<Dropdown.Option> options() {
                 List<Dropdown.Option> options = new ArrayList<>();
-                for (int i = 0; i < all.size(); i++) options.add(new Dropdown.Option("" + i, all.get(i).name(), "", all.get(i).id() == null ? List.of(muted(text("mystery.kind.own.hint"))) : List.of(), false, false, i > 0 && i == all.size() - 1));
+                for (int i = 0; i < all.size(); i++) options.add(new Dropdown.Option("" + i, all.get(i).name(), "", all.get(i).filter() ? List.of(muted(text("mystery.kind.filter.hint"))) : all.get(i).id() == null ? List.of(muted(text("mystery.kind.own.hint"))) : List.of(), false, false, i > 0 && i == all.size() - 1));
                 return options;
             }
 
@@ -550,11 +561,17 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
     }
 
     private void add(ItemStack stack) {
-        if (draft.way() == Way.NOTHING) draft.choose(new Kind(null, false, Component.empty()));
+        if (draft.way() == Way.NOTHING && !com.drehverschluss.tradescope.wanted.FtbFilter.isFilter(stack)) draft.choose(Kind.OWN);
         Component why = draft.add(stack);
         trial = null;
         if (why != null) refuse(why);
-        else play(SoundEvents.UI_BUTTON_CLICK.value());
+        else {
+            play(SoundEvents.UI_BUTTON_CLICK.value());
+            if (!com.drehverschluss.tradescope.wanted.FtbFilter.isFilter(stack)) return;
+            scroll = 0;
+            int stacking = draft.stacking();
+            showNotice(stacking == 0 ? text("mystery.window.filter.found", draft.items().size()) : text("mystery.window.filter.found_stacking", draft.items().size(), stacking), ChatFormatting.GREEN);
+        }
     }
 
     /** A click with Shift: first the picture, then the content. */
@@ -577,8 +594,13 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
 
     // ---------------------------------------------------------------- odds
 
-    private static int color(int tier) {
-        return TIERS[Math.clamp(tier, 1, TIERS.length) - 1];
+    /** With RarityCore its own colors. */
+    private int color(int tier) {
+        return draft.mods().rarity() && com.drehverschluss.tradescope.value.Rarity.isThere() ? com.drehverschluss.tradescope.value.Rarity.color(tier) | 0xFF000000 : TIERS[Math.clamp(tier, 1, TIERS.length) - 1];
+    }
+
+    private Component tierName(int tier) {
+        return draft.mods().rarity() ? Component.literal(com.drehverschluss.tradescope.wanted.Rarities.level(tier).getString()) : text("mystery.window.tier", tier);
     }
 
     private List<Row> rows() {
@@ -592,32 +614,168 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
             rows.add(new Row(text("mystery.window.book.one"), plain, Fraction.of(1).minus(odds.two()).minus(odds.three()), null, List.of(text("mystery.window.rest"))));
             return rows;
         }
-        for (int tier : draft.tiers()) {
+        if (draft.way() != Way.TABLE) for (int tier : draft.tiers()) {
             boolean rest = tier == odds.rest();
-            List<Component> hint = new ArrayList<>(List.of(rest ? text("mystery.window.rest") : text("mystery.window.odds.tier", tier)));
+            List<Component> hint = new ArrayList<>(List.of(rest ? text("mystery.window.rest") : draft.mods().rarity() ? text("mystery.window.odds.level", tierName(tier)) : text("mystery.window.odds.tier", tier)));
             if (draft.isEmpty(tier)) hint.add(text("mystery.window.odds.empty").withStyle(ChatFormatting.YELLOW));
             if (!rest) hint.add(steps);
-            rows.add(new Row(text("mystery.window.tier", tier), color(tier), odds.share(tier), rest ? null : (all, share) -> all.with(tier, share), hint));
+            rows.add(new Row(tierName(tier), color(tier), odds.share(tier), rest ? null : (all, share) -> all.with(tier, share), hint));
         }
-        rows.add(new Row(text("mystery.window.enchanted.short"), plain, odds.enchanted(), Odds::withEnchanted, List.of(text("mystery.window.enchanted.hint", odds.from(), odds.to()), steps)));
+        if (draft.mods().affixes()) rows.add(new Row(text("mystery.window.affixes"), plain, odds.affixes(), Odds::withAffixes, List.of(text("mystery.window.affixes.hint"), muted(text("mystery.window.affixes.world_tier")), steps)));
+        else rows.add(new Row(text("mystery.window.enchanted.short"), plain, odds.enchanted(), Odds::withEnchanted, List.of(text("mystery.window.enchanted.hint", odds.from(), odds.to()), steps)));
+        if (draft.mods().power()) rows.add(new Row(text("mystery.window.power"), plain, Fraction.ZERO, null, powerHint(), range(power())));
         return rows;
+    }
+
+    // ---------------------------------------------------------------- power levels
+
+    private Power power() {
+        return draft.odds().power().with(draft.mods());
+    }
+
+    /** "1–5", or "+0–2" on top of the world tier. */
+    private static String range(Power power) {
+        String ends = power.from() + (power.from() == power.to() ? "" : "\u2013" + power.to());
+        return power.mode() == Mode.OFF ? text("mystery.window.power.off").getString() : power.mode() == Mode.WORLD_TIER ? "+" + ends : ends;
+    }
+
+    private List<Component> powerHint() {
+        Power power = power();
+        List<Component> lines = new ArrayList<>(List.of(switch (power.mode()) {
+            case OFF -> text("mystery.window.power.off.hint");
+            case FIXED -> power.from() == power.to() ? text("mystery.window.power.fixed.one", power.from()) : text("mystery.window.power.fixed.range", power.from(), power.to());
+            case WORLD_TIER -> power.to() == 0 ? text("mystery.window.power.world.same") : power.from() == power.to() ? text("mystery.window.power.world.one", power.from()) : text("mystery.window.power.world.range", power.from(), power.to());
+        }));
+        if (power.from() != power.to()) lines.add(muted(text("mystery.window.power.half")));
+        lines.add(muted(text("mystery.window.power.click")));
+        return lines;
+    }
+
+    private List<Mode> modes() {
+        return draft.mods().affixes() ? List.of(Mode.OFF, Mode.FIXED, Mode.WORLD_TIER) : List.of(Mode.OFF, Mode.FIXED);
+    }
+
+    private static Component modeName(Mode mode) {
+        return text("mystery.window.power." + (mode == Mode.OFF ? "off" : mode == Mode.FIXED ? "fixed" : "world"));
+    }
+
+    private int modeAt(double x, double y) {
+        return page == Page.POWER && inside(x, y, VALUES_X, MODES_Y, WIDE, modes().size() * MODE) ? (int) (y - MODES_Y) / MODE : -1;
+    }
+
+    /** 0 for the lowest level and 1 for the highest one. */
+    private int endAt(double x, double y) {
+        return page == Page.POWER && power().mode() != Mode.OFF && inside(x, y, VALUES_X, ENDS_Y, WIDE, 2 * END) ? (int) (y - ENDS_Y) / END : -1;
+    }
+
+    private void setPower(Power power) {
+        if (power.mode() == Mode.FIXED) fixed = power;
+        else if (power.mode() == Mode.WORLD_TIER) world = power;
+        change(odds -> odds.withPower(power));
+    }
+
+    private void choose(Mode mode) {
+        Power now = power();
+        if (now.mode() == Mode.FIXED) fixed = now;
+        else if (now.mode() == Mode.WORLD_TIER) world = now;
+        setPower(mode == Mode.OFF ? Power.OFF : mode == Mode.FIXED ? fixed : world);
+        play(SoundEvents.UI_BUTTON_CLICK.value());
+    }
+
+    /** The other end follows, so the lowest level is never above the highest one. */
+    private void setEnd(int end, long level) {
+        Power now = power();
+        int to = (int) Math.clamp(level, now.mode() == Mode.FIXED ? 1 : 0, Power.MOST);
+        setPower(new Power(now.mode(), end == 0 ? to : Math.min(now.from(), to), end == 0 ? Math.max(now.to(), to) : to));
+    }
+
+    private int end(int end) {
+        return end == 0 ? power().from() : power().to();
+    }
+
+    private void clickEnd(int end, double x) {
+        int by = hasShiftDown() ? LARGE_STEP : 1;
+        if (x >= MINUS_X && x < MINUS_X + STEP || x >= PLUS_X && x < PLUS_X + STEP) {
+            setEnd(end, end(end) + (x >= PLUS_X ? by : -by));
+            play(SoundEvents.UI_BUTTON_CLICK.value());
+        } else if (x >= NUMBER_X && x < PLUS_X) openBox(end, NUMBER_X - 12, ENDS_Y + end * END, STEP, "\\d*", "" + end(end));
+    }
+
+    private void powerPage(GuiGraphics graphics, Style style, int headings, int x, int y) {
+        label(graphics, style, text("mystery.window.power"), FIELD_X + 1, headings, FIELD_WIDTH);
+        Power power = power();
+        List<Mode> modes = modes();
+        for (int i = 0; i < modes.size(); i++) {
+            boolean on = modes.get(i) == power.mode();
+            FieldParts.check(graphics, style, VALUES_X, MODES_Y + i * MODE, on, modeAt(x, y) == i);
+            graphics.drawString(font, fit(modeName(modes.get(i)), VALUES_X + 14, MODES_Y + 1 + i * MODE, WIDE - 14), VALUES_X + 14, MODES_Y + 1 + i * MODE, style.color(on ? StyleColor.FIELD_TEXT : StyleColor.FIELD_MUTED));
+        }
+        if (power.mode() == Mode.OFF) return;
+        for (int end = 0; end < 2; end++) {
+            int rowY = ENDS_Y + end * END;
+            boolean hovered = endAt(x, y) == end;
+            graphics.drawString(font, fit(text(end == 0 ? "mystery.window.power.from" : "mystery.window.power.to"), VALUES_X, rowY + 2, MINUS_X - VALUES_X - 2), VALUES_X, rowY + 2, style.color(StyleColor.FIELD_TEXT));
+            FieldParts.small(graphics, style, StyleSprite.ICON_MINUS, MINUS_X, rowY, hovered && x >= MINUS_X && x < MINUS_X + STEP);
+            FieldParts.small(graphics, style, StyleSprite.ICON_PLUS, PLUS_X, rowY, hovered && x >= PLUS_X && x < PLUS_X + STEP);
+            if (number == null || numberRow != end) number(graphics, (power.mode() == Mode.WORLD_TIER ? "+" : "") + end(end), NUMBER_MIDDLE, rowY + 2, NUMBER_WIDTH, style.color(StyleColor.FIELD_TEXT));
+        }
+        String example = power.mode() == Mode.WORLD_TIER ? text("mystery.window.power.example.world", range(new Power(Mode.FIXED, power.least(EXAMPLE_TIER), power.least(EXAMPLE_TIER) + power.to() - power.from()))).getString()
+            : text("mystery.window.power.example.fixed", power.to(), rounded(power.share(power.to() - power.from()))).getString();
+        graphics.drawString(font, fit(Component.literal(example), VALUES_X, EXAMPLE_Y, WIDE), VALUES_X, EXAMPLE_Y, style.color(StyleColor.FIELD_MUTED));
+    }
+
+    /** "3,2 %", or "1:127" for something very rare. */
+    private static String rounded(Fraction share) {
+        return share.numerator() == 1 && share.denominator() >= 100 ? share(share) : share(new Fraction(share.times(1000).plus(new Fraction(1, 2)).floor(), 1000)) + " %";
+    }
+
+    /** What came out of a try, one line for each level. */
+    private List<Component> levelsHint() {
+        List<Component> lines = new ArrayList<>(List.of(text("mystery.window.power")));
+        List<Integer> levels = trial.levels().keySet().stream().filter(level -> level > 0).sorted().toList();
+        levels.stream().limit(MOST_LEVELS).forEach(level -> lines.add(muted(text("mystery.window.power.level", level, trial.levels().get(level)))));
+        if (levels.size() > MOST_LEVELS) lines.add(muted(text("mystery.window.power.more", levels.size() - MOST_LEVELS)));
+        if (trial.levels().getOrDefault(0, 0) > 0) lines.add(muted(text("mystery.window.power.without", trial.levels().get(0))));
+        return lines;
+    }
+
+    /** Seven names of RarityCore need the room of the two small buttons. Wheel and typing do the same. */
+    private boolean hasButtons(List<Row> rows) {
+        return rows.stream().allMatch(row -> row.shown != null || font.width(row.name) <= MINUS_X - VALUES_X - 2) && rowHeight(rows.size()) > 8;
+    }
+
+    private int numberMiddle(boolean buttons, String number) {
+        return buttons ? NUMBER_MIDDLE : VALUES_X + WIDE - (font.width(number) <= NUMBER_WIDTH || !TinyFont.canWrite(number) ? font.width(number) : TinyFont.width(number)) / 2 - 1;
     }
 
     private int rowHeight(int rows) {
         return Math.min(MOST_ROW, (FIELD_HEIGHT - 1) / rows);
     }
 
+    /** Where a line begins below the edge of the field. Many of them share all the room there is. */
+    private static int rowTop(int row, int rows, int height) {
+        return Math.min(row * MOST_ROW, row * height / rows);
+    }
+
+    private static int rowAt(double y, int rows, int height) {
+        for (int row = rows - 1; row >= 0; row--) if (y >= rowTop(row, rows, height)) return row;
+        return -1;
+    }
+
     private int rowAt(double x, double y) {
         if (page != Page.ODDS || !inside(x, y, VALUES_X, FIELD_Y + 1, WIDE, FIELD_HEIGHT)) return -1;
-        int row = (int) (y - FIELD_Y - 1) / rowHeight(rows().size());
-        return row < rows().size() ? row : -1;
+        int rows = rows().size(), row = rowAt(y - FIELD_Y - 1, rows, FIELD_HEIGHT - 1);
+        return y - FIELD_Y - 1 < rowTop(row, rows, FIELD_HEIGHT - 1) + MOST_ROW ? row : -1;
     }
 
     private void change(Row row, Fraction share) {
-        if (row.set == null || share == null) return;
-        boolean everybody = !draft.hasOwnOdds();
+        if (row.set != null && share != null) change(odds -> row.set.apply(odds, share));
+    }
+
+    private void change(java.util.function.UnaryOperator<Odds> change) {
         Odds before = draft.odds();
-        draft.change(odds -> row.set.apply(odds, share));
+        draft.change(change);
+        boolean everybody = !draft.hasOwnOdds();
         trial = null;
         if (everybody && !told && !draft.odds().equals(before)) {
             told = true;
@@ -627,8 +785,16 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
 
     private void clickRow(int index, double x) {
         Row row = rows().get(index);
+        if (row.shown != null) {
+            show(Page.POWER);
+            play(SoundEvents.UI_BUTTON_CLICK.value());
+        }
         if (row.set == null || isBusy()) return;
         int by = hasShiftDown() ? LARGE_STEP : 1;
+        if (!hasButtons(rows())) {
+            openNumber(index);
+            return;
+        }
         if (x >= MINUS_X && x < MINUS_X + STEP) step(row, -by);
         else if (x >= PLUS_X && x < PLUS_X + STEP) step(row, by);
         else if (x >= NUMBER_X && x < PLUS_X) openNumber(index);
@@ -642,12 +808,17 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
     private void openNumber(int row) {
         closeNumber(true);
         int height = rowHeight(rows().size());
+        openBox(row, NUMBER_X - 12, FIELD_Y + 1 + rowTop(row, rows().size(), FIELD_HEIGHT - 1) - (hasButtons(rows()) ? 0 : 1), hasButtons(rows()) ? Math.min(STEP, height) : STEP, "[\\d.,:% ]*", share(rows().get(row).share));
+    }
+
+    private void openBox(int row, int x, int y, int height, String letters, String now) {
+        closeNumber(true);
         numberRow = row;
-        number = addRenderableWidget(new SearchBox(font, left + NUMBER_X - 12, top + FIELD_Y + 1 + row * height, PLUS_X - NUMBER_X + 24, Math.min(STEP, height), null));
+        number = addRenderableWidget(new SearchBox(font, left + x, top + y, PLUS_X - NUMBER_X + 24, height, null));
         number.style = this::style;
         number.setMaxLength(12);
-        number.setFilter(typed -> typed.matches("[\\d.,:% ]*"));
-        number.setValue(share(rows().get(row).share));
+        number.setFilter(typed -> typed.matches(letters));
+        number.setValue(now);
         number.moveCursorToEnd(false);
         number.setHighlightPos(0);
         setFocused(number);
@@ -659,6 +830,10 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         number = null;
         removeWidget(box);
         setFocused(null);
+        if (page == Page.POWER) {
+            if (use && !box.getValue().isBlank()) setEnd(numberRow, Long.parseLong(box.getValue()));
+            return;
+        }
         if (!use || numberRow >= rows().size() || box.getValue().equals(share(rows().get(numberRow).share))) return;
         Fraction typed = Odds.typed(box.getValue());
         if (typed == null) refuse(text("mystery.window.odds.typed"));
@@ -736,6 +911,8 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
             trial = null;
             play(SoundEvents.UI_BUTTON_CLICK.value());
         } else if (rowAt(x, y) >= 0) clickRow(rowAt(x, y), x);
+        else if (modeAt(x, y) >= 0) choose(modes().get(modeAt(x, y)));
+        else if (endAt(x, y) >= 0) clickEnd(endAt(x, y), x);
     }
 
     private int scrollTrack() {
@@ -777,9 +954,12 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         double x = mouseX - left, y = mouseY - top;
         int by = scrollY > 0 ? 1 : -1, cell = cellAt(x, y);
         if (open != null) open.wheel(x, y, by, hasShiftDown());
+        else if (hasShiftDown() && cell >= 0 && !isPlus(cell) && !draft.isBook() && !showsTrial() && draft.mods().rarity()) refuse(text("mystery.window.rarity_core"));
+        else if (page == Page.TRY && inside(x, y, FIELD_X, FIELD_Y, FIELD_WIDTH, FIELD_HEIGHT)) triedScroll -= by;
         else if (hasShiftDown() && cell >= 0 && !isPlus(cell) && !draft.isBook() && !showsTrial()) tier(draft.items().get(cell), by);
         else if (inside(x, y, 0, 0, TradeScreen.SCROLLER_X + TradeScreen.SCROLLER_WIDTH + 1, windowHeight())) scrollTo(scroll - by * 18);
         else if (rowAt(x, y) >= 0 && number == null && rows().get(rowAt(x, y)).set != null) change(rows().get(rowAt(x, y)), Odds.step(rows().get(rowAt(x, y)).share, hasShiftDown() ? by * LARGE_STEP : by));
+        else if (endAt(x, y) >= 0 && number == null) setEnd(endAt(x, y), end(endAt(x, y)) + (hasShiftDown() ? by * LARGE_STEP : by));
         return true;
     }
 
@@ -886,6 +1066,7 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         switch (page) {
             case MAIN -> main(graphics, style, headings, x, y);
             case ODDS -> odds(graphics, style, x, y);
+            case POWER -> powerPage(graphics, style, headings, x, y);
             case MORE -> {
                 label(graphics, style, text("mystery.window.more"), FIELD_X + 1, headings, FIELD_WIDTH);
                 fieldLabel(graphics, style, text("mystery.window.tooltip"), FIELD_Y + 1);
@@ -908,7 +1089,7 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         label(graphics, style, text("mystery.window.picture"), FIELD_X + 1, headings, KIND_X - FIELD_X - 1);
         label(graphics, style, text("mystery.window.content"), KIND_X + 1, headings, FIELD_X + FIELD_WIDTH - KIND_X);
         slots(graphics, style, StyleSprite.SLOT_LIST, VALUES_X, PICTURE_Y, 1, 1);
-        if (draft.way() == Way.NOTHING && !draft.hasPicture()) EditorList.plus(graphics, style, VALUES_X, PICTURE_Y);
+        if ((draft.way() == Way.NOTHING || draft.way() == Way.FILTER && draft.items().isEmpty()) && !draft.hasPicture()) EditorList.plus(graphics, style, VALUES_X, PICTURE_Y);
         else item(graphics, draft.closed(), 1, null, VALUES_X + 1, PICTURE_Y + 1);
         if (inside(x, y, VALUES_X, PICTURE_Y, 18, 18)) highlight(graphics, VALUES_X + 1, PICTURE_Y + 1);
         int width = VALUES_X + WIDE - KIND_X;
@@ -923,10 +1104,22 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         }
         List<Row> rows = rows();
         int height = rowHeight(rows.size()), hovered = rowAt(x, y);
+        boolean buttons = hasButtons(rows);
         for (int i = 0; i < rows.size(); i++) {
             Row row = rows.get(i);
-            int rowY = FIELD_Y + 1 + i * height, textY = rowY + (height > 10 ? 2 : 1);
-            graphics.drawString(font, fit(row.name, VALUES_X, textY, MINUS_X - VALUES_X - 2), VALUES_X, textY, row.color);
+            int rowY = FIELD_Y + 1 + rowTop(i, rows.size(), FIELD_HEIGHT - 1), textY = rowY + (height > 10 ? 2 : 1);
+            if ((!buttons || row.shown != null) && hovered == i && (row.set != null || row.shown != null)) graphics.fill(VALUES_X - 2, rowY, VALUES_X + WIDE + 1, rowY + height, 0x30FFFFFF);
+            String shown = row.shown != null ? row.shown : share(row.share);
+            if (row.shown != null) {
+                graphics.drawString(font, fit(row.name, VALUES_X, textY, 2 * numberMiddle(false, shown) - VALUES_X - WIDE - VALUES_X), VALUES_X, textY, row.color);
+                number(graphics, shown, numberMiddle(false, shown), textY, NUMBER_WIDTH, style.color(StyleColor.FIELD_TEXT));
+                continue;
+            }
+            graphics.drawString(font, fit(row.name, VALUES_X, textY, (buttons ? MINUS_X : 2 * numberMiddle(false, shown) - VALUES_X - WIDE) - VALUES_X - 2), VALUES_X, textY, row.color);
+            if (!buttons) {
+                if (number == null || numberRow != i) number(graphics, shown, numberMiddle(false, shown), textY, NUMBER_WIDTH, style.color(row.set == null ? StyleColor.FIELD_MUTED : StyleColor.FIELD_TEXT));
+                continue;
+            }
             if (row.set != null && height > 10) {
                 FieldParts.small(graphics, style, StyleSprite.ICON_MINUS, MINUS_X, rowY, hovered == i && x >= MINUS_X && x < MINUS_X + STEP);
                 FieldParts.small(graphics, style, StyleSprite.ICON_PLUS, PLUS_X, rowY, hovered == i && x >= PLUS_X && x < PLUS_X + STEP);
@@ -934,7 +1127,7 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
                 graphics.drawString(font, "-", MINUS_X + 3, textY, style.color(StyleColor.FIELD_TEXT));
                 graphics.drawString(font, "+", PLUS_X + 3, textY, style.color(StyleColor.FIELD_TEXT));
             }
-            if (number == null || numberRow != i) number(graphics, share(row.share), NUMBER_MIDDLE, textY, NUMBER_WIDTH, style.color(row.set == null ? StyleColor.FIELD_MUTED : StyleColor.FIELD_TEXT));
+            if (number == null || numberRow != i) number(graphics, shown, NUMBER_MIDDLE, textY, NUMBER_WIDTH, style.color(row.set == null ? StyleColor.FIELD_MUTED : StyleColor.FIELD_TEXT));
         }
     }
 
@@ -948,14 +1141,20 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         if (trial == null) return;
         label(graphics, style, text("mystery.window.tries", trial.tries()), FIELD_X + 1, headings, FIELD_WIDTH);
         List<Row> rows = tried();
-        int height = Math.min(MOST_ROW, (TRY_Y - FIELD_Y - 2) / Math.max(1, rows.size()));
-        for (int i = 0; i < rows.size(); i++) {
-            Row row = rows.get(i);
-            int y = FIELD_Y + 2 + i * height;
-            String times = "" + row.share.numerator();
+        int height = triedHeight(rows.size()), most = (FIELD_HEIGHT - 2) / height;
+        triedScroll = Math.clamp(triedScroll, 0, Math.max(0, rows.size() - most));
+        for (int i = 0; i < Math.min(most, rows.size()); i++) {
+            Row row = rows.get(i + triedScroll);
+            int y = FIELD_Y + 2 + (rows.size() > most ? i * height : rowTop(i, rows.size(), FIELD_HEIGHT - 2));
+            String times = row.shown != null ? row.shown : "" + row.share.numerator();
             graphics.drawString(font, fit(row.name, VALUES_X, y, WIDE - font.width(times) - 3), VALUES_X, y, row.color);
             graphics.drawString(font, times, VALUES_X + WIDE - font.width(times), y, style.color(StyleColor.FIELD_TEXT));
         }
+    }
+
+    /** Never so narrow that lines touch each other, then the wheel shows the rest. */
+    private static int triedHeight(int rows) {
+        return Math.clamp((FIELD_HEIGHT - 2) / Math.max(1, rows), 8, MOST_ROW);
     }
 
     /** One line for each thing that was counted, the number is the share here. */
@@ -972,9 +1171,15 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         }
         for (int tier = Odds.MOST_TIERS; tier > 0; tier--) {
             boolean possible = draft.way() != Way.TABLE && draft.share(tier).signum() > 0;
-            if (possible || trial.tiers().containsKey(tier)) rows.add(new Row(text("mystery.window.tier", tier), color(tier), Fraction.of(trial.tiers().getOrDefault(tier, 0)), null, possible ? List.of(text("mystery.window.set", share(draft.share(tier)))) : List.of()));
+            if (possible && draft.mods().rarity() && tier >= com.drehverschluss.tradescope.mystery.MysteryMods.MYTHICAL) {
+                rows.add(new Row(tierName(tier), color(tier), Fraction.ZERO, null, List.of(text("mystery.window.calculated", trial.tries()), muted(text("mystery.window.calculated.times", trial.tiers().getOrDefault(tier, 0)))), share(draft.share(tier))));
+                continue;
+            }
+            if (possible || trial.tiers().containsKey(tier)) rows.add(new Row(tierName(tier), color(tier), Fraction.of(trial.tiers().getOrDefault(tier, 0)), null, possible ? List.of(text("mystery.window.set", share(draft.share(tier)))) : List.of()));
         }
-        rows.add(new Row(text("mystery.window.enchanted"), plain, Fraction.of(trial.enchanted()), null, List.of()));
+        rows.add(new Row(text(draft.mods().affixes() ? "mystery.window.affixes" : "mystery.window.enchanted"), plain, Fraction.of(trial.enchanted()), null, draft.mods().affixes() ? List.of(text("mystery.window.set", share(draft.odds().affixes()))) : List.of()));
+        List<Integer> levels = trial.levels().keySet().stream().filter(level -> level > 0).sorted().toList();
+        if (!trial.levels().isEmpty()) rows.add(new Row(text("mystery.window.power"), plain, Fraction.ZERO, null, levelsHint(), levels.isEmpty() ? "-" : range(new Power(Mode.FIXED, levels.getFirst(), levels.getLast()))));
         if (trial.nothing() > 0) rows.add(new Row(text("mystery.window.tried_nothing"), style().color(StyleColor.FIELD_PROBLEM), Fraction.of(trial.nothing()), null, List.of(text("mystery.window.tried_nothing.hint"))));
         return rows;
     }
@@ -987,8 +1192,13 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         label(graphics, style, text("mystery.window.inside"), 8, headings, LIST_WIDTH - font.width(count));
         graphics.drawString(font, count, 103 - font.width(count), headings, style.color(StyleColor.STOCK), style.textShadow());
         if (way == Way.NOTHING || way == Way.TABLE && !showsTrial()) {
-            List<FormattedCharSequence> lines = font.split(way == Way.NOTHING ? text("mystery.window.empty") : text("mystery.window.from_table", draft.table().replace("/", "/\u200b")), LIST_WIDTH - 4);
+            List<FormattedCharSequence> lines = new ArrayList<>(font.split(text(way == Way.NOTHING ? "mystery.window.empty" : "mystery.window.from_table"), LIST_WIDTH - 4));
+            if (way == Way.TABLE) path(draft.table()).forEach(line -> lines.add(FormattedCharSequence.forward(line, net.minecraft.network.chat.Style.EMPTY)));
             for (int i = 0; i < lines.size(); i++) graphics.drawString(font, lines.get(i), LIST_X + 2, LIST_Y + 3 + i * 10, style.color(StyleColor.STOCK), style.textShadow());
+        }
+        if (way == Way.FILTER && draft.items().isEmpty()) {
+            List<FormattedCharSequence> lines = font.split(text("mystery.window.filter.put"), LIST_WIDTH - 4);
+            for (int i = 0; i < lines.size(); i++) graphics.drawString(font, lines.get(i), LIST_X + 2, LIST_Y + 21 + i * 10, style.color(StyleColor.STOCK), style.textShadow());
         }
         graphics.enableScissor(left + LIST_X, top + LIST_Y, left + LIST_X + LIST_WIDTH, top + LIST_Y + listHeight());
         int hovered = cellAt(x, y);
@@ -1004,6 +1214,17 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         graphics.disableScissor();
         int offset = mostScroll() == 0 ? 0 : (scrollTrack() - TradeScreen.SCROLLER_HEIGHT) * scroll / mostScroll();
         graphics.blitSprite(style.sprite(mostScroll() == 0 ? StyleSprite.SCROLLER_DISABLED : StyleSprite.SCROLLER), TradeScreen.SCROLLER_X, TradeScreen.SCROLLER_Y + offset, TradeScreen.SCROLLER_WIDTH, TradeScreen.SCROLLER_HEIGHT);
+    }
+
+    /** The name of a loot table in lines that end behind a colon or a slash. */
+    private List<String> path(String name) {
+        List<String> lines = new ArrayList<>(List.of(""));
+        for (String part : name.split("(?<=[:/])")) {
+            String longer = lines.getLast() + part;
+            if (font.width(longer) <= LIST_WIDTH - 4 || lines.getLast().isEmpty()) lines.set(lines.size() - 1, longer);
+            else lines.add(part);
+        }
+        return lines.stream().flatMap(line -> font.getSplitter().splitLines(line, LIST_WIDTH - 4, net.minecraft.network.chat.Style.EMPTY).stream()).map(net.minecraft.network.chat.FormattedText::getString).toList();
     }
 
     /** The color of the tier below the item, and after a try how often it came. */
@@ -1092,12 +1313,17 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         if (open != null) return open.contains(x, y) ? open.hint(x, y) : null;
         int cell = cellAt(x, y), row = rowAt(x, y);
         if (cell >= 0) return cellHint(cell);
-        if (row >= 0) return x >= MINUS_X || !draft.isBook() ? rows().get(row).hint : List.of(rows().get(row).name, muted(rows().get(row).hint.getFirst()));
-        if (page == Page.TRY && trial != null && inside(x, y, VALUES_X, FIELD_Y + 1, WIDE, TRY_Y - FIELD_Y - 2)) {
+        if (row >= 0) return x >= MINUS_X || !draft.isBook() || !hasButtons(rows()) ? rows().get(row).hint : List.of(rows().get(row).name, muted(rows().get(row).hint.getFirst()));
+        if (page == Page.TRY && trial != null && inside(x, y, VALUES_X, FIELD_Y + 1, WIDE, FIELD_HEIGHT - 2)) {
             List<Row> rows = tried();
-            int index = (y - FIELD_Y - 1) / Math.min(MOST_ROW, (TRY_Y - FIELD_Y - 2) / rows.size());
+            int height = triedHeight(rows.size()), index = rows.size() > (FIELD_HEIGHT - 2) / height ? (y - FIELD_Y - 1) / height + triedScroll : Math.max(0, rowAt(y - FIELD_Y - 1, rows.size(), FIELD_HEIGHT - 2));
             return index < rows.size() && !rows.get(index).hint.isEmpty() ? rows.get(index).hint : shortenedAt(x, y);
         }
+        if (modeAt(x, y) >= 0) {
+            Mode mode = modes().get(modeAt(x, y));
+            return List.of(text(mode == Mode.OFF ? "mystery.window.power.off.hint" : mode == Mode.FIXED ? "mystery.window.power.fixed.hint" : "mystery.window.power.world.hint"));
+        }
+        if (endAt(x, y) >= 0) return List.of(text(power().mode() == Mode.FIXED ? endAt(x, y) == 0 ? "mystery.window.power.from.hint" : "mystery.window.power.to.hint" : endAt(x, y) == 0 ? "mystery.window.power.from.world" : "mystery.window.power.to.world"), muted(text("mystery.window.power.half")), muted(text("mystery.window.power.steps")));
         if (tabAt(x, y) >= 0) return List.of(text(tabAt(x, y) == 0 ? "mystery.window.odds.all" : "mystery.window.odds.only"), muted(text(tabAt(x, y) == 0 ? "mystery.window.odds.all.hint" : "mystery.window.odds.only.hint")));
         if (isOver(save, x, y, this)) {
             if (isBusy() || !draft.isChanged()) return null;
@@ -1132,7 +1358,7 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
     }
 
     private List<Component> cellHint(int cell) {
-        if (isPlus(cell)) return List.of(text(draft.isBook() ? "mystery.window.add_spell.hint" : "mystery.window.plus"));
+        if (isPlus(cell)) return List.of(text(draft.isBook() ? "mystery.window.add_spell.hint" : draft.way() == Way.FILTER ? "mystery.window.filter.plus" : "mystery.window.plus"));
         if (showsTrial()) return List.of(trial.items().get(cell).item().getDescription(), muted(text("mystery.window.times", trial.items().get(cell).times())));
         if (draft.isBook()) {
             Spell spell = draft.spells().get(cell);
@@ -1140,10 +1366,10 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         }
         Item item = draft.items().get(cell);
         int tier = item.choice().tier();
-        List<Component> lines = new ArrayList<>(List.of(item.choice().thing().stack().getHoverName(), text("mystery.window.tier", tier).withColor(color(tier) & 0xFFFFFF)));
+        List<Component> lines = new ArrayList<>(List.of(item.choice().thing().stack().getHoverName(), tierName(tier).copy().withColor(color(tier) & 0xFFFFFF)));
         if (item.choice().exact()) lines.add(text("mystery.window.exact"));
         lines.add(muted(text(item.on() ? "mystery.window.switch_off" : "mystery.window.switch_on")));
-        if (item.on()) lines.add(muted(text("mystery.window.switch_tier")));
+        if (item.on()) lines.add(muted(text(draft.mods().rarity() ? "mystery.window.rarity_core" : "mystery.window.switch_tier")));
         return lines;
     }
 }

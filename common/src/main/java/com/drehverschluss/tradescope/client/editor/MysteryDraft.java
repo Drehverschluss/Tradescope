@@ -3,6 +3,7 @@ package com.drehverschluss.tradescope.client.editor;
 import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.mystery.MysteryGoods;
 import com.drehverschluss.tradescope.mystery.MysteryGoods.Content;
+import com.drehverschluss.tradescope.mystery.MysteryMods;
 import com.drehverschluss.tradescope.mystery.MysterySource;
 import com.drehverschluss.tradescope.mystery.MysteryView;
 import com.drehverschluss.tradescope.mystery.MysteryView.Origin;
@@ -11,6 +12,8 @@ import com.drehverschluss.tradescope.mystery.Pot;
 import com.drehverschluss.tradescope.mystery.Thing;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trader.DraftReader;
+import com.drehverschluss.tradescope.wanted.FtbFilter;
+import com.drehverschluss.tradescope.wanted.WantedException;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -45,22 +48,25 @@ import org.apache.commons.lang3.StringUtils;
  */
 public final class MysteryDraft {
     /** What the goods are made of. */
-    public enum Way { NOTHING, KIND, /** Only what somebody has put in. */ LIST, BOOK, TABLE }
+    public enum Way { NOTHING, KIND, /** Only what somebody has put in. */ LIST, /** What a smart filter of FTB Filter System has found. */ FILTER, BOOK, TABLE }
 
     /**
      * Something to choose for the content.
      *
-     * @param id null for the own list
+     * @param id null for the own list and for a filter
      */
-    public record Kind(@Nullable ResourceLocation id, boolean book, Component name) {}
+    public record Kind(@Nullable ResourceLocation id, boolean book, boolean filter, Component name) {
+        public static final Kind OWN = new Kind(null, false, false, Component.translatable("tradescope.mystery.kind.own")), FILTER = new Kind(null, false, true, Component.translatable("tradescope.mystery.kind.filter"));
+    }
 
     /** @param on it can come out */
     public record Item(Pot.Choice choice, boolean on) {}
 
     public record Spell(Holder<Enchantment> enchantment, boolean on) {}
 
-    private static final List<String> CONTENT = List.of("template", "kind", "enchantments", "loot_table", "add", "remove"), USUAL_ORDER = List.of("weapon", "ranged", "armor", "tool"),
-        ITEM_ODDS = List.of("chances", "enchanted", "enchanting_levels"), BOOK_ODDS = List.of("two_enchantments", "three_enchantments");
+    private static final List<String> CONTENT = List.of("template", "kind", "enchantments", "loot_table", "filter", "add", "remove"),
+        USUAL_ORDER = List.of("one_handed", "two_handed", "staff", "shield", "magic_armor", "melee_armor", "archery_armor", "jewelry", "weapon", "ranged", "armor", "tool"),
+        ITEM_ODDS = List.of("chances", "enchanted", "affixes", "enchanting_levels", "power_level"), BOOK_ODDS = List.of("two_enchantments", "three_enchantments");
 
     public final MysteryView view;
     /** What this draft replaces, see {@link MysteryView#base}. */
@@ -99,7 +105,7 @@ public final class MysteryDraft {
     }
 
     private void refresh() {
-        odds = Odds.read(forAll, Odds.USUAL, (place, problem) -> {});
+        odds = Odds.read(forAll, mods().usual(), (place, problem) -> {});
         problem = null;
         try {
             goods = json.keySet().stream().noneMatch(CONTENT::contains) ? null : MysteryGoods.read(json, registries, source, true, (place, problem) -> {});
@@ -127,6 +133,11 @@ public final class MysteryDraft {
         return goods;
     }
 
+    /** Other mods that have a say on this server. */
+    public MysteryMods mods() {
+        return view.tables().mods();
+    }
+
     public boolean isNew() {
         return view.origin() == Origin.NEW;
     }
@@ -150,7 +161,7 @@ public final class MysteryDraft {
     }
 
     private boolean isForAllChanged() {
-        return !Odds.read(savedOdds, Odds.USUAL, (place, problem) -> {}).equals(odds);
+        return !Odds.read(savedOdds, mods().usual(), (place, problem) -> {}).equals(odds);
     }
 
     public boolean isChanged() {
@@ -234,7 +245,7 @@ public final class MysteryDraft {
 
     /** Puts a picture in. As long as nobody has decided about the content it follows: a sword means weapons. */
     public void setPicture(ItemStack stack) {
-        ItemStack picture = stack.copyWithCount(1);
+        ItemStack picture = plain(stack);
         picture.remove(Mystery.LUCKY);
         JsonObject written = new JsonObject();
         boolean data = DraftReader.writeItem(registries, picture, written) && written.has("components");
@@ -279,7 +290,7 @@ public final class MysteryDraft {
 
     public Way way() {
         return goods == null ? Way.NOTHING : switch (goods.content()) {
-            case Content.Items items -> items.kind() == null ? Way.LIST : Way.KIND;
+            case Content.Items items -> items.kind() != null ? Way.KIND : items.filter() != null ? Way.FILTER : Way.LIST;
             case Content.Book book -> Way.BOOK;
             case Content.Table table -> Way.TABLE;
         };
@@ -304,9 +315,10 @@ public final class MysteryDraft {
     /** All kinds the server knows, books after items and an own list at the end. */
     public List<Kind> kinds() {
         List<Kind> kinds = new ArrayList<>();
-        view.tables().kinds().keySet().stream().sorted(Comparator.<ResourceLocation>comparingInt(id -> order(id)).thenComparing(Comparator.naturalOrder())).forEach(id -> kinds.add(new Kind(id, false, name(id))));
-        view.tables().books().keySet().stream().sorted().forEach(id -> kinds.add(new Kind(id, true, name(id))));
-        kinds.add(new Kind(null, false, Component.translatable("tradescope.mystery.kind.own")));
+        view.tables().kinds().keySet().stream().sorted(Comparator.<ResourceLocation>comparingInt(id -> order(id)).thenComparing(Comparator.naturalOrder())).forEach(id -> kinds.add(new Kind(id, false, false, name(id))));
+        view.tables().books().keySet().stream().sorted().forEach(id -> kinds.add(new Kind(id, true, false, name(id))));
+        if (FtbFilter.isThere() || way() == Way.FILTER) kinds.add(Kind.FILTER);
+        kinds.add(Kind.OWN);
         return kinds;
     }
 
@@ -331,13 +343,14 @@ public final class MysteryDraft {
     }
 
     public boolean isChosen(Kind kind) {
-        return goods != null && !(goods.content() instanceof Content.Table) && isBook() == kind.book && java.util.Objects.equals(kind(), kind.id);
+        return goods != null && !(goods.content() instanceof Content.Table) && isBook() == kind.book && way() == Way.FILTER == kind.filter && java.util.Objects.equals(kind(), kind.id);
     }
 
     public Component kindName() {
         return switch (way()) {
             case NOTHING -> Component.translatable("tradescope.mystery.window.choose");
-            case LIST -> Component.translatable("tradescope.mystery.kind.own");
+            case LIST -> Kind.OWN.name;
+            case FILTER -> Kind.FILTER.name;
             case TABLE -> Component.translatable("tradescope.mystery.window.table");
             case KIND, BOOK -> name(kind());
         };
@@ -347,7 +360,8 @@ public final class MysteryDraft {
         if (isChosen(kind)) return;
         clearContent();
         JsonObject start = kind.id == null || !view.tables().starts().containsKey(kind.id) ? new JsonObject() : JsonParser.parseString(view.tables().starts().get(kind.id)).getAsJsonObject();
-        if (kind.id == null) start.add("add", new JsonArray());
+        if (kind.filter) start.add("filter", filter("", List.of()));
+        else if (kind.id == null) start.add("add", new JsonArray());
         else if (start.isEmpty()) start.addProperty(kind.book ? "enchantments" : "kind", "#" + kind.id);
         // Back to what the file says, exactly as it is written there.
         if (saved.keySet().stream().anyMatch(CONTENT::contains) && sameContent(start)) start = saved;
@@ -358,12 +372,13 @@ public final class MysteryDraft {
         refresh();
         Thing icon = icon();
         // A sword is no picture for armor. What fits to no kind at all was chosen on purpose.
-        if (icon != null && !has(icon.stack()) && isOfAnyKind(icon.stack())) removePicture();
+        if (icon != null && !kind.filter && !has(icon.stack()) && isOfAnyKind(icon.stack())) removePicture();
     }
 
     private boolean sameContent(JsonObject start) {
         JsonObject before = new JsonObject();
         for (String key : CONTENT) if (saved.has(key)) before.add(key, saved.get(key));
+        if (start.has("filter") || before.has("filter")) return start.has("filter") && before.has("filter");
         for (String key : List.of("kind", "enchantments")) if (start.has(key) && before.has(key)) return start.get(key).equals(before.get(key));
         return start.has("add") && !start.has("kind") && !start.has("enchantments") && before.has("add") && before.size() == 1;
     }
@@ -424,7 +439,7 @@ public final class MysteryDraft {
     /** After every change of the two lists. An own list stays, even if there is nothing in it. */
     private void tidy() {
         if (json.get("remove") instanceof JsonArray list && list.isEmpty()) json.remove("remove");
-        boolean own = json.keySet().stream().noneMatch(List.of("template", "kind", "enchantments", "loot_table")::contains);
+        boolean own = json.keySet().stream().noneMatch(List.of("template", "kind", "enchantments", "loot_table", "filter")::contains);
         if (!own && json.get("add") instanceof JsonArray list && list.isEmpty()) json.remove("add");
         decided = true;
         refresh();
@@ -496,13 +511,58 @@ public final class MysteryDraft {
         tidy();
     }
 
+    private static JsonObject filter(String text, List<net.minecraft.world.item.Item> items) {
+        JsonObject filter = new JsonObject();
+        JsonArray names = new JsonArray();
+        items.forEach(item -> names.add(BuiltInRegistries.ITEM.getKey(item).toString()));
+        filter.addProperty("text", text);
+        filter.add("items", names);
+        return filter;
+    }
+
+    /** How many items fit to the filter that was just put in but stack, so they are left out. */
+    private int stacking;
+
+    public int stacking() {
+        return stacking;
+    }
+
+    /** Every item there is, asked once: what fits is the list from now on. Null if it is in now, otherwise why it cannot be. */
+    @Nullable
+    private Component setFilter(ItemStack filter) {
+        if (way() != Way.FILTER && way() != Way.NOTHING) return Component.translatable("tradescope.mystery.window.refuse.filter");
+        List<net.minecraft.world.item.Item> fitting;
+        try {
+            fitting = FtbFilter.itemsOf(FtbFilter.textOf(filter), registries).stream().filter(item -> !source.isNever(new ItemStack(item))).toList();
+        } catch (WantedException e) {
+            return Component.translatable("tradescope.editor.match." + (e.key().equals("with_filter_empty") ? "filter_empty" : "filter_broken"));
+        }
+        List<net.minecraft.world.item.Item> hits = fitting.stream().filter(item -> item.getDefaultMaxStackSize() == 1).toList();
+        stacking = fitting.size() - hits.size();
+        if (hits.isEmpty()) return Component.translatable("tradescope.mystery.window.refuse.filter_none");
+        if (hits.size() > MysteryGoods.MOST_HITS) return Component.translatable("tradescope.mystery.window.refuse.filter_wide", hits.size(), MysteryGoods.MOST_HITS);
+        if (way() == Way.NOTHING) choose(Kind.FILTER);
+        CONTENT.forEach(json::remove); // what was switched off belonged to the filter before
+        json.add("filter", filter(FtbFilter.textOf(filter), hits));
+        decided = true;
+        refresh();
+        return null;
+    }
+
+    /** One of it. Some mods write into every item somebody carries: that is still an ordinary one, and it gets enchantments or affixes like all others. */
+    private static ItemStack plain(ItemStack stack) {
+        ItemStack fresh = new ItemStack(stack.getItem());
+        return com.drehverschluss.tradescope.trade.UsualData.isSame(stack, fresh) ? fresh : stack.copyWithCount(1);
+    }
+
     /** Puts something in. Null if it is in now, otherwise why it cannot be. */
     @Nullable
     public Component add(ItemStack stack) {
-        ItemStack one = stack.copyWithCount(1);
+        ItemStack one = plain(stack);
         one.remove(Mystery.LUCKY);
         if (way() == Way.TABLE) return Component.translatable("tradescope.mystery.window.refuse.table");
         if (Mystery.isMystery(one)) return Component.translatable("tradescope.mystery.window.refuse.mystery");
+        if (FtbFilter.isFilter(one)) return setFilter(one);
         if (isBook()) {
             ItemEnchantments enchantments = one.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY);
             if (enchantments.isEmpty()) return Component.translatable("tradescope.mystery.window.refuse.book");
@@ -577,14 +637,27 @@ public final class MysteryDraft {
 
     /** Only for these goods, or the same for all of them? */
     public boolean hasOwnOdds() {
-        return !odds().equals(odds) || Odds.KEYS.stream().anyMatch(json::has);
+        return !odds().equals(way() == Way.TABLE ? odds.forTables() : odds) || Odds.KEYS.stream().anyMatch(json::has);
+    }
+
+    private Odds.About about() {
+        return switch (way()) {
+            case BOOK -> Odds.About.BOOK;
+            case TABLE -> Odds.About.TABLE;
+            default -> Odds.About.ITEMS;
+        };
+    }
+
+    /** Enchantments on what comes out of a loot table: only these goods can say that, the setting for everybody is for kinds of items. */
+    public boolean isOnlyOwn() {
+        return way() == Way.TABLE && !mods().affixes();
     }
 
     public void setOwnOdds(boolean own) {
         if (own == hasOwnOdds()) return;
         if (own) {
             if (ownOdds != null) ownOdds.entrySet().forEach(one -> json.add(one.getKey(), one.getValue()));
-            else odds.write(json, isBook());
+            else odds().write(json, about(), mods());
         } else {
             ownOdds = new JsonObject();
             for (String key : Odds.KEYS) if (json.has(key)) ownOdds.add(key, json.remove(key));
@@ -594,7 +667,7 @@ public final class MysteryDraft {
 
     /** Are the odds for everybody still as they came with Tradescope or a data pack? */
     public boolean isUsualOdds() {
-        return odds.equals(Odds.read(JsonParser.parseString(view.usual()).getAsJsonObject(), Odds.USUAL, (place, problem) -> {}));
+        return odds.equals(Odds.read(JsonParser.parseString(view.usual()).getAsJsonObject(), mods().usual(), (place, problem) -> {}));
     }
 
     /** Takes them back to that, for all goods. */
@@ -608,12 +681,13 @@ public final class MysteryDraft {
     public void change(UnaryOperator<Odds> change) {
         Odds now = change.apply(odds());
         if (now.equals(odds())) return;
+        if (isOnlyOwn() && !now.enchanted().equals(odds().enchanted())) setOwnOdds(true);
         if (!hasOwnOdds()) {
-            now.write(forAll, isBook());
-            if (Odds.read(savedOdds, Odds.USUAL, (place, problem) -> {}).equals(Odds.read(forAll, Odds.USUAL, (place, problem) -> {}))) forAll = savedOdds.deepCopy();
+            now.write(forAll, about(), mods());
+            if (Odds.read(savedOdds, mods().usual(), (place, problem) -> {}).equals(Odds.read(forAll, mods().usual(), (place, problem) -> {}))) forAll = savedOdds.deepCopy();
         } else {
-            now.write(json, isBook());
-            if (Odds.read(saved, odds, (place, problem) -> {}).equals(now)) for (String key : Odds.KEYS) { // exactly as before
+            now.write(json, about(), mods());
+            if (Odds.read(saved, way() == Way.TABLE ? odds.forTables() : odds, (place, problem) -> {}).equals(now)) for (String key : Odds.KEYS) { // exactly as before
                 json.remove(key);
                 if (saved.has(key)) json.add(key, saved.get(key).deepCopy());
             }
@@ -623,6 +697,7 @@ public final class MysteryDraft {
 
     /** The tiers to show, the best one first and the one with the rest at the end. */
     public List<Integer> tiers() {
+        if (mods().rarity()) return List.of(7, 6, 5, 4, 3, 2, 1); // everybody knows this order, so nothing changes its place
         Set<Integer> there = new HashSet<>();
         items.forEach(item -> { if (item.on) there.add(item.choice.tier()); });
         Odds odds = odds();

@@ -33,10 +33,12 @@ final class MysterySaves {
     private static final Path FOUND = Path.of("found.txt");
     private static int tick, checks, failures, again;
     private static List<String> known;
+    private static MinecraftServer server;
 
     private MysterySaves() {}
 
-    static void tick(MinecraftServer server) {
+    static void tick(MinecraftServer running) {
+        server = running;
         if (++tick != 40) return;
         ServerLevel level = server.overworld();
         BlockPos place = new BlockPos(8, -60, 8);
@@ -54,6 +56,7 @@ final class MysterySaves {
             int opened = Opened.of(bot.player()).count(GOODS);
             TestMod.LOG.info("[INFO] {} opened, {} were known before the crash", opened, known.size());
             com.drehverschluss.tradescope.test.Files.use(server, "cleric", MysteryTests.ALL);
+            for (int i = 0; i < 400; i++) com.drehverschluss.tradescope.mystery.MysteryFiles.tick(server); // RarityCore needs a moment after the start
             level.getEntitiesOfClass(Villager.class, new net.minecraft.world.phys.AABB(place).inflate(20)).forEach(Villager::discard);
             Villager villager = EntityType.VILLAGER.create(level);
             villager.setVillagerData(new VillagerData(VillagerType.PLAINS, BuiltInRegistries.VILLAGER_PROFESSION.get(ResourceLocation.parse("minecraft:cleric")), 1));
@@ -101,7 +104,7 @@ final class MysterySaves {
 
     /** The n-th find: written down at once if it is new, otherwise it has to be the same as before the crash. */
     private static void found(int number, ItemStack stack) throws IOException {
-        String text = stack.getItem() + " " + stack.getCount() + " " + stack.getEnchantments().entrySet().stream().map(one -> one.getKey().getRegisteredName() + " " + one.getIntValue()).sorted().toList() + " " + stack.getComponentsPatch().size();
+        String text = stack.getItem() + " " + stack.getCount() + " " + com.drehverschluss.tradescope.platform.Services.PLATFORM.powerLevel(stack) + " " + stack.getEnchantments().entrySet().stream().map(one -> one.getKey().getRegisteredName() + " " + one.getIntValue()).sorted().toList() + " " + stack.getComponentsPatch().size() + (MysteryTests.AFFIXES ? " " + MysteryModsTests.sorted(ItemStack.CODEC.encodeStart(server.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE), stack).getOrThrow()) : "");
         checks++;
         if (number < known.size()) {
             again++;

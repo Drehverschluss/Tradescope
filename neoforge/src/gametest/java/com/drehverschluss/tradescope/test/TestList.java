@@ -99,6 +99,8 @@ public final class TestList {
         SaleTests.register();
         MysteryTests.register();
         MysteryEditTests.register();
+        MysteryModsTests.register();
+        MysteryPowerTests.register();
         TemplateTests.register();
         StallStaffTests.register();
         CopyTests.register();

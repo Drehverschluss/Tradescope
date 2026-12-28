@@ -8,6 +8,18 @@
     "minecraft:diamond_helmet",
     "minecraft:diamond_chestplate",
     "minecraft:diamond_leggings",
-    "minecraft:diamond_boots"
+    "minecraft:diamond_boots",
+    {
+      "id": "#rpg_series:loot_tier/tier_2_weapons",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:loot_tier/tier_2_armors",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:loot_tier/tier_2_accessories",
+      "required": false
+    }
   ]
 }

@@ -13,6 +13,7 @@ import com.drehverschluss.tradescope.mystery.MysteryFiles;
 import com.drehverschluss.tradescope.mystery.MysteryGoods;
 import com.drehverschluss.tradescope.mystery.MysteryGoods.Content;
 import com.drehverschluss.tradescope.mystery.Odds;
+import com.drehverschluss.tradescope.mystery.Pot;
 import com.drehverschluss.tradescope.mystery.Reveals;
 import com.drehverschluss.tradescope.mystery.Thing;
 import com.drehverschluss.tradescope.network.MysteryNews;
@@ -66,6 +67,14 @@ import net.minecraft.world.level.GameType;
 /** Mystery goods: what comes out, that it comes exactly once, that nobody finds out before, and that no money can be made with them. */
 final class MysteryTests {
     static final List<String> KINDS = List.of("weapon", "ranged", "armor", "tool", "book");
+    /** Mods that have a say, see MysteryModsTests for what is different with them. */
+    static final boolean RARITY = net.neoforged.fml.ModList.get().isLoaded("raritycore"), AFFIXES = net.neoforged.fml.ModList.get().isLoaded("apotheosis");
+
+    /** Is there anything of the RPG Series in the goods? */
+    static boolean isRpg() {
+        return MysteryFiles.templates().keySet().stream().anyMatch(id -> id.toString().equals("tradescope:one_handed"));
+    }
+
     /** All five kinds at a cleric. */
     static final String ALL = "{'trader':'minecraft:cleric','levels':{'1':{'sells':[" + KINDS.stream().map(kind -> "{'mystery':'tradescope:" + kind + "'}").collect(Collectors.joining(",")) + "],'buys':[]}}}";
     private static final int ROLLS = Integer.getInteger("tradescope.rolls", 100_000), BOOKS = Integer.getInteger("tradescope.books", 1_000_000);
@@ -123,7 +132,7 @@ final class MysteryTests {
 
     // ---------------------------------------------------------------- helpers
 
-    private static MysteryGoods goods(String kind) {
+    static MysteryGoods goods(String kind) {
         return MysteryFiles.find("tradescope:" + kind);
     }
 
@@ -166,12 +175,12 @@ final class MysteryTests {
         return problems;
     }
 
-    private static boolean isLucky(ItemStack stack) {
+    static boolean isLucky(ItemStack stack) {
         return stack.has(Mystery.LUCKY);
     }
 
     /** What the end of a tick does. Exactly the closed items in the inventory change, each into one item in the same slot. */
-    private static List<ItemStack> open(String what, Bot bot) {
+    static List<ItemStack> open(String what, Bot bot) {
         Inventory inventory = bot.player().getInventory();
         bot.player().containerMenu.broadcastChanges();
         bot.read();
@@ -196,7 +205,7 @@ final class MysteryTests {
         return java.util.stream.IntStream.range(0, inventory.getContainerSize()).filter(i -> Mystery.isMystery(inventory.getItem(i))).count();
     }
 
-    private static Bot rich(Scene scene) {
+    static Bot rich(Scene scene) {
         Bot bot = scene.bot();
         bot.player().getInventory().clearContent();
         for (int i = 9; i < 12; i++) bot.set(i, new ItemStack(Items.EMERALD, 64));
@@ -224,7 +233,7 @@ final class MysteryTests {
             same(goods.price(), prices.get(kind), kind + ": price");
             same(goods.limit(), 3, kind + ": stock");
             check(!goods.isEmpty(), kind + " is empty");
-            if (!(goods.content() instanceof Content.Items items)) continue;
+            if (!(goods.content() instanceof Content.Items items) || RARITY || isRpg()) continue;
             Map<Integer, String> tiers = new TreeMap<>();
             items.pot().tiers().forEach((tier, choices) -> tiers.put(tier, choices.stream().map(one -> BuiltInRegistries.ITEM.getKey(one.thing().item().value()).getPath()).sorted().collect(Collectors.joining(" "))));
             TestMod.LOG.info("[INFO] {}: {}", kind, tiers);
@@ -233,12 +242,12 @@ final class MysteryTests {
             same(tiers.keySet().toString(), kind.equals("ranged") ? "[2, 5]" : "[2, 3, 4, 5]", kind + ": tiers");
             for (int tier = 3; tier < 6; tier++) if (tiers.containsKey(tier) && !kind.equals("ranged")) check(tiers.get(tier).matches("((" + List.of("iron", "diamond", "netherite").get(tier - 3) + ")_\\w+ ?)+"), kind + ", tier " + tier + ": " + tiers.get(tier));
         }
-        same(((Content.Items) goods("ranged").content()).pot().tiers().get(5).size(), 1, "only the trident");
+        if (!RARITY && !isRpg()) same(((Content.Items) goods("ranged").content()).pot().tiers().get(5).size(), 1, "only the trident");
         same(((Content.Book) goods("book").content()).enchantments().size(), 39 + (int) ((Content.Book) goods("book").content()).enchantments().stream().filter(one -> !one.getRegisteredName().startsWith("minecraft:")).count(), "enchantments of the game");
     }
 
     /** What really comes out, beside what is set. Five standard deviations are far more than chance ever does. */
-    private static void near(String what, long times, Fraction share, long all) {
+    static void near(String what, long times, Fraction share, long all) {
         double wanted = (double) share.numerator() / share.denominator(), sigma = Math.sqrt(all * wanted * (1 - wanted));
         TestMod.LOG.info("[INFO] {}: {} of {} = {} %, set to {}", what, times, all, String.format(java.util.Locale.ROOT, "%.3f", 100.0 * times / all), Odds.text(share));
         check(Math.abs(times - all * wanted) <= 5 * sigma + 1e-9, what + ": " + times + " of " + all + ", expected " + all * wanted);
@@ -264,7 +273,8 @@ final class MysteryTests {
             }
             tiers.merge(find.tier(), 1, Integer::sum);
             check(((Content.Items) goods.content()).pot().tiers().get(find.tier()).stream().anyMatch(one -> stack.is(one.thing().item())), "not of this kind: " + stack);
-            if (stack.isEnchanted()) enchanted++;
+            if (AFFIXES ? find.affixes() : stack.isEnchanted()) enchanted++;
+            check(!AFFIXES || !find.affixes() || !(stack.getItem() instanceof net.minecraft.world.item.HoeItem), "Apotheosis has nothing for a hoe: " + stack);
             for (Holder<Enchantment> one : stack.getEnchantments().keySet()) check(!one.is(net.minecraft.tags.EnchantmentTags.CURSE), "a curse on " + stack);
         }
         if (kind.equals("book")) {
@@ -274,11 +284,12 @@ final class MysteryTests {
             return;
         }
         Map<Integer, Fraction> shares = ((Content.Items) goods.content()).pot().shares(goods.odds());
-        same(shares.get(5), new Fraction(1, 1000), "the best tier is exactly 1 of 1000");
+        if (!RARITY && !isRpg()) same(shares.get(5), new Fraction(1, 1000), "the best tier is exactly 1 of 1000");
         same(shares.values().stream().reduce(Fraction.ZERO, Fraction::plus), Fraction.of(1), "all together");
-        if (!kind.equals("ranged")) same(shares.toString(), "{2=469/1000, 3=9/20, 4=2/25, 5=1/1000}", "chances");
+        if (!kind.equals("ranged") && !RARITY && !isRpg()) same(shares.toString(), "{2=469/1000, 3=9/20, 4=2/25, 5=1/1000}", "chances");
         shares.forEach((tier, share) -> near(kind + ", tier " + tier, tiers.getOrDefault(tier, 0), share, ROLLS));
-        near(kind + ", enchanted", enchanted, new Fraction(1, 2), ROLLS);
+        // One of the four tools on every level is a hoe. It comes without affixes, and nothing is drawn again because of that.
+        if (!isRpg()) near(kind + (AFFIXES ? ", affixes" : ", enchanted"), enchanted, !AFFIXES ? new Fraction(1, 2) : kind.equals("tool") ? new Fraction(225, 1000) : new Fraction(30, 100), ROLLS);
     }
 
     /** Without making any item. What goes together is worked out once more here, for every three of them. */
@@ -714,6 +725,7 @@ final class MysteryTests {
 
     /** The server stops at any point and the player comes back with what was saved: the same comes out, however often somebody tries. */
     private static void crash(Scene scene) {
+        int many = 16; // with RarityCore most finds are one of two weapons, six of them can be the same by chance
         Bot bot = rich(scene);
         cleric(scene);
         scene.open(bot);
@@ -731,7 +743,7 @@ final class MysteryTests {
                 open("something else", bot);
                 bot.set(30, ItemStack.EMPTY);
             }
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < many; i++) {
                 bot.set(20, i % 2 == 0 ? closed("weapon") : paid("weapon", 12));
                 if (again == 2 && i == 3) { // saved between buying and opening
                     CompoundTag closed = Files.throughBytes(player.saveWithoutId(new CompoundTag()));
@@ -742,7 +754,7 @@ final class MysteryTests {
                 }
                 found.addAll(open("try " + again, bot));
             }
-            same(found.size(), 6, "opened");
+            same(found.size(), many, "opened");
             results.add(found);
         }
         for (List<ItemStack> other : results) check(ItemStack.listMatches(results.getFirst(), other), "the dice fell in another way: " + results.getFirst() + " and " + other);
@@ -750,19 +762,19 @@ final class MysteryTests {
         check(results.getFirst().stream().map(stack -> stack.getItem() + "" + stack.getEnchantments()).distinct().count() > 1, "always the same");
         Bot other = rich(scene);
         List<ItemStack> theirs = new ArrayList<>();
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < many; i++) {
             other.set(20, closed("weapon"));
             theirs.addAll(open("another player", other));
         }
         check(!ItemStack.listMatches(results.getFirst(), theirs), "two players find the same");
         // Dying keeps the number.
         int opened = com.drehverschluss.tradescope.mystery.Opened.of(bot.player()).count("tradescope:weapon");
-        same(opened, 6, "counted");
+        same(opened, many, "counted");
         bot.close();
         bot.player().getInventory().clearContent();
         bot.die();
         bot.respawn();
-        same(com.drehverschluss.tradescope.mystery.Opened.of(bot.player()).count("tradescope:weapon"), 6, "counted after dying");
+        same(com.drehverschluss.tradescope.mystery.Opened.of(bot.player()).count("tradescope:weapon"), many, "counted after dying");
         // Without any the file of a player says nothing about it.
         check(!scene.bot().player().saveWithoutId(new CompoundTag()).contains("tradescope_mystery"), "something is saved for nothing");
     }
@@ -972,7 +984,7 @@ final class MysteryTests {
         own(scene, Map.of("mystery.json", "{'chances':{'2':'rest','3':44.321,'4':7.654,'5':'1:4321'},'enchanted':43.21,'two_enchantments':11.223}"));
         String file = "{'trader':'minecraft:cleric','levels':{'1':{'sells':[{'mystery':'tradescope:weapon'},{'mystery':'tradescope:book'},{'mystery':{'template':'tradescope:tool','chances':{'2':'rest','5':'1:9876'},'remove':['minecraft:stone_hoe']}}]}}}";
         Villager villager = cleric(scene, "cleric", file);
-        List<String> needles = List.of("chances", "4321", "44.3", "7.654", "43.21", "11.22", "9876", "random/", "random_tier", "never_random", "stone_hoe", "netherite", "\"rest\"", "enchanted\"");
+        List<String> needles = List.of("chances", "power_level", "world_tier", "4321", "44.3", "7.654", "43.21", "11.22", "9876", "random/", "random_tier", "never_random", "stone_hoe", "netherite", "\"rest\"", "enchanted\"");
         Bot bot = rich(scene);
         List<String> heard = new ArrayList<>();
         listen(scene, bot, heard);
@@ -1018,6 +1030,7 @@ final class MysteryTests {
     // ---------------------------------------------------------------- news
 
     private static void news(Scene scene) {
+        if (RARITY) return; // mystery34_news_of_the_best_two
         own(scene, Map.of("mystery/best.json", "{'template':'tradescope:weapon','chances':{'5':'rest'}}", "mystery/good.json", "{'template':'tradescope:weapon','chances':{'4':'rest'}}",
             "mystery/fallback.json", "{'template':'tradescope:ranged','remove':['minecraft:bow','minecraft:crossbow'],'chances':{'2':'rest'}}"));
         Bot alone = rich(scene);
@@ -1032,12 +1045,12 @@ final class MysteryTests {
         other.wire = packet -> { if (packet instanceof ClientboundCustomPayloadPacket payload && payload.payload() instanceof MysteryNews now) others.add(now); };
         ItemStack best = find(alone, "config:best");
         other.read();
-        check(best.getItem().toString().contains("netherite"), "found " + best);
+        check(isRpg() || best.getItem().toString().contains("netherite"), "found " + best);
         same(heard.size() + " " + others.size(), "1 1", "everybody hears about it");
         check(ItemStack.matches(others.getFirst().item(), best) && !others.getFirst().perfect(), "with the whole item");
         check(others.getFirst().line().getString().contains("Bot1") && !others.getFirst().line().getString().matches(".*(1:|%).*"), "the line: " + others.getFirst().line().getString());
         find(alone, "config:good");
-        check(find(alone, "config:fallback").is(Items.TRIDENT), "only the trident is left");
+        if (!isRpg()) check(find(alone, "config:fallback").is(Items.TRIDENT), "only the trident is left");
         other.read();
         same(others.size(), 1, "not for less, and not if there is nothing else in it");
         ServerConfig.MYSTERY_NEWS.set(false);
@@ -1063,7 +1076,7 @@ final class MysteryTests {
         check(matching && perfect, "found both kinds of great books");
     }
 
-    private static ItemStack find(Bot bot, String id) {
+    static ItemStack find(Bot bot, String id) {
         bot.player().getInventory().clearContent();
         bot.set(10, MysteryFiles.find(id).closed(id, List.of()));
         Reveals.tick(bot.player());
@@ -1107,7 +1120,10 @@ final class MysteryTests {
         Odds odds = goods("weapon").odds();
         same(odds.share(7) + " " + odds.share(6) + " " + odds.share(5) + " " + odds.share(1), "1/4000 1/800 7/1000 1103/2000", "exact chances");
         // Without anything on tier 1 it goes to the next higher one, 6 and 7 go down to 5.
-        same(((Content.Items) goods("weapon").content()).pot().shares(odds).get(5), new Fraction(7, 1000).plus(new Fraction(1, 800)).plus(new Fraction(1, 4000)), "tiers that are not there");
+        Pot weapons = ((Content.Items) goods("weapon").content()).pot();
+        Fraction five = new Fraction(7, 1000);
+        for (int tier : List.of(6, 7)) if (!weapons.tiers().containsKey(tier)) five = five.plus(odds.share(tier));
+        same(weapons.shares(odds).get(5), five, "tiers that are not there");
         Map<String, String> wrong = new HashMap<>();
         wrong.put("{'chances':{'3':60,'4':60,'2':'rest'}}", "more than 100 percent");
         wrong.put("{'chances':{'3':60}}", "expected one tier with \"rest\"");
@@ -1122,7 +1138,7 @@ final class MysteryTests {
         wrong.forEach((text, message) -> {
             List<String> problems = own(scene, Map.of("mystery.json", text));
             check(problems.size() == 1 && problems.getFirst().contains(message) && problems.getFirst().startsWith("config/tradescope/mystery.json"), text + ": " + problems);
-            same(goods("weapon").odds().share(5), new Fraction(1, 1000), "the usual chances");
+            same(goods("weapon").odds().share(5), MysteryFiles.mods().usual().share(5), "the usual chances");
         });
         // Templates
         for (var one : Map.of("{'kind':'#a:b','loot_table':'c:d'}", "exactly one of", "{'template':'tradescope:nothing'}", "there is no template", "{'template':'config:mine'}", "there is no template", "{'kind':'#tradescope:random/tool','price':0}", "expected a whole number from 1",
@@ -1134,7 +1150,7 @@ final class MysteryTests {
             "mystery/tradescope/book.json", "{'template':'config:mine','price':3}")), List.of(), "problems");
         var pot = ((Content.Items) goods("book").content()).pot();
         check(pot.tiers().values().stream().flatMap(List::stream).noneMatch(one -> one.thing().item().value() == Items.MACE || one.thing().item().value().toString().endsWith("_hoe")), "never a mace, and no hoes: " + pot);
-        check(pot.tiers().get(1).stream().anyMatch(one -> one.exact() && one.thing().stack().getDamageValue() == 7), "with its own data");
+        check(pot.tiers().values().stream().flatMap(List::stream).anyMatch(one -> one.exact() && one.thing().stack().getDamageValue() == 7), "with its own data");
         // Entries of a trader file
         own(scene, Map.of());
         for (var one : Map.of("'buys':[{'mystery':'tradescope:weapon','price':3}]", "only possible in \"sells\"", "'sells':[{'mystery':'tradescope:nothing'}]", "there is no template tradescope:nothing", "'sells':[{'mystery':'tradescope:weapon','item':'minecraft:bread'}]", "exactly one of",
@@ -1166,7 +1182,7 @@ final class MysteryTests {
         }
         text = text.substring(text.indexOf("### Mystery goods"), text.indexOf("### Original offers"));
         var blocks = java.util.regex.Pattern.compile("```json\\R(.*?)```", java.util.regex.Pattern.DOTALL).matcher(text);
-        int files = 0, entries = 0, templates = 0, chances = 0;
+        int files = 0, entries = 0, templates = 0, chances = 0, tags = 0;
         while (blocks.find()) {
             String json = blocks.group(1);
             var object = com.google.gson.JsonParser.parseString(json).getAsJsonObject();
@@ -1183,18 +1199,24 @@ final class MysteryTests {
                 MysteryGoods goods = MysteryFiles.find(offer.getResult().get(Mystery.DATA).goods());
                 same(goods.odds().share(5) + " " + goods.odds().share(4) + " " + goods.odds().enchanted(), "1/200 3/20 4/5", "its chances");
                 same(offer.getResult().getHoverName().getString(), object.get("name").getAsString(), "its name");
-            } else if (object.has("chances")) {
+            } else if (object.has("pools")) {
+                tags++;
+                same(net.minecraft.world.level.storage.loot.LootTable.DIRECT_CODEC.parse(scene.level.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE), object).error().map(Object::toString).orElse(""), "", "a loot table of the docs");
+            } else if (object.has("values")) {
+                tags++; // for a data pack
+            } else if (object.has("chances") && !object.has("kind")) {
                 chances++;
                 Odds usual = Odds.class.cast(Mods.get(Odds.class, "USUAL"));
                 same(own(scene, Map.of("mystery.json", json)), List.of(), "the chances of the docs");
-                same(MysteryFiles.odds(), usual, "they are the usual ones");
+                if (object.has("affixes")) usual = Odds.class.cast(Mods.get(Odds.class, "USUAL_RARITY"));
+                same(MysteryFiles.odds(), usual.withPower(MysteryFiles.mods().usual().power()), "they are the usual ones");
             } else {
                 templates++;
                 same(own(scene, Map.of("mystery/spear.json", json)), List.of(), "a template of the docs");
-                check(MysteryFiles.find("config:spear") != null, "it is there");
+                same(MysteryFiles.find("config:spear") != null, !object.has("only_with") || isRpg(), "it is there");
             }
         }
-        same(files + " " + entries + " " + templates + " " + chances, "1 2 1 1", "examples");
+        same(files + " " + entries + " " + templates + " " + chances + " " + tags, "1 2 4 2 2", "examples");
     }
 
     private static void autoTrader(Scene scene) {

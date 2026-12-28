@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.mystery;
 
 import com.drehverschluss.tradescope.trade.Fraction;
+import com.drehverschluss.tradescope.wanted.Rarities;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
@@ -89,6 +90,7 @@ public final class MysteryCommand {
         MysteryTrial trial = MysteryTrial.run(goods, count, source.getLevel(), source.getPlayer());
         List<Component> lines = new ArrayList<>(List.of(text("test", "%s: %s tries, none of them is real.", ResourceLocationArgument.getId(context, "goods").toString(), count).withStyle(ChatFormatting.GREEN)));
         int all = trial.found();
+        MysteryMods mods = MysteryFiles.mods();
         if (trial.nothing() > 0) lines.add(text("test.nothing", "- Nothing came out: %s", trial.nothing()).withStyle(ChatFormatting.YELLOW));
         if (goods.content() instanceof MysteryGoods.Content.Book) {
             for (int i = 1; i <= trial.books().size(); i++) {
@@ -101,10 +103,11 @@ public final class MysteryCommand {
             Map<Integer, Fraction> shares = goods.content() instanceof MysteryGoods.Content.Items own ? own.pot().shares(goods.odds()) : Map.of();
             for (int tier = 1; tier <= Odds.MOST_TIERS; tier++) {
                 int times = trial.tiers().getOrDefault(tier, 0);
-                if (shares.containsKey(tier)) lines.add(text("test.tier", "- Tier %s: %s (%s, set to %s)", tier, times, percent(times, all), Odds.text(shares.get(tier))));
-                else if (times > 0) lines.add(text("test.tier.table", "- Tier %s: %s (%s)", tier, times, percent(times, all)));
+                if (shares.containsKey(tier)) lines.add(text(mods.rarity() ? "test.level" : "test.tier", mods.rarity() ? "- %s: %s (%s, set to %s)" : "- Tier %s: %s (%s, set to %s)", mods.rarity() ? Rarities.level(tier) : tier, times, percent(times, all), Odds.text(shares.get(tier))));
+                else if (times > 0) lines.add(text(mods.rarity() ? "test.level.table" : "test.tier.table", mods.rarity() ? "- %s: %s (%s)" : "- Tier %s: %s (%s)", mods.rarity() ? Rarities.level(tier) : tier, times, percent(times, all)));
             }
-            if (trial.enchanted() > 0) lines.add(text("test.enchanted", "- Enchanted: %s (%s)", trial.enchanted(), percent(trial.enchanted(), all)));
+            if (trial.enchanted() > 0) lines.add(text(mods.affixes() ? "test.affixes" : "test.enchanted", mods.affixes() ? "- With affixes: %s (%s)" : "- Enchanted: %s (%s)", trial.enchanted(), percent(trial.enchanted(), all)));
+            trial.levels().forEach((level, times) -> { if (level > 0) lines.add(text("test.power_level", "- Power level %s: %s (%s)", level, times, percent(times, all))); });
             trial.items().stream().limit(EXAMPLES).forEach(hit -> lines.add(text("test.item", "- %s: %s", hit.item().getDescription(), hit.times()).withStyle(ChatFormatting.GRAY)));
             if (trial.items().size() > EXAMPLES) lines.add(text("test.more", "- and %s other items", trial.items().size() - EXAMPLES).withStyle(ChatFormatting.GRAY));
         }

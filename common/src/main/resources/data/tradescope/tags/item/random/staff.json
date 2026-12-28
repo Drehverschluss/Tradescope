@@ -1,0 +1,20 @@
+{
+  "values": [
+    {
+      "id": "#rpg_series:weapon_type/damage_staff",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:weapon_type/healing_staff",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:weapon_type/damage_wand",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:weapon_type/healing_wand",
+      "required": false
+    }
+  ]
+}

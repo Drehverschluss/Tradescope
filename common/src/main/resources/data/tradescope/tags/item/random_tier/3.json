@@ -8,6 +8,18 @@
     "minecraft:iron_helmet",
     "minecraft:iron_chestplate",
     "minecraft:iron_leggings",
-    "minecraft:iron_boots"
+    "minecraft:iron_boots",
+    {
+      "id": "#rpg_series:loot_tier/tier_1_weapons",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:loot_tier/tier_1_armors",
+      "required": false
+    },
+    {
+      "id": "#rpg_series:loot_tier/tier_1_accessories",
+      "required": false
+    }
   ]
 }

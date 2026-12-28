@@ -1,7 +1,12 @@
 package com.drehverschluss.tradescope.platform;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.api.MysteryRevealEvent;
+import com.drehverschluss.tradescope.compat.apotheosis.AffixDice;
 import com.drehverschluss.tradescope.compat.apotheosis.PossibleAffixes;
+import com.drehverschluss.tradescope.compat.apotheosis.WorldTiers;
+import com.drehverschluss.tradescope.compat.dungeondifficulty.PowerLevels;
+import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.platform.services.IPlatformHelper;
 import com.drehverschluss.tradescope.stall.NeoForgeStalls;
 import java.nio.file.Path;
@@ -11,6 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
+import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -18,7 +24,10 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.RandomSource;
+import net.minecraft.util.Unit;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
@@ -27,6 +36,7 @@ import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLLoader;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.EventHooks;
@@ -109,6 +119,61 @@ public class NeoForgePlatformHelper implements IPlatformHelper {
         Map<String, Holder.Reference<Enchantment>> all = new HashMap<>();
         registries.lookupOrThrow(Registries.ENCHANTMENT).listElements().forEach(one -> all.put(one.key().location().toString(), one));
         return (one, other) -> !all.containsKey(one) || !all.containsKey(other) || Enchantment.areCompatible(all.get(one), all.get(other));
+    }
+
+    @Override
+    public boolean givesAffixes() {
+        return isModLoaded(PossibleAffixes.MOD) && AffixDice.isThere();
+    }
+
+    @Override
+    public boolean hasAffixes(ItemStack stack) {
+        return isModLoaded(PossibleAffixes.MOD) && AffixDice.has(stack);
+    }
+
+    @Override
+    public ItemStack withAffixes(ItemStack stack, RandomSource random, ServerLevel level, @Nullable ServerPlayer player) {
+        return isModLoaded(PossibleAffixes.MOD) ? AffixDice.roll(stack, random, level, player) : null;
+    }
+
+    @Override
+    public boolean givesPowerLevels() {
+        return isModLoaded(PowerLevels.MOD) && PowerLevels.isThere();
+    }
+
+    @Override
+    public int powerLevel(ItemStack stack) {
+        return isModLoaded(PowerLevels.MOD) ? PowerLevels.of(stack) : 0;
+    }
+
+    @Override
+    public ItemStack withPowerLevel(ItemStack stack, int level) {
+        return isModLoaded(PowerLevels.MOD) ? PowerLevels.with(stack, level) : stack;
+    }
+
+    @Override
+    public int worldTier(ServerPlayer player) {
+        return isModLoaded(PossibleAffixes.MOD) ? WorldTiers.of(player) : 1;
+    }
+
+    /** One item with the mark, whatever somebody has made out of it. Only a loot table can give several of the same, and never more than it gave. */
+    @Override
+    public ItemStack mysteryRevealed(ServerPlayer player, ItemStack found, String goods, int tier, boolean affixes) {
+        ItemStack before = found.copy(), after;
+        try {
+            after = NeoForge.EVENT_BUS.post(new MysteryRevealEvent(player, found, goods, tier, affixes)).getItem();
+        } catch (RuntimeException | LinkageError e) {
+            Constants.LOG.error("Another mod or a script has failed with {} out of the mystery goods {}, it stays as it was", before, goods, e);
+            return before;
+        }
+        if (after.isEmpty() || Mystery.isMystery(after)) {
+            Constants.LOG.warn("Another mod or a script has left nothing usable of {} out of the mystery goods {}, it stays as it was", before, goods);
+            return before;
+        }
+        if (after != found) after = after.copy(); // it may lie somewhere else as well
+        after.setCount(Math.min(after.getCount(), Math.min(before.getCount(), after.getMaxStackSize())));
+        after.set(Mystery.LUCKY, Unit.INSTANCE);
+        return after;
     }
 
     @Override

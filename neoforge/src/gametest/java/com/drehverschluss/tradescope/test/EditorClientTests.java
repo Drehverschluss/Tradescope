@@ -75,6 +75,9 @@ final class EditorClientTests {
         parts.put("mystery_use", () -> MysteryWindowTests.use(s));
         parts.put("mystery_looks", () -> MysteryWindowTests.looks(s, false));
         parts.put("mystery_small", () -> MysteryWindowTests.looks(s, true));
+        parts.put("mystery_mods", () -> MysteryWindowTests.mods(s, false));
+        parts.put("mystery_modssmall", () -> MysteryWindowTests.mods(s, true));
+        for (int scale : new int[] {1, 2, 3}) parts.put("mystery_power" + (scale == 1 ? "small" : scale), () -> MysteryWindowTests.power(s, scale));
         parts.put("per_day", () -> { LimitClientTests.editor(s); LimitClientTests.editorPictures(s); });
         for (String hand : List.of("empty", "full")) parts.put("clicks_" + hand, () -> everythingAnywhere(hand.equals("full")));
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));

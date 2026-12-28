@@ -28,30 +28,49 @@ import net.minecraft.world.item.enchantment.Enchantment;
  *
  * @param kinds   the items of each kind
  * @param tiers   how good each item is, without those nobody has said anything about
+ * @param chosen  the same for what a pack has put into the tag of a kind itself, only there
  * @param never   items that never come out of anything
  * @param books   the enchantments of each kind of books
  * @param parents goods the ones in the window are made of, as they are written down
  * @param starts  what Tradescope or a data pack makes out of a kind: without wooden swords, for example
+ * @param mods    who else has a say on that server
  */
-public record MysteryTables(Map<ResourceLocation, List<Item>> kinds, Map<Item, Integer> tiers, Set<Item> never, Map<ResourceLocation, List<ResourceLocation>> books, Map<ResourceLocation, String> parents, Map<ResourceLocation, String> starts) {
+public record MysteryTables(Map<ResourceLocation, List<Item>> kinds, Map<Item, Integer> tiers, Map<ResourceLocation, Map<Item, Integer>> chosen, Set<Item> never, Map<ResourceLocation, List<ResourceLocation>> books, Map<ResourceLocation, String> parents, Map<ResourceLocation, String> starts, MysteryMods mods) {
     private static final StreamCodec<RegistryFriendlyByteBuf, Item> ITEM = ByteBufCodecs.registry(Registries.ITEM);
-    public static final StreamCodec<RegistryFriendlyByteBuf, MysteryTables> STREAM_CODEC = StreamCodec.composite(
-        ByteBufCodecs.map(HashMap::new, ResourceLocation.STREAM_CODEC, ITEM.apply(ByteBufCodecs.list())), MysteryTables::kinds, ByteBufCodecs.map(HashMap::new, ITEM, ByteBufCodecs.VAR_INT), MysteryTables::tiers,
-        ITEM.apply(ByteBufCodecs.<RegistryFriendlyByteBuf, Item, Set<Item>>collection(HashSet::new)), MysteryTables::never, ByteBufCodecs.map(HashMap::new, ResourceLocation.STREAM_CODEC, ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs.list())), MysteryTables::books,
-        ByteBufCodecs.map(HashMap::new, ResourceLocation.STREAM_CODEC, ByteBufCodecs.STRING_UTF8), MysteryTables::parents, ByteBufCodecs.map(HashMap::new, ResourceLocation.STREAM_CODEC, ByteBufCodecs.STRING_UTF8), MysteryTables::starts, MysteryTables::new);
+    private static final StreamCodec<RegistryFriendlyByteBuf, Map<ResourceLocation, List<Item>>> KINDS = ByteBufCodecs.map(HashMap::new, ResourceLocation.STREAM_CODEC, ITEM.apply(ByteBufCodecs.list()));
+    private static final StreamCodec<RegistryFriendlyByteBuf, Map<Item, Integer>> TIERS = ByteBufCodecs.map(HashMap::new, ITEM, ByteBufCodecs.VAR_INT);
+    private static final StreamCodec<RegistryFriendlyByteBuf, Map<ResourceLocation, Map<Item, Integer>>> CHOSEN = ByteBufCodecs.map(HashMap::new, ResourceLocation.STREAM_CODEC, TIERS);
+    private static final StreamCodec<RegistryFriendlyByteBuf, Set<Item>> NEVER = ITEM.apply(ByteBufCodecs.collection(HashSet::new));
+    private static final StreamCodec<RegistryFriendlyByteBuf, Map<ResourceLocation, List<ResourceLocation>>> BOOKS = ByteBufCodecs.map(HashMap::new, ResourceLocation.STREAM_CODEC, ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs.list()));
+    private static final StreamCodec<RegistryFriendlyByteBuf, Map<ResourceLocation, String>> TEXTS = ByteBufCodecs.map(HashMap::new, ResourceLocation.STREAM_CODEC, ByteBufCodecs.STRING_UTF8);
+    public static final StreamCodec<RegistryFriendlyByteBuf, MysteryTables> STREAM_CODEC = StreamCodec.of((buffer, tables) -> {
+        KINDS.encode(buffer, tables.kinds);
+        TIERS.encode(buffer, tables.tiers);
+        CHOSEN.encode(buffer, tables.chosen);
+        NEVER.encode(buffer, tables.never);
+        BOOKS.encode(buffer, tables.books);
+        TEXTS.encode(buffer, tables.parents);
+        TEXTS.encode(buffer, tables.starts);
+        buffer.writeBoolean(tables.mods.rarity());
+        buffer.writeBoolean(tables.mods.affixes());
+        buffer.writeBoolean(tables.mods.power());
+    }, buffer -> new MysteryTables(KINDS.decode(buffer), TIERS.decode(buffer), CHOSEN.decode(buffer), NEVER.decode(buffer), BOOKS.decode(buffer), TEXTS.decode(buffer), TEXTS.decode(buffer), new MysteryMods(buffer.readBoolean(), buffer.readBoolean(), buffer.readBoolean())));
 
     /** @param json the goods the window is about, null for new ones */
     static MysteryTables of(HolderLookup.Provider registries, @Nullable JsonObject json) {
         Map<ResourceLocation, List<Item>> kinds = new TreeMap<>();
         Map<Item, Integer> tiers = new HashMap<>();
+        Map<ResourceLocation, Map<Item, Integer>> chosen = new HashMap<>();
         Set<Item> never = new HashSet<>();
+        Set<ResourceLocation> hidden = MysteryFiles.hiddenKinds();
         BuiltInRegistries.ITEM.getTags().forEach(tag -> {
             ResourceLocation id = tag.getFirst().location();
-            if (!MysterySource.isSecret(id)) return;
+            if (!MysterySource.isSecret(id) || hidden.contains(id)) return; // nobody shall choose a kind of a mod that is not there
             List<Item> items = MysteryFiles.SERVER.items(id);
             if (id.equals(MysterySource.NEVER)) never.addAll(items);
             else if (id.getPath().startsWith(MysterySource.KINDS)) kinds.put(id, items);
             for (Item item : items) if (MysteryFiles.SERVER.tier(item) > 0) tiers.put(item, MysteryFiles.SERVER.tier(item));
+            else if (MysteryFiles.isChosen(id, item)) chosen.computeIfAbsent(id, kind -> new HashMap<>()).put(item, MysteryFiles.SERVER.tier(id, item));
         });
         Map<ResourceLocation, List<ResourceLocation>> books = new TreeMap<>();
         registries.lookupOrThrow(Registries.ENCHANTMENT).listTagIds().map(tag -> tag.location()).filter(id -> MysterySource.isSecret(id) && id.getPath().startsWith(MysterySource.KINDS))
@@ -61,7 +80,7 @@ public record MysteryTables(Map<ResourceLocation, List<Item>> kinds, Map<Item, I
             if (MysteryFiles.written(id) == null) break;
             parents.put(id, MysteryFiles.written(id).toString());
         }
-        new TreeMap<>(MysteryFiles.shipped()).values().forEach(one -> {
+        new TreeMap<>(MysteryFiles.shipped()).values().stream().filter(one -> MysteryGoods.missingFor(one) == null).forEach(one -> {
             for (String key : List.of("kind", "enchantments")) {
                 ResourceLocation kind = one.get(key) instanceof JsonPrimitive name ? ResourceLocation.tryParse(name.getAsString().replaceFirst("^#", "")) : null;
                 if (kind == null) continue;
@@ -70,7 +89,7 @@ public record MysteryTables(Map<ResourceLocation, List<Item>> kinds, Map<Item, I
                 starts.putIfAbsent(kind, start.toString());
             }
         });
-        return new MysteryTables(kinds, tiers, never, books, parents, starts);
+        return new MysteryTables(kinds, tiers, chosen, never, books, parents, starts, MysteryFiles.mods());
     }
 
     /** The same answers the server would get. @param odds for everybody, as they are in the window */
@@ -83,9 +102,25 @@ public record MysteryTables(Map<ResourceLocation, List<Item>> kinds, Map<Item, I
                 return kinds.containsKey(tag) ? kinds.get(tag) : MysterySource.super.items(tag);
             }
 
+            /** The server has asked RarityCore already. */
+            @Override
+            public int known(Item item) {
+                return tiers.getOrDefault(item, 0);
+            }
+
             @Override
             public int tier(Item item) {
-                return tiers.getOrDefault(item, 0);
+                return known(item);
+            }
+
+            @Override
+            public int tier(ResourceLocation kind, Item item) {
+                return tiers.containsKey(item) ? tiers.get(item) : chosen.getOrDefault(kind, Map.of()).getOrDefault(item, 0);
+            }
+
+            @Override
+            public MysteryMods mods() {
+                return mods;
             }
 
             @Override

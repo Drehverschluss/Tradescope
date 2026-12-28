@@ -51,6 +51,188 @@ final class MysteryWindowTests {
         reset();
     }
 
+    private static int[] powerRow() {
+        return row(((List<?>) Mods.call(MC.screen, "rows")).size() - 1, 160);
+    }
+
+    private static String level() {
+        var power = draft().odds().power();
+        return power.mode() + " " + power.from() + " " + power.to();
+    }
+
+    /** The power level with Dungeon Difficulty: the last line of the odds, the page behind it, a try and a loot table. @param scale of the window, 1 means 320 x 240 */
+    static void power(Script script, int scale) {
+        s = script;
+        boolean apotheosis = net.neoforged.fml.ModList.get().isLoaded("apotheosis"), rarity = net.neoforged.fml.ModList.get().isLoaded("raritycore");
+        String goods = net.neoforged.fml.ModList.get().isLoaded("rogues") ? "tradescope:one_handed" : "tradescope:weapon";
+        s.act("size", () -> {
+            GLFW.glfwSetWindowSize(MC.getWindow().getWindow(), scale == 3 ? 1410 : scale == 2 ? 940 : 640, scale == 3 ? 720 : 480);
+            MC.options.guiScale().set(Math.max(2, scale));
+            MC.resizeDisplay();
+        });
+        for (String style : List.of("ashen", "hudscope", "vanilla")) {
+            String name = "power" + scale + "_" + style + "_";
+            s.act("style", () -> ClientConfig.STYLE.set("tradescope:" + style));
+            s.pause(15);
+            open(goods);
+            clickAt(ODDS, 0);
+            picture(name + "odds");
+            s.act("all of it without scrolling", () -> {
+                List<?> rows = (List<?>) Mods.call(MC.screen, "rows");
+                s.same("rows", rows.size(), draft().tiers().size() + 2);
+                s.check("inside of the field", rows.size() * (int) Mods.call(MC.screen, "rowHeight", rows.size()) <= 80);
+                s.same("as it comes", level(), apotheosis ? "WORLD_TIER 0 0" : "OFF 0 0");
+            });
+            at(MysteryWindowTests::powerRow);
+            shot("goods_" + name + "odds_hint");
+            clickAt(MysteryWindowTests::powerRow, 0);
+            s.act("its own page", () -> s.same("page", page(), "POWER"));
+            picture(name + "page");
+            for (int mode = 0; mode < (apotheosis ? 3 : 2); mode++) {
+                int now = mode;
+                at(() -> new int[] {150, 42 + 12 * now});
+                shot("goods_" + name + "mode_" + mode);
+            }
+            clickAt(() -> new int[] {150, 54}, 0);
+            s.act("fixed", () -> s.same("fixed", level(), "FIXED 1 5"));
+            at(() -> new int[] {150, 80});
+            s.act("wheel", () -> { wheel(1); wheel(1); wheel(-1); });
+            s.act("lowest", () -> s.same("wheel", level(), "FIXED 2 5"));
+            clickAt(() -> new int[] {195, 93}, 0);
+            clickAt(() -> new int[] {159, 80}, 0);
+            clickAt(() -> new int[] {159, 80}, 0);
+            s.act("buttons", () -> s.same("never below 1", level(), "FIXED 1 6"));
+            clickAt(() -> new int[] {178, 80}, 0);
+            picture(name + "typing");
+            s.act("type", () -> { MC.screen.keyPressed(GLFW.GLFW_KEY_A, 0, GLFW.GLFW_MOD_CONTROL); type("9"); key(ENTER); });
+            s.act("typed", () -> s.same("the other end follows", level(), "FIXED 9 9"));
+            at(() -> new int[] {150, 93});
+            s.act("large steps", () -> { hold(SHIFT); wheel(-1); hold(); });
+            s.act("down", () -> s.same("the other end follows", level(), "FIXED 1 1"));
+            s.act("one to five", () -> { for (int i = 0; i < 4; i++) wheel(1); });
+            picture(name + "fixed");
+            at(() -> new int[] {120, 93});
+            shot("goods_" + name + "end_hint");
+            if (apotheosis) {
+                clickAt(() -> new int[] {150, 66}, 0);
+                at(() -> new int[] {150, 93});
+                s.act("on top", () -> { wheel(1); wheel(1); });
+                s.act("world tier", () -> s.same("world tier", level(), "WORLD_TIER 0 2"));
+                picture(name + "world");
+                clickAt(() -> new int[] {150, 54}, 0);
+                s.act("still there", () -> s.same("what was chosen before", level(), "FIXED 1 5"));
+                clickAt(() -> new int[] {150, 66}, 0);
+                s.act("this one too", () -> s.same("what was chosen before", level(), "WORLD_TIER 0 2"));
+            }
+            clickAt(BACK, 0);
+            s.act("back to the odds", () -> s.same("page", page(), "ODDS"));
+            picture(name + "odds_changed");
+            clickAt(BACK, 0);
+            clickAt(TRY, 0);
+            waitFor("tried", () -> isOpen() && page().equals("TRY"));
+            picture(name + "tried");
+            s.act("all of it", () -> {
+                List<?> rows = (List<?>) Mods.call(MC.screen, "tried");
+                s.check("without scrolling: " + rows.size(), rows.size() * (int) Mods.call(MysteryScreen.class, "triedHeight", rows.size()) <= 78);
+                s.same("levels", new java.util.TreeSet<>(((com.drehverschluss.tradescope.mystery.MysteryTrial) Mods.get(MC.screen, "trial")).levels().keySet()).toString(), apotheosis ? "[1, 2, 3]" : "[1, 2, 3, 4, 5]");
+            });
+            at(() -> { int rows = ((List<?>) Mods.call(MC.screen, "tried")).size(); return new int[] {150, 34 + (int) Mods.call(MysteryScreen.class, "rowTop", rows - 1, rows, 78) + 4}; });
+            shot("goods_" + name + "tried_hint");
+            clickAt(NEW, 0);
+            waitFor("again", () -> isOpen() && !(boolean) Mods.call(MC.screen, "isBusy"));
+            clickAt(BACK, 0);
+            s.act("a loot table", () -> draft().setTable("minecraft:gameplay/fishing/treasure"));
+            clickAt(ODDS, 0);
+            picture(name + "table_odds");
+            s.act("only what comes on top", () -> s.same("rows", ((List<?>) Mods.call(MC.screen, "rows")).size(), 2));
+            clickAt(BACK, 0);
+            clickAt(TRY, 0);
+            waitFor("tried", () -> isOpen() && page().equals("TRY"));
+            picture(name + "table_tried");
+            reset();
+        }
+        s.act("as before", () -> { MC.options.guiScale().set(2); GLFW.glfwSetWindowSize(MC.getWindow().getWindow(), 940, 480); MC.resizeDisplay(); });
+    }
+
+    /** With RarityCore, Apotheosis, the RPG Series and FTB Filter System: seven levels, affixes, the new kinds and a filter. Needs all of them. */
+    static void mods(Script script, boolean small) {
+        s = script;
+        for (String style : List.of("ashen", "hudscope", "vanilla")) {
+            String name = "mods_" + style + (small ? "_small_" : "_");
+            s.act("style", () -> { ClientConfig.STYLE.set("tradescope:" + style); GLFW.glfwSetWindowSize(MC.getWindow().getWindow(), small ? 640 : 940, 480); });
+            s.pause(15);
+            open("tradescope:one_handed");
+            picture(name + "one_handed");
+            s.act("colors", () -> draft().items().forEach(item -> s.same("color of " + item.choice().thing().item().getRegisteredName(), Mods.call(MC.screen, "color", item.choice().tier()), com.drehverschluss.tradescope.value.Rarity.color(item.choice().tier()) | 0xFF000000)));
+            at(() -> cell(indexOf(Items.DIAMOND_SWORD)).get());
+            shot("goods_" + name + "hint");
+            s.act("wheel", () -> { hold(SHIFT); wheel(1); hold(); });
+            s.act("the level stays", () -> s.check("RarityCore says it", !draft().isChanged() && Mods.get(MC.screen, "notice") != null));
+            s.pause(2);
+            shot("goods_" + name + "level_stays");
+            clickAt(ODDS, 0);
+            picture(name + "odds");
+            s.act("eight rows, and all of them can be read", () -> {
+                List<?> rows = (List<?>) Mods.call(MC.screen, "rows");
+                s.same("rows", rows.size(), 8);
+                s.check("inside of the field", rows.size() * (int) Mods.call(MC.screen, "rowHeight", 8) <= 80);
+                s.check("nothing is cut", ((List<?>) Mods.get(MC.screen, "shortened")).isEmpty());
+                s.same("names", rows.stream().map(row -> ((Component) Mods.call(row, "name")).getString()).toList().toString(), "[Unique, Mythical, Legendary, Epic, Rare, Uncommon, Common, " + Component.translatable("tradescope.mystery.window.affixes").getString() + "]");
+            });
+            at(() -> row(7, 185));
+            shot("goods_" + name + "odds_hint");
+            clickAt(() -> row(0, 190), 0);
+            picture(name + "odds_typing");
+            s.act("type", () -> { type("1:2000"); key(ENTER); });
+            s.act("typed", () -> s.same("unique", MysteryDraftShare.of(draft(), 7), "1:2000"));
+            at(() -> row(7, 190));
+            s.act("wheel", () -> wheel(1));
+            s.act("affixes", () -> s.same("affixes", com.drehverschluss.tradescope.mystery.Odds.text(draft().odds().affixes()), "31 %"));
+            clickAt(NEW, 0);
+            s.act("back to default", () -> s.check("as they came: " + draft().oddsText(), draft().isUsualOdds() && !draft().isChanged()));
+            clickAt(BACK, 0);
+            clickAt(TRY, 0);
+            waitFor("tried", () -> isOpen() && page().equals("TRY"));
+            picture(name + "tried");
+            s.act("calculated", () -> {
+                List<?> rows = (List<?>) Mods.call(MC.screen, "tried");
+                s.same("rows", rows.size(), 7); // nothing is common in there, uncommon ones get that share
+                s.same("the two best ones", Mods.call(rows.get(0), "shown") + " " + Mods.call(rows.get(1), "shown"), "1:4000 1:800");
+            });
+            at(() -> new int[] {150, 38});
+            shot("goods_" + name + "tried_hint");
+            clickAt(BACK, 0);
+            clickAt(ALL, 0);
+            s.pause(2);
+            picture(name + "all");
+            s.act("close it", () -> key(ESCAPE));
+            clickAt(KIND, 0);
+            s.pause(2);
+            picture(name + "kinds");
+            clickAt(() -> option("" + draft().kinds().indexOf(MysteryDraft.Kind.FILTER)).get(), 0);
+            s.pause(2);
+            picture(name + "filter_empty");
+            onServer("filters", player -> {
+                player.getInventory().setItem(20, MysteryModsTests.smartFilter("or(item_tag(rpg_series:weapon_type/claymore)item(minecraft:trident))"));
+                player.getInventory().setItem(21, MysteryModsTests.smartFilter("not(item(minecraft:bread))"));
+            });
+            waitFor("they have arrived", () -> !MC.player.getInventory().getItem(21).isEmpty() && ghosts() == null);
+            clickAt(() -> slot(21), 0);
+            clickAt(() -> new int[] {50, 150}, 0);
+            s.act("too wide", () -> s.check("refused", draft().items().isEmpty() && Mods.get(MC.screen, "notice") != null));
+            s.pause(2);
+            shot("goods_" + name + "filter_wide");
+            clickAt(() -> slot(20), 0);
+            clickAt(() -> new int[] {50, 150}, 0);
+            s.act("a list", () -> s.check("claymores and a trident: " + draft().items().size(), draft().items().size() > 5 && indexOf(Items.TRIDENT) >= 0 && ghosts() == null));
+            clickAt(() -> cell(indexOf(Items.TRIDENT)).get(), 0);
+            s.act("one off", () -> s.check("the trident is off", !draft().items().get(indexOf(Items.TRIDENT)).on()));
+            picture(name + "filter");
+            s.act("forget it", () -> Mods.call(MC.screen, "close"));
+        }
+        reset();
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private static MysteryDraft draft() {
@@ -379,7 +561,7 @@ final class MysteryWindowTests {
     }
 
     private static int[] row(int row, int x) {
-        return new int[] {x, 34 + row * (int) Mods.call(MC.screen, "rowHeight", ((List<?>) Mods.call(MC.screen, "rows")).size()) + 5};
+        return new int[] {x, 34 + (int) Mods.call(MysteryScreen.class, "rowTop", row, ((List<?>) Mods.call(MC.screen, "rows")).size(), 79) + 4};
     }
 
     private static void pictures(String style, boolean small) {

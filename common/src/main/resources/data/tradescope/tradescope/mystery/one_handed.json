@@ -1,0 +1,22 @@
+{
+  "name": "tradescope.mystery.one_handed",
+  "icon": "minecraft:iron_sword",
+  "kind": "#tradescope:random/one_handed",
+  "remove": [
+    "minecraft:wooden_sword",
+    "minecraft:golden_sword",
+    "forcemaster_rpg:wooden_knuckle",
+    "berserker_rpg:stone_berserker_axe"
+  ],
+  "price": 12,
+  "limit": 3,
+  "only_with": [
+    "#rpg_series:weapon_type/dagger",
+    "#rpg_series:weapon_type/mace",
+    "#rpg_series:weapon_type/sickle",
+    "#rpg_series:weapon_type/sword",
+    "#forcemaster_rpg:knuckles",
+    "#berserker_rpg:berserker_axes"
+  ],
+  "place": 1
+}
