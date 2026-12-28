@@ -1,6 +1,8 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.gambler.Gambler;
+import com.drehverschluss.tradescope.gambler.OwnTraders;
 import com.drehverschluss.tradescope.market.Markets;
 import com.drehverschluss.tradescope.mixin.ChunkMapAccessor;
 import com.drehverschluss.tradescope.mixin.EntityManagerAccessor;
@@ -17,6 +19,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -31,6 +34,7 @@ import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerData;
 import net.minecraft.world.entity.npc.VillagerProfession;
@@ -49,7 +53,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * How villagers get behind the counter of a stall, trade there, and get out again. They move and are never copied: everything happens within one tick on the server thread, and
- * the old place is only given up once the new one has the whole villager. Server only.
+ * the old place is only given up once the new one has the whole villager. The gambler moves in the same way, but only into a shop of his own. Server only.
  */
 public final class StallStaff {
     /** Blocks around the stall. */
@@ -57,7 +61,7 @@ public final class StallStaff {
     private static final int MOST = 30;
     private static final List<MemoryModuleType<net.minecraft.core.GlobalPos>> GIVEN_UP = List.of(MemoryModuleType.HOME, MemoryModuleType.JOB_SITE, MemoryModuleType.POTENTIAL_JOB_SITE);
     /** Somebody has built over their stall in this tick. Whatever comes to stand there now, they do not suffocate in it. */
-    private static final List<Villager> FREED = new ArrayList<>();
+    private static final List<AbstractVillager> FREED = new ArrayList<>();
 
     private StallStaff() {}
 
@@ -67,11 +71,22 @@ public final class StallStaff {
 
     // ---------------------------------------------------------------- who is there
 
-    /** Somebody beside an empty stall. @param entity its number in the world, @param refusal why it cannot come in: the last part of a translation key */
-    public record Nearby(int entity, StallWorker.Shown shown, Optional<String> refusal) {}
+    /** Somebody beside an empty stall. @param entity its number in the world, @param refusal why it cannot come in: the last part of a translation key,
+     * @param minutes until the gambler moves on, 0 for villagers */
+    public record Nearby(int entity, StallWorker.Shown shown, Optional<String> refusal, int minutes) {}
 
     static boolean takesVillagers(StallEntity stall) {
-        return !StallForm.get(stall.getLevel().registryAccess(), stall.look().data().form()).hasFigure();
+        return !takesGambler(stall) && !StallForm.get(stall.getLevel().registryAccess(), stall.look().data().form()).hasFigure();
+    }
+
+    /** Only the gambler gets into his shop. */
+    static boolean takesGambler(StallEntity stall) {
+        return stall.look().data().form().equals(Gambler.ID);
+    }
+
+    /** Everybody but the gambler works where villagers do. */
+    private static boolean takes(StallEntity stall, Gambler own) {
+        return own.look().isGambler() ? takesGambler(stall) : takesVillagers(stall);
     }
 
     /** Marketplaces are for players who sell themselves. Only operators in creative mode bring merchants there, for a town. Whoever stands at such a stall already stays. */
@@ -81,14 +96,17 @@ public final class StallStaff {
 
     /** Everybody the player can see there. @param land what is known about the places where they stand: asking again and again would make other mods talk every time */
     static List<Nearby> nearby(ServerPlayer player, StallEntity stall, Map<BlockPos, Boolean> land) {
-        if (stall.look().data().keeper() != StallData.Keeper.NOBODY || !takesVillagers(stall) || isForOwners(player, stall)) return List.of();
-        return player.serverLevel().getEntities(EntityType.VILLAGER, area(stall), villager -> villager.isAlive() && sees(player, villager)).stream()
+        boolean villagers = takesVillagers(stall), gambler = takesGambler(stall);
+        if (stall.look().data().keeper() != StallData.Keeper.NOBODY || !villagers && !gambler || isForOwners(player, stall)) return List.of();
+        List<? extends AbstractVillager> near = villagers ? player.serverLevel().getEntities(EntityType.VILLAGER, area(stall), villager -> villager.isAlive() && sees(player, villager)) : List.of();
+        return Stream.concat(near.stream(), player.serverLevel().getEntities(Gambler.type, area(stall), one -> one.isAlive() && (villagers || one.look().isGambler()) && sees(player, one)).stream())
             .sorted(Comparator.comparingInt(Entity::getId)).limit(MOST)
-            .map(villager -> new Nearby(villager.getId(), shown(villager), Optional.ofNullable(refusal(villager, () -> land.computeIfAbsent(villager.blockPosition().immutable(), pos -> Services.PLATFORM.mayBuild(player, pos)))))).toList();
+            .map(villager -> new Nearby(villager.getId(), shown(villager), Optional.ofNullable(refusal(stall, villager, () -> land.computeIfAbsent(villager.blockPosition().immutable(), pos -> Services.PLATFORM.mayBuild(player, pos)))),
+                villager instanceof Gambler one ? one.minutesLeft() : 0)).toList();
     }
 
     /** A child never wears the clothes of a profession, whatever its data say. */
-    private static StallWorker.Shown shown(Villager villager) {
+    private static StallWorker.Shown shown(AbstractVillager villager) {
         StallWorker.Shown shown = StallWorker.Shown.of(villager);
         return villager.isBaby() ? new StallWorker.Shown(shown.id(), shown.data().setProfession(VillagerProfession.NONE), shown.name()) : shown;
     }
@@ -98,12 +116,15 @@ public final class StallStaff {
     }
 
     @Nullable
-    private static String refusal(Villager villager, java.util.function.BooleanSupplier mayBuild) {
-        VillagerProfession profession = villager.getVillagerData().getProfession();
-        if (villager.isBaby()) return "child";
-        if (profession == VillagerProfession.NITWIT) return "nitwit";
-        if (profession == VillagerProfession.NONE) return "no_profession";
-        if (villager.isTrading()) return "trading";
+    private static String refusal(StallEntity stall, AbstractVillager merchant, java.util.function.BooleanSupplier mayBuild) {
+        if (merchant instanceof Villager villager) {
+            VillagerProfession profession = villager.getVillagerData().getProfession();
+            if (villager.isBaby()) return "child";
+            if (profession == VillagerProfession.NITWIT) return "nitwit";
+            if (profession == VillagerProfession.NONE) return "no_profession";
+        } else if (((Gambler) merchant).file() == null) return "no_file";
+        else if (!takes(stall, (Gambler) merchant)) return "own_shop";
+        if (merchant.isTrading()) return "trading";
         return mayBuild.getAsBoolean() ? null : "land";
     }
 
@@ -127,33 +148,36 @@ public final class StallStaff {
     @Nullable
     static Component takeIn(ServerPlayer player, StallEntity stall, int entity) {
         if (stall.look().data().keeper() != StallData.Keeper.NOBODY || !stall.isEmpty()) return text("not_empty");
-        if (!takesVillagers(stall)) return text("own_figure");
+        ServerLevel level = player.serverLevel();
+        Entity who = level.getEntity(entity);
+        boolean own = who instanceof Gambler || who == null && takesGambler(stall); // he may have moved on in this moment
+        if (!takesVillagers(stall) && !(own && takesGambler(stall) && (who == null || takes(stall, (Gambler) who)))) return text("own_figure");
         if (isForOwners(player, stall)) return text("on_market");
         if (stall.isPausing()) return text("wait");
-        ServerLevel level = player.serverLevel();
-        if (!(level.getEntity(entity) instanceof Villager villager) || villager.getType() != EntityType.VILLAGER || !villager.isAlive() || !villager.getBoundingBox().intersects(area(stall))) return text("villager_gone");
+        if (!(who instanceof AbstractVillager villager) || villager.getType() != (own ? Gambler.type : EntityType.VILLAGER) || !villager.isAlive() || !villager.getBoundingBox().intersects(area(stall))) return text("villager_gone");
         if (!sees(player, villager)) return text("villager_hidden");
-        String refusal = refusal(villager, () -> Services.PLATFORM.mayBuild(player, villager.blockPosition()));
+        String refusal = refusal(stall, villager, () -> Services.PLATFORM.mayBuild(player, villager.blockPosition()));
         if (refusal != null) return Component.translatable("tradescope.shop.villager.hint." + refusal);
 
         if (villager.isSleeping()) villager.stopSleeping(); // its bed is free then
         StallWorker worker;
         try {
-            CompoundTag saved = villager.saveWithoutId(new CompoundTag());
+            CompoundTag saved = StallWorker.data(villager);
             saved.remove("Passengers"); // whoever sits on it stays in the world
             saved.remove("leash");
             worker = new StallWorker(stall, saved, stall.look().data().form(), false);
-            Villager same = worker.villager();
-            VillagerData before = villager.getVillagerData(), after = same.getVillagerData();
-            if (before.getProfession() != after.getProfession() || before.getLevel() != after.getLevel() || same.getOffers().size() != villager.getOffers().size()) throw new IllegalStateException("not the same villager");
+            AbstractVillager same = worker.merchant();
+            VillagerData before = StallWorker.Shown.of(villager).data(), after = StallWorker.Shown.of(same).data();
+            if (same.getType() != villager.getType() || before.getProfession() != after.getProfession() || before.getLevel() != after.getLevel() || same.getOffers().size() != villager.getOffers().size()) throw new IllegalStateException("not the same villager");
         } catch (RuntimeException | LinkageError e) { // another mod: it stays where it is
             Constants.LOG.error("{} cannot come to the shop at {}", villager, stall.getBlockPos().toShortString(), e);
             return text("failed");
         }
-        for (MemoryModuleType<net.minecraft.core.GlobalPos> place : GIVEN_UP) {
-            villager.releasePoi(place);
+        if (villager instanceof Villager worked) for (MemoryModuleType<net.minecraft.core.GlobalPos> place : GIVEN_UP) {
+            worked.releasePoi(place);
             worker.villager().getBrain().eraseMemory(place);
         }
+        if (worker.merchant() instanceof Gambler stays) stays.worksHere(true); // no time as long as he stands here
         if (villager.isLeashed()) villager.dropLeash(true, true);
         worker.cameFrom(villager.chunkPosition());
         stall.employ(worker);
@@ -190,7 +214,7 @@ public final class StallStaff {
         ServerLevel level = player.serverLevel();
         Villager villager = VillagerItems.read(level, item);
         if (villager == null) return text("failed");
-        String refusal = refusal(villager, () -> true);
+        String refusal = refusal(stall, villager, () -> true);
         if (refusal != null) return Component.translatable("tradescope.shop.villager.hint." + refusal);
         try {
             StallWorker worker = new StallWorker(stall, villager.saveWithoutId(new CompoundTag()), stall.look().data().form(), false);
@@ -222,7 +246,7 @@ public final class StallStaff {
     }
 
     static boolean canBeHired(StallEntity stall) {
-        return takesVillagers(stall) && !StallForm.professions(stall.getLevel().registryAccess(), stall.look().data().form()).isEmpty();
+        return takesGambler(stall) || takesVillagers(stall) && !StallForm.professions(stall.getLevel().registryAccess(), stall.look().data().form()).isEmpty();
     }
 
     @Nullable
@@ -236,8 +260,7 @@ public final class StallStaff {
     /** Nobody has traded with it, so nobody misses it. Never somebody a player has brought. */
     static boolean canBeReplaced(StallEntity stall) {
         StallWorker worker = stall.worker();
-        if (worker == null || !worker.isHired() || !worker.works() || isBusy(stall)) return false;
-        Villager villager = worker.villager();
+        if (worker == null || !worker.isHired() || !worker.works() || isBusy(stall) || !(worker.merchant() instanceof Villager villager)) return false;
         return villager.getVillagerXp() <= VillagerData.getMinXpPerLevel(stall.progress().tier()) && villager.getVillagerData().getLevel() == stall.progress().tier() && villager.getOffers().stream().allMatch(offer -> offer.getUses() == 0);
     }
 
@@ -253,6 +276,13 @@ public final class StallStaff {
     /** Like a villager that has come this far: the offers of all levels up to this one and the experience it begins with. @param not who was there before, somebody else comes if there is a choice */
     private static boolean hire(StallEntity stall, ResourceLocation form, int tier, @Nullable VillagerProfession not) {
         ServerLevel level = (ServerLevel) stall.getLevel();
+        if (form.equals(Gambler.ID)) {
+            Gambler gambler = Gambler.of(level, OwnTraders.get(Gambler.ID), tier);
+            gambler.setPos(Vec3.atBottomCenterOf(stall.getBlockPos()));
+            stall.employ(new StallWorker(stall, StallWorker.data(gambler), form, true));
+            arrived(level, stall);
+            return true;
+        }
         if (StallForm.get(level.registryAccess(), form).hasFigure()) return false;
         List<VillagerProfession> professions = new ArrayList<>(StallForm.professions(level.registryAccess(), form));
         if (professions.size() > 1) professions.remove(not);
@@ -300,7 +330,12 @@ public final class StallStaff {
             player.sendSystemMessage(text("villager_broken"));
             return;
         }
-        Villager villager = worker.villager();
+        AbstractVillager villager = worker.merchant();
+        if (villager instanceof Gambler gambler && gambler.file() == null) {
+            if (Stalls.mayKeep(player, stall)) Stalls.openOwn(player, stall);
+            else Stalls.nobodyHere(player);
+            return;
+        }
         if (villager.isTrading()) {
             BusyMerchants.clicked(player, villager);
             return;
@@ -311,7 +346,7 @@ public final class StallStaff {
             else player.level().playSound(null, stall.getBlockPos(), SoundEvents.VILLAGER_NO, SoundSource.NEUTRAL, 1, 1);
             return;
         }
-        villager.updateSpecialPrices(player);
+        if (villager instanceof Villager one) one.updateSpecialPrices(player);
         villager.setTradingPlayer(player);
         villager.setPos(player.position()); // experience and gifts of other mods appear in front of the counter, not behind it
         OptionalInt menu = player.openMenu(new SimpleMenuProvider((id, inventory, who) -> new StallWorkerMenu(id, inventory, stall, villager), villager.getDisplayName()));
@@ -320,7 +355,7 @@ public final class StallStaff {
             worker.goToCounter();
             return;
         }
-        player.sendMerchantOffers(menu.getAsInt(), villager.getOffers(), villager.getVillagerData().getLevel(), villager.getVillagerXp(), villager.showProgressBar(), villager.canRestock());
+        player.sendMerchantOffers(menu.getAsInt(), villager.getOffers(), StallWorker.Shown.of(villager).data().getLevel(), villager.getVillagerXp(), villager.showProgressBar(), villager.canRestock());
     }
 
     /** Somebody is trading at this stall right now, so it stays as it is. */
@@ -358,9 +393,9 @@ public final class StallStaff {
         ServerLevel level = (ServerLevel) stall.getLevel();
         if (stall.worker().isNew()) stall.worker().tick(level); // its stall was only just loaded: does it stand in the world as well?
         List<Vec3> places = places(stall, null);
-        Vec3 place = places.isEmpty() ? freeNear(level, stall.worker().villager(), stall.getBlockPos()) : places.getFirst();
+        Vec3 place = places.isEmpty() ? freeNear(level, stall.worker().merchant(), stall.getBlockPos()) : places.getFirst();
         if (place == null) return false;
-        Villager villager = stall.worker().villager();
+        AbstractVillager villager = stall.worker().merchant();
         if (!goOut(stall, place)) return false;
         // Both files at once, the villager first: nobody may come here for a long time, and then nobody would notice that it is there twice.
         saveEntities(level, villager.chunkPosition(), true);
@@ -373,7 +408,7 @@ public final class StallStaff {
         ServerLevel level = (ServerLevel) stall.getLevel();
         StallWorker worker = stall.worker();
         worker.finish(level);
-        Villager villager = worker.villager();
+        AbstractVillager villager = worker.merchant();
         if (!letOut(level, villager, place, stall.facing().toYRot())) {
             worker.goToCounter();
             return false;
@@ -384,23 +419,35 @@ public final class StallStaff {
         return true;
     }
 
-    /** False if the world does not take it. */
-    static boolean letOut(ServerLevel level, Villager villager, Vec3 place, float turned) {
+    /** False if the world does not take it. The time of the gambler begins again here, whoever lets him out. */
+    static boolean letOut(ServerLevel level, AbstractVillager merchant, Vec3 place, float turned) {
+        if (!(merchant instanceof Villager villager)) {
+            Gambler gambler = (Gambler) merchant;
+            gambler.worksHere(false);
+            stand(merchant, place, turned);
+            if (join(level, merchant)) return true;
+            gambler.worksHere(true); // he stays where he was
+            return false;
+        }
         KeepsProfession mark = (KeepsProfession) villager;
         boolean keeps = mark.tradescope$keepsProfession();
         if (villager.getVillagerXp() == 0 && villager.getVillagerData().getLevel() <= VillagerData.MIN_VILLAGER_LEVEL) mark.tradescope$keepsProfession(true);
-        villager.moveTo(place.x, place.y, place.z, turned, 0);
-        villager.setYHeadRot(villager.getYRot());
-        villager.setYBodyRot(villager.getYRot());
-        villager.setDeltaMovement(Vec3.ZERO);
-        villager.resetFallDistance();
+        stand(villager, place, turned);
         if (join(level, villager)) return true;
         mark.tradescope$keepsProfession(keeps);
         return false;
     }
 
+    private static void stand(AbstractVillager merchant, Vec3 place, float turned) {
+        merchant.moveTo(place.x, place.y, place.z, turned, 0);
+        merchant.setYHeadRot(merchant.getYRot());
+        merchant.setYBodyRot(merchant.getYRot());
+        merchant.setDeltaMovement(Vec3.ZERO);
+        merchant.resetFallDistance();
+    }
+
     /** With another number if its own is taken: somebody in creative mode has copied it. */
-    private static boolean join(ServerLevel level, Villager villager) {
+    private static boolean join(ServerLevel level, AbstractVillager villager) {
         if (level.addFreshEntity(villager)) return true;
         UUID own = villager.getUUID();
         villager.setUUID(UUID.randomUUID());
@@ -437,7 +484,7 @@ public final class StallStaff {
         }
         List<Vec3> places = places(stall, null);
         stall.worker().goToCounter();
-        Villager villager = stall.worker().villager();
+        AbstractVillager villager = stall.worker().merchant();
         if (!goOut(stall, places.isEmpty() ? villager.position() : places.getFirst())) {
             Constants.LOG.error("The shop at {} is gone, and another mod does not let its villager into the world. Its data: {}", stall.getBlockPos().toShortString(), stall.worker().save());
             return;
@@ -447,7 +494,7 @@ public final class StallStaff {
 
     /** At the end of every tick. */
     public static void tick() {
-        for (Villager villager : FREED) {
+        for (AbstractVillager villager : FREED) {
             if (villager.isRemoved() || villager.level().noCollision(villager) && villager.level().getFluidState(villager.blockPosition()).isEmpty()) continue;
             Level level = villager.level();
             BlockPos here = villager.blockPosition();
@@ -460,7 +507,7 @@ public final class StallStaff {
 
     /** The nearest place somebody can stand at, null if there is none. */
     @Nullable
-    private static Vec3 freeNear(Level level, Villager villager, BlockPos here) {
+    private static Vec3 freeNear(Level level, AbstractVillager villager, BlockPos here) {
         for (int away = 1; away <= 8; away++) for (BlockPos pos : BlockPos.betweenClosed(here.offset(-away, -2, -away), here.offset(away, 2, away))) {
             Vec3 free = isGood(level, villager, pos) ? DismountHelper.findSafeDismountLocation(EntityType.VILLAGER, level, pos, true) : null;
             if (free != null) return free;
@@ -473,7 +520,7 @@ public final class StallStaff {
     /** On firm ground beside the stall and near enough to be taken in again, the best one first. @param player who should see it there, null: nobody in particular */
     private static List<Vec3> places(StallEntity stall, @Nullable ServerPlayer player) {
         Level level = stall.getLevel();
-        Villager villager = stall.worker().villager();
+        AbstractVillager villager = stall.worker().merchant();
         AABB room = StallSpace.room(stall.getBlockPos(), stall.facing());
         BlockPos main = stall.getBlockPos();
         Vec3 counter = room.getCenter().with(net.minecraft.core.Direction.Axis.Y, main.getY());
@@ -498,7 +545,7 @@ public final class StallStaff {
 
     /** For a villager out of the storage: near the player and in sight, null if there is no such place. @param taken by others who come at the same time */
     @Nullable
-    static Vec3 placeBeside(ServerPlayer player, Villager villager, List<Vec3> taken) {
+    static Vec3 placeBeside(ServerPlayer player, AbstractVillager villager, List<Vec3> taken) {
         Level level = player.level();
         BlockPos here = player.blockPosition();
         List<Vec3> places = new ArrayList<>();
@@ -517,7 +564,7 @@ public final class StallStaff {
     }
 
     /** Not in water or lava, and not on the counter of another stall. */
-    private static boolean isGood(Level level, Villager villager, BlockPos pos) {
+    private static boolean isGood(Level level, AbstractVillager villager, BlockPos pos) {
         return level.getFluidState(pos).isEmpty() && level.getFluidState(pos.above()).isEmpty() && level.getFluidState(pos.below()).isEmpty() && !level.getBlockState(pos).is(Stalls.block) && !level.getBlockState(pos.below()).is(Stalls.block);
     }
 }

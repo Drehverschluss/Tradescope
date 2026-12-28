@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.limit;
 
+import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.sale.OfferSale;
 import com.drehverschluss.tradescope.sale.Sales;
@@ -28,6 +29,8 @@ import net.minecraft.world.item.trading.MerchantOffers;
  * again have one amount for each player. Trades without a player do not count, and neither do the stalls of players. Server thread only.
  */
 public final class Limits {
+    /** Instead of the number of a village: own traders count together wherever they are, on their way and in any number of shops. */
+    static final String EVERYWHERE = "*";
     private static final int MOST = 1_000_000_000;
     /** What is booked right now was counted before. */
     private static boolean booking;
@@ -47,12 +50,14 @@ public final class Limits {
         return Services.CONFIG.limitsTrades() || Services.CONFIG.hasFunds() || Sales.countsDays();
     }
 
+    /** Nobody of a village. The stock is the amount for each player. */
     public static boolean isVisitor(Merchant merchant) {
         return !(merchant instanceof Villager);
     }
 
     /** What a merchant counts for. @param trading see {@link Villages#of} */
     public static Place place(Merchant merchant, boolean trading) {
+        if (merchant instanceof Gambler gambler) return new Place(false, EVERYWHERE + "/" + gambler.kind());
         if (merchant instanceof Villager villager) return new Place(false, Villages.of(villager, trading) + "/" + Traders.idOf(merchant));
         return new Place(true, ((Entity) merchant).getStringUUID());
     }
@@ -61,6 +66,16 @@ public final class Limits {
         Bought bought = ((Bought.Holder) player).tradescope$bought();
         bought.update(player.server, player.getUUID());
         return bought;
+    }
+
+    /** An own trader on his way has a fixed stock for everybody together, on top of what each player can have. Otherwise it would be worth it to keep him without a shop. */
+    private static boolean hasStock(Merchant merchant) {
+        return merchant instanceof Gambler gambler && gambler.hasStock();
+    }
+
+    private static int stock(MerchantOffer offer) {
+        WantedOffers.Data wanted = WantedOffers.data(offer);
+        return Math.max(0, (wanted != null ? wanted.limit() : offer.getMaxUses()) - offer.getUses());
     }
 
     /** Trades of this offer for one player, a day or a whole stay. */
@@ -88,6 +103,7 @@ public final class Limits {
             Goods goods = Goods.of(offers.get(i), player.registryAccess());
             int most = most(merchant, offers.get(i), goods), pool = i;
             long left = Math.max(0, (long) most * goods.bundle() - bought.count(place.visitor, place.name, goods.key()));
+            if (hasStock(merchant)) left = Math.min(left, (long) stock(offers.get(i)) * goods.bundle());
             limits.put(i, new Limit(most, left, goods.bundle(), pools.computeIfAbsent(goods.key(), key -> pool)));
         }
         return limits;
@@ -101,7 +117,7 @@ public final class Limits {
     /** With limits the stock of the merchant is no reason any more. */
     private static boolean isLimitReached(Merchant merchant, MerchantOffer offer, Supplier<Boolean> normal) {
         if (!(merchant.getTradingPlayer() instanceof ServerPlayer player) || !applies(merchant)) return normal.get();
-        if (offer.getMaxUses() <= 0) return true;
+        if (offer.getMaxUses() <= 0 || hasStock(merchant) && stock(offer) <= 0) return true;
         if (booking) return false;
         Goods goods = Goods.of(offer, player.registryAccess());
         Place place = place(merchant, false);
@@ -145,7 +161,7 @@ public final class Limits {
 
     /** After the game has counted a trade on its own: the stock stays full, or it would be used up once nothing is limited any more. */
     public static void booked(Merchant merchant, MerchantOffer offer) {
-        if (!applies(merchant)) return;
+        if (!applies(merchant) || hasStock(merchant)) return;
         if (Services.CONFIG.steadyPrices() || isVisitor(merchant)) offer.resetUses();
         else if (offer.getUses() > offer.getMaxUses()) offer.setToOutOfStock(); // the demand still needs to know about it, but not more than in the game
     }
@@ -158,7 +174,7 @@ public final class Limits {
     /** Null if nothing is limited here. */
     @Nullable
     public static Refill refill(MinecraftServer server, Merchant merchant) {
-        return !applies(merchant) ? null : isVisitor(merchant) ? Refill.NEVER : TradeDay.of(server).next(server);
+        return !applies(merchant) ? null : isVisitor(merchant) && (!(merchant instanceof Gambler) || hasStock(merchant)) ? Refill.NEVER : TradeDay.of(server).next(server);
     }
 
     // ---------------------------------------------------------------- what the players see

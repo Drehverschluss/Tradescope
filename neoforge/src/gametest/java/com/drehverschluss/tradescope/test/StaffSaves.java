@@ -1,5 +1,7 @@
 package com.drehverschluss.tradescope.test;
 
+import com.drehverschluss.tradescope.gambler.Gambler;
+import com.drehverschluss.tradescope.gambler.OwnTraders;
 import com.drehverschluss.tradescope.network.stall.StallRequest.Action;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallEntity;
@@ -16,9 +18,12 @@ import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerData;
 import net.minecraft.world.entity.npc.VillagerProfession;
@@ -30,13 +35,15 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Villagers go in and out of their stalls all the time while the server saves and dies at any moment: -Ptradescope.only=staff for runTestSaves, again and again with the same folder.
  * Stalls and villagers are in different files. After every start each villager has to be there exactly once.
+ * With -Ptradescope.only=gamblers all of them are own traders: half of them the gambler in his shop, the others one of a pack. With gamblers_release both together.
  * With -Ptradescope.only=release they only come in like that, and /tradescope shops release all lets them go again and again, a third of them in chunks nobody has loaded.
  */
 final class StaffSaves {
     private static final int STALLS = 36;
     private static final Path BUILT = Path.of("built.txt"), STOPPED = Path.of("stopped.txt");
-    private static final boolean RELEASE = System.getProperty("tradescope.only", "").equals("release");
-    private static int tick, moved, refused, deathTick, pause = 1, released;
+    private static final boolean RELEASE = System.getProperty("tradescope.only", "").endsWith("release"), GAMBLERS = System.getProperty("tradescope.only", "").startsWith("gamblers");
+    private static final Map<String, Integer> refusals = new TreeMap<>();
+    private static int tick, moved, into, refused, deathTick, pause = 1, released;
     private static Bot owner;
 
     private StaffSaves() {}
@@ -73,7 +80,7 @@ final class StaffSaves {
             if (tick % pause == 0) for (int i = 0; i < 4; i++) move(level, random.nextInt(STALLS));
             if (random.nextInt(25) == 0) server.saveAllChunks(true, false, true); // like every five minutes
         } else if (tick == deathTick) {
-            TestMod.LOG.info("[RESULT] staff: {} times in or out, {} refused, {} times all released", moved, refused, released);
+            TestMod.LOG.info("[RESULT] staff: {} times in or out, {} of them in, {} refused {}, {} times all released", moved, into, refused, refusals, released);
             if (random.nextInt(5) == 0) {
                 write(STOPPED);
                 server.halt(false);
@@ -103,7 +110,18 @@ final class StaffSaves {
     }
 
     private static void build(ServerLevel level, int index) {
-        Stalls.place(level, main(index), Direction.NORTH, StallData.NEW.withOwner(owner.player().getGameProfile()));
+        StallData data = StallData.NEW.withOwner(owner.player().getGameProfile());
+        Stalls.place(level, main(index), Direction.NORTH, isGambler(index) ? data.withForm(Gambler.ID) : data);
+        if (GAMBLERS) {
+            Gambler gambler = Gambler.of(level, OwnTraders.get(isGambler(index) ? Gambler.ID : HUNTER), 1 + index % 5);
+            gambler.setUUID(number(index));
+            gambler.setNoAi(true);
+            gambler.setCustomName(Component.literal("Nr " + index));
+            gambler.getOffers().getFirst().increaseUses();
+            gambler.moveTo(Vec3.atBottomCenterOf(main(index).east(3)));
+            level.addFreshEntity(gambler);
+            return;
+        }
         Villager villager = EntityType.VILLAGER.create(level);
         villager.setUUID(number(index));
         villager.setNoAi(true);
@@ -129,11 +147,13 @@ final class StaffSaves {
             if (owner.player().containerMenu instanceof StallWorkerMenu) owner.stall(Action.KEEP, 0, -1, 0);
             problem = owner.stall(Action.DISMISS, 0, -1, 0);
         } else {
-            Villager villager = (Villager) level.getEntity(number(index));
+            Entity villager = level.getEntity(number(index));
             problem = villager == null ? Component.literal("nobody there") : owner.stall(Action.TAKE_IN, villager.getId(), -1, 0);
         }
-        if (problem == null) moved++;
-        else if (refused++ < 3) TestMod.LOG.info("[INFO] staff, refused: {}", problem.getString());
+        if (problem == null) {
+            moved++;
+            if (stall.worker() != null) into++;
+        } else if (refusals.merge(problem.getString(), 1, Integer::sum) == 1 & refused++ >= 0) TestMod.LOG.info("[INFO] staff, refused: {}", problem.getString());
         owner.close();
     }
 
@@ -147,16 +167,28 @@ final class StaffSaves {
         Map<String, Integer> results = new TreeMap<>();
         for (int i = 0; i < STALLS; i++) {
             String name = "Nr " + i;
-            int number = i, outside = level.getEntitiesOfClass(Villager.class, new AABB(main(i)).inflate(12), one -> one.isAlive() && name.equals(one.getName().getString())).size();
+            int number = i, outside = level.getEntitiesOfClass(AbstractVillager.class, new AABB(main(i)).inflate(12), one -> one.isAlive() && name.equals(one.getName().getString())).size();
             StallEntity stall = stall(level, i);
             boolean inside = stall != null && stall.worker() != null;
-            Villager one = inside ? stall.worker().villager() : (Villager) level.getEntity(number(number));
+            AbstractVillager one = inside ? stall.worker().merchant() : (AbstractVillager) level.getEntity(number(number));
             String result = stall == null ? "THE STALL IS GONE" : inside && outside > 0 ? "TWICE" : outside > 1 ? "TWICE OUTSIDE" : !inside && outside == 0 ? "GONE" : inside ? "ok, inside" : "ok, outside";
-            if (result.startsWith("ok") && (one == null || !one.getName().getString().equals(name) || one.getVillagerData().getLevel() != 1 + i % 5 || one.getVillagerXp() != VillagerData.getMinXpPerLevel(1 + i % 5) + 3)) result = "ANOTHER ONE " + one;
+            if (result.startsWith("ok") && (one == null || !one.getName().getString().equals(name) || !isSame(one, i))) result = "ANOTHER ONE " + one;
             results.merge(result, 1, Integer::sum);
             if (!result.startsWith("ok")) TestMod.LOG.error("[FAIL] staff, villager {}: {}", i, result);
         }
         TestMod.LOG.info("[INFO] staff, after {}: {}", crashed ? "a crash" : "a normal stop", results);
+    }
+
+    private static final ResourceLocation HUNTER = ResourceLocation.parse("tradescope_tests:hunter");
+
+    private static boolean isGambler(int index) {
+        return GAMBLERS && index % 2 == 0;
+    }
+
+    private static boolean isSame(AbstractVillager one, int index) {
+        int level = 1 + index % 5;
+        if (!GAMBLERS) return one instanceof Villager villager && villager.getVillagerData().getLevel() == level && villager.getVillagerXp() == VillagerData.getMinXpPerLevel(level) + 3;
+        return one instanceof Gambler gambler && gambler.kind().equals(isGambler(index) ? Gambler.ID : HUNTER) && gambler.traderLevel() == level && gambler.getOffers().getFirst().getUses() == 1 && gambler.ticksLeft() > 10 * 1200;
     }
 
     private static void write(Path file) {

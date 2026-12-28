@@ -103,6 +103,7 @@ public final class TestList {
         MysteryPowerTests.register();
         TemplateTests.register();
         StallStaffTests.register();
+        GamblerTests.register();
         CopyTests.register();
         BoxTests.register();
         LandTests.register();

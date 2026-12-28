@@ -1,6 +1,9 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.gambler.Gambler;
+import com.drehverschluss.tradescope.gambler.OwnTrader;
+import com.drehverschluss.tradescope.gambler.OwnTraders;
 import com.drehverschluss.tradescope.skin.SkinUnlocks;
 import com.drehverschluss.tradescope.skin.Skins;
 import com.drehverschluss.tradescope.platform.Services;
@@ -25,6 +28,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.item.component.ResolvableProfile;
@@ -241,12 +245,19 @@ public class StallEntity extends BlockEntity {
     /** The stall is the one of its profession, and as far as the villager is. */
     private void showWorker() {
         if (collapsed) return;
-        StallWorker.Shown shown = StallWorker.Shown.of(worker.villager());
+        StallWorker.Shown shown = StallWorker.Shown.of(worker.merchant());
         show(ofWorker(look.data, shown), Optional.of(shown));
     }
 
     private StallData ofWorker(StallData data, StallWorker.Shown shown) {
-        return data.withForm(StallForm.of(level.registryAccess(), shown.data().getProfession())).withTier(Math.min(shown.data().getLevel(), StallData.TIERS)).withKeeper(StallData.Keeper.VILLAGER);
+        ResourceLocation form = shown.own().isPresent() ? shopOf(shown.own().get()) : StallForm.of(level.registryAccess(), shown.data().getProfession());
+        return data.withForm(form).withTier(Math.min(shown.data().getLevel(), StallData.TIERS)).withKeeper(StallData.Keeper.VILLAGER);
+    }
+
+    /** Without his file he keeps the shop he is in. */
+    private ResourceLocation shopOf(OwnTrader.Look own) {
+        OwnTrader trader = OwnTraders.get(own.kind());
+        return trader == null ? look.data.form() : StallForm.known(level.registryAccess(), trader.shop());
     }
 
     void workerLearned() {
@@ -328,7 +339,7 @@ public class StallEntity extends BlockEntity {
     /** After loading: a merchant at a market stall whose profession has a stall of its own by now gets it. Never the other way round, so nothing is lost while a mod is missing. */
     private void findOwnForm() {
         if (worker == null || !look.data.form().equals(StallData.MARKET) || !worker.works()) return;
-        if (!StallForm.of(level.registryAccess(), worker.villager().getVillagerData().getProfession()).equals(StallData.MARKET)) showWorker();
+        if (worker.merchant() instanceof Villager villager && !StallForm.of(level.registryAccess(), villager.getVillagerData().getProfession()).equals(StallData.MARKET)) showWorker();
     }
 
     /** Can somebody be seen behind the counter? Not if there is nobody, or if what is known about the merchant cannot be read, or if this skin has no place for one. */
@@ -364,7 +375,7 @@ public class StallEntity extends BlockEntity {
     public void setData(StallData data) {
         // Nothing but light, text and owner can change.
         if (worker != null && !worker.works()) data = data.withForm(look.data.form()).withTier(look.data.tier()).withKeeper(look.data.keeper());
-        else if (worker != null) data = ofWorker(data, look.worker.orElseGet(() -> StallWorker.Shown.of(worker.villager())));
+        else if (worker != null) data = ofWorker(data, look.worker.orElseGet(() -> StallWorker.Shown.of(worker.merchant())));
         else if (data.keeper() != StallData.Keeper.MERCHANT && data.keeper() != StallData.Keeper.VILLAGER) {
             // The merchant has left: the stall shows again what the owner has reached. Otherwise somebody has set another level.
             if (look.data.keeper() == StallData.Keeper.MERCHANT && data.tier() == look.data.tier()) data = data.withTier(progress().tier());

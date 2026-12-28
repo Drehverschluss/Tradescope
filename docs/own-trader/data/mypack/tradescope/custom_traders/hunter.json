@@ -1,0 +1,14 @@
+{
+  "name": "Hunter",
+  "clothes": "mypack:hunter",
+  "profession": "minecraft:fletcher",
+  "shop": "tradescope:fletcher",
+  "stay": 30,
+  "appears": {
+    "chance": 10,
+    "chance_step": 5,
+    "most_chance": 50,
+    "pause": 120,
+    "distance": 256
+  }
+}

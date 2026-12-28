@@ -30,7 +30,6 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
@@ -109,7 +108,7 @@ public record TraderState(int containerId, int revision, TradeReason reason, Mer
             if (offer.isOutOfStock()) copy.setToOutOfStock(); // some mods block an offer before its stock is used up
             offers.add(copy);
         }
-        int level = menu.trader instanceof Villager villager ? villager.getVillagerData().getLevel() : 0;
+        int level = Traders.levelOf(menu.trader);
         MerchantSession session = MerchantSession.of(player, menu);
         Funds funds = MerchantFunds.of(player, menu.trader);
         session.fundsShown(funds);

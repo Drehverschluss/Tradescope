@@ -410,7 +410,7 @@ final class MysteryEditTests {
             same(draft.odds(), goods.odds(), "odds of " + id);
             same(draft.name().getString(), goods.shownName().getString(), "name of " + id);
             check(ItemStack.matches(draft.closed(), goods.closed(id.toString(), List.of())), "look of " + id);
-            check(!draft.hasOwnOdds(), "own odds of " + id);
+            same(draft.hasOwnOdds(), id.getPath().equals("treasure"), "own odds of " + id);
         }
     }
 

@@ -83,6 +83,30 @@ public interface IConfigHelper {
     /** Does everybody read in the chat when somebody finds something very rare in mystery goods? */
     boolean tellsAboutFinds();
 
+    /** Does the gambler turn up in the world by himself? */
+    boolean gamblerAppears();
+
+    /** How likely that is with the first attempt, in percent. */
+    int gamblerChance();
+
+    /** How much more likely with each attempt that has failed. */
+    int gamblerChanceStep();
+
+    /** Never more than this. */
+    int gamblerMostChance();
+
+    /** After so many ticks at the same place his time goes on although he sits in a boat, a cart or anything else, 0 for never. */
+    int gamblerSeatTicks();
+
+    /** Minutes in which nobody comes at the beginning of a world and after one has come, 0 for none. */
+    int gamblerPause();
+
+    /** Blocks around a gambler in his shop or on his way where no other one turns up, 0 for everywhere. */
+    int gamblerDistance();
+
+    /** How long he stays while he is not in a shop, in ticks. */
+    int gamblerStayTicks();
+
     boolean rerollEnabled();
 
     /** Ids of professions and entity types whose offers cannot be rolled again. */

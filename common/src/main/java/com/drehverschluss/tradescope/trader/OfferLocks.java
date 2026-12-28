@@ -155,7 +155,7 @@ public final class OfferLocks {
     public static void send(ServerPlayer player, MerchantMenu menu) {
         MerchantOffers offers = menu.trader.getOffers();
         if (offers.isEmpty()) return;
-        int level = menu.trader instanceof Villager villager ? villager.getVillagerData().getLevel() : 1;
+        int level = Traders.levelOf(menu.trader) > 0 ? Traders.levelOf(menu.trader) : 1;
         player.sendMerchantOffers(menu.containerId, offers, level, menu.trader.getVillagerXp(), menu.trader.showProgressBar(), menu.trader.canRestock());
     }
 }

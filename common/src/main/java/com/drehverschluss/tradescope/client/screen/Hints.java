@@ -5,6 +5,7 @@ import com.drehverschluss.tradescope.client.TradeTable;
 import com.drehverschluss.tradescope.client.TradeTable.Attempt;
 import com.drehverschluss.tradescope.client.TradeTable.Entry;
 import com.drehverschluss.tradescope.client.style.Styles;
+import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.limit.Funds;
 import com.drehverschluss.tradescope.limit.Limit;
 import com.drehverschluss.tradescope.limit.Refill;
@@ -30,6 +31,7 @@ import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.language.I18n;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
@@ -190,6 +192,9 @@ final class Hints {
 
     /** "Counts for all Farmers in this village." */
     private static MutableComponent everybody(TradeTable table) {
+        ResourceLocation trader = ResourceLocation.tryParse(table.trader());
+        // An own trader of a pack: neither a profession nor a kind of creature
+        if (trader != null && !trader.getPath().isEmpty() && !BuiltInRegistries.VILLAGER_PROFESSION.containsKey(trader) && (trader.equals(Gambler.ID) || !BuiltInRegistries.ENTITY_TYPE.containsKey(trader))) return text("limit.everywhere");
         return about(table, "limit.everybody", "");
     }
 

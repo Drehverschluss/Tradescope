@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.trader;
 
+import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.trader.TraderFile.Pick;
 import com.drehverschluss.tradescope.trader.TraderFile.Pool;
 import java.util.ArrayList;
@@ -102,6 +103,44 @@ public final class TraderOffers {
             for (MerchantOffer offer : drawn) into.add(new Drawn(offer, entry.weight()));
             if (!drawn.isEmpty()) open--;
         }
+    }
+
+    /** Does this file leave nothing to the dice? */
+    static boolean isFixed(@Nullable TraderFile file) {
+        return file != null && file.pools().values().stream().allMatch(pool -> pool.most() == null && pool.parts().stream().allMatch(part -> part.chance() >= 1 && part.pick() == null && part.pickSells() == null && part.pickBuys() == null));
+    }
+
+    /**
+     * What an own trader has to offer if his file leaves nothing to the dice: exactly what stands there now for the levels he has reached. Whatever he had already keeps its stock. So
+     * nobody ever has to roll anything for him, also after another mod was put into the pack.
+     *
+     * @return null if nothing is different, or if the file is for dice. Always another list: somebody may be walking through the old one
+     */
+    @Nullable
+    public static MerchantOffers asInFile(Gambler merchant, MerchantOffers old) {
+        ResourceLocation trader = merchant.kind();
+        TraderFile file = TraderFiles.file(trader);
+        if (file == null || file.add() || !isFixed(file)) return null;
+        MerchantOffers now = new MerchantOffers();
+        for (int level = 1; level <= merchant.traderLevel(); level++) {
+            Pool pool = file.pools().get("" + level);
+            if (pool == null) continue;
+            for (TraderEntry entry : pool.all()) {
+                List<MerchantOffer> known = old.stream().filter(offer -> OfferMark.of(offer) != null && entry.id().equals(OfferMark.of(offer).entry())).toList();
+                if (!known.isEmpty()) {
+                    now.addAll(known);
+                    continue;
+                }
+                for (MerchantOffer offer : entry.roll(trader, merchant, merchant.getRandom())) {
+                    OfferMark mark = OfferMark.of(offer);
+                    OfferMark.set(offer, new OfferMark(mark.entry(), mark.gated(), "" + level));
+                    now.add(offer);
+                }
+            }
+        }
+        boolean same = now.size() == old.size();
+        for (int i = 0; same && i < now.size(); i++) same = now.get(i) == old.get(i);
+        return same ? null : now;
     }
 
     /** Call when offers are used, with the revision they were last checked with. Returns the present one. */

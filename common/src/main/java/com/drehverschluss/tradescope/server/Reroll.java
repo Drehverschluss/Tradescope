@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.server;
 
+import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.limit.Limits;
 import com.drehverschluss.tradescope.mixin.AbstractVillagerAccessor;
 import com.drehverschluss.tradescope.network.RerollRequest;
@@ -90,6 +91,8 @@ public final class Reroll {
                 access.tradescope$updateTrades();
             }
             villager.setVillagerData(reached);
+        } else if (merchant instanceof Gambler gambler) {
+            gambler.rollAgain();
         } else {
             access.tradescope$updateTrades();
         }

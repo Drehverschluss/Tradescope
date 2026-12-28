@@ -230,7 +230,7 @@ final class LimitClientTests {
 
     private static void visitor() {
         onServer("wandering trader", player -> { on(player); stock(player); meet(player, EntityType.WANDERING_TRADER); });
-        s.pause(5);
+        waitFor("it has lived for some ticks", () -> ((Mob) merchant).tickCount > 5); // a pause only counts pictures, and there can be a thousand of them in a second
         onServer("only our offers", player -> offers()); // Quark puts a quill first in the first tick of every wandering trader
         talk();
         s.act("hint", () -> s.same("for the whole stay", hint(BREAD), "Click: once · Shift: as many as possible | 3 for you, 3 left."));

@@ -142,7 +142,7 @@ final class MysteryModsTests {
             now.put(kind, all.hash().toString().substring(0, 24));
         }
         StringBuilder shelf = new StringBuilder(MysteryFiles.odds().share(1) + " " + MysteryFiles.odds().share(2) + " " + MysteryFiles.odds().share(3) + " " + MysteryFiles.odds().share(4) + " " + MysteryFiles.odds().share(5) + " " + MysteryFiles.odds().enchanted());
-        MysteryFiles.templates().forEach((id, goods) -> shelf.append('\n').append(id).append(' ').append(goods.price()).append(' ').append(goods.limit()).append(' ').append(sorted(ItemStack.CODEC.encodeStart(ops, goods.closed(id.toString(), List.of())).getOrThrow())));
+        MysteryFiles.templates().forEach((id, goods) -> { if (!id.getPath().equals("treasure")) shelf.append('\n').append(id).append(' ').append(goods.price()).append(' ').append(goods.limit()).append(' ').append(sorted(ItemStack.CODEC.encodeStart(ops, goods.closed(id.toString(), List.of())).getOrThrow())); }); // the treasure is new in phase 9f
         now.put("shelf", Hashing.sha256().hashString(shelf, StandardCharsets.UTF_8).toString().substring(0, 24));
         TestMod.LOG.info("[INFO] as before: {}", now);
         Scene.same(now.toString(), new TreeMap<>(BEFORE).toString(), "the dice of phase 9d");
@@ -209,7 +209,12 @@ final class MysteryModsTests {
         MysteryFiles.templates().forEach((id, goods) -> {
             if (!(goods.content() instanceof Content.Items items)) return;
             Map<Integer, Long> really = new TreeMap<>();
-            for (int tier = 1; tier <= 7; tier++) really.merge(items.pot().instead(tier), drawn[tier], Long::sum);
+            long[] own = drawn;
+            if (goods.odds().share(7).compareTo(Odds.USUAL_RARITY.share(7)) != 0) { // the treasure has chances of its own
+                own = new long[8];
+                for (int i = 0; i < rolls; i++) own[goods.odds().drawTier(random)]++;
+            }
+            for (int tier = 1; tier <= 7; tier++) really.merge(items.pot().instead(tier), own[tier], Long::sum);
             Map<Integer, Fraction> shares = items.pot().shares(goods.odds());
             for (int tier : List.of(6, 7)) if (shares.containsKey(tier)) MysteryTests.near(id + ", level " + tier, really.get(tier), shares.get(tier), rolls);
         });

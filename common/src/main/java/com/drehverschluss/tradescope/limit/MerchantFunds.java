@@ -1,11 +1,13 @@
 package com.drehverschluss.tradescope.limit;
 
+import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.limit.Funds.Town;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trade.OfferTerms;
 import com.drehverschluss.tradescope.trader.TraderFiles;
+import com.drehverschluss.tradescope.trader.Traders;
 import com.drehverschluss.tradescope.wanted.WantedOffers;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,7 +39,12 @@ public final class MerchantFunds {
 
     /** Without a body nobody could tell one merchant from another. The stalls of players have no funds. */
     public static boolean applies(Merchant merchant) {
-        return Services.CONFIG.hasFunds() && merchant instanceof Entity entity && !entity.level().isClientSide();
+        return Services.CONFIG.hasFunds() && merchant instanceof Entity entity && !entity.level().isClientSide() && !(merchant instanceof Gambler gambler && buysNothing(gambler));
+    }
+
+    /** He only sells, as long as no file says anything else. Funds would only be a number nobody can use. */
+    private static boolean buysNothing(Gambler gambler) {
+        return gambler.getOffers().stream().allMatch(offer -> WantedOffers.data(offer) == null && payout(offer).signum() == 0);
     }
 
     /** What the merchant has for this player, null if there is no end to it. */
@@ -46,11 +53,12 @@ public final class MerchantFunds {
         if (!applies(merchant)) return null;
         Limits.Place place = Limits.place(merchant, false);
         Bought bought = Limits.bought(player);
-        int level = merchant instanceof Villager villager ? villager.getVillagerData().getLevel() : 0;
+        int level = Traders.levelOf(merchant);
+        boolean everywhere = merchant instanceof Gambler;
         long most = most(merchant, level), paid = bought.count(place.visitor(), place.name(), MONEY);
         boolean grows = false;
         for (int more = level + 1; level > 0 && more <= VillagerData.MAX_VILLAGER_LEVEL; more++) grows |= most(merchant, more) > most;
-        int towns = place.visitor() ? 0 : Services.CONFIG.fundsVillages();
+        int towns = place.visitor() || everywhere ? 0 : Services.CONFIG.fundsVillages();
         return new Funds(most * Funds.UNITS, paid, grows, towns == 0 ? Town.FINE : town(bought, place.name(), paid, towns), towns, place.visitor() ? Refill.NEVER : TradeDay.of(player.server).next(player.server));
     }
 
@@ -76,7 +84,7 @@ public final class MerchantFunds {
     /** Where the player got money today, and how much: by village and profession. */
     static Map<String, Long> towns(Bought bought) {
         Map<String, Long> towns = new LinkedHashMap<>();
-        bought.all(false).forEach((place, goods) -> { if (goods.getOrDefault(MONEY, 0L) > 0) towns.put(place, goods.get(MONEY)); });
+        bought.all(false).forEach((place, goods) -> { if (!place.startsWith(Limits.EVERYWHERE) && goods.getOrDefault(MONEY, 0L) > 0) towns.put(place, goods.get(MONEY)); });
         return towns;
     }
 

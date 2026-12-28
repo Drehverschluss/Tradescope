@@ -34,6 +34,12 @@ public class StallItem extends BlockItem {
         return stack.getOrDefault(StallData.COMPONENT, StallData.NEW);
     }
 
+    /** Nothing of it is worth keeping. Whose it was does not matter, whoever places it owns it. */
+    public static boolean isNew(ItemStack stack) {
+        StallData data = data(stack);
+        return data.withKeeper(StallData.Keeper.NOBODY).equals(data.owner().map(owner -> StallData.NEW.withOwner(owner.gameProfile())).orElse(StallData.NEW)) && !stack.has(StallProgress.COMPONENT);
+    }
+
     /** The server checks everything again. Whoever places a stall owns it, so it can be given away and never shows a wrong name. */
     @Override
     public InteractionResult place(BlockPlaceContext context) {

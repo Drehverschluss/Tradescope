@@ -64,10 +64,10 @@ public record TraderFile(String source, ResourceLocation trader, boolean add, Ma
         return pools.values().stream().mapToInt(pool -> pool.all().size()).sum();
     }
 
-    /** The pools to draw from now: the one for the level of a villager, or all of them for other merchants. */
+    /** The pools to draw from now: the one for the level it has, or all of them for merchants without levels. */
     Map<String, Pool> poolsFor(Merchant merchant) {
-        if (!(merchant instanceof Villager villager)) return pools;
-        String level = "" + villager.getVillagerData().getLevel();
+        if (!(merchant instanceof Villager) && !(merchant instanceof Leveled)) return pools;
+        String level = "" + (merchant instanceof Villager villager ? villager.getVillagerData().getLevel() : ((Leveled) merchant).traderLevel());
         return pools.containsKey(level) ? Map.of(level, pools.get(level)) : Map.of();
     }
 

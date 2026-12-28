@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.client.stall;
 
 import com.drehverschluss.tradescope.client.ClientServices;
+import com.drehverschluss.tradescope.client.gambler.Dice;
 import com.drehverschluss.tradescope.stall.StallEntity;
 import com.drehverschluss.tradescope.stall.StallWorker;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -14,7 +15,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
@@ -38,7 +39,7 @@ public final class StallVillagers {
 
     /** @param place its feet, seen from the corner of the main part */
     static void draw(StallEntity stall, StallWorker.Shown shown, Vec3 place, Direction facing, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
-        Villager villager = VillagerFigures.of(shown);
+        AbstractVillager villager = VillagerFigures.of(shown);
         if (villager == null) return;
         Vec3 feet = feet(stall, place);
         Head head = head(stall, feet, facing);
@@ -86,6 +87,10 @@ public final class StallVillagers {
         RandomSource random = player.getRandom();
         StallLooks.forEach((main, shown) -> {
             if (!(shown.source() instanceof StallEntity stall) || stall.look().worker().isEmpty() || random.nextInt(SOUND_CHANCE) != 0 || !main.closerToCenterThan(player.position(), HEARD)) return;
+            if (stall.look().worker().get().isGambler()) {
+                Dice.roll(Vec3.atBottomCenterOf(main).add(0, 1, 0), random);
+                return;
+            }
             player.level().playLocalSound(main.getX() + 0.5, main.getY() + 1.6, main.getZ() + 0.5, SoundEvents.VILLAGER_AMBIENT, SoundSource.NEUTRAL, 1, (random.nextFloat() - random.nextFloat()) * 0.2F + 1, false);
         });
     }

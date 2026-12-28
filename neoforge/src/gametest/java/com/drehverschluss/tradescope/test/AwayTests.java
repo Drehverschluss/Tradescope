@@ -337,7 +337,7 @@ final class AwayTests {
                 Mods.call(Mods.get(level, "entityManager"), "tick");
                 return level.getChunkSource().getChunkNow(near.x, near.z) != null && level.areEntitiesLoaded(near.toLong()) || System.nanoTime() > end;
             });
-            check(level.getChunkSource().getChunkNow(near.x, near.z) != null && level.areEntitiesLoaded(near.toLong()), "the chunk " + near + " never gets ready");
+            check(level.getChunkSource().getChunkNow(near.x, near.z) != null && level.areEntitiesLoaded(near.toLong()), "the chunk " + near + " never gets ready: chunk " + (level.getChunkSource().getChunkNow(near.x, near.z) != null) + ", entities " + level.areEntitiesLoaded(near.toLong()));
         }
     }
 

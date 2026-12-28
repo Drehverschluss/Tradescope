@@ -132,6 +132,46 @@ public class NeoForgeConfigHelper implements IConfigHelper {
     }
 
     @Override
+    public boolean gamblerAppears() {
+        return ServerConfig.GAMBLER.get().isOn(ServerConfig.PRESET.get());
+    }
+
+    @Override
+    public int gamblerChance() {
+        return ServerConfig.GAMBLER_CHANCE.get();
+    }
+
+    @Override
+    public int gamblerChanceStep() {
+        return ServerConfig.GAMBLER_CHANCE_STEP.get();
+    }
+
+    @Override
+    public int gamblerMostChance() {
+        return ServerConfig.GAMBLER_MOST_CHANCE.get();
+    }
+
+    @Override
+    public int gamblerSeatTicks() {
+        return ServerConfig.GAMBLER_BOAT.get() * 1200;
+    }
+
+    @Override
+    public int gamblerPause() {
+        return ServerConfig.GAMBLER_PAUSE.get();
+    }
+
+    @Override
+    public int gamblerDistance() {
+        return ServerConfig.GAMBLER_DISTANCE.get();
+    }
+
+    @Override
+    public int gamblerStayTicks() {
+        return ServerConfig.GAMBLER_STAY.get() * 1200;
+    }
+
+    @Override
     public boolean rerollEnabled() {
         return ServerConfig.REROLL_ENABLED.get();
     }

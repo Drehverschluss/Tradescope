@@ -58,6 +58,7 @@ final class ItemListTests {
         parts.put("leaving", () -> { ready(false); interrupted(); });
         parts.put("conditions", () -> { ready(false); conditions(); });
         parts.put("stall", ItemListTests::stall);
+        parts.put("gambler", ItemListTests::gambler);
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
         parts.forEach((name, part) -> { if (only.stream().anyMatch(name::startsWith)) part.run(); });
     }
@@ -217,6 +218,57 @@ final class ItemListTests {
 
     private static int measure(Object target, String name) {
         return ((Number) Mods.call(target, name)).intValue();
+    }
+
+    // ---------------------------------------------------------------- the shop of the gambler
+
+    private static boolean isHisShop(ItemStack stack) {
+        return stack.is(com.drehverschluss.tradescope.stall.Stalls.item) && com.drehverschluss.tradescope.gambler.GamblerShop.kind(stack).equals("tradescope:gambler");
+    }
+
+    private static void turn(boolean on) {
+        s.act("the gambler comes: " + on, () -> server(player -> { com.drehverschluss.tradescope.config.ServerConfig.GAMBLER.set(on ? com.drehverschluss.tradescope.config.ServerConfig.Extra.ON : com.drehverschluss.tradescope.config.ServerConfig.Extra.OFF); return null; }));
+        waitFor("the client knows it", () -> com.drehverschluss.tradescope.client.ClientGamblerShop.isThere() == on);
+        s.pause(20);
+        waitFor("the list is loaded", ItemListTests::loaded);
+        s.pause(60);
+        search("");
+        search("shop");
+    }
+
+    /** One item more in the list and one recipe, as long as he comes. Without joining the world again. */
+    private static void gambler() {
+        trade(1, "farmer", FARMER);
+        waitFor("the list is loaded", ItemListTests::loaded);
+        s.pause(60);
+        s.act("cheat mode", () -> cheat(false));
+        search("shop");
+        s.act("not without him", () -> s.check("his shop is in the list although he never comes", find(ItemListTests::isHisShop, 0) == null));
+        s.act("the usual one", () -> s.check("the usual shop is in the list", find(stack -> stack.is(com.drehverschluss.tradescope.stall.Stalls.item), 0) != null));
+        for (int i = 0; i < 2; i++) {
+            turn(true);
+            s.act("his shop", () -> s.check("his shop is in the list", find(ItemListTests::isHisShop, 0) != null));
+            at(inList(ItemListTests::isHisShop));
+            s.act("key", () -> key(GLFW.GLFW_KEY_R));
+            waitFor("his recipe", () -> MC.screen != null && !(MC.screen instanceof MerchantWindow));
+            s.pause(20);
+            shot("recipe_gambler_" + mod + (i == 0 ? "" : "_again"));
+            s.act("escape", () -> key(GLFW.GLFW_KEY_ESCAPE));
+            waitFor("back", () -> MC.screen instanceof MerchantWindow);
+            s.pause(30); // REI moves its list once more
+            // What the usual shop is good for: it is part of that recipe
+            at(inList(stack -> stack.is(com.drehverschluss.tradescope.stall.Stalls.item) && !isHisShop(stack)));
+            s.act("key", () -> key(GLFW.GLFW_KEY_U));
+            waitFor("uses of the usual shop", () -> MC.screen != null && !(MC.screen instanceof MerchantWindow));
+            s.pause(20);
+            shot("recipe_gambler_use_" + mod);
+            s.act("escape", () -> key(GLFW.GLFW_KEY_ESCAPE));
+            waitFor("back", () -> MC.screen instanceof MerchantWindow);
+            turn(false);
+            s.act("gone", () -> s.check("his shop stays in the list", find(ItemListTests::isHisShop, 0) == null));
+        }
+        s.act("usual", () -> server(player -> { com.drehverschluss.tradescope.config.ServerConfig.GAMBLER.set(com.drehverschluss.tradescope.config.ServerConfig.Extra.AUTOMATIC); return null; }));
+        search("");
     }
 
     // ---------------------------------------------------------------- finding something in the list

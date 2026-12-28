@@ -60,7 +60,7 @@ public final class TraderFileReader {
     private static final Set<String> FILE_KEYS = Set.of("trader", "mode", "funds", "sale", "levels", "groups"),
         POOL_KEYS = Set.of("name", "group_chance", "pick", "pick_sells", "pick_buys", "sells", "buys"),
         LEVEL_KEYS = Set.of("name", "group_chance", "pick", "pick_sells", "pick_buys", "sells", "buys", "groups", "max_offers"),
-        ENTRY_KEYS = Set.of("id", "item", "tag", "original", "match", "mystery", "with", "count", "components", "price", "extra", "limit", "per_day", "sale", "xp", "price_multiplier", "chance", "types", "except_types", "name", "tooltip", "requires", "requires_text", "icon"),
+        ENTRY_KEYS = Set.of("id", "item", "tag", "original", "match", "mystery", "with", "count", "components", "price", "extra", "limit", "per_day", "sale", "xp", "price_multiplier", "chance", "types", "except_types", "name", "tooltip", "requires", "requires_text", "icon", "unless"),
         COST_KEYS = Set.of("item", "count", "components");
     static final Map<String, Integer> CHANCES = Map.of("rare", 1, "normal", 4, "often", 12);
     /** Instead of a word. */
@@ -72,7 +72,7 @@ public final class TraderFileReader {
         private static final int[] SELLS_XP = {1, 5, 10, 15, 30}, BUYS_XP = {2, 10, 20, 30, 30};
 
         static Defaults of(ResourceLocation trader, String pool) {
-            int level = Traders.isProfession(trader) && pool.matches("[1-5]") ? Integer.parseInt(pool) : 0;
+            int level = Traders.hasLevels(trader) && pool.matches("[1-5]") ? Integer.parseInt(pool) : 0;
             // Only prices of villagers ever go up with the demand. For the others it is just a number to be left out.
             return new Defaults(level == 0 ? 1 : SELLS_XP[level - 1], level == 0 ? 1 : BUYS_XP[level - 1], level > 0 || trader.equals(Traders.WANDERING_TRADER) ? 0.05F : 0);
         }
@@ -177,9 +177,9 @@ public final class TraderFileReader {
             }
             Map<String, Pool> pools = new LinkedHashMap<>();
             Set<String> ids = new HashSet<>();
-            Map<Integer, Integer> funds = funds(root.get("funds"), Traders.isProfession(trader));
+            Map<Integer, Integer> funds = funds(root.get("funds"), Traders.hasLevels(trader));
             boolean sales = sale(root, "sale");
-            if (Traders.isProfession(trader)) {
+            if (Traders.hasLevels(trader)) {
                 unknown(root, FILE_KEYS, "", Set.of("groups"), new Message("use_levels", "a profession has \"levels\""));
                 JsonObject levels = object(root, "levels");
                 if (levels == null && funds.isEmpty() && sales) throw new Wrong("no_levels", "expected \"levels\": { \"1\": { ... } }");
@@ -319,6 +319,20 @@ public final class TraderFileReader {
 
     // ---------------------------------------------------------------- entries
 
+    /** "unless": [ ... ] names other mystery goods. If all of them are there this entry is not needed: the narrower kinds of a mod replace the ones of the game. Null if it counts. */
+    @Nullable
+    private static String better(JsonObject entry) {
+        if (!entry.has("unless") || !MysteryFiles.isKnown()) return null;
+        List<JsonElement> names = entry.get("unless") instanceof JsonArray several ? several.asList() : List.of(entry.get("unless"));
+        List<String> there = new ArrayList<>();
+        for (JsonElement name : names) {
+            ResourceLocation id = name instanceof JsonPrimitive text && text.isString() ? ResourceLocation.tryParse(text.getAsString()) : null;
+            if (id == null || !MysteryFiles.templates().containsKey(id)) return null;
+            there.add(id.toString());
+        }
+        return there.isEmpty() ? null : String.join(", ", there);
+    }
+
     /** An entry whose id is not settled yet. */
     private record Draft(TraderEntry entry, String place, boolean named, String details) {}
 
@@ -335,6 +349,11 @@ public final class TraderFileReader {
         for (int i = 0; i < array.size(); i++) {
             String place = prefix + side + "[" + (i + 1) + "]";
             try {
+                String better = array.get(i) instanceof JsonObject one ? better(one) : null;
+                if (better != null) {
+                    rejected.add(new Rejected(array.get(i), place, new Message("unless", "not sold, because there is %s", better))); // nothing is wrong with it
+                    continue;
+                }
                 if (!(array.get(i) instanceof JsonObject json)) throw new Wrong("entry", "expected { \"item\": ..., \"price\": ... }, found %s", array.get(i));
                 drafts.add(entry(json, buys, place, id + side + "/", defaults, drawn));
             } catch (Wrong e) {

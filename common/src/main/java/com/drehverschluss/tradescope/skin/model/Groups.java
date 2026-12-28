@@ -5,9 +5,9 @@ import java.util.Set;
 
 /** What the groups of a model mean, by their names. English or German, both go on working. Every other group is simply a part of the stall. */
 final class Groups {
-    static final String COUNTER = "theke", POSTS = "pfosten", LANTERNS = "laternen_echt", CANDLES = "kerzen_echt", FIGURE = "vorschau_besitzer", OWN_FIGURE = "haendler", SMOKE = "rauch_im_spiel_partikel", FLAMES = "flammen_im_spiel_partikel", FIRE = "feuer", FRAME = "rahmen_nur_ansicht";
+    static final String COUNTER = "theke", POSTS = "pfosten", LANTERNS = "laternen_echt", CANDLES = "kerzen_echt", FIGURE = "vorschau_besitzer", OWN_FIGURE = "eigene_figur", SMOKE = "rauch_im_spiel_partikel", FLAMES = "flammen_im_spiel_partikel", FIRE = "feuer", FRAME = "rahmen_nur_ansicht";
     private static final Map<String, String> ENGLISH = Map.ofEntries(Map.entry("counter", COUNTER), Map.entry("posts", POSTS), Map.entry("lanterns", LANTERNS), Map.entry("candles", CANDLES), Map.entry("figure", FIGURE),
-        Map.entry("vorschau_haendler", FIGURE), Map.entry("own_figure", OWN_FIGURE), Map.entry("smoke", SMOKE), Map.entry("flames", FLAMES), Map.entry("fire", FIRE), Map.entry("frame", FRAME));
+        Map.entry("vorschau_haendler", FIGURE), Map.entry("haendler", FIGURE), Map.entry("own_figure", OWN_FIGURE), Map.entry("smoke", SMOKE), Map.entry("flames", FLAMES), Map.entry("fire", FIRE), Map.entry("frame", FRAME));
     /** Only to look at in Blockbench, or drawn in another way in the game. */
     private static final Set<String> NOT_DRAWN = Set.of(FIGURE, SMOKE, FLAMES, FRAME);
     /** What hangs, waves or lies small on the counter stops nobody. Something of it that stands on the ground does. */

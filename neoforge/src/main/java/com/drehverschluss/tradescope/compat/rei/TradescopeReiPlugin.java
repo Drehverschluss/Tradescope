@@ -5,7 +5,9 @@ import com.drehverschluss.tradescope.TradescopeNeoForgeClient;
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.items.ItemTargetScreen;
 import com.drehverschluss.tradescope.client.screen.ItemWindow;
+import com.drehverschluss.tradescope.gambler.GamblerShop;
 import com.drehverschluss.tradescope.mystery.Mystery;
+import com.drehverschluss.tradescope.stall.Stalls;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -32,6 +34,7 @@ public class TradescopeReiPlugin implements REIClientPlugin {
     @Override
     public void registerItemComparators(ItemComparatorRegistry registry) {
         registry.registerComponents(Mystery.item);
+        registry.register((context, stack) -> GamblerShop.kind(stack).hashCode(), Stalls.item); // the one of the gambler has a recipe of its own
     }
 
     @Override

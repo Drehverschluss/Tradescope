@@ -26,8 +26,7 @@ import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.level.ChunkPos;
@@ -140,7 +139,7 @@ public final class Clearing {
     }
 
     /** The same for a villager out of the files of the world. */
-    public static boolean isStale(ServerLevel level, Villager villager) {
+    public static boolean isStale(ServerLevel level, AbstractVillager villager) {
         return KeptStalls.holds(level.getServer(), villager.getUUID(), ((Handed) villager).tradescope$handed());
     }
 
@@ -211,7 +210,7 @@ public final class Clearing {
         InventoryDraft draft = Moves.draft(player);
         List<Vec3> taken = new ArrayList<>();
         List<Bundle> withoutItems = new ArrayList<>();
-        record Leaving(int bundle, CompoundTag saved, Villager villager, Vec3 place) {}
+        record Leaving(int bundle, CompoundTag saved, AbstractVillager villager, Vec3 place) {}
         List<Leaving> leaving = new ArrayList<>();
         boolean items = false, noPlace = false, noRoom = false;
         for (Bundle bundle : kept.bundles()) {
@@ -228,7 +227,7 @@ public final class Clearing {
                 if (saved != null) left.add(saved);
             }
             for (CompoundTag tag : bundle.villagers()) {
-                Villager villager = read(level, tag);
+                AbstractVillager villager = read(level, tag);
                 Vec3 place = villager == null ? null : StallStaff.placeBeside(player, villager, taken);
                 noPlace |= villager != null && place == null;
                 if (place == null) continue;
@@ -257,7 +256,7 @@ public final class Clearing {
         }
         List<Bundle> left = new ArrayList<>(withoutItems);
         Set<Long> chunks = new HashSet<>();
-        List<Villager> out = new ArrayList<>();
+        List<AbstractVillager> out = new ArrayList<>();
         for (Leaving one : leaving) {
             if (!StallStaff.letOut(level, one.villager, one.place, player.getYRot() + 180)) continue;
             out.add(one.villager);
@@ -267,7 +266,7 @@ public final class Clearing {
         }
         for (long chunk : chunks) StallStaff.saveEntities(level, new ChunkPos(chunk), true); // on the disk before they leave the storage
         kept.finish(left, numbers);
-        for (Villager villager : out) ((Handed) villager).tradescope$handed(null);
+        for (AbstractVillager villager : out) ((Handed) villager).tradescope$handed(null);
         if (kept.isEmpty()) player.sendSystemMessage(text("done").copy().withStyle(ChatFormatting.YELLOW));
         else player.sendSystemMessage(text(noPlace ? "rest.no_place" : noRoom ? "rest" : "missing").copy().withStyle(ChatFormatting.YELLOW).append(" ").append(button()));
         return true;
@@ -281,12 +280,10 @@ public final class Clearing {
 
     /** Null if it cannot be read right now. */
     @Nullable
-    private static Villager read(ServerLevel level, CompoundTag tag) {
+    private static AbstractVillager read(ServerLevel level, CompoundTag tag) {
         if (StallWorker.missingProfession(tag) != null) return null;
         try {
-            Villager villager = EntityType.VILLAGER.create(level);
-            villager.load(tag.copy());
-            return villager;
+            return StallWorker.make(level, tag);
         } catch (RuntimeException | LinkageError e) {
             Constants.LOG.error("A kept villager cannot be read, it goes on waiting", e);
             return null;

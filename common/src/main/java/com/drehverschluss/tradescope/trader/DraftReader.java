@@ -46,12 +46,12 @@ public final class DraftReader {
         pool.add(buys ? "buys" : "sells", list);
         pools.add("1", pool);
         file.addProperty("trader", trader.toString());
-        file.add(Traders.isProfession(trader) ? "levels" : "groups", pools);
+        file.add(Traders.hasLevels(trader) ? "levels" : "groups", pools);
         return read(registries, file);
     }
 
     public static boolean hasLevels(ResourceLocation trader) {
-        return Traders.isProfession(trader);
+        return Traders.hasLevels(trader);
     }
 
     /**

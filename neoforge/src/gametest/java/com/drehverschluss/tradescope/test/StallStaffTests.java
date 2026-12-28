@@ -215,6 +215,7 @@ final class StallStaffTests {
 
     static void with(Scene scene, Consumer<Stand> test) {
         Stand stand = new Stand(scene);
+        AwayTests.around(stand.level, stand.main); // nobody finds a villager behind the border of a chunk that is still on its way
         stand.outside().forEach(Entity::discard); // left over from the test beside this one
         try {
             test.accept(stand);
@@ -1053,13 +1054,15 @@ final class StallStaffTests {
                 stand.outside().forEach(Entity::discard);
             }
             check(seen.size() >= 8 && seen.stream().allMatch(one -> BuiltInRegistries.VILLAGER_PROFESSION.getKey(one).getNamespace().equals("minecraft")), "not all kinds of merchants: " + seen);
-            // Every stall of a profession has its own, and the one of the gambler nobody.
+            // Every stall of a profession has its own.
             for (ResourceLocation form : StallForm.all(stand.level.registryAccess())) {
                 stand.stall().setData(stand.stall().look().data().withForm(form));
                 Component problem = ask(stand, operator, Action.HIRE, 0);
-                if (form.getPath().equals("gambler")) {
-                    refused(problem, "answer.nobody_to_hire", "the gambler");
-                    check(!operator.client.stall.hires(), "the button is open");
+                if (form.getPath().equals("gambler")) { // since phase 9f the gambler himself comes, everything else about it is in GamblerTests
+                    done(problem, "hiring the gambler");
+                    check(stand.stall().worker().merchant() instanceof com.drehverschluss.tradescope.gambler.Gambler, "a villager stands in his shop");
+                    done(ask(stand, operator, Action.DISMISS, 0), "dismissing the gambler");
+                    stand.level.getEntitiesOfClass(com.drehverschluss.tradescope.gambler.Gambler.class, new AABB(stand.main).inflate(24)).forEach(Entity::discard);
                     continue;
                 }
                 done(problem, "hiring for " + form);

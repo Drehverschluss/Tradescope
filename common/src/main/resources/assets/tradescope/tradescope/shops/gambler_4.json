@@ -5,7 +5,6 @@
     "dice": "tradescope:block/shop/dice",
     "emblem_gambler": "tradescope:block/shop/emblem_gambler",
     "fortune_wheel": "tradescope:block/shop/fortune_wheel",
-    "gambler_skin": "tradescope:block/shop/gambler_skin",
     "mystery_box": "tradescope:block/shop/mystery_box",
     "night_cloth": "tradescope:block/shop/night_cloth",
     "parts": "tradescope:block/shop/parts",
@@ -14,14 +13,6 @@
     "stripped_dark_oak_log": "minecraft:block/stripped_dark_oak_log"
   },
   "elements": [
-    {"from":[-4,33,0],"to":[4,41,8],"faces":{"north":{"uv":[2,2,4,4],"texture":"gambler_skin"},"east":{"uv":[0,2,2,4],"texture":"gambler_skin"},"south":{"uv":[6,2,8,4],"texture":"gambler_skin"},"west":{"uv":[4,2,6,4],"texture":"gambler_skin"},"up":{"uv":[4,2,2,0],"texture":"gambler_skin"},"down":{"uv":[6,0,4,2],"texture":"gambler_skin"}},"figure":true,"cutout":true},
-    {"from":[-4.6,32.6,-0.6],"to":[4.6,41.6,8.6],"faces":{"north":{"uv":[10,2,12,4],"texture":"gambler_skin"},"east":{"uv":[8,2,10,4],"texture":"gambler_skin"},"south":{"uv":[14,2,16,4],"texture":"gambler_skin"},"west":{"uv":[12,2,14,4],"texture":"gambler_skin"},"up":{"uv":[12,2,10,0],"texture":"gambler_skin"},"down":{"uv":[14,0,12,2],"texture":"gambler_skin"}},"figure":true,"cutout":true},
-    {"from":[-2.66,38.44,8.34],"to":[2.66,42.46,10.66],"faces":{"north":{"uv":[0,0,5.32,4.02],"texture":"night_cloth"},"east":{"uv":[0,0,2.32,4.02],"texture":"night_cloth"},"south":{"uv":[0,0,5.32,4.02],"texture":"night_cloth"},"west":{"uv":[0,0,2.32,4.02],"texture":"night_cloth"},"up":{"uv":[0,0,5.32,2.32],"texture":"night_cloth"},"down":{"uv":[0,0,5.32,2.32],"texture":"night_cloth"}},"figure":true},
-    {"from":[-4,21,2],"to":[4,33,6],"faces":{"north":{"uv":[5,5,7,8],"texture":"gambler_skin"},"east":{"uv":[4,5,5,8],"texture":"gambler_skin"},"south":{"uv":[8,5,10,8],"texture":"gambler_skin"},"west":{"uv":[7,5,8,8],"texture":"gambler_skin"},"up":{"uv":[7,5,5,4],"texture":"gambler_skin"},"down":{"uv":[9,4,7,5],"texture":"gambler_skin"}},"figure":true,"cutout":true},
-    {"from":[4,21,2],"to":[8,33,6],"rotation":{"origin":[6,31,4],"axis":"x","angle":45},"faces":{"north":{"uv":[11,5,12,8],"texture":"gambler_skin"},"east":{"uv":[10,5,11,8],"texture":"gambler_skin"},"south":{"uv":[13,5,14,8],"texture":"gambler_skin"},"west":{"uv":[12,5,13,8],"texture":"gambler_skin"},"up":{"uv":[12,5,11,4],"texture":"gambler_skin"},"down":{"uv":[13,4,12,5],"texture":"gambler_skin"}},"figure":true,"cutout":true},
-    {"from":[-8,21,2],"to":[-4,33,6],"rotation":{"origin":[-6,31,4],"axis":"x","angle":22.5},"faces":{"north":{"uv":[9,13,10,16],"texture":"gambler_skin"},"east":{"uv":[8,13,9,16],"texture":"gambler_skin"},"south":{"uv":[11,13,12,16],"texture":"gambler_skin"},"west":{"uv":[10,13,11,16],"texture":"gambler_skin"},"up":{"uv":[10,13,9,12],"texture":"gambler_skin"},"down":{"uv":[11,12,10,13],"texture":"gambler_skin"}},"figure":true,"cutout":true},
-    {"from":[0,9,2],"to":[4,21,6],"faces":{"north":{"uv":[1,5,2,8],"texture":"gambler_skin"},"east":{"uv":[0,5,1,8],"texture":"gambler_skin"},"south":{"uv":[3,5,4,8],"texture":"gambler_skin"},"west":{"uv":[2,5,3,8],"texture":"gambler_skin"},"up":{"uv":[2,5,1,4],"texture":"gambler_skin"},"down":{"uv":[3,4,2,5],"texture":"gambler_skin"}},"figure":true,"cutout":true},
-    {"from":[-4,9,2],"to":[0,21,6],"faces":{"north":{"uv":[5,13,6,16],"texture":"gambler_skin"},"east":{"uv":[4,13,5,16],"texture":"gambler_skin"},"south":{"uv":[7,13,8,16],"texture":"gambler_skin"},"west":{"uv":[6,13,7,16],"texture":"gambler_skin"},"up":{"uv":[6,13,5,12],"texture":"gambler_skin"},"down":{"uv":[7,12,6,13],"texture":"gambler_skin"}},"figure":true,"cutout":true},
     {"from":[-20.12,6.88,-11.12],"to":[-4.12,9.12,4.88],"faces":{"north":{"uv":[0,0,16,2.24],"texture":"stripped_dark_oak_log"},"west":{"uv":[0,0,16,2.24],"texture":"stripped_dark_oak_log"},"up":{"uv":[0,0,16,16],"texture":"stripped_dark_oak_log"},"down":{"uv":[0,0,16,16],"texture":"stripped_dark_oak_log"}}},
     {"from":[-20.12,6.88,4.88],"to":[-4.12,9.12,13.12],"faces":{"south":{"uv":[0,0,16,2.24],"texture":"stripped_dark_oak_log"},"west":{"uv":[0,0,8.24,2.24],"texture":"stripped_dark_oak_log"},"up":{"uv":[0,0,16,8.24],"texture":"stripped_dark_oak_log"},"down":{"uv":[0,0,16,8.24],"texture":"stripped_dark_oak_log"}}},
     {"from":[-4.12,6.88,-11.12],"to":[11.88,9.12,4.88],"faces":{"north":{"uv":[0,0,16,2.24],"texture":"stripped_dark_oak_log"},"up":{"uv":[0,0,16,16],"texture":"stripped_dark_oak_log"},"down":{"uv":[0,0,16,16],"texture":"stripped_dark_oak_log"}}},

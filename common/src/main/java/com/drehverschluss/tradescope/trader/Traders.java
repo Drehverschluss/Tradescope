@@ -1,5 +1,7 @@
 package com.drehverschluss.tradescope.trader;
 
+import com.drehverschluss.tradescope.gambler.Gambler;
+import com.drehverschluss.tradescope.gambler.OwnTraders;
 import java.util.ArrayList;
 import java.util.List;
 import javax.annotation.Nullable;
@@ -22,6 +24,7 @@ public final class Traders {
     @Nullable
     public static ResourceLocation idOf(Merchant merchant) {
         if (merchant instanceof Villager villager) return BuiltInRegistries.VILLAGER_PROFESSION.getKey(villager.getVillagerData().getProfession());
+        if (merchant instanceof Gambler gambler) return gambler.kind();
         return merchant instanceof Entity entity ? BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()) : null;
     }
 
@@ -29,19 +32,34 @@ public final class Traders {
         return BuiltInRegistries.VILLAGER_PROFESSION.containsKey(trader);
     }
 
+    /** Does the file of this trader have "levels" and not "groups"? Professions and all own traders. Clients only know the names of those, so this has to be enough. */
+    static boolean hasLevels(ResourceLocation trader) {
+        return isProfession(trader) || trader.equals(Gambler.ID) || !BuiltInRegistries.ENTITY_TYPE.containsKey(trader);
+    }
+
+    /** The gambler, or somebody a pack has made up. Server only. */
+    static boolean isOwn(ResourceLocation trader) {
+        return OwnTraders.get(trader) != null;
+    }
+
     static boolean exists(ResourceLocation trader) {
-        return isProfession(trader) || BuiltInRegistries.ENTITY_TYPE.containsKey(trader);
+        return isProfession(trader) || BuiltInRegistries.ENTITY_TYPE.containsKey(trader) || isOwn(trader);
     }
 
     /** Are the normal offers of this trader known? */
     static boolean isKnown(ResourceLocation trader) {
         if (isProfession(trader)) return hasOffers(BuiltInRegistries.VILLAGER_PROFESSION.get(trader));
-        return trader.equals(WANDERING_TRADER) || !GoblinTraders.pools(trader).isEmpty();
+        return trader.equals(WANDERING_TRADER) || isOwn(trader) || !GoblinTraders.pools(trader).isEmpty();
     }
 
     private static boolean hasOffers(VillagerProfession profession) {
         var levels = VillagerTrades.TRADES.get(profession);
         return levels != null && levels.values().stream().anyMatch(listings -> listings.length > 0);
+    }
+
+    /** 0 if it has none. */
+    public static int levelOf(Merchant merchant) {
+        return merchant instanceof Villager villager ? villager.getVillagerData().getLevel() : merchant instanceof Leveled other ? other.traderLevel() : 0;
     }
 
     /** All professions that trade. */
@@ -55,6 +73,7 @@ public final class Traders {
         BuiltInRegistries.VILLAGER_PROFESSION.forEach(profession -> { if (hasOffers(profession)) known.add(BuiltInRegistries.VILLAGER_PROFESSION.getKey(profession)); });
         known.add(WANDERING_TRADER);
         known.addAll(GoblinTraders.types());
+        OwnTraders.all().keySet().stream().sorted().forEach(known::add);
         return known;
     }
 }

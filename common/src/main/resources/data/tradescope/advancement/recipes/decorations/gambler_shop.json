@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_shop": { "trigger": "minecraft:inventory_changed", "conditions": { "items": [ { "items": "tradescope:shop" } ] } },
+    "has_the_recipe": { "trigger": "minecraft:recipe_unlocked", "conditions": { "recipe": "tradescope:gambler_shop" } }
+  },
+  "requirements": [ [ "has_shop", "has_the_recipe" ] ],
+  "rewards": { "recipes": [ "tradescope:gambler_shop" ] }
+}

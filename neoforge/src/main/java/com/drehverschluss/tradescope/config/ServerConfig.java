@@ -46,6 +46,14 @@ public final class ServerConfig {
     public static final ModConfigSpec.DoubleValue DEMAND_CHANCE;
     public static final ModConfigSpec.IntValue DEMAND_BONUS;
     public static final ModConfigSpec.BooleanValue MYSTERY_NEWS;
+    public static final ModConfigSpec.EnumValue<Extra> GAMBLER;
+    public static final ModConfigSpec.IntValue GAMBLER_CHANCE;
+    public static final ModConfigSpec.IntValue GAMBLER_CHANCE_STEP;
+    public static final ModConfigSpec.IntValue GAMBLER_MOST_CHANCE;
+    public static final ModConfigSpec.IntValue GAMBLER_PAUSE;
+    public static final ModConfigSpec.IntValue GAMBLER_DISTANCE;
+    public static final ModConfigSpec.IntValue GAMBLER_STAY;
+    public static final ModConfigSpec.IntValue GAMBLER_BOAT;
     public static final ModConfigSpec.BooleanValue LEAVE_ITEMS_ON_GROUND;
     public static final ModConfigSpec.BooleanValue TRADE_FULL_BOXES;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> USUAL_CUSTOM_DATA;
@@ -185,6 +193,37 @@ public final class ServerConfig {
         MYSTERY_NEWS = builder
             .comment("Everybody online reads in the chat when somebody finds something very rare in them. Every player can turn it off for themselves.")
             .define("announceFinds", true);
+        builder.pop();
+        builder.comment("The gambler, a trader who walks through the overworld and sells mystery goods").push("gamblers");
+        GAMBLER = builder
+            .comment("He turns up near a player now and then. After the pause there is one attempt every 20 minutes in which somebody is in the overworld, however long a day is.",
+                "Off: he never comes by himself, and nobody can craft his shop.",
+                "Whoever is in the world already stays as usual. \"automatic\" follows the preset, \"on\" and \"off\" do not.")
+            .defineEnum("gambler", Extra.AUTOMATIC);
+        GAMBLER_PAUSE = builder
+            .comment("For so many minutes nobody comes at the beginning of a world, and again after one has turned up. The first attempt is at the end of them. 0: no pause.")
+            .defineInRange("gamblerPause", 120, 0, 100_000);
+        GAMBLER_DISTANCE = builder
+            .comment("So many blocks around a shop with a gambler, and around one who is on his way, no other one turns up. Attempts where that is the case for every player do not count.",
+                "Spawn eggs and commands always work. 0: they turn up everywhere.")
+            .defineInRange("gamblerDistance", 256, 0, 100_000);
+        GAMBLER_CHANCE = builder
+            .comment("How likely he comes with the first attempt after the last time, in percent.")
+            .defineInRange("gamblerChance", 10, 0, 100);
+        GAMBLER_CHANCE_STEP = builder
+            .comment("How much more likely it gets with each attempt without him, in percent.")
+            .defineInRange("gamblerChanceStep", 5, 0, 100);
+        GAMBLER_MOST_CHANCE = builder
+            .comment("It never gets more likely than this, in percent.")
+            .defineInRange("gamblerMostChance", 50, 0, 100);
+        GAMBLER_STAY = builder
+            .comment("After so many minutes he moves on. The time stands still while somebody trades with him, where nobody is near, and in a boat, see below. In a shop of his own he stays",
+                "for good. When he leaves it, the time begins again.")
+            .defineInRange("gamblerStay", 40, 1, 100_000);
+        GAMBLER_BOAT = builder
+            .comment("While he sits in a boat, a cart or on any other seat his time stands still, however long the journey takes. Only after so many minutes at the same place, within 64 blocks, it goes on:",
+                "otherwise somebody could keep him for ever without a shop, and nobody else would come. As soon as the journey goes on he waits again. 0: he always waits.")
+            .defineInRange("gamblerBoat", 180, 0, 50_000);
         builder.pop();
         builder.comment("All trade windows: traders, shops and trading between players").push("windows");
         LEAVE_ITEMS_ON_GROUND = builder

@@ -1,5 +1,7 @@
 package com.drehverschluss.tradescope.limit;
 
+import com.drehverschluss.tradescope.gambler.OwnTrader;
+import com.drehverschluss.tradescope.gambler.OwnTraders;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.stall.StallWorker;
 import com.drehverschluss.tradescope.trade.Fraction;
@@ -96,6 +98,12 @@ public final class LimitCommand {
             List<Component> lines = new ArrayList<>();
             bought.all(false).forEach((place, goods) -> {
                 int end = place.indexOf('/');
+                if (place.startsWith(Limits.EVERYWHERE)) {
+                    OwnTrader own = OwnTraders.get(ResourceLocation.parse(place.substring(end + 1)));
+                    lines.add(text("everywhere", "%s, wherever he is", own == null ? place.substring(end + 1) : own.look().title()));
+                    goods(goods, lines);
+                    return;
+                }
                 Village village = Villages.of(server).get(Integer.parseInt(place.substring(0, end)));
                 lines.add(text("place", "%s in village %s (%s)", profession(ResourceLocation.parse(place.substring(end + 1))), place.substring(0, end), village == null ? "?" : village.middle().toShortString()));
                 goods(goods, lines);

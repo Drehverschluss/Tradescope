@@ -5,9 +5,11 @@ import com.drehverschluss.tradescope.TradescopeNeoForgeClient;
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.items.ItemTargetScreen;
 import com.drehverschluss.tradescope.client.screen.ItemWindow;
+import com.drehverschluss.tradescope.gambler.GamblerShop;
 import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.mystery.MysteryData;
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.stall.Stalls;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -61,6 +63,18 @@ public class TradescopeJeiPlugin implements IModPlugin {
             public String getLegacyStringSubtypeInfo(ItemStack stack, UidContext context) {
                 MysteryData data = stack.get(Mystery.DATA);
                 return data == null ? "" : data.goods();
+            }
+        });
+        // The shop of the gambler has a recipe of its own
+        registration.registerSubtypeInterpreter(Stalls.item, new ISubtypeInterpreter<ItemStack>() {
+            @Override
+            public Object getSubtypeData(ItemStack stack, UidContext context) {
+                return GamblerShop.kind(stack);
+            }
+
+            @Override
+            public String getLegacyStringSubtypeInfo(ItemStack stack, UidContext context) {
+                return GamblerShop.kind(stack);
             }
         });
     }

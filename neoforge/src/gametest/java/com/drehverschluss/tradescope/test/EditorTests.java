@@ -335,7 +335,7 @@ final class EditorTests {
         Bot bot = scene.bot();
         bot.player().setGameMode(GameType.CREATIVE);
         int traders = 0;
-        for (ResourceLocation trader : Traders.known()) {
+        for (ResourceLocation trader : FileTests.notOwn()) {
             if (!trader.getNamespace().equals("minecraft")) continue; // the others: EditorModTests
             Result result = EditorFiles.open(bot.player(), trader);
             same(result.kind(), Kind.OPENED, "" + trader);

@@ -11,7 +11,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.AbstractVillager;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -34,7 +34,7 @@ final class VillagerHead {
      * @param size   screen pixels for one pixel of the model
      * @param dimmed color that lies over it, 0 for none
      */
-    static void draw(GuiGraphics graphics, @Nullable Villager villager, int left, int top, int x, int y, int size, int dimmed) {
+    static void draw(GuiGraphics graphics, @Nullable AbstractVillager villager, int left, int top, int x, int y, int size, int dimmed) {
         if (villager == null) return;
         graphics.flush();
         graphics.enableScissor(left + x, top + y, left + x + WIDTH * size, top + y + HEIGHT * size);
@@ -49,7 +49,7 @@ final class VillagerHead {
         if (dimmed != 0) graphics.fill(x, y, x + WIDTH * size, y + HEIGHT * size, 200, dimmed);
     }
 
-    private static void figure(GuiGraphics graphics, Villager villager, int x, int y, int size) {
+    private static void figure(GuiGraphics graphics, AbstractVillager villager, int x, int y, int size) {
         float body = villager.yBodyRot, bodyBefore = villager.yBodyRotO, head = villager.yHeadRot, headBefore = villager.yHeadRotO, yaw = villager.getYRot(), yawBefore = villager.yRotO, pitch = villager.getXRot(), pitchBefore = villager.xRotO;
         EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
         try {

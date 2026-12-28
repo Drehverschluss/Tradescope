@@ -348,7 +348,7 @@ final class VillagerPackTests {
         Bot bot = scene.bot();
         bot.player().setGameMode(GameType.CREATIVE);
         List<String> warned = new ArrayList<>(), kept = new ArrayList<>();
-        List<ResourceLocation> traders = com.drehverschluss.tradescope.trader.Traders.known().stream().filter(id -> !id.getPath().matches("cartographer|oceanographer|librarian")).toList(); // maps, and books in a hundred kinds
+        List<ResourceLocation> traders = FileTests.notOwn().stream().filter(id -> !id.getPath().matches("cartographer|oceanographer|librarian")).toList(); // maps, and books in a hundred kinds
         for (ResourceLocation trader : traders) {
             boolean profession = BuiltInRegistries.VILLAGER_PROFESSION.containsKey(trader);
             List<Map<String, Integer>> before = otherPots(scene, trader, profession);

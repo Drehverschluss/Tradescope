@@ -5,6 +5,7 @@ import static com.drehverschluss.tradescope.client.screen.Hints.muted;
 import static com.drehverschluss.tradescope.client.screen.Hints.text;
 
 import com.drehverschluss.tradescope.client.ClientStall;
+import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.items.ItemTarget;
 import com.drehverschluss.tradescope.client.items.ItemTargetScreen;
@@ -422,14 +423,15 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
 
     @Nullable
     List<Component> stallHint(int x, int y) {
-        if (view.worker().isEmpty() && !mayHire() && inside(x, y, RIGHT - font.width(stallsText()), 6, font.width(stallsText()), 11)) return List.of(text("shop.window.hint.shops"));
+        if (view.worker().isEmpty() && !mayHire() && !view.data().form().equals(Gambler.ID) && inside(x, y, RIGHT - font.width(stallsText()), 6, font.width(stallsText()), 11)) return List.of(text("shop.window.hint.shops"));
         if (inside(x, y, SIDE_X, LIGHT_Y, SIDE_WIDTH, SIDE_HEIGHT)) return List.of(text("shop.window.hint.light." + view.data().light().getSerializedName()), muted(text("shop.window.hint.light")));
         if (inside(x, y, SIDE_X, TURN_Y, SIDE_WIDTH, SIDE_HEIGHT)) return List.of(isTraderBusy() ? bad(text("shop.trouble.busy")) : text("shop.window.hint.turn"));
         if (!inside(x, y, SIDE_X, TAKE_DOWN_Y, SIDE_WIDTH, SIDE_HEIGHT + 12)) return null;
         String reason = inTheWay();
         if (reason == null) return List.of(text("shop.window.hint.take_down"));
         boolean lost = reason.equals("not_empty") && (view.lost() > 0 || view.rows().stream().anyMatch(row -> row.lost() > 0));
-        Component why = bad(text("shop.window.hint.take_down." + reason));
+        boolean he = reason.equals("dismiss_first") && view.worker().filter(worker -> worker.shown().own().isPresent()).isPresent();
+        Component why = bad(text(he ? "shop.window.hint.gambler.take_down" : "shop.window.hint.take_down." + reason));
         return lost ? List.of(why, muted(text("shop.hint.lost")), muted(text("shop.hint.lost.throw"))) : List.of(why);
     }
 

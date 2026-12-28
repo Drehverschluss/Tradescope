@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.server;
 
+import com.drehverschluss.tradescope.gambler.GamblerCommand;
 import com.drehverschluss.tradescope.limit.LimitCommand;
 import com.drehverschluss.tradescope.mystery.MysteryCommand;
 import com.drehverschluss.tradescope.skin.SkinCommand;
@@ -35,7 +36,7 @@ public final class TradescopeCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("tradescope")
-            .then(StallCommand.build()).then(StallCommand.buildLimits()).then(SkinCommand.build()).then(MarketCommand.build()).then(MarketCommand.buildCollect()).then(ValueCommand.build()).then(ValueCommand.buildCheck()).then(ListFiles.build()).then(LimitCommand.build()).then(LimitCommand.buildVillage()).then(SaleCommand.build()).then(MysteryCommand.build()).then(answer(Swaps.ACCEPT, true)).then(answer(Swaps.DECLINE, false))
+            .then(GamblerCommand.build()).then(GamblerCommand.buildTraders()).then(StallCommand.build()).then(StallCommand.buildLimits()).then(SkinCommand.build()).then(MarketCommand.build()).then(MarketCommand.buildCollect()).then(ValueCommand.build()).then(ValueCommand.buildCheck()).then(ListFiles.build()).then(LimitCommand.build()).then(LimitCommand.buildVillage()).then(SaleCommand.build()).then(MysteryCommand.build()).then(answer(Swaps.ACCEPT, true)).then(answer(Swaps.DECLINE, false))
             .then(Commands.literal("export").requires(source -> source.hasPermission(2))
             .then(Commands.literal("all").executes(TradescopeCommand::exportAll))
             .then(Commands.argument("trader", ResourceLocationArgument.id()).suggests((context, builder) -> SharedSuggestionProvider.suggestResource(Traders.known(), builder))
@@ -75,7 +76,7 @@ public final class TradescopeCommand {
 
     private static int exportAll(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
-        List<Result> results = Traders.known().stream().map(trader -> TraderExport.write(player, trader)).toList();
+        List<Result> results = Traders.known().stream().map(trader -> TraderExport.write(player, trader, false)).toList();
         long written = results.stream().filter(result -> result.outcome() == Outcome.WRITTEN).count(), kept = results.stream().filter(result -> result.outcome() == Outcome.HAS_FILE).count();
         context.getSource().sendSuccess(() -> text("all", "%s files written to %s, %s traders had one already.", written, "config/tradescope/traders", kept), true);
         results.stream().filter(result -> result.outcome() == Outcome.FAILED || result.outcome() == Outcome.UNKNOWN)

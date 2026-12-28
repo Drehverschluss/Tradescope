@@ -1,6 +1,8 @@
 package com.drehverschluss.tradescope.trader;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.gambler.Gambler;
+import com.drehverschluss.tradescope.gambler.OwnTraders;
 import com.drehverschluss.tradescope.mixin.AbstractVillagerAccessor;
 import com.drehverschluss.tradescope.trader.OriginalOffers.Original;
 import com.drehverschluss.tradescope.trader.OriginalOffers.OriginalPool;
@@ -69,7 +71,13 @@ public final class TraderExport {
 
     /** Apotheosis and others look for the nearest player, so there has to be one. */
     public static Result write(ServerPlayer player, ResourceLocation trader) {
+        return write(player, trader, true);
+    }
+
+    /** @param copies own traders have no other offers than those of a file: it is copied out of its data pack, to be changed */
+    public static Result write(ServerPlayer player, ResourceLocation trader, boolean copies) {
         TraderFile used = TraderFiles.file(trader);
+        if (used != null && copies && Traders.isOwn(trader) && !used.source().startsWith("config/")) return copy(trader, used);
         if (used != null) return new Result(trader, Outcome.HAS_FILE, used.source());
         Path path = TraderFiles.folder().resolve(EditorFiles.fileName(trader) + ".json");
         String shown = "config/tradescope/traders/" + path.getFileName();
@@ -85,6 +93,20 @@ public final class TraderExport {
             return new Result(trader, Outcome.FAILED, shown);
         }
         return new Result(trader, Outcome.WRITTEN, shown, seen.entries, seen.originals, seen.warning == null ? null : seen.warning.component());
+    }
+
+    private static Result copy(ResourceLocation trader, TraderFile used) {
+        Path path = TraderFiles.folder().resolve(EditorFiles.fileName(trader) + ".json");
+        String shown = "config/tradescope/traders/" + path.getFileName();
+        if (Files.exists(path)) return new Result(trader, Outcome.HAS_FILE, shown);
+        try {
+            Files.createDirectories(path.getParent());
+            Files.writeString(path, TraderFileWriter.write(used.raw()), java.nio.file.StandardOpenOption.CREATE_NEW);
+        } catch (IOException e) {
+            Constants.LOG.error("Cannot write {}", path, e);
+            return new Result(trader, Outcome.FAILED, shown);
+        }
+        return new Result(trader, Outcome.WRITTEN, shown, used.entries().size(), 0, null);
     }
 
     /** What was noticed while a file was made. */
@@ -304,7 +326,7 @@ public final class TraderExport {
             villager.setVillagerData(new VillagerData(type, BuiltInRegistries.VILLAGER_PROFESSION.get(trader), level));
             entity = villager;
         } else {
-            entity = BuiltInRegistries.ENTITY_TYPE.get(trader).create(world);
+            entity = Traders.isOwn(trader) ? Gambler.of(world, OwnTraders.get(trader), level) : BuiltInRegistries.ENTITY_TYPE.get(trader).create(world);
         }
         if (entity != null) entity.setPos(place);
         if (entity instanceof Rolled rolled) rolled.tradescope$rolled(Long.MAX_VALUE); // no order is for this one

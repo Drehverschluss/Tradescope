@@ -352,14 +352,14 @@ final class MysteryWindowTests {
         reset();
         s.act("count from here", () -> clicks = 0);
         onServer("creative mode", player -> stock(player, ItemStack.EMPTY));
-        waitFor("the list of all goods", () -> ClientMysteries.all().size() == 5 && ghosts() == null);
+        waitFor("the list of all goods", () -> ClientMysteries.all().size() == 6 && ghosts() == null);
         s.pause(40);
-        lists("before", 6);
+        lists("before", 7);
         s.act("creative inventory", () -> MC.setScreen(new CreativeModeInventoryScreen(MC.player, MC.level.enabledFeatures(), true)));
         s.pause(5);
         s.act("tab of Tradescope", () -> {
             var tab = BuiltInRegistries.CREATIVE_MODE_TAB.get(ClientMysteries.TAB);
-            s.same("in the tab", tab.getDisplayItems().stream().filter(Mystery::isMystery).count(), 6L);
+            s.same("in the tab", tab.getDisplayItems().stream().filter(Mystery::isMystery).count(), 7L);
             s.check("the empty one is there", tab.getDisplayItems().stream().anyMatch(stack -> Mystery.isMystery(stack) && !stack.has(Mystery.DATA)));
             Mods.call(MC.screen, "selectTab", tab);
             clicks++;
@@ -386,7 +386,7 @@ final class MysteryWindowTests {
         waitFor("saved", () -> isOpen() && draft().view.id().equals("config:klinge"));
         s.act("the hand", () -> s.same("the item in the hand", server(player -> player.getMainHandItem().get(Mystery.DATA).goods()), "config:klinge"));
         picture("way_3_saved");
-        lists("with the new one", 7);
+        lists("with the new one", 8);
         s.act("escape", () -> { key(ESCAPE); });
         waitFor("closed", () -> MC.screen == null);
         // To the trader

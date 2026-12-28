@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.gambler.OwnTrader;
 import com.drehverschluss.tradescope.market.Markets;
 import com.drehverschluss.tradescope.platform.Services;
 import java.util.HashMap;
@@ -9,12 +10,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.datafix.DataFixTypes;
@@ -31,6 +34,8 @@ public final class StallList extends SavedData {
     private final Map<UUID, Set<GlobalPos>> selling = new HashMap<>();
     /** Stalls with a villager, whoever they belong to. */
     private final Set<GlobalPos> staffed = new LinkedHashSet<>();
+    /** Those of them where an own trader works, and who it is: nobody else of his kind turns up near one, also while nobody has loaded it. */
+    private final Map<GlobalPos, ResourceLocation> own = new HashMap<>();
     /** Stalls somebody may have on top of the permission or the setting, for example as a reward. */
     private final Map<UUID, Integer> extra = new HashMap<>();
 
@@ -55,6 +60,8 @@ public final class StallList extends SavedData {
         list.selling.forEach((owner, places) -> { if (!owner.equals(seller)) news[0] |= places.remove(place); });
         if (seller != null) news[0] |= list.selling.computeIfAbsent(seller, id -> new LinkedHashSet<>()).add(place);
         news[0] |= stall.worker() != null ? list.staffed.add(place) : list.staffed.remove(place);
+        ResourceLocation kind = stall.look().worker().flatMap(StallWorker.Shown::own).map(OwnTrader.Look::kind).filter(one -> stall.worker() != null).orElse(null);
+        news[0] |= kind != null ? !kind.equals(list.own.put(place, kind)) : list.own.remove(place) != null;
         if (news[0]) list.setDirty();
     }
 
@@ -75,6 +82,18 @@ public final class StallList extends SavedData {
     void gone(GlobalPos place) {
         for (Set<GlobalPos> places : selling.values()) if (places.remove(place)) setDirty();
         if (staffed.remove(place)) setDirty();
+        if (own.remove(place) != null) setDirty();
+    }
+
+    /** Does one of this kind work near this place? The height does not matter. Whatever is loaded is looked at, everything else counts as it was saved. */
+    public boolean isOwnNear(ServerLevel level, BlockPos here, int distance, ResourceLocation kind) {
+        if (own.keySet().removeIf(place -> place.dimension().equals(level.dimension()) && level.isLoaded(place.pos()) && !(level.getBlockEntity(place.pos()) instanceof StallEntity stall && stall.worker() != null))) setDirty();
+        return own.entrySet().stream().anyMatch(one -> one.getValue().equals(kind) && one.getKey().dimension().equals(level.dimension()) && isNear(one.getKey().pos(), here, distance));
+    }
+
+    public static boolean isNear(BlockPos one, BlockPos other, int distance) {
+        long x = one.getX() - other.getX(), z = one.getZ() - other.getZ();
+        return x * x + z * z < (long) distance * distance;
     }
 
     /** Every stall with a villager. */
@@ -143,6 +162,10 @@ public final class StallList extends SavedData {
         });
         tag.put("selling", owners);
         GlobalPos.CODEC.listOf().encodeStart(NbtOps.INSTANCE, staffed.stream().toList()).resultOrPartial(Constants.LOG::error).ifPresent(places -> tag.put("staffed", places));
+        CompoundTag traders = new CompoundTag();
+        own.values().stream().distinct().forEach(kind -> GlobalPos.CODEC.listOf().encodeStart(NbtOps.INSTANCE, own.entrySet().stream().filter(one -> one.getValue().equals(kind)).map(Map.Entry::getKey).toList())
+            .resultOrPartial(Constants.LOG::error).ifPresent(places -> traders.put(kind.toString(), places)));
+        if (!traders.isEmpty()) tag.put("own_traders", traders);
         ListTag more = new ListTag();
         extra.forEach((owner, number) -> {
             CompoundTag one = new CompoundTag();
@@ -161,6 +184,11 @@ public final class StallList extends SavedData {
             GlobalPos.CODEC.listOf().parse(NbtOps.INSTANCE, one.get("places")).resultOrPartial(Constants.LOG::error).ifPresent(places -> list.selling.put(one.getUUID("owner"), new LinkedHashSet<>(places)));
         }
         if (tag.contains("staffed")) GlobalPos.CODEC.listOf().parse(NbtOps.INSTANCE, tag.get("staffed")).resultOrPartial(Constants.LOG::error).ifPresent(list.staffed::addAll);
+        CompoundTag traders = tag.getCompound("own_traders");
+        for (String name : traders.getAllKeys()) {
+            ResourceLocation kind = ResourceLocation.tryParse(name);
+            if (kind != null) GlobalPos.CODEC.listOf().parse(NbtOps.INSTANCE, traders.get(name)).resultOrPartial(Constants.LOG::error).ifPresent(places -> places.forEach(place -> list.own.put(place, kind)));
+        }
         for (Tag entry : tag.getList("extra", Tag.TAG_COMPOUND)) list.extra.put(((CompoundTag) entry).getUUID("owner"), ((CompoundTag) entry).getInt("extra"));
         return list;
     }

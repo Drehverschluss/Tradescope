@@ -24,6 +24,8 @@ import net.minecraft.world.phys.AABB;
 final class StallWireServer {
     /** Here, because a server must not load the class of the clients. In milliseconds, for each direction. */
     static final int[] DELAYS = {100, 1000}, STAFF_DELAYS = {60, 400};
+    /** First a villager, then the gambler in his own shop. */
+    static final String[] STAFF_KINDS = {"staff", "gambler"};
     /** The second one has a lever and nobody owns it. */
     static final BlockPos MAIN = new BlockPos(0, -60, 3), LEVER = MAIN.offset(4, 0, 0);
     static final net.minecraft.resources.ResourceLocation LEVERS = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(TestMod.ID, "levers");
@@ -185,11 +187,11 @@ final class StallWireServer {
     /** In every tick there is exactly one of it, in the world or at the stall, and what both players own is worth the same: it gives a diamond for an emerald. */
     private static void lookAfter() {
         int inWorld = 0;
-        for (net.minecraft.world.entity.Entity entity : server.overworld().getAllEntities()) if (entity instanceof net.minecraft.world.entity.npc.Villager) inWorld++;
+        for (net.minecraft.world.entity.Entity entity : server.overworld().getAllEntities()) if (entity instanceof net.minecraft.world.entity.npc.AbstractVillager) inWorld++;
         boolean atStall = stall().worker() != null;
         if (atStall != wasAtStall) moves++;
         wasAtStall = atStall;
-        String now = inWorld + (atStall ? 1 : 0) != 1 ? inWorld + " villagers outside, " + (atStall ? 1 : 0) + " at the stall" : !(atStall ? stall().worker().villager().getUUID() : server.overworld().getEntity(villager) == null ? null : villager).equals(villager) ? "another villager"
+        String now = inWorld + (atStall ? 1 : 0) != 1 ? inWorld + " villagers outside, " + (atStall ? 1 : 0) + " at the stall" : !(atStall ? stall().worker().merchant().getUUID() : server.overworld().getEntity(villager) == null ? null : villager).equals(villager) ? "another villager"
             : treasure() != treasure ? treasure + " emeralds and diamonds became " + treasure() : null;
         if (now != null && wrong == null) wrong = now;
         counted++;
@@ -210,7 +212,33 @@ final class StallWireServer {
     }
 
     private static void staff() {
-        SCRIPT.act("a villager", () -> {
+        for (String kind : STAFF_KINDS) staff(kind);
+    }
+
+    private static net.minecraft.world.entity.npc.AbstractVillager merchant(String kind) {
+        if (kind.equals("gambler")) {
+            // He always sells what stands in his file
+            try {
+                java.nio.file.Path file = com.drehverschluss.tradescope.platform.Services.PLATFORM.configFolder().resolve("tradescope/traders/tradescope_gambler.json");
+                java.nio.file.Files.createDirectories(file.getParent());
+                java.nio.file.Files.writeString(file, "{\"trader\":\"tradescope:gambler\",\"levels\":{\"1\":{\"sells\":[{\"item\":\"minecraft:diamond\",\"price\":1,\"limit\":100000}]}}}");
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+            com.drehverschluss.tradescope.trader.TraderFiles.apply(server);
+            stall().setData(stall().look().data().withForm(com.drehverschluss.tradescope.gambler.Gambler.ID));
+            return com.drehverschluss.tradescope.gambler.Gambler.of(server.overworld(), com.drehverschluss.tradescope.gambler.OwnTraders.get(com.drehverschluss.tradescope.gambler.Gambler.ID), 1);
+        }
+        var one = net.minecraft.world.entity.EntityType.VILLAGER.create(server.overworld());
+        one.setVillagerData(one.getVillagerData().setProfession(net.minecraft.world.entity.npc.VillagerProfession.MASON).setLevel(5));
+        var offers = new net.minecraft.world.item.trading.MerchantOffers();
+        offers.add(new net.minecraft.world.item.trading.MerchantOffer(new net.minecraft.world.item.trading.ItemCost(Items.EMERALD), new ItemStack(Items.DIAMOND), 100_000, 0, 0));
+        one.setOffers(offers);
+        return one;
+    }
+
+    private static void staff(String kind) {
+        SCRIPT.act("a merchant, " + kind, () -> {
             before = null; // from here on the merchant makes and takes things
             wrong = null;
             counted = 0;
@@ -218,14 +246,12 @@ final class StallWireServer {
             for (StallShop.Row row : List.copyOf(shop.rows())) Mods.call(shop, "hold", row, List.of());
             for (StallShop.Row row : List.copyOf(shop.rows())) Mods.call(shop, "remove", row);
             Mods.call(shop, "setEarnings", List.of());
+            if (stall().worker() != null) Mods.call(stall(), "workerLeft");
             stall().setData(stall().look().data().withKeeper(StallData.Keeper.NOBODY));
-            for (net.minecraft.world.entity.Entity entity : server.overworld().getAllEntities()) if (entity instanceof net.minecraft.world.entity.npc.Villager) entity.discard();
-            var one = net.minecraft.world.entity.EntityType.VILLAGER.create(server.overworld());
+            for (net.minecraft.world.entity.Entity entity : server.overworld().getAllEntities()) if (entity instanceof net.minecraft.world.entity.npc.AbstractVillager) entity.discard();
+            var one = merchant(kind);
+            wasAtStall = false;
             one.moveTo(MAIN.getX() + 0.5, MAIN.getY(), MAIN.getZ() - 1.5);
-            one.setVillagerData(one.getVillagerData().setProfession(net.minecraft.world.entity.npc.VillagerProfession.MASON).setLevel(5));
-            var offers = new net.minecraft.world.item.trading.MerchantOffers();
-            offers.add(new net.minecraft.world.item.trading.MerchantOffer(new net.minecraft.world.item.trading.ItemCost(Items.EMERALD), new ItemStack(Items.DIAMOND), 100_000, 0, 0));
-            one.setOffers(offers);
             one.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).setBaseValue(0);
             server.overworld().addFreshEntity(one);
             villager = one.getUUID();
@@ -237,17 +263,17 @@ final class StallWireServer {
         });
         for (int delay : STAFF_DELAYS) {
             SCRIPT.pause(20);
-            SCRIPT.act("go", () -> { moves = 0; counted = 0; Wire.write("staff" + delay, ""); });
-            SCRIPT.step("staff " + delay, 150_000, () -> {}, () -> {
+            SCRIPT.act("go", () -> { moves = 0; counted = 0; Wire.write(kind + delay, ""); });
+            SCRIPT.step(kind + " " + delay, 150_000, () -> {}, () -> {
                 lookAfter();
-                return Wire.has("staffend" + delay + "_Dev1") && Wire.has("staffend" + delay + "_Dev2");
+                return Wire.has(kind + "end" + delay + "_Dev1") && Wire.has(kind + "end" + delay + "_Dev2");
             });
             SCRIPT.act("counted", () -> {
-                SCRIPT.check(delay + " ms with a merchant: " + moves + " times in or out in " + counted + " ticks, " + (wrong == null ? "never two, never none" : wrong), wrong == null && moves >= 6);
-                for (String name : List.of("Dev1", "Dev2")) SCRIPT.same(name + " shows what the server has", Wire.read("staffend" + delay + "_" + name), WireServer.inventory(player(name)));
+                SCRIPT.check(delay + " ms with a merchant, " + kind + ": " + moves + " times in or out in " + counted + " ticks, " + (wrong == null ? "never two, never none" : wrong), wrong == null && moves >= 6);
+                for (String name : List.of("Dev1", "Dev2")) SCRIPT.same(name + " shows what the server has", Wire.read(kind + "end" + delay + "_" + name), WireServer.inventory(player(name)));
             });
         }
-        SCRIPT.act("trades", () -> { for (String name : List.of("Dev1", "Dev2")) SCRIPT.check(name + " has traded with it: " + player(name).getInventory().countItem(Items.DIAMOND), player(name).getInventory().countItem(Items.DIAMOND) > 0); });
+        SCRIPT.act("trades with " + kind, () -> { for (String name : List.of("Dev1", "Dev2")) SCRIPT.check(name + " has traded with it: " + player(name).getInventory().countItem(Items.DIAMOND), player(name).getInventory().countItem(Items.DIAMOND) > 0); });
     }
 
     private static void afterTheCrash() {

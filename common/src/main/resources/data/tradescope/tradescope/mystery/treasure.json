@@ -1,0 +1,50 @@
+{
+  "name": "tradescope.mystery.treasure",
+  "icon": "minecraft:diamond",
+  "kind": "#tradescope:random/treasure",
+  "remove": [
+    "minecraft:wooden_sword",
+    "minecraft:wooden_axe",
+    "minecraft:golden_sword",
+    "minecraft:golden_axe",
+    "minecraft:leather_helmet",
+    "minecraft:leather_chestplate",
+    "minecraft:leather_leggings",
+    "minecraft:leather_boots",
+    "minecraft:golden_helmet",
+    "minecraft:golden_chestplate",
+    "minecraft:golden_leggings",
+    "minecraft:golden_boots",
+    "minecraft:wooden_pickaxe",
+    "minecraft:wooden_shovel",
+    "minecraft:wooden_hoe",
+    "minecraft:golden_pickaxe",
+    "minecraft:golden_shovel",
+    "minecraft:golden_hoe",
+    "forcemaster_rpg:wooden_knuckle",
+    "berserker_rpg:stone_berserker_axe",
+    "paladins:wooden_great_hammer"
+  ],
+  "chances": {
+    "3": "rest",
+    "4": 25,
+    "5": "1:200"
+  },
+  "rarity_chances": {
+    "3": "rest",
+    "4": 20,
+    "5": "1:50",
+    "6": "1:200",
+    "7": "1:1000"
+  },
+  "enchanted": 100,
+  "affixes": 60,
+  "power_level": {
+    "world_tier": [
+      0,
+      2
+    ]
+  },
+  "price": 40,
+  "limit": 1
+}

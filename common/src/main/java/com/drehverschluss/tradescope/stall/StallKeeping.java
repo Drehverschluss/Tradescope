@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.stall;
 
+import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.inventory.InventoryDraft;
 import com.drehverschluss.tradescope.skin.SkinUnlocks;
 import com.drehverschluss.tradescope.skin.Skins;
@@ -420,8 +421,8 @@ public final class StallKeeping {
     public static Around around(ServerPlayer player, OwnStallMenu menu) {
         StallWorker worker = menu.stall().worker();
         return new Around(StallStaff.nearby(player, menu.stall(), menu.land), StallStaff.isForOwners(player, menu.stall()), menu.stall().isPausing(), Optional.ofNullable(worker).map(one -> new StallView.Worker(
-            menu.stall().look().worker().orElseGet(() -> one.works() ? StallWorker.Shown.of(one.villager()) : StallWorker.Shown.NOBODY), one.works() ? one.villager().getVillagerXp() : 0, StallStaff.isBusy(menu.stall()), StallStaff.canBeReplaced(menu.stall()),
-            one.missing() != null, Optional.ofNullable(StallStaff.dismissalRefused(player, menu.stall())).map(StallTrouble::text))));
+            menu.stall().look().worker().orElseGet(() -> one.works() ? StallWorker.Shown.of(one.merchant()) : StallWorker.Shown.NOBODY), one.works() ? one.merchant().getVillagerXp() : 0, StallStaff.isBusy(menu.stall()), StallStaff.canBeReplaced(menu.stall()),
+            one.missing() != null, Optional.ofNullable(StallStaff.dismissalRefused(player, menu.stall())).map(StallTrouble::text), one.works() && one.merchant() instanceof Gambler own ? own.minutesOutside() : 0)));
     }
 
     public static StallView view(ServerPlayer player, OwnStallMenu menu, Around around, int answered, @Nullable Component problem) {
@@ -437,7 +438,7 @@ public final class StallKeeping {
         return new StallView(menu.containerId, answered, Optional.ofNullable(problem), data, data.isOwner(player.getUUID()), stall.isEmpty(),
             new StallView.Level(progress.tier(), progress.experience(), StallProgress.needed(progress.tier()), next, places),
             new StallView.Stalls(selling, data.owner().flatMap(owner -> owner.id()).map(owner -> StallList.most(server, owner)).orElse(0), Optional.ofNullable(sellingRefused(stall))), rows, copy(stall.shop().earnings()), stall.shop().lostEarnings(),
-            around.nearby(), StallStaff.takesVillagers(stall), around.forOwners(), around.pausing(), Stalls.isOperator(player), StallStaff.canBeHired(stall), around.worker(), stall.filters(StallStaff.mayHire(player)), templates(player, stall));
+            around.nearby(), StallStaff.takesVillagers(stall) || StallStaff.takesGambler(stall), around.forOwners(), around.pausing(), Stalls.isOperator(player), StallStaff.canBeHired(stall), around.worker(), stall.filters(StallStaff.mayHire(player)), templates(player, stall));
     }
 
     private static List<ItemStack> copy(List<ItemStack> stacks) {

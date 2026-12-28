@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.network.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.gambler.OwnTrader;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallStaff;
 import com.drehverschluss.tradescope.stall.StallWorker;
@@ -27,7 +28,7 @@ import net.minecraft.world.item.ItemStack;
  * @param own      not only an operator
  * @param empty    nothing real is in it
  * @param nearby   villagers beside an empty stall
- * @param takesIn  false: a stall for a merchant of its own
+ * @param takesIn  false: nobody can be taken in here
  * @param forOwners on a marketplace, where players sell themselves
  * @param pausing  somebody has come or gone within the last second
  * @param operator the player could hire somebody in creative mode
@@ -42,9 +43,9 @@ public record StallView(int containerId, int answered, Optional<Component> probl
                         StallFilters filters, int templates)
     implements CustomPacketPayload {
     private static final StreamCodec<RegistryFriendlyByteBuf, StallWorker.Shown> SHOWN = StreamCodec.composite(
-        UUIDUtil.STREAM_CODEC, StallWorker.Shown::id, VillagerData.STREAM_CODEC, StallWorker.Shown::data, ComponentSerialization.OPTIONAL_STREAM_CODEC, StallWorker.Shown::name, StallWorker.Shown::new);
+        UUIDUtil.STREAM_CODEC, StallWorker.Shown::id, VillagerData.STREAM_CODEC, StallWorker.Shown::data, ComponentSerialization.OPTIONAL_STREAM_CODEC, StallWorker.Shown::name, ByteBufCodecs.optional(ByteBufCodecs.fromCodec(OwnTrader.Look.CODEC)), StallWorker.Shown::own, StallWorker.Shown::new);
     private static final StreamCodec<RegistryFriendlyByteBuf, List<StallStaff.Nearby>> NEARBY = StreamCodec.composite(
-        ByteBufCodecs.VAR_INT, StallStaff.Nearby::entity, SHOWN, StallStaff.Nearby::shown, ByteBufCodecs.optional(ByteBufCodecs.STRING_UTF8), StallStaff.Nearby::refusal, StallStaff.Nearby::new).apply(ByteBufCodecs.list());
+        ByteBufCodecs.VAR_INT, StallStaff.Nearby::entity, SHOWN, StallStaff.Nearby::shown, ByteBufCodecs.optional(ByteBufCodecs.STRING_UTF8), StallStaff.Nearby::refusal, ByteBufCodecs.VAR_INT, StallStaff.Nearby::minutes, StallStaff.Nearby::new).apply(ByteBufCodecs.list());
 
     /**
      * @param places rows the stall has on each level
@@ -66,10 +67,17 @@ public record StallView(int containerId, int answered, Optional<Component> probl
             ByteBufCodecs.VAR_INT, Stalls::now, ByteBufCodecs.VAR_INT, Stalls::most, ComponentSerialization.OPTIONAL_STREAM_CODEC, Stalls::refusal, Stalls::new);
     }
 
-    /** @param busy somebody is trading with it, @param replaceable hired, and nobody has traded with it, @param away the mod of its profession is not there, @param refusal why it cannot go out right now */
-    public record Worker(StallWorker.Shown shown, int experience, boolean busy, boolean replaceable, boolean away, Optional<Component> refusal) {
-        static final StreamCodec<RegistryFriendlyByteBuf, Worker> STREAM_CODEC = StreamCodec.composite(
-            SHOWN, Worker::shown, ByteBufCodecs.VAR_INT, Worker::experience, ByteBufCodecs.BOOL, Worker::busy, ByteBufCodecs.BOOL, Worker::replaceable, ByteBufCodecs.BOOL, Worker::away, ComponentSerialization.OPTIONAL_STREAM_CODEC, Worker::refusal, Worker::new);
+    /** @param busy somebody is trading with it, @param replaceable hired, and nobody has traded with it, @param away the mod of its profession is not there, @param refusal why it cannot go out right now, @param stays minutes an own trader stays outside, 0 for villagers */
+    public record Worker(StallWorker.Shown shown, int experience, boolean busy, boolean replaceable, boolean away, Optional<Component> refusal, int stays) {
+        static final StreamCodec<RegistryFriendlyByteBuf, Worker> STREAM_CODEC = StreamCodec.of((buffer, worker) -> {
+            SHOWN.encode(buffer, worker.shown);
+            buffer.writeVarInt(worker.experience);
+            buffer.writeBoolean(worker.busy);
+            buffer.writeBoolean(worker.replaceable);
+            buffer.writeBoolean(worker.away);
+            ComponentSerialization.OPTIONAL_STREAM_CODEC.encode(buffer, worker.refusal);
+            buffer.writeVarInt(worker.stays);
+        }, buffer -> new Worker(SHOWN.decode(buffer), buffer.readVarInt(), buffer.readBoolean(), buffer.readBoolean(), buffer.readBoolean(), ComponentSerialization.OPTIONAL_STREAM_CODEC.decode(buffer), buffer.readVarInt()));
     }
 
     private static final StreamCodec<ByteBuf, Optional<String>> WISH = ByteBufCodecs.optional(ByteBufCodecs.STRING_UTF8);

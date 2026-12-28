@@ -52,7 +52,7 @@ NeoForge 1.21.1 · client & server
 - Come back often and you get a sale of your own: after five days on which you have traded with the same profession in a village, one of the goods costs less for you alone, the one you have bought most often if possible. It waits until you come. Five small dots at the top of the window show how far you are.
 - On some days a trader who buys found items looks for one kind, like swords or helmets, and pays 50 percent more for its rarity. You only find out in the window: the row says so, and the values of these items are golden.
 
-**Mystery goods** (only at traders a pack or server owner gives them to)
+**Mystery goods** (at the gambler, and at traders a pack or server owner gives them to)
 
 - Buy something nobody knows: an unknown weapon, ranged weapon, armor, tool or book. It turns into a real item as soon as it lies in your inventory, with a short light and a sound that is nicer for rare finds.
 - With mods of the RPG Series there are eight more: one-handed and two-handed weapons, staves, shields, magic, melee and archery armor, and jewelry. With Apotheosis some finds have affixes that fit to your world tier, and with RarityCore you see at once how rare something is.
@@ -60,6 +60,16 @@ NeoForge 1.21.1 · client & server
 - When somebody finds something very rare, everybody online reads it in the chat. Point at the item to see all of it. Turn these lines and the sounds off in the settings if you like.
 - The price is the same for everybody, and there is no way back: traders buy neither closed mystery goods nor what came out of them. Other players do.
 - In chests, backpacks and in creative mode they stay closed, so they make good presents and rewards.
+
+**The gambler** (off by default)
+
+- Now and then a hooded trader turns up near you in the overworld and sells mystery goods: an unknown tool and an unknown ranged weapon. You hear his dice when he is close. He is a villager in clothes of his own, so resource packs like Fresh Animations move him like all others.
+- After 40 minutes he moves on. In a boat or a minecart he waits, however long the journey takes, and he never leaves in the middle of a trade. Only somebody who parks him in a boat for three hours loses him.
+- Craft his own shop out of a new empty one, bring him there by boat or place it beside him, and he stays. With every purchase he learns and sells better things, over five levels up to master, and his shop grows with him. Dismissed he keeps his level, his goods and his stock.
+- The best he has as a master is the Unknown Treasure: it can be anything the others are, but never a book, with much better chances and always enchanted.
+- With a limit for each day it counts for all gamblers together, however many shops you have.
+- Monsters do not care about him, but he can die like everybody else. He drops nothing.
+- The longer he has not been there, the more likely he comes. On average it takes a little more than three hours of playing, however long a day is in your world. Near a gambler, in his shop or on his way, no other one turns up. With FTB Chunks he stays away from the claims of others.
 
 **Trading with other players**
 
@@ -126,7 +136,9 @@ NeoForge 1.21.1 · client & server
 - Traders without levels, like the wandering trader and the goblins of Goblin Traders, draw their offers from pools. Add your own pools with a click, each with its own name, goods and chance.
 - Trader files: one small JSON file for each trader, in `config/tradescope/traders` or in a data pack, with random goods, item tags, goods only for villagers of some biomes and goods that need an advancement. Without files every trader keeps the normal offers. See [docs/trader-files.md](docs/trader-files.md).
 - `/tradescope export` writes ready-made files with everything a kind of trader can offer now, as a start for your own.
-- `/tradescope shops release all` counts the villagers at shops. With `confirm` behind it, it lets them out, also in places nobody has loaded, and shows which shops still have something in them. Use it before you remove Tradescope: villagers, goods and earnings that are still in a shop are gone together with the mod.
+- `/tradescope gambler` shows how long the gambler has not been there and how likely he comes next, `/tradescope gambler spawn` lets him come at once. How often he comes, how far away from another one, how long he stays and how long he waits in a boat are settings, and he has a spawn egg.
+- Your own traders: one small file with a name, clothes, a shop and how often they turn up, and a trader file with what they sell and want. `/tradescope traders` lists them, lets one come and gives their eggs. See [docs/own-trader](docs/own-trader) for a hunter to copy.
+- `/tradescope shops release all` counts the villagers at shops. With `confirm` behind it, it lets them out, also in places nobody has loaded, and shows which shops still have something in them. Use it before you remove Tradescope: villagers, goods and earnings that are still in a shop are gone together with the mod. The gambler belongs to Tradescope and goes with it in any case.
 
 **Mod compatibility** (all optional)
 

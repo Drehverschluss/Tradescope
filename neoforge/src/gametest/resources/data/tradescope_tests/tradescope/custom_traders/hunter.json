@@ -1,0 +1,7 @@
+{
+  "name": "Hunter",
+  "clothes": "tradescope_tests:hunter",
+  "profession": "minecraft:fletcher",
+  "shop": "tradescope:fletcher",
+  "stay": 30
+}

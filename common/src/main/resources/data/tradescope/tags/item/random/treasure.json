@@ -1,0 +1,16 @@
+{
+  "values": [
+    "#tradescope:random/weapon",
+    "#tradescope:random/ranged",
+    "#tradescope:random/armor",
+    "#tradescope:random/tool",
+    "#tradescope:random/one_handed",
+    "#tradescope:random/two_handed",
+    "#tradescope:random/staff",
+    "#tradescope:random/shield",
+    "#tradescope:random/magic_armor",
+    "#tradescope:random/melee_armor",
+    "#tradescope:random/archery_armor",
+    "#tradescope:random/jewelry"
+  ]
+}

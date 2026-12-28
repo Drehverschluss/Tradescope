@@ -723,9 +723,14 @@ final class FileTests {
         return pot;
     }
 
+    /** The gambler and traders of packs have no other offers than those of their files, see GamblerTests. */
+    static List<ResourceLocation> notOwn() {
+        return Traders.known().stream().filter(trader -> com.drehverschluss.tradescope.gambler.OwnTraders.get(trader) == null).toList();
+    }
+
     private static void export(Scene scene) {
         Bot bot = scene.bot();
-        List<ResourceLocation> traders = Traders.known();
+        List<ResourceLocation> traders = notOwn();
         check(traders.size() >= 14, "traders: " + traders);
         Files.use(scene);
         int entries = 0, originals = 0;
@@ -828,7 +833,7 @@ final class FileTests {
             server.getCommands().performPrefixedCommand(admin, "tradescope export all");
             same(java.nio.file.Files.readString(file), "mine", "an existing file is never touched");
             try (var files = java.nio.file.Files.list(TraderFiles.folder())) {
-                same((int) files.count(), Traders.known().size(), "one file for each trader");
+                same((int) files.count(), notOwn().size(), "one file for each trader, own ones have one in their pack");
             }
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);

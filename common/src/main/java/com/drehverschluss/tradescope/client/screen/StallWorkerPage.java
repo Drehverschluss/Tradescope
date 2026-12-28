@@ -11,6 +11,7 @@ import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
 import com.drehverschluss.tradescope.network.stall.StallRequest.Action;
 import com.drehverschluss.tradescope.network.stall.StallView;
+import com.drehverschluss.tradescope.platform.Services;
 import java.util.List;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
@@ -65,6 +66,17 @@ final class StallWorkerPage extends StallPage {
         return worker().replaceable() && window.mayHire();
     }
 
+    /** Somebody who moves on, and no villager. */
+    private boolean isOwn() {
+        return worker().shown().own().isPresent();
+    }
+
+    /** What everybody has to know before he is let go. */
+    private Component leaves() {
+        int minutes = worker().stays();
+        return (minutes == 1 ? text("shop.window.hint.gambler.dismiss.one") : text("shop.window.hint.gambler.dismiss", minutes)).append(" ").append(text("shop.window.hint.gambler.boat"));
+    }
+
     /** Only a moment too early is no problem to write about. */
     private boolean hasProblem() {
         return worker().refusal().isPresent() && !window.view.pausing();
@@ -92,10 +104,10 @@ final class StallWorkerPage extends StallPage {
             if (filled > 0) graphics.blitSprite(style.sprite(StyleSprite.EXPERIENCE), BAR_WIDTH, BAR_HEIGHT, 0, 0, TEXT_X, BAR_Y, filled, BAR_HEIGHT);
         }
         line(graphics, style, LINE_Y);
-        if (!isReplaceable()) middle(graphics, font, text("shop.window.takes_along"), TAKES_Y, 1, WIDE, style.color(StyleColor.FIELD_TEXT));
-        if (!isReplaceable()) middle(graphics, font, text("shop.window.takes_along.all"), ALL_Y, 2, 138, style.color(StyleColor.FIELD_MUTED));
+        if (!isReplaceable()) middle(graphics, font, text(isOwn() ? "shop.window.gambler.takes" : "shop.window.takes_along"), TAKES_Y, 1, WIDE, style.color(StyleColor.FIELD_TEXT));
+        if (!isReplaceable()) middle(graphics, font, text(isOwn() ? "shop.window.gambler.takes_along" : "shop.window.takes_along.all"), ALL_Y, 2, 138, style.color(StyleColor.FIELD_MUTED));
         if (hasProblem()) middle(graphics, font, worker().refusal().get(), BELOW_Y - 5, 2, WIDE, style.color(StyleColor.FIELD_PROBLEM));
-        else middle(graphics, font, text("shop.window.dismissed_where"), BELOW_Y, 2, WIDE, style.color(StyleColor.FIELD_MUTED));
+        else middle(graphics, font, text(isOwn() ? "shop.window.gambler.dismissed_where" : "shop.window.dismissed_where"), BELOW_Y, 2, WIDE, style.color(StyleColor.FIELD_MUTED));
     }
 
     /** Like the game names it, "Expert". */
@@ -117,7 +129,7 @@ final class StallWorkerPage extends StallPage {
     @Override
     List<Component> hint(int x, int y) {
         if (ItemWindow.inside(x, y, MIDDLE - BUTTON_WIDTH / 2, BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT))
-            return worker().refusal().filter(problem -> hasProblem()).map(problem -> List.of((Component) bad(problem))).orElseGet(() -> List.of(text("shop.window.hint.dismiss")));
+            return worker().refusal().filter(problem -> hasProblem()).map(problem -> List.of((Component) bad(problem))).orElseGet(() -> List.of(isOwn() ? leaves() : text("shop.window.hint.dismiss")));
         if (another.visible && ItemWindow.inside(x, y, MIDDLE - BUTTON_WIDTH / 2, ANOTHER_Y, BUTTON_WIDTH, BUTTON_HEIGHT)) return List.of(text("shop.window.hint.another"), muted(text("shop.window.creative_only")));
         if (worker().away()) return window.stallHint(x, y);
         VillagerData villager = worker().shown().data();

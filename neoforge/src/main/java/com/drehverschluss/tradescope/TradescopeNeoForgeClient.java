@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope;
 
+import com.drehverschluss.tradescope.client.ClientGamblerShop;
 import com.drehverschluss.tradescope.client.ClientMysteries;
 import com.drehverschluss.tradescope.client.ClientMystery;
 import com.drehverschluss.tradescope.client.ClientSkins;
@@ -12,6 +13,8 @@ import com.drehverschluss.tradescope.client.TagNames;
 import com.drehverschluss.tradescope.client.TradeScreens;
 import com.drehverschluss.tradescope.client.editor.ClientEyes;
 import com.drehverschluss.tradescope.client.editor.MatchDraft;
+import com.drehverschluss.tradescope.client.gambler.Dice;
+import com.drehverschluss.tradescope.client.gambler.GamblerRenderer;
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.screen.EditorScreen;
 import com.drehverschluss.tradescope.client.screen.ItemWindow;
@@ -39,6 +42,7 @@ import com.drehverschluss.tradescope.client.stall.StallVillagers;
 import com.drehverschluss.tradescope.client.stall.VillagerFigures;
 import com.drehverschluss.tradescope.client.style.StyleLoader;
 import com.drehverschluss.tradescope.config.ClientConfig;
+import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.skin.model.SkinImport;
 import com.drehverschluss.tradescope.market.MarketRules;
@@ -70,6 +74,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ContainerScreenEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.RecipesUpdatedEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
@@ -98,6 +103,8 @@ public class TradescopeNeoForgeClient {
         stalls(modEventBus);
         toasts(modEventBus);
         mysteries(modEventBus);
+        Gambler.onClientTick = Dice::tick;
+        modEventBus.addListener(EntityRenderersEvent.RegisterRenderers.class, event -> event.registerEntityRenderer(Gambler.type, GamblerRenderer::new));
         modEventBus.addListener(RegisterClientReloadListenersEvent.class, event -> {
             event.registerReloadListener(new StyleLoader());
             event.registerReloadListener(new TagNames());
@@ -207,6 +214,8 @@ public class TradescopeNeoForgeClient {
         NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, event -> StallBuilding.frame(event.getPartialTick().getGameTimeDeltaPartialTick(false)));
         MatchDraft.eyes = ClientEyes::new;
         MarketRules.onClient = () -> ClientMarkets.known(Minecraft.getInstance().level == null ? null : Minecraft.getInstance().level.dimension());
+        NeoForgeStalls.hasGamblerShop = ClientGamblerShop::isThere;
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, RecipesUpdatedEvent.class, event -> ClientGamblerShop.updated());
         NeoForgeStalls.isMarking = () -> ClientMarkets.view().marking().isPresent();
         NeoForge.EVENT_BUS.addListener(LevelEvent.Unload.class, event -> {
             if (!event.getLevel().isClientSide()) return;

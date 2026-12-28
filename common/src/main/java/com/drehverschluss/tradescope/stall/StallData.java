@@ -140,7 +140,7 @@ public record StallData(ResourceLocation form, int tier, Optional<ResolvableProf
         }
     }
 
-    /** Who stands behind the counter. MERCHANT: the figure of the model itself, like the gambler. VILLAGER: see {@link StallWorker}, only {@link StallStaff} brings one here. */
+    /** Who stands behind the counter. MERCHANT: a figure that belongs to the model itself, none of the shops that come along has one. VILLAGER: see {@link StallWorker}, only {@link StallStaff} brings one here. */
     public enum Keeper implements StringRepresentable {
         NOBODY, OWNER, MERCHANT, VILLAGER;
 

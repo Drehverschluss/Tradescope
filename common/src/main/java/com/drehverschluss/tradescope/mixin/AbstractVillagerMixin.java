@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.mixin;
 
+import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.trader.RollOrders;
 import com.drehverschluss.tradescope.trader.Rolled;
 import com.drehverschluss.tradescope.trader.TraderOffers;
@@ -61,10 +62,10 @@ abstract class AbstractVillagerMixin implements Rolled {
         tradescope$rolled = number;
     }
 
-    /** Merchants of other mods that are built like the ones of the game. Those of the game have their own mixins. */
+    /** Merchants of other mods that are built like the ones of the game. Those of the game have their own mixins, and own traders ask themselves. */
     @WrapOperation(method = "getOffers", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/npc/AbstractVillager;updateTrades()V"))
     private void tradescope$useFiles(AbstractVillager self, Operation<Void> normal) {
-        if (self instanceof Villager || self instanceof WanderingTrader) normal.call(self);
+        if (self instanceof Villager || self instanceof WanderingTrader || self instanceof Gambler) normal.call(self);
         else TraderOffers.roll(self, () -> normal.call(self));
     }
 }

@@ -1,0 +1,21 @@
+{
+  "type": "tradescope:shaped_with_new_shop",
+  "category": "misc",
+  "pattern": [
+    "WWW",
+    "GSG",
+    "BEB"
+  ],
+  "key": {
+    "W": { "item": "minecraft:purple_wool" },
+    "G": { "item": "minecraft:gold_ingot" },
+    "S": { "item": "tradescope:shop" },
+    "B": { "item": "minecraft:bone_block" },
+    "E": { "item": "minecraft:emerald_block" }
+  },
+  "result": {
+    "id": "tradescope:shop",
+    "count": 1,
+    "components": { "tradescope:shop": { "form": "tradescope:gambler", "keeper": "nobody" } }
+  }
+}

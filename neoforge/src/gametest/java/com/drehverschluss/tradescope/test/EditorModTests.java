@@ -108,7 +108,7 @@ final class EditorModTests {
         Files.use(scene);
         Bot bot = creative(scene);
         Set<String> mods = new TreeSet<>();
-        for (ResourceLocation trader : Traders.known()) {
+        for (ResourceLocation trader : FileTests.notOwn()) {
             mods.add(trader.getNamespace());
             merchant(scene, trader);
             scene.open(bot);

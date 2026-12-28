@@ -26,7 +26,7 @@ import net.minecraft.world.item.trading.Merchant;
 /** Requests of the clients, handled on the server thread one after the other. Every request gets an answer. */
 public final class TradeNetwork {
     /** Raise it when a packet changes. */
-    public static final String VERSION = "26";
+    public static final String VERSION = "27";
 
     /** Which properties a client has got, by {@link PropertyFiles#version}. */
     private static final Map<ServerPlayer, Integer> TOLD = new WeakHashMap<>();

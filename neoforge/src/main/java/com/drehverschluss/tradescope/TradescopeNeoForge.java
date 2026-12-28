@@ -2,6 +2,10 @@ package com.drehverschluss.tradescope;
 
 import com.drehverschluss.tradescope.compat.create.CreateCannon;
 import com.drehverschluss.tradescope.config.ServerConfig;
+import com.drehverschluss.tradescope.gambler.GamblerSpawner;
+import com.drehverschluss.tradescope.gambler.NeoForgeGambler;
+import com.drehverschluss.tradescope.gambler.OwnTraders;
+import com.drehverschluss.tradescope.gambler.ShopRecipe;
 import com.drehverschluss.tradescope.limit.PriceRules;
 import com.drehverschluss.tradescope.limit.TradeDay;
 import com.drehverschluss.tradescope.limit.Villages;
@@ -84,6 +88,7 @@ public class TradescopeNeoForge {
         modContainer.registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC);
         modEventBus.addListener(NeoForgeNetwork::register);
         NeoForgeStalls.register(modEventBus);
+        NeoForgeGambler.register(modEventBus);
         modEventBus.addListener(FMLCommonSetupEvent.class, event -> event.enqueueWork(() -> {
             for (ResourceLocation what : StallStatistics.ALL) Stats.CUSTOM.get(what, StatFormatter.DEFAULT); // only those somebody has asked for are in the list of the game
             if (Services.PLATFORM.isModLoaded("create")) CreateCannon.leaveOutStalls();
@@ -97,12 +102,16 @@ public class TradescopeNeoForge {
             PropertyFiles.apply(event.getServer());
             TemplateFiles.apply();
             MysteryFiles.apply(event.getServer());
+            OwnTraders.apply(event.getServer());
             TraderFiles.apply(event.getServer());
             Skins.apply(event.getServer());
+            ShopRecipe.reloaded(event.getServer());
         });
         NeoForge.EVENT_BUS.addListener(LevelEvent.Load.class, event -> { if (event.getLevel() instanceof ServerLevel level && level.dimension() == Level.OVERWORLD) RollOrders.ready(level.getServer()); });
         NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> {
             TraderFiles.clear();
+            OwnTraders.clear();
+            ShopRecipe.stopped();
             RollOrders.stopped();
             TradeDay.stopped();
             PriceRules.stopped();
@@ -134,7 +143,9 @@ public class TradescopeNeoForge {
             PropertyFiles.tell(server, PropertyFiles.apply(server));
             TemplateFiles.apply();
             MysteryFiles.tell(server, MysteryFiles.apply(server));
+            OwnTraders.tell(server, OwnTraders.apply(server));
             TraderFiles.tell(server, TraderFiles.apply(server));
+            ShopRecipe.reloaded(server);
             MysteryEditing.refreshLooks(server);
             Skins.apply(server);
             SkinUnlocks.applied(server);
@@ -165,6 +176,8 @@ public class TradescopeNeoForge {
             SkinUnlocks.tick(event.getServer());
             StallTotals.tick(event.getServer());
             SaleWatch.tick(event.getServer());
+            GamblerSpawner.tick(event.getServer());
+            ShopRecipe.tick(event.getServer());
         });
         NeoForge.EVENT_BUS.addListener(LivingConversionEvent.Post.class, event -> {
             if (event.getEntity().level().isClientSide) return;

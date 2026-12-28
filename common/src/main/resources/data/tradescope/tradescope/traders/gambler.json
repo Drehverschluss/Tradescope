@@ -1,0 +1,76 @@
+{
+  "trader": "tradescope:gambler",
+  "levels": {
+    "1": {
+      "sells": [
+        {
+          "mystery": "tradescope:tool"
+        },
+        {
+          "mystery": "tradescope:ranged"
+        }
+      ]
+    },
+    "2": {
+      "sells": [
+        {
+          "mystery": "tradescope:weapon",
+          "unless": [
+            "tradescope:one_handed",
+            "tradescope:two_handed"
+          ]
+        },
+        {
+          "mystery": "tradescope:one_handed"
+        },
+        {
+          "mystery": "tradescope:two_handed"
+        },
+        {
+          "mystery": "tradescope:staff"
+        },
+        {
+          "mystery": "tradescope:shield"
+        }
+      ]
+    },
+    "3": {
+      "sells": [
+        {
+          "mystery": "tradescope:armor",
+          "unless": [
+            "tradescope:magic_armor",
+            "tradescope:melee_armor",
+            "tradescope:archery_armor"
+          ]
+        },
+        {
+          "mystery": "tradescope:magic_armor"
+        },
+        {
+          "mystery": "tradescope:melee_armor"
+        },
+        {
+          "mystery": "tradescope:archery_armor"
+        }
+      ]
+    },
+    "4": {
+      "sells": [
+        {
+          "mystery": "tradescope:book"
+        },
+        {
+          "mystery": "tradescope:jewelry"
+        }
+      ]
+    },
+    "5": {
+      "sells": [
+        {
+          "mystery": "tradescope:treasure"
+        }
+      ]
+    }
+  }
+}

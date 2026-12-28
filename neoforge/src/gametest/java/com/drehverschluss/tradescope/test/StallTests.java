@@ -766,7 +766,7 @@ final class StallTests {
         });
     }
 
-    /** The gambler only gets in the way while he is there. */
+    /** Since phase 9f the gambler stands there like every villager: the crosshair finds him, but he stops nobody. */
     private static void figure(Scene scene) {
         with(scene, main -> {
             StallData empty = StallData.NEW.withForm(ResourceLocation.parse("tradescope:gambler"));
@@ -775,7 +775,8 @@ final class StallTests {
             AABB body = new AABB(main.getX() + 0.4, main.getY() + 1.1, main.getZ() + 1.15, main.getX() + 0.6, main.getY() + 1.6, main.getZ() + 1.3);
             check(scene.level.noCollision(body), "nobody is there, but something is in the way");
             stall.setData(empty.withKeeper(StallData.Keeper.MERCHANT));
-            check(!scene.level.noCollision(body), "one can walk through the gambler");
+            check(!StallForm.get(scene.level.registryAccess(), stall.look().data().form()).hasFigure(), "the old figure is still in the model");
+            check(scene.level.noCollision(body), "the gambler stops somebody, villagers never do");
         });
     }
 

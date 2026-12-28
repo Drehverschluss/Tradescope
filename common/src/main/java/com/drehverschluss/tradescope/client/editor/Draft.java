@@ -2,6 +2,8 @@ package com.drehverschluss.tradescope.client.editor;
 
 import com.drehverschluss.tradescope.trader.DraftReader;
 import com.drehverschluss.tradescope.trader.EditorFile;
+import com.drehverschluss.tradescope.gambler.Gambler;
+import com.drehverschluss.tradescope.gambler.OwnTrader;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -293,6 +295,7 @@ public final class Draft {
     /** "Cleric" */
     public Component trader() {
         ResourceLocation id = file.trader();
+        if (id.equals(Gambler.ID)) return OwnTrader.Look.GAMBLER.title();
         if (!hasLevels()) return BuiltInRegistries.ENTITY_TYPE.get(id).getDescription();
         // The way the game names a villager. Not every mod has a text for it.
         String type = id.getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE) ? id.getPath() : id.getNamespace() + "." + id.getPath();

@@ -1,0 +1,11 @@
+{
+  "gambler.dice": {
+    "subtitle": "tradescope.subtitle.gambler.dice",
+    "sounds": [
+      { "name": "minecraft:block/bone_block/step1", "volume": 0.5, "attenuation_distance": 24 },
+      { "name": "minecraft:block/bone_block/step2", "volume": 0.5, "attenuation_distance": 24 },
+      { "name": "minecraft:block/bone_block/step3", "volume": 0.5, "attenuation_distance": 24 },
+      { "name": "minecraft:block/bone_block/step4", "volume": 0.5, "attenuation_distance": 24 }
+    ]
+  }
+}

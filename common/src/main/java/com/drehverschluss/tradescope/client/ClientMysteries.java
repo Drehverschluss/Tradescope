@@ -74,7 +74,7 @@ public final class ClientMysteries {
     }
 
     /** The game only makes them again if it notices a change, and it knows nothing about this one. */
-    private static void rebuildTabs() {
+    static void rebuildTabs() {
         Minecraft minecraft = Minecraft.getInstance();
         CreativeModeTab own = BuiltInRegistries.CREATIVE_MODE_TAB.get(TAB), search = CreativeModeTabs.searchTab();
         ClientPacketListener connection = minecraft.getConnection();

@@ -2,6 +2,9 @@ package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.config.ServerConfig;
+import com.drehverschluss.tradescope.gambler.GamblerShop;
+import com.drehverschluss.tradescope.gambler.NeoForgeGambler;
+import com.drehverschluss.tradescope.gambler.ShopRecipe;
 import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.mystery.MysteryItem;
 import com.drehverschluss.tradescope.skin.SkinUnlocks;
@@ -17,7 +20,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTab;
@@ -70,6 +73,8 @@ public final class NeoForgeStalls {
     /** tradescope.shops.max, a number. Whoever has none gets the setting of the server. */
     private static final PermissionNode<Integer> MOST = new PermissionNode<>(Constants.MOD_ID, "shops.max", PermissionTypes.INTEGER, (player, id, context) -> ServerConfig.STALL_MOST.get());
 
+    /** Client only: can the shop of the gambler be crafted on this server? Otherwise nobody needs to see it. */
+    public static BooleanSupplier hasGamblerShop = () -> false;
     /** Client only: does this player mark areas right now? */
     public static BooleanSupplier isMarking = () -> false;
 
@@ -109,7 +114,11 @@ public final class NeoForgeStalls {
             event.register(Registries.DATA_COMPONENT_TYPE, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "shop_progress"), () -> StallProgress.COMPONENT);
             event.register(Registries.DATA_COMPONENT_TYPE, Mystery.DATA_ID, () -> Mystery.DATA);
             event.register(Registries.DATA_COMPONENT_TYPE, Mystery.LUCKY_ID, () -> Mystery.LUCKY);
-            event.register(Registries.CREATIVE_MODE_TAB, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, Constants.MOD_ID), () -> CreativeModeTab.builder().title(Component.literal("Tradescope")).icon(() -> new ItemStack(Stalls.item)).displayItems((parameters, output) -> output.accept(Stalls.item)).build());
+            event.register(Registries.CREATIVE_MODE_TAB, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, Constants.MOD_ID), () -> CreativeModeTab.builder().title(Component.literal("Tradescope")).icon(() -> new ItemStack(Stalls.item)).displayItems((parameters, output) -> {
+                output.accept(Stalls.item);
+                if (hasGamblerShop.getAsBoolean()) output.accept(GamblerShop.item());
+                output.accept(NeoForgeGambler.egg);
+            }).build());
             for (ResourceLocation what : StallStatistics.ALL) event.register(Registries.CUSTOM_STAT, what, () -> what);
             event.register(Registries.MENU, id, () -> StallMenu.type = new MenuType<>(StallMenu::new, FeatureFlags.VANILLA_SET));
             event.register(Registries.MENU, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "own_shop"), () -> OwnStallMenu.type = new MenuType<>(OwnStallMenu::new, FeatureFlags.VANILLA_SET));
@@ -150,7 +159,7 @@ public final class NeoForgeStalls {
         });
         // Out of the files of the world, but it stands at a stall: see StallWorker.isAtStall and Clearing
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, EntityJoinLevelEvent.class, event -> {
-            if (!event.loadedFromDisk() || !(event.getEntity() instanceof Villager villager) || !(event.getLevel() instanceof ServerLevel level) || !StallWorker.isAtStall(level, villager.getUUID()) && !Clearing.isStale(level, villager)) return;
+            if (!event.loadedFromDisk() || !(event.getEntity() instanceof AbstractVillager villager) || !(villager instanceof Handed) || !(event.getLevel() instanceof ServerLevel level) || !StallWorker.isAtStall(level, villager.getUUID()) && !Clearing.isStale(level, villager)) return;
             Constants.LOG.warn("{} stands at a shop or lies ready for its owner as well, the one outside is left out", villager);
             event.setCanceled(true);
         });
@@ -165,6 +174,7 @@ public final class NeoForgeStalls {
             MarketWatch.joined(player);
             Clearing.joined(player);
             StallNews.joined(player);
+            ShopRecipe.unlock(player);
         });
         modEventBus.addListener(BuildCreativeModeTabContentsEvent.class, event -> {
             if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) event.accept(Stalls.item);

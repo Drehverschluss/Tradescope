@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.sale;
 
 import com.drehverschluss.tradescope.limit.Goods;
+import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.limit.Limits;
 import com.drehverschluss.tradescope.limit.PriceRules;
 import com.drehverschluss.tradescope.limit.Refill;
@@ -89,7 +90,7 @@ public final class Sales {
 
     /** Without a body nobody could tell one merchant from another, and the stalls of players have their own prices. */
     public static boolean applies(Merchant merchant) {
-        return countsDays() && merchant instanceof Entity entity && !entity.level().isClientSide();
+        return countsDays() && merchant instanceof Entity entity && !entity.level().isClientSide() && !(merchant instanceof Gambler); // own traders have the prices of their file
     }
 
     private static boolean sellsForLess() {

@@ -12,6 +12,7 @@ import com.drehverschluss.tradescope.client.stall.VillagerFigures;
 import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
+import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.network.stall.StallRequest.Action;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallForm;
@@ -28,6 +29,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerData;
 import net.minecraft.world.entity.npc.VillagerProfession;
@@ -102,6 +104,11 @@ final class StallEmptyPage extends StallPage {
         update();
     }
 
+    /** The shop of the gambler: only he works there. */
+    private boolean isForGambler() {
+        return window.view.data().form().equals(Gambler.ID);
+    }
+
     private boolean isHiring() {
         return hiring && window.mayHire();
     }
@@ -124,6 +131,7 @@ final class StallEmptyPage extends StallPage {
             tiers.get(i).visible = isHiring();
             tiers.get(i).selected = window.view.data().tier() == i + 1;
         }
+        sell.visible = !isForGambler();
         sell.active = window.view.stalls().refusal().isEmpty();
         scroll = Mth.clamp(scroll, 0, Math.max(0, nearby().size() - MOST));
         for (int i = 0; i < take.size(); i++) {
@@ -144,7 +152,7 @@ final class StallEmptyPage extends StallPage {
     void draw(GuiGraphics graphics, Style style, int headings, int x, int y) {
         Font font = Minecraft.getInstance().font;
         window.label(graphics, style, window.name("shop.window.title"), 8, 8, 170);
-        if (!window.mayHire()) window.stalls(graphics, style); // the pencil is there
+        if (!window.mayHire() && !isForGambler()) window.stalls(graphics, style); // the pencil is there, and nobody sells in his shop
         window.label(graphics, style, text("shop.window.empty"), 9, headings, FIELD_WIDTH);
         window.stallLabels(graphics, style, headings);
         if (isHiring()) {
@@ -158,15 +166,15 @@ final class StallEmptyPage extends StallPage {
             return;
         }
         if (!window.view.takesIn()) return; // a stall for a merchant of its own
-        StallWorkerPage.line(graphics, style, LINE_Y);
+        if (sell.visible) StallWorkerPage.line(graphics, style, LINE_Y);
         if (window.view.forOwners()) {
             StallWorkerPage.middle(graphics, font, text("shop.answer.on_market"), NOBODY_Y, 4, 150, style.color(StyleColor.FIELD_TEXT));
             return;
         }
         graphics.drawString(font, text("shop.window.nearby"), FIELD_X + 7, HEADING_Y, style.color(StyleColor.FIELD_TEXT));
         if (nearby().isEmpty()) {
-            StallWorkerPage.middle(graphics, font, text("shop.window.nobody_near"), NOBODY_Y, 1, StallWorkerPage.WIDE, style.color(StyleColor.FIELD_TEXT));
-            StallWorkerPage.middle(graphics, font, text("shop.window.nobody_near.how"), HOW_Y, 3, 150, style.color(StyleColor.FIELD_MUTED));
+            StallWorkerPage.middle(graphics, font, text(isForGambler() ? "shop.window.gambler.nobody_near" : "shop.window.nobody_near"), NOBODY_Y, 1, StallWorkerPage.WIDE, style.color(StyleColor.FIELD_TEXT));
+            StallWorkerPage.middle(graphics, font, text(isForGambler() ? "shop.window.gambler.nobody_near.how" : "shop.window.nobody_near.how"), HOW_Y, 3, 150, style.color(StyleColor.FIELD_MUTED));
             return;
         }
         for (int i = 0; i < MOST && at(i) != null; i++) row(graphics, style, font, at(i), LIST_Y + i * step(), x, y);
@@ -183,23 +191,23 @@ final class StallEmptyPage extends StallPage {
         VillagerHead.draw(graphics, real(villager), window.left, window.top, FACE_X, middle - 9, FACE_SIZE, open ? 0 : style.color(StyleColor.DIM));
         int room = TAKE_X - 8 - NAME_X;
         graphics.drawString(font, window.fit(villager.shown().title(), NAME_X, middle - 9, room), NAME_X, middle - 9, style.color(open ? StyleColor.FIELD_TEXT : StyleColor.FIELD_MUTED));
-        Component below = open ? StallWorkerPage.level(villager.shown().data()) : text("shop.villager." + villager.refusal().get());
+        Component below = open ? villager.shown().own().isPresent() ? text("shop.window.gambler.left", villager.minutes()) : StallWorkerPage.level(villager.shown().data()) : text("shop.villager." + villager.refusal().get());
         graphics.drawString(font, window.fit(below, NAME_X, middle + 1, room), NAME_X, middle + 1, style.color(StyleColor.FIELD_MUTED));
     }
 
     /** The one that really stands there. Somebody who sleeps lies on the side, so a figure takes its place, like for one this client does not know. */
     @Nullable
-    private static Villager real(Nearby villager) {
-        if (Minecraft.getInstance().level.getEntity(villager.entity()) instanceof Villager there && !there.isSleeping()) return there;
-        Villager figure = VillagerFigures.of(villager.shown());
-        if (figure != null) figure.setBaby(villager.refusal().filter("child"::equals).isPresent());
+    private static AbstractVillager real(Nearby villager) {
+        if (Minecraft.getInstance().level.getEntity(villager.entity()) instanceof AbstractVillager there && !there.isSleeping()) return there;
+        AbstractVillager figure = VillagerFigures.of(villager.shown());
+        if (figure instanceof Villager) figure.setBaby(villager.refusal().filter("child"::equals).isPresent());
         return figure;
     }
 
     @Nullable
     @Override
     List<Component> hint(int x, int y) {
-        if (ItemWindow.inside(x, y, MIDDLE - BUTTON_WIDTH / 2, BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT)) return List.of(window.view.stalls().refusal().map(problem -> (Component) bad(problem)).orElseGet(() -> text("shop.window.hint.sell_myself")));
+        if (sell.visible && ItemWindow.inside(x, y, MIDDLE - BUTTON_WIDTH / 2, BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT)) return List.of(window.view.stalls().refusal().map(problem -> (Component) bad(problem)).orElseGet(() -> text("shop.window.hint.sell_myself")));
         if (pencil.visible && ItemWindow.inside(x, y, PENCIL_X, PENCIL_Y, PENCIL_SIZE, PENCIL_SIZE)) return List.of(pencil.getMessage(), muted(text("shop.window.hint.pencil")));
         if (isHiring()) {
             if (ItemWindow.inside(x, y, MIDDLE - BUTTON_WIDTH / 2, HIRE_Y, BUTTON_WIDTH, BUTTON_HEIGHT)) return List.of(window.view.hires() ? text("shop.window.hint.hire") : bad(text("shop.answer.nobody_to_hire")));
@@ -213,6 +221,8 @@ final class StallEmptyPage extends StallPage {
             if (villager == null) break;
             boolean overButton = take.get(i).visible && ItemWindow.inside(x, y, take.get(i).getX() - window.left, buttonY(i), TAKE_WIDTH, TAKE_HEIGHT);
             if (villager.refusal().isPresent() && ItemWindow.inside(x, y, LIST_X, LIST_Y + i * step(), LIST_WIDTH, rowHeight())) return List.of(bad(text("shop.villager.hint." + villager.refusal().get())));
+            if (villager.shown().own().isPresent() && (overButton || ItemWindow.inside(x, y, LIST_X, LIST_Y + i * step(), LIST_WIDTH, rowHeight())))
+                return List.of(StallWorkerPage.level(villager.shown().data()), text(villager.minutes() == 1 ? "shop.window.hint.gambler.take_in.one" : "shop.window.hint.gambler.take_in", villager.minutes()).append(" ").append(text("shop.window.hint.gambler.boat")).append(" ").append(text("shop.window.hint.gambler.shop")));
             if (overButton) return List.of(text("shop.window.hint.take_in"));
         }
         return window.stallHint(x, y);

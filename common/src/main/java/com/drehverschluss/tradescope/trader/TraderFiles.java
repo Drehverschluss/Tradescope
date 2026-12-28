@@ -1,15 +1,21 @@
 package com.drehverschluss.tradescope.trader;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.mystery.MysteryFiles;
 import com.drehverschluss.tradescope.mystery.MysteryGoods;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.sale.Sales;
+import com.drehverschluss.tradescope.server.Reroll;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -26,6 +32,7 @@ import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.trading.Merchant;
 import net.minecraft.world.item.trading.MerchantOffer;
 
@@ -67,8 +74,10 @@ public final class TraderFiles {
         read(server, config(report, broken), report, next, "");
         read(server, dataPacks(server, report, broken), report, next, "data pack file ");
         for (Active used : next.values()) {
-            report.files++;
-            report.entries += used.entries().size();
+            if (!isOwn(used.file().raw())) { // nobody has written it, so nobody needs to hear about it
+                report.files++;
+                report.entries += used.entries().size();
+            }
             checkOriginals(server, used, report);
         }
         Map<String, MysteryGoods> mysteries = new HashMap<>();
@@ -83,6 +92,8 @@ public final class TraderFiles {
         revision++;
         Sales.changed();
         log(report);
+        for (ServerPlayer player : server.getPlayerList().getPlayers())
+            if (player.containerMenu instanceof MerchantMenu menu && menu.trader instanceof Gambler gambler && gambler.refreshOffers()) Reroll.shown(player, menu); // a request from before does not count any more
         OfferLocks.refreshOpenMenus(server);
         return report;
     }
@@ -146,8 +157,9 @@ public final class TraderFiles {
     private static void read(MinecraftServer server, List<Source> sources, Report report, Map<ResourceLocation, Active> next, String kind) {
         for (Source source : sources) {
             TraderFile file = null;
+            Report to = isOwn(source.json()) ? new Report() : report; // it has goods for mods that are not there, and nobody needs to hear about that
             try {
-                file = new TraderFileReader(source.name(), server.registryAccess(), id -> server.getAdvancements().get(id) != null, report).read(source.json());
+                file = new TraderFileReader(source.name(), server.registryAccess(), id -> server.getAdvancements().get(id) != null, to).read(source.json());
             } catch (RuntimeException e) { // nothing known does this, but a file must never stop the server
                 Constants.LOG.error("Cannot read {}", source.name(), e);
                 report.problem(source.name(), "", new Message("cannot_read", "cannot be read: %s", e));
@@ -162,6 +174,16 @@ public final class TraderFiles {
             } else {
                 next.put(file.trader(), new Active(file, file.entries()));
             }
+        }
+    }
+
+    /** The file of the gambler just as it comes with Tradescope, and not one of a pack at the same place. */
+    private static boolean isOwn(JsonElement file) {
+        if (!(file instanceof JsonObject json) || !json.has("trader") || !json.get("trader").toString().equals('"' + Gambler.ID.toString() + '"')) return false;
+        try (InputStream stream = TraderFiles.class.getResourceAsStream("/data/" + Constants.MOD_ID + "/" + FOLDER + "/gambler.json")) {
+            return stream != null && JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).equals(file);
+        } catch (IOException | JsonParseException e) {
+            return false;
         }
     }
 

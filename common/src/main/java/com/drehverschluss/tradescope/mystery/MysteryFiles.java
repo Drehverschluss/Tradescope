@@ -82,6 +82,8 @@ public final class MysteryFiles {
             return MysteryFiles.missing(written.get(id));
         }
     };
+    /** In a template: instead of "chances" if RarityCore is there. */
+    private static final String RARITY_CHANCES = "rarity_chances";
     private static boolean triedOut;
     /** Everything RarityCore has given a level, the levels it says now, and how many ticks nothing has changed any more. */
     private static List<Pot.Choice> watched = List.of();
@@ -235,6 +237,7 @@ public final class MysteryFiles {
     /** Everything that is not just there because of the tags Tradescope names itself. Scripts put things in without any file, so it is what is left over as well. */
     private static Map<ResourceLocation, java.util.Set<Item>> chosen(MinecraftServer server) {
         Map<ResourceLocation, java.util.Set<Item>> all = new HashMap<>();
+        Map<ResourceLocation, List<ResourceLocation>> made = new HashMap<>();
         BuiltInRegistries.ITEM.getTagNames().map(net.minecraft.tags.TagKey::location).filter(MysterySource::isKind).toList().forEach(kind -> {
             String path = "tags/item/" + kind.getPath() + ".json";
             JsonElement own = null;
@@ -251,8 +254,14 @@ public final class MysteryFiles {
             }
             named.retainAll(SERVER.items(kind));
             items.addAll(named);
-            if (!items.isEmpty()) all.put(kind, java.util.Set.copyOf(items));
+            if (own instanceof JsonObject file && file.get("values") instanceof com.google.gson.JsonArray values) for (JsonElement value : values)
+                if (value.isJsonPrimitive() && value.getAsString().startsWith("#") && ResourceLocation.tryParse(value.getAsString().substring(1)) instanceof ResourceLocation other && MysterySource.isKind(other)) made.computeIfAbsent(kind, one -> new ArrayList<>()).add(other);
+            if (!items.isEmpty()) all.put(kind, items);
         });
+        // A kind made of others: what a pack has put into one of them counts here as well
+        made.forEach((kind, others) -> others.forEach(other -> {
+            if (all.containsKey(other)) all.computeIfAbsent(kind, one -> new java.util.HashSet<>()).addAll(all.get(other));
+        }));
         return Map.copyOf(all);
     }
 
@@ -322,6 +331,12 @@ public final class MysteryFiles {
 
     private static void put(ResourceLocation id, String name, @Nullable JsonElement json, Map<ResourceLocation, JsonObject> written, Map<ResourceLocation, String> names, List<String> problems) {
         if (json instanceof JsonObject object) {
+            // With the seven levels of RarityCore other chances are fair. From here on there is only the one that counts.
+            if (object.has(RARITY_CHANCES)) {
+                object = object.deepCopy();
+                JsonElement better = object.remove(RARITY_CHANCES);
+                if (mods.rarity()) object.add("chances", better);
+            }
             written.put(id, object);
             names.put(id, name);
         } else if (json != null) problems.add(name + ": expected { ... } around everything");

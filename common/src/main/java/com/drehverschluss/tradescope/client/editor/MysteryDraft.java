@@ -323,7 +323,9 @@ public final class MysteryDraft {
     }
 
     private static int order(ResourceLocation id) {
-        int place = USUAL_ORDER.indexOf(id.getPath().substring(MysterySource.KINDS.length()));
+        String name = id.getPath().substring(MysterySource.KINDS.length());
+        if (name.equals("treasure")) return Integer.MAX_VALUE; // everything is in there, so all others say more
+        int place = USUAL_ORDER.indexOf(name);
         return place < 0 ? USUAL_ORDER.size() : place;
     }
 

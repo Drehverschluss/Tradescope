@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "Example for Tradescope: a hunter who sells arrows and buys what monsters drop",
+    "pack_format": 48,
+    "supported_formats": [34, 48]
+  }
+}

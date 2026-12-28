@@ -77,7 +77,7 @@ public final class RollOrders extends SavedData {
     /** The files of a trader were read again. */
     static void note(MinecraftServer server, ResourceLocation trader, @Nullable TraderFile old, @Nullable TraderFile now) {
         RollOrders orders = of(server);
-        if (orders == null) return;
+        if (orders == null || Traders.isOwn(trader) && (old == null || TraderOffers.isFixed(old)) && (now == null || TraderOffers.isFixed(now))) return; // they always have what stands in their file
         Set<String> pools = new HashSet<>(old == null ? Set.of() : old.pools().keySet());
         if (now != null) pools.addAll(now.pools().keySet());
         Map<String, String> known = orders.before.computeIfAbsent(trader, id -> new TreeMap<>());
@@ -142,7 +142,7 @@ public final class RollOrders extends SavedData {
 
         List<Merchant> here = new ArrayList<>();
         for (ServerLevel level : server.getAllLevels()) for (Entity entity : level.getAllEntities()) if (entity instanceof Merchant merchant && trader.equals(Traders.idOf(merchant))) here.add(merchant);
-        StallWorker.forEach(villager -> { if (trader.equals(Traders.idOf(villager))) here.add(villager); });
+        StallWorker.forEachMerchant(merchant -> { if (trader.equals(Traders.idOf(merchant))) here.add(merchant); });
         List<ServerPlayer> customers = server.getPlayerList().getPlayers().stream().filter(one -> one.containerMenu instanceof MerchantMenu menu && trader.equals(Traders.idOf(menu.trader))).toList();
         customers.forEach(one -> here.add(((MerchantMenu) one.containerMenu).trader)); // one inside of a block is nowhere else
         int rolled = 0, unclear = 0;
@@ -158,7 +158,7 @@ public final class RollOrders extends SavedData {
         }
         for (ServerPlayer one : customers) if (fresh.contains(((MerchantMenu) one.containerMenu).trader)) Reroll.shown(one, (MerchantMenu) one.containerMenu);
         Constants.LOG.info("{} has ordered new offers for all traders of the kind {}, {}: {} have them already, {} keep theirs because it is not clear which ones are meant, all others get them as soon as they are loaded",
-            player.getGameProfile().getName(), trader, pools.isEmpty() ? "whatever is not in the file any more" : (Traders.isProfession(trader) ? "levels " : "groups ") + String.join(", ", pools), rolled, unclear);
+            player.getGameProfile().getName(), trader, pools.isEmpty() ? "whatever is not in the file any more" : (Traders.hasLevels(trader) ? "levels " : "groups ") + String.join(", ", pools), rolled, unclear);
         return new Done(pools, rolled, unclear);
     }
 

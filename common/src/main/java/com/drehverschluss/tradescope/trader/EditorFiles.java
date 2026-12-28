@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.trader;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.limit.MerchantFunds;
 import com.drehverschluss.tradescope.platform.SafeFiles;
 import com.drehverschluss.tradescope.platform.Services;
@@ -236,19 +237,19 @@ public final class EditorFiles {
     }
 
     private static Optional<EditorFile.Daily> daily(ResourceLocation trader) {
-        return Services.CONFIG.limitsTrades() ? Optional.of(new EditorFile.Daily(Services.CONFIG.buyPerDay(), Services.CONFIG.sellPerDay(), !Traders.isProfession(trader))) : Optional.empty();
+        return Services.CONFIG.limitsTrades() ? Optional.of(Traders.isOwn(trader) ? new EditorFile.Daily(1, 1, false) : new EditorFile.Daily(Services.CONFIG.buyPerDay(), Services.CONFIG.sellPerDay(), !Traders.isProfession(trader))) : Optional.empty();
     }
 
     private static List<Integer> funds(ResourceLocation trader) {
         if (!Services.CONFIG.hasFunds()) return List.of();
-        return Traders.isProfession(trader) ? IntStream.rangeClosed(VillagerData.MIN_VILLAGER_LEVEL, VillagerData.MAX_VILLAGER_LEVEL).mapToObj(MerchantFunds::usual).toList() : List.of(MerchantFunds.usual(0));
+        return Traders.hasLevels(trader) ? IntStream.rangeClosed(VillagerData.MIN_VILLAGER_LEVEL, VillagerData.MAX_VILLAGER_LEVEL).mapToObj(MerchantFunds::usual).toList() : List.of(MerchantFunds.usual(0));
     }
 
     /** What the trader offers without a file, as far as the file says nothing about it. */
     private static JsonObject normal(ServerPlayer player, ResourceLocation trader, @Nullable JsonObject file, TraderExport.Seen seen) {
         JsonObject none = new JsonObject();
         if (file != null && file.get("mode") instanceof JsonPrimitive mode && mode.getAsString().equals("add")) return none;
-        if (file != null && !Traders.isProfession(trader) && Stream.of("groups", "sells", "buys").anyMatch(file::has)) return none; // without levels a file is about everything, or only about the funds
+        if (file != null && !Traders.hasLevels(trader) && Stream.of("groups", "sells", "buys").anyMatch(file::has)) return none; // without levels a file is about everything, or only about the funds
         JsonObject all = TraderExport.create(player, trader, seen);
         if (all == null) return none;
         if (file != null && file.get("levels") instanceof JsonObject levels) for (String level : levels.keySet()) if (levels.get(level) instanceof JsonObject) all.getAsJsonObject("levels").remove(level);
@@ -391,6 +392,7 @@ public final class EditorFiles {
 
     /** New prices and limits reach offers that came from the file at once. Everything else needs a roll. */
     private static boolean rollNeeded(Merchant merchant, @Nullable TraderFile before, @Nullable TraderFile now) {
+        if (merchant instanceof Gambler && TraderOffers.isFixed(now)) return false; // he has them already
         int marked = 0;
         for (MerchantOffer offer : merchant.getOffers()) {
             OfferMark mark = OfferMark.of(offer);
@@ -400,12 +402,12 @@ public final class EditorFiles {
         if (!drawn(merchant, before).equals(drawn(merchant, now))) return true;
         if (now == null || now.add()) return false;
         // Rolled before there was a file: these offers are nobody's entries, no new price ever reaches them.
-        long levels = now.pools().keySet().stream().filter(pool -> reached(merchant, pool)).count(), all = merchant instanceof Villager villager ? villager.getVillagerData().getLevel() : levels;
+        long levels = now.pools().keySet().stream().filter(pool -> reached(merchant, pool)).count(), all = merchant instanceof Villager || merchant instanceof Leveled ? Traders.levelOf(merchant) : levels;
         return levels > 0 && (marked == 0 || levels == all && marked < merchant.getOffers().size());
     }
 
     private static boolean reached(Merchant merchant, String pool) {
-        return !(merchant instanceof Villager villager) || Integer.parseInt(pool) <= villager.getVillagerData().getLevel();
+        return !(merchant instanceof Villager) && !(merchant instanceof Leveled) || Integer.parseInt(pool) <= Traders.levelOf(merchant);
     }
 
     /** What offers of this merchant are drawn from, without the values that apply at once. */

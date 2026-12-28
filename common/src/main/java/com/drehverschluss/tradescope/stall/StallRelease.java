@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.platform.Services;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -80,6 +81,7 @@ public final class StallRelease {
         StallList list = StallList.of(source.getServer());
         int merchants = list.staffed(source.getServer()).size(), selling = list.selling().size();
         source.sendSuccess(() -> text(merchants == 0 ? "count.none" : merchants == 1 ? "count.one" : "count", merchants).append(" ").append(text("count.selling", selling)), false);
+        if (merchants > 0) source.sendSuccess(() -> text("count.gambler", Services.CONFIG.gamblerStayTicks() / 1200).withStyle(ChatFormatting.YELLOW), false);
         if (merchants + selling > 0) source.sendSuccess(() -> text("count.how", Component.literal(COMMAND)
             .withStyle(style -> style.withColor(ChatFormatting.GREEN).withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, COMMAND)))), false);
         return merchants;

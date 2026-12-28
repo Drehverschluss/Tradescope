@@ -134,6 +134,7 @@ Every entry has exactly one of `item`, `tag`, `original`, `match` or `mystery`.
 | `chance` | How often it is drawn: `"rare"`, `"normal"` or `"often"`. Normal is 4 times as likely as rare, often is 12 times as likely. A whole number works as well, compared to rare = 1, normal = 4 and often = 12. | `"normal"` |
 | `types` | Only villagers of these types offer it. The type is the biome a villager comes from: `"minecraft:desert"`, `jungle`, `plains`, `savanna`, `snow`, `swamp`, `taiga`, or one of a mod. One name or a list. | everybody |
 | `except_types` | Villagers of these types do not offer it. | nobody |
+| `unless` | The name of a mystery goods template or a list of them. If all of them are there, this entry is not sold. So a general kind makes room for the narrower ones of a mod: `"unless": ["tradescope:one_handed", "tradescope:two_handed"]` | always sold |
 | `name`, `tooltip` | Own lines below the item tooltip, only in the trade window of Tradescope. Text or a translation key, `tooltip` can be a list. The item itself stays as it is. | nothing |
 | `requires` | An advancement the player needs, for example `"minecraft:nether/root"`. Until then the entry is visible but locked, in the vanilla window as well. | open |
 | `requires_text` | Your own reason for the lock. Text or a translation key. | name of the advancement |
@@ -240,7 +241,7 @@ In `buys` a trader can want everything with certain properties. This weaponsmith
 
 ### Mystery goods
 
-A trader can sell things nobody knows before they are bought: an "Unknown Weapon" turns into a real weapon as soon as it lies in the inventory of the player. No trader sells them by itself, only if they are in its file. This cleric sells all five kinds that come with Tradescope:
+A trader can sell things nobody knows before they are bought: an "Unknown Weapon" turns into a real weapon as soon as it lies in the inventory of the player. Only [the gambler](#the-gambler) sells them by himself, everybody else only if they are in the file. This cleric sells five kinds that come with Tradescope:
 
 ```json
 {
@@ -266,6 +267,7 @@ A trader can sell things nobody knows before they are bought: an "Unknown Weapon
 | `tradescope:armor` | helmets, chestplates, leggings and boots | 14 | 3 |
 | `tradescope:tool` | pickaxes, shovels, hoes and axes | 10 | 3 |
 | `tradescope:book` | an enchanted book with any enchantment on any level, sometimes with two or three | 15 | 3 |
+| `tradescope:treasure` | everything the other kinds have except books, with better chances of its own: at least iron, one of four is diamond, 1 of 200 netherite or a trident, and always enchanted | 40 | 1 |
 
 With mods of the RPG Series there are eight more, see [With other mods](#with-other-mods).
 
@@ -344,7 +346,7 @@ Exactly one of `template`, `kind`, `enchantments`, `loot_table` or `filter`. Onl
 
 #### Templates
 
-Write your own ones into `config/tradescope/mystery/<name>.json`, they are called `config:<name>`. A file in a folder, `config/tradescope/mystery/<namespace>/<name>.json`, replaces the template of a mod or a data pack with this name. In data packs they are in `data/<namespace>/tradescope/mystery/<name>.json`. They have everything of the last table, and `name`, `icon`, `tooltip`, `price`, `limit`, `requires`, `only_with` and `place`:
+Write your own ones into `config/tradescope/mystery/<name>.json`, they are called `config:<name>`. A file in a folder, `config/tradescope/mystery/<namespace>/<name>.json`, replaces the template of a mod or a data pack with this name. In data packs they are in `data/<namespace>/tradescope/mystery/<name>.json`. They have everything of the last table, and `name`, `icon`, `tooltip`, `price`, `limit`, `requires`, `only_with`, `place` and `rarity_chances`:
 
 ```json
 {
@@ -360,6 +362,7 @@ Write your own ones into `config/tradescope/mystery/<name>.json`, they are calle
 - `requires`: a mod or a list of mods. Without all of them the template is not there.
 - `only_with`: a list of item tags. The template is only there if at least one of them has something in it. That is better than `requires` if many mods can bring items for it.
 - `place`: a number. Templates with one stand at the top of the lists, the lowest first.
+- `rarity_chances`: like `chances`, and used instead of them if RarityCore is there. So one template has fair chances with and without its seven levels. The window only knows the chances that count right now, and only writes those.
 
 #### The chances
 
@@ -409,6 +412,7 @@ With Dungeon Difficulty and Apotheosis there is `"power_level": { "world_tier": 
 - 1 is common, 2 uncommon, 3 rare, 4 epic, 5 legendary, 6 mythical and 7 unique. If your own file has chances already, they stay as they are, and levels that are not in it have none.
 - **Missing levels:** the chance goes down like without RarityCore. But the ones of mythical and unique items never go to each other, and nothing that is missing ever makes them more likely.
 - **Affixes** have the same chance on every level, on unique items too. Items Apotheosis has no category for never have any. The luck of the player only counts for how rare the affixes are, never for the chances you set here.
+- The treasure has chances of its own: epic 20 percent, legendary 1 of 50, mythical 1 of 200, unique 1 of 1000 and the rest rare, 60 percent with affixes, and with Dungeon Difficulty the world tier and up to two levels more.
 - After a crash the same item comes out again with the same affixes and the same name.
 - Tradescope notices when RarityCore changes a level while the server is running.
 
@@ -544,6 +548,54 @@ NativeEvents.onEvent('com.drehverschluss.tradescope.api.MysteryRevealEvent', eve
 Villagers remember for each offer which entry it came from. That is how a new price or a lock reaches offers that exist already. The order in the file does not matter. If you do not write an id, the entry gets one from its level, list and item. Write your own if you want to move an entry to another level and keep the connection.
 
 If the same item is in one list several times, the ids also depend on price, count and extra. Give such entries an id of their own.
+
+## The gambler
+
+A hooded trader who sells [mystery goods](#mystery-goods). With `preset = "rpg"` in `tradescope-server.toml`, or with `gambler = "on"`, he turns up near a player in the overworld now and then, and his own shop can be crafted. Without it he never comes, and JEI, REI and EMI do not show his shop.
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `gambler` | `on`, `off` or `automatic`: only with the preset RPG | `automatic` |
+| `gamblerPause` | For so many minutes nobody comes at the beginning of a world, and again after one has turned up. Only time with somebody in the overworld counts. 0 for no pause. | 120 |
+| `gamblerChance`, `gamblerChanceStep`, `gamblerMostChance` | At the end of the pause there is the first attempt, then one every 20 minutes. The first chance, how much more it gets each time he does not come, and the highest one, in percent. | 10, 5, 50 |
+| `gamblerDistance` | So many blocks around a gambler no other one turns up, whether he stands in his shop or is on his way, also where nobody has loaded him. Other players far away still get one. If it is like that for everybody, the attempt does not count. 0 for everywhere. | 256 |
+| `gamblerStay` | After so many minutes he moves on. The time stands still while somebody trades with him. | 40 |
+| `gamblerBoat` | In a boat, a cart or on another seat his time stands still, however long the journey takes. Only after so many minutes at the same place, within 64 blocks, it goes on, until the journey does. 0: he always waits. | 180 |
+
+With these numbers he comes every 3 hours and 10 minutes on average.
+
+- **His shop:** a new empty shop in the middle, three purple wool above it, a gold ingot on both sides, and a bone block, an emerald block and a bone block below. Bring him there by boat, or place the shop beside him, and choose "Take in". As long as he stands there he stays. When he is dismissed his time begins from the start, and he takes level, goods and stock along. A shop with a level, a skin, a light or a text cannot be used for the recipe, so nothing gets lost.
+- **What he sells** is in a trader file like that of everybody else, `data/tradescope/tradescope/traders/gambler.json` with five levels. Change it with the pencil in his trade window, or with `/tradescope export tradescope:gambler`. If his file leaves nothing to the dice, like the one that comes with Tradescope, he always has exactly what stands in it, with new goods at once.
+- **On his way** he has the goods of his level and a fixed stock for everybody together. He gets nothing new and learns nothing there. In his shop he learns with every purchase and refills like a villager.
+- **With a [limit for each day](#a-limit-for-each-day)** the amount for each player and day counts for all gamblers together, in any number of shops and on their way.
+- He is no villager: he founds no village, has no sales, and nobody can pick him up as an item. Mods that ask the tag `c:capturing_not_supported` leave him alone.
+- `/tradescope gambler` says how likely he comes next, `/tradescope gambler spawn` lets him come at once. Commands and spawn eggs always work.
+
+## Your own traders
+
+The gambler is just one of them. A second file makes a trader of your own, with a name, a figure and a shop. [docs/own-trader](own-trader) has a complete example to copy: a hunter who sells arrows and buys what monsters drop. Copy the folder into `datapacks` of the world **and** into `resourcepacks`, or its folders `data` and `assets` into `kubejs`. Then rename `mypack`.
+
+**1. Who it is:** `data/<namespace>/tradescope/custom_traders/<name>.json`
+
+| Setting | Meaning | If it is missing |
+|---|---|---|
+| `name` | Text or a translation key | the name of the file |
+| `clothes` | The picture of his clothes: `"mypack:hunter"` is `assets/mypack/textures/entity/trader/hunter.png` in a resource pack | those of `profession` |
+| `profession` | Without a picture he wears the clothes of this profession, like `"minecraft:fletcher"` or one of a mod | plain clothes of a village |
+| `shop` | What a shop looks like while he works in it, any type of shop like `"tradescope:fletcher"`, `"tradescope:gambler"` or `"morevillagers:hunter"` | the market |
+| `stay` | Minutes until he moves on | the setting `gamblerStay` |
+| `appears` | How he turns up by himself: `chance`, `chance_step`, `most_chance`, `pause` and `distance`, like the settings of the gambler and with the same defaults. Every trader is counted on his own. | never by himself |
+| `requires` | A mod or a list of mods. Without them the trader is not there. | |
+
+**2. What he sells:** a trader file with `"trader": "<namespace>:<name>"` and `levels`, like for a profession. He can also buy, everything on this page works.
+
+**3. How he looks:** he is a villager in clothes of his own. The picture has 64 x 64 pixels and is laid out like the one of a profession of the game (`assets/minecraft/textures/entity/villager/profession/`), it goes over the face and skin of the villager. Whatever shall be seen has to be in there, the clothes of the village are not below it. Resource packs that change villagers, like Fresh Animations, move him as well: leave the small area from x 13 to 20 and y 19 to 23 empty, that is where they keep the eyes.
+
+- He works in every shop a villager can work in, and the shop then looks like his. When he goes, it is the shop from before again.
+- `/tradescope traders` lists them all, `/tradescope traders spawn <trader>` lets one come, `/tradescope traders egg <trader>` gives his spawn egg.
+- All files are read with `/reload`, mistakes stand in the chat and in the log. If the picture is missing he wears the clothes of his profession.
+- If his file is gone, he waits: he keeps goods, level and name and does not trade or move on until the file is back.
+- Without Tradescope he and the gambler are gone.
 
 ## Packs for Villager API and other mods that change offers
 

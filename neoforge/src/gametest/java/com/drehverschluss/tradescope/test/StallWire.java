@@ -91,8 +91,8 @@ final class StallWire {
             s.step("answer", 30_000, () -> {}, ClientTests::ready);
             s.act("traded", () -> { s.check("the trade after the restart is settled", ClientTrading.state(((TradeScreen) MC.screen).getMenu()).orElseThrow().revision() == 1); Wire.write("traded_Dev2", ""); });
         }
-        for (int delay : StallWireServer.STAFF_DELAYS) {
-            note("staff" + delay);
+        for (String kind : StallWireServer.STAFF_KINDS) for (int delay : StallWireServer.STAFF_DELAYS) {
+            note(kind + delay);
             s.act("slow connection", () -> Delay.set(MC.getConnection().getConnection(), delay));
             Random random = new Random(owner ? delay : delay + 1);
             for (int i = 0; i < STAFF; i++) {
@@ -103,7 +103,7 @@ final class StallWire {
             ClientTests.quiet(delay);
             s.act("fast again", () -> Delay.set(MC.getConnection().getConnection(), 0));
             s.pause(60);
-            s.act("what this client shows", () -> Wire.write("staffend" + delay + "_" + MC.getUser().getName(), WireServer.inventory(MC.player)));
+            s.act("what this client shows", () -> Wire.write(kind + "end" + delay + "_" + MC.getUser().getName(), WireServer.inventory(MC.player)));
         }
         s.step("the server is done", 120_000, () -> {}, () -> Wire.has("done"));
     }

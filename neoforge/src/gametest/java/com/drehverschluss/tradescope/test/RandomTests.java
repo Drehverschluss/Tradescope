@@ -473,8 +473,7 @@ final class RandomTests {
 
     /** Wheat in the crafting field is a noodle with MineColonies, and two swords of an earlier sequence are repaired to one. Taking it is no trade and nothing is lost, but the sum of all items changes. */
     private static boolean craftsSomething(Bot bot) {
-        ItemStack made = bot.player().inventoryMenu.getSlot(0).getItem();
-        return made.isDamageableItem() || !made.isEmpty() && !net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(made.getItem()).getNamespace().equals("minecraft");
+        return !bot.player().inventoryMenu.getSlot(0).getItem().isEmpty(); // a stick and cobblestone are a lever
     }
 
     private void reroll(Bot bot) {
