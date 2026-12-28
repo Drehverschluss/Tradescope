@@ -42,7 +42,7 @@ final class NameTests {
     private static final Pattern STALL = Pattern.compile("(?i)(?<!in)stall");
     private static final Pattern GERMAN = Pattern.compile("(?i)marktst[aä]nd|markt-stand|verkaufsst[aä]nd|\\bSt(and|ands|ände|änden)\\b");
     /** "Laden" alone on a button reads like loading a game. */
-    private static final Set<String> ALONE = Set.of("block.tradescope.shop", "shop_form.tradescope.market", "tradescope.shop.window.title");
+    private static final Set<String> ALONE = Set.of("block.tradescope.shop", "tradescope.shop.window.title");
 
     private NameTests() {}
 

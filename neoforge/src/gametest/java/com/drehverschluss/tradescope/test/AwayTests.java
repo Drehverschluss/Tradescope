@@ -46,6 +46,7 @@ final class AwayTests {
     private AwayTests() {}
 
     static void register() {
+        TestList.add("v17_chunks_nobody_has_seen", scene -> around(scene.level, scene.origin.offset(3200, 0, 3200))); // the other tests rely on it
         TestList.add("v16_mod_of_the_profession_is_away", scene -> StallStaffTests.with(scene, AwayTests::away));
         for (String command : new String[] {"setblock %s stone", "fill -8 0 -8 8 6 8 stone"}) TestList.add("v16_stall_is_gone_" + command.replaceAll("[^a-z]+", "_"), scene -> StallStaffTests.with(scene, stand -> gone(stand, command)));
         TestList.addSlow("v17_release_all", 2400, AwayTests::releaseAll);
@@ -117,7 +118,10 @@ final class AwayTests {
         same(worker(stand), kept, "after another restart");
 
         reload(stand, "minecraft:mason");
+        long time = stand.level.getDayTime();
+        stand.level.setDayTime(18_000); // by day it could restock in these ticks, once in a while
         tick(stand, 2);
+        stand.level.setDayTime(time);
         same(stand.stall().look().data().form().toString(), "tradescope:mason", "its stall is back");
         same(stand.stall().look().data().keeper(), StallData.Keeper.VILLAGER, "who is there");
         check(stand.stall().isSomebodyThere(), "nobody is shown");
@@ -326,15 +330,14 @@ final class AwayTests {
         for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
             ChunkPos near = new ChunkPos(middle.x + x, middle.z + z);
             level.getChunk(near.x, near.z);
-            long tick = 0;
-            for (long end = System.nanoTime() + 20_000_000_000L; level.getChunkSource().getChunkNow(near.x, near.z) == null || !level.areEntitiesLoaded(near.toLong()); ) {
-                check(System.nanoTime() < end, "the chunk " + near + " never gets ready");
-                // A chunk only says that it is there in a task of this thread. There can always be one more, the entities must not wait for the last one.
-                if (level.getChunkSource().pollTask() && System.nanoTime() - tick < 5_000_000) continue;
-                tick = System.nanoTime();
+            long end = System.nanoTime() + 20_000_000_000L;
+            // The entities of a chunk that is only being read now come in as a task of the server, not of the chunks. It does not run in the middle of a tick, only while the server waits for something.
+            level.getServer().managedBlock(() -> {
+                level.getChunkSource().pollTask();
                 Mods.call(Mods.get(level, "entityManager"), "tick");
-                java.util.concurrent.locks.LockSupport.parkNanos(1_000_000);
-            }
+                return level.getChunkSource().getChunkNow(near.x, near.z) != null && level.areEntitiesLoaded(near.toLong()) || System.nanoTime() > end;
+            });
+            check(level.getChunkSource().getChunkNow(near.x, near.z) != null && level.areEntitiesLoaded(near.toLong()), "the chunk " + near + " never gets ready");
         }
     }
 

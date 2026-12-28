@@ -65,10 +65,11 @@ public class StallItem extends BlockItem {
         return InteractionResult.SUCCESS;
     }
 
-    /** "Mason's Stall", like it says in the list of forms. */
+    /** "Mason's shop", like it says in the list of forms. The usual form is called Market there, like its skin, but the item is simply a shop. */
     @Override
     public Component getName(ItemStack stack) {
-        return formName(data(stack));
+        StallData data = data(stack);
+        return data.form().equals(StallData.MARKET) ? super.getName(stack) : formName(data);
     }
 
     @Override
