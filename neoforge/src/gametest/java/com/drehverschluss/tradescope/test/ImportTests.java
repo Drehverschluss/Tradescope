@@ -47,7 +47,7 @@ final class ImportTests {
         Path originals = originals();
         // The models themselves are not in the repository: they contain pictures of the game.
         if (originals == null) TestMod.LOG.warn("[SKIPPED] l1_same_as_in_the_mod: the models are not there");
-        else for (String name : List.of("market", "butcher", "end", "nether", "create", "mv_woodworker", "mv_engineer")) for (boolean five : new boolean[] {false, true}) TestList.add("l1_same_as_in_the_mod_" + name + (five ? "_format_5" : ""), clean(scene -> sameAsInTheMod(originals, name, five)));
+        else for (String name : List.of("market", "butcher", "end", "nether", "create", "mv_woodworker", "mv_engineer", "rpg_jeweler")) for (boolean five : new boolean[] {false, true}) TestList.add("l1_same_as_in_the_mod_" + name + (five ? "_format_5" : ""), clean(scene -> sameAsInTheMod(originals, name, five)));
         TestList.add("l2_everything_wrong_at_once", clean(scene -> wrong()));
         TestList.add("l2_no_model_at_all", clean(scene -> broken()));
         TestList.add("l3_never_out_of_the_folder", clean(scene -> outside()));
@@ -116,6 +116,7 @@ final class ImportTests {
             case "create" -> "Create";
             case "mv_woodworker" -> "MoreVillagers/Foerster";
             case "mv_engineer" -> "MoreVillagers/Ingenieur";
+            case "rpg_jeweler" -> "RPG-Series/Juwelier";
             default -> ".";
         });
         Map<Integer, Object> models = new LinkedHashMap<>();
@@ -125,15 +126,16 @@ final class ImportTests {
             JsonObject file = json(Files.exists(folder.resolve("Bewegt").resolve(model)) ? folder.resolve("Bewegt").resolve(model) : folder.resolve(model));
             for (JsonElement texture : file.getAsJsonArray("textures")) if (texture.getAsJsonObject().get("name").getAsString().equals("red_wool.png")) cloth = image(texture.getAsJsonObject().get("source").getAsString());
             if (name.equals("mv_woodworker")) windows(file);
+            if (name.equals("rpg_jeweler")) gem(file);
             models.put(level, Mods.create(MODEL + "BlockbenchModel", five && !file.has("groups") ? formatFive(file) : file, "tradescope"));
         }
         List<Object> who = new ArrayList<>();
         Object[] somebody = Mods.type(MODEL + "Shapes3d$Somebody").getEnumConstants();
-        boolean profession = name.startsWith("mv_"), merchant = profession || name.equals("butcher");
+        boolean profession = name.startsWith("mv_") || name.startsWith("rpg_"), merchant = profession || name.equals("butcher");
         if (!merchant) who.add(somebody[0]);
         if (merchant || name.equals("market")) who.add(somebody[1]);
         Map<String, Object> cloths = name.equals("market") ? Map.of("emblem_market", Map.entry("red_wool", cloth)) : Map.of();
-        String path = name.replace("mv_", ""), there = profession ? "morevillagers" : "tradescope";
+        String path = name.replaceFirst("mv_|rpg_", ""), there = name.startsWith("mv_") ? "morevillagers" : profession ? "jewelry" : "tradescope";
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath("tradescope", path);
         SkinImport.mods = mod -> mod.equals("create"); // whether it is there or not
         Object contents = Mods.call(SkinImport.class, "contents", id, models, List.of(1, 2, 3, 4, 5), who, "block/stall/", cloths);
@@ -167,11 +169,22 @@ final class ImportTests {
         }
     }
 
+    /** The same for the large gem of the ring. Small ones on the counter have the same pictures and do not shine. */
+    private static void gem(JsonObject model) {
+        java.util.Set<String> inside = new java.util.HashSet<>();
+        for (JsonElement group : model.getAsJsonArray("outliner")) if (group.getAsJsonObject().get("name").getAsString().equals("edelstein")) group.getAsJsonObject().getAsJsonArray("children").forEach(cube -> inside.add(cube.getAsString()));
+        for (JsonElement one : model.getAsJsonArray("elements")) {
+            JsonObject cube = one.getAsJsonObject();
+            String name = cube.get("name").getAsString();
+            if (inside.contains(cube.get("uuid").getAsString()) && (name.equals("edelstein") || name.equals("tafel"))) cube.addProperty("name", name + "_night_6");
+        }
+    }
+
     /** @param inMod where it is there. A stall for the profession of another mod says that it needs this mod, whoever reads in a model has it */
     private static void sameFile(Map<String, String> files, String path, String inMod) {
         check(files.containsKey(path), path + " is missing");
         JsonElement mine = JsonParser.parseString(files.get(path)), there = JsonParser.parseString(new String(resource(inMod), StandardCharsets.UTF_8));
-        if (!path.equals(inMod)) same(inMod + " requires", "[\"morevillagers\"]", there.getAsJsonObject().remove("requires").toString());
+        if (!path.equals(inMod)) same(inMod + " requires", "[\"" + inMod.split("/")[1] + "\"]", there.getAsJsonObject().remove("requires").toString());
         String difference = difference(there, mine, "");
         check(difference == null, path + ": " + difference);
     }

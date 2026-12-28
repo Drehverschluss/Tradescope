@@ -36,6 +36,7 @@ import java.util.function.Consumer;
 import javax.annotation.Nullable;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 
 /** L as well: parts that move. They are where Blockbench shows them, whatever it cannot be is said in words, and nothing that is broken ever stops the game. */
 final class MotionTests {
@@ -844,8 +845,8 @@ final class MotionTests {
             JsonObject file = resource(SkinImport.class, "/assets/tradescope/tradescope/stalls/" + form + "_" + tier + ".json");
             if (file.has("moving") || file.has("animations")) found.put(form + "_" + tier, motion(file).animations().size());
         }
-        for (String profession : MoreVillagersTests.LIGHTS.keySet()) for (int tier = 1; tier <= 5; tier++) {
-            JsonObject file = resource(SkinImport.class, "/assets/morevillagers/tradescope/stalls/" + profession + "_" + tier + ".json");
+        for (ResourceLocation profession : ProfessionTests.LIGHTS.keySet()) for (int tier = 1; tier <= 5; tier++) {
+            JsonObject file = resource(SkinImport.class, "/assets/" + profession.getNamespace() + "/tradescope/stalls/" + profession.getPath() + "_" + tier + ".json");
             if (file.has("moving") || file.has("animations")) found.put(profession + "_" + tier, 1);
         }
         same("stalls that move", new java.util.TreeMap<>(Map.of("end_3", 1, "end_4", 1, "end_5", 2, "nether_3", 2, "nether_4", 2, "nether_5", 2, "wither_5", 2)), new java.util.TreeMap<>(found));

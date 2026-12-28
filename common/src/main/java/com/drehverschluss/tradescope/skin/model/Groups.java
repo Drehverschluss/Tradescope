@@ -12,7 +12,7 @@ final class Groups {
     private static final Set<String> NOT_DRAWN = Set.of(FIGURE, SMOKE, FLAMES, FRAME);
     /** What hangs, waves or lies small on the counter stops nobody. Something of it that stands on the ground does. */
     private static final Set<String> LOOSE = Set.of("deko", "teller", "wimpel", "fahne", "banner", "maiskette", "trocknen", "wuerste", "schinken_klein", "netz", "seile", "schnur", "leder", "garn", "rollen", "pfeile", "helm", "hackbeil", "waage",
-        "lesezeichen", "umhang", "grubenlampen", "glocke", "braustand", "wappen", "schild", "behang", "himmelstuch", "endstab", "kristall", "chorus", "rosen",
+        "lesezeichen", "umhang", "grubenlampen", "glocke", "braustand", "wappen", "schild", "behang", "himmelstuch", "endstab", "kristall", "chorus", "rosen", "klingen", "kleine_lauten", "schluessel", "blumenkasten", "wandarm", "steckbrief",
         "deco", "flags", "garlands", "signs", "hanging", "emblem", "plants");
     /** Where somebody can click the part whose name comes behind it. */
     private static final Set<String> CLICK = Set.of("klick_", "click_");

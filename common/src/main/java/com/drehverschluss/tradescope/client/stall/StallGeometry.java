@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.client.stall;
 
+import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.skin.rebuild.Construction;
 import com.drehverschluss.tradescope.stall.Shine;
 import com.drehverschluss.tradescope.stall.StallData;
@@ -11,8 +12,10 @@ import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import javax.annotation.Nullable;
@@ -22,6 +25,7 @@ import net.minecraft.client.renderer.block.model.BlockElementFace;
 import net.minecraft.client.renderer.block.model.BlockElementRotation;
 import net.minecraft.client.renderer.block.model.BlockFaceUV;
 import net.minecraft.client.renderer.block.model.FaceBakery;
+import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.BlockModelRotation;
 import net.minecraft.core.BlockPos;
@@ -115,7 +119,8 @@ public final class StallGeometry {
         Map<String, TextureAtlasSprite> textures = new HashMap<>();
         for (Map.Entry<String, JsonElement> texture : GsonHelper.getAsJsonObject(json, "textures").entrySet()) textures.put(texture.getKey(), sprites.apply(ResourceLocation.parse(texture.getValue().getAsString())));
         Map<String, TextureAtlasSprite> dark = dark(json, textures);
-        for (JsonElement element : GsonHelper.getAsJsonArray(json, "elements")) cubes.add(cube(element.getAsJsonObject(), textures, dark));
+        Set<String> away = away(name, json, textures);
+        for (JsonElement element : GsonHelper.getAsJsonArray(json, "elements")) cubes.add(cube(element.getAsJsonObject(), textures, dark, away));
         Map<String, String> pictures = new HashMap<>();
         textures.forEach((key, sprite) -> pictures.put(key, sprite.contents().name().toString()));
         things = List.copyOf(Construction.things(GsonHelper.getAsJsonArray(json, "elements"), pictures));
@@ -138,6 +143,17 @@ public final class StallGeometry {
             dark.put(one.getKey(), sprite);
         }
         return dark;
+    }
+
+    /** Pictures of other mods that are not there, for example because a pack has taken them out: nothing is shown in their place. A mistake in a skin of its own still can be seen. */
+    private static Set<String> away(ResourceLocation name, JsonObject json, Map<String, TextureAtlasSprite> textures) {
+        Set<String> away = new HashSet<>();
+        for (Map.Entry<String, JsonElement> one : GsonHelper.getAsJsonObject(json, "textures").entrySet()) {
+            String from = ResourceLocation.parse(one.getValue().getAsString()).getNamespace();
+            boolean own = from.equals(ResourceLocation.DEFAULT_NAMESPACE) || from.equals(Constants.MOD_ID) || from.equals(name.getNamespace());
+            if (!own && textures.get(one.getKey()).contents().name().equals(MissingTextureAtlasSprite.getLocation())) away.add(one.getKey());
+        }
+        return away;
     }
 
     /** What could be in front of the sign: x, y and z of the highest points in blocks, seen from the corner of the main part. */
@@ -179,7 +195,7 @@ public final class StallGeometry {
         return moving == null ? List.of() : moving.still(facing, part, data.keeper() == StallData.Keeper.MERCHANT, Shine.of(data.light(), false));
     }
 
-    private static Cube cube(JsonObject json, Map<String, TextureAtlasSprite> textures, Map<String, TextureAtlasSprite> dark) {
+    private static Cube cube(JsonObject json, Map<String, TextureAtlasSprite> textures, Map<String, TextureAtlasSprite> dark, Set<String> away) {
         Vector3f from = vector(json, "from"), to = vector(json, "to");
         BlockElementRotation rotation = null;
         Vector3f middle = Construction.middle(json);
@@ -196,7 +212,7 @@ public final class StallGeometry {
             String texture = GsonHelper.getAsString(shown, "texture");
             TextureAtlasSprite sprite = textures.get(texture);
             if (side == null || sprite == null) throw new IllegalArgumentException("unknown side or texture: " + face);
-            faces.put(side, new Face(uv(shown), sprite, dark.get(texture)));
+            if (!away.contains(texture)) faces.put(side, new Face(uv(shown), sprite, dark.get(texture)));
         }
         return new Cube(centered(from), centered(to), rotation, faces, GsonHelper.getAsBoolean(json, "cutout", false), GsonHelper.getAsBoolean(json, "figure", false),
             GsonHelper.getAsBoolean(json, "glow", false), GsonHelper.getAsBoolean(json, "night", false), GsonHelper.getAsBoolean(json, "flame", false), StallSpace.partAt(middle.x, middle.y, middle.z), middle);

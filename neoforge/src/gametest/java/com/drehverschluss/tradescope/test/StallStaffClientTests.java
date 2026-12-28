@@ -97,6 +97,11 @@ final class StallStaffClientTests {
         return server(player -> stall(player).look().data().form().getPath() + " " + stall(player).look().data().tier());
     }
 
+    /** The forms an operator goes through: market, armorer, butcher. Mods with stalls of their own are in between. */
+    private static String form(int number) {
+        return server(player -> com.drehverschluss.tradescope.stall.StallForm.all(player.registryAccess()).get(number).getPath());
+    }
+
     /** In singleplayer the game reads the own player from the file of the world, so that one has to know at once that the item is gone. */
     private static void itemSaved() {
         onServer("an item of Easy Villagers", player -> { clear(player); player.setGameMode(GameType.SURVIVAL); });
@@ -137,21 +142,21 @@ final class StallStaffClientTests {
         shot("staff_operator");
         StallClientTests.press(FORM_AFTER);
         StallClientTests.press(FORM_AFTER);
-        s.act("form", () -> s.same("two forms further", look(), "butcher 1"));
+        s.act("form", () -> s.same("two forms further", look(), form(2) + " 1"));
         StallClientTests.press(FORM_BEFORE);
         StallClientTests.press(tier(3));
-        s.act("level", () -> s.same("one back, level 3", look(), "armorer 3"));
+        s.act("level", () -> s.same("one back, level 3", look(), form(1) + " 3"));
         s.step("the client shows it", () -> {}, () -> MC.level.getBlockEntity(main) instanceof com.drehverschluss.tradescope.stall.StallEntity stall && stall.look().data().tier() == 3);
         shot("staff_operator_armorer");
         press("hiring", HIRE, "StallWorkerPage");
-        s.act("hired", () -> s.same("an armorer of level 3", server(player -> stall(player).worker().villager().getVillagerData().getProfession().name() + " " + stall(player).worker().villager().getVillagerData().getLevel()), "armorer 3"));
+        s.act("hired", () -> s.same("somebody of this profession and level 3", server(player -> net.minecraft.core.registries.BuiltInRegistries.VILLAGER_PROFESSION.getKey(stall(player).worker().villager().getVillagerData().getProfession()).getPath() + " " + stall(player).worker().villager().getVillagerData().getLevel()), form(1) + " 3"));
         shot("staff_hired");
         java.util.UUID[] number = new java.util.UUID[1];
         s.act("number", () -> number[0] = server(player -> stall(player).worker().villager().getUUID()));
         press("another one", ANOTHER, "StallWorkerPage");
         s.act("another", () -> s.check("it is another one", !server(player -> stall(player).worker().villager().getUUID()).equals(number[0])));
         press("dismissing", DISMISS, "StallEmptyPage");
-        s.act("the form of before", () -> s.same("the stall", look(), "armorer 3"));
+        s.act("the form of before", () -> s.same("the stall", look(), form(1) + " 3"));
         s.act("still hiring", () -> s.check("the pencil has closed by itself", ((AbstractWidget) Mods.get(Mods.get(MC.screen, "empty"), "hire")).visible));
         s.step("close", () -> MC.screen.onClose(), () -> MC.screen == null);
         onServer("no rights", player -> { player.server.getPlayerList().getOps().remove(player.getGameProfile()); clear(player); });

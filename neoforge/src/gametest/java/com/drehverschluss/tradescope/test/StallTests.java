@@ -186,7 +186,7 @@ final class StallTests {
         try {
             StringBuilder all = new StringBuilder();
             for (URL file : Collections.list(StallTests.class.getClassLoader().getResources("assets/minecraft/atlases/blocks.json"))) all.append(new String(file.openStream().readAllBytes(), StandardCharsets.UTF_8));
-            all.append(resource("assets/tradescope/tradescope/stall_pictures/morevillagers.json").toString().replace("\":\"", "\": \""));
+            for (String mod : new String[] {"morevillagers", "rogues"}) all.append(resource("assets/tradescope/tradescope/stall_pictures/" + mod + ".json").toString().replace("\":\"", "\": \""));
             return all.toString();
         } catch (IOException e) {
             throw new IllegalStateException(e);
@@ -196,8 +196,8 @@ final class StallTests {
     /** Every form of the mod: a name in both languages, five levels with a look, all pictures, nothing outside of its room, and it can be placed and taken away. */
     private static void everyForm(Scene scene) {
         Registry<StallForm> forms = scene.level.registryAccess().registryOrThrow(StallForm.REGISTRY);
-        List<ResourceLocation> own = forms.keySet().stream().filter(form -> form.getNamespace().equals(Constants.MOD_ID) || form.getNamespace().equals("morevillagers")).sorted().toList();
-        same(own.size(), 29, "forms"); // 15 for merchants, 4 looks, 10 for More Villagers
+        List<ResourceLocation> own = forms.keySet().stream().filter(form -> form.getNamespace().equals(Constants.MOD_ID) || ProfessionTests.LIGHTS.containsKey(form)).sorted().toList();
+        same(own.size(), 36, "forms"); // 15 for merchants, 4 skins, 10 for More Villagers, 7 for the RPG Series
         JsonObject english = resource("assets/tradescope/lang/en_us.json"), german = resource("assets/tradescope/lang/de_de.json");
         String atlas = everyAtlas();
         for (ResourceLocation id : own) {

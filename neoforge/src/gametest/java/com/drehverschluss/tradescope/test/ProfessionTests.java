@@ -16,7 +16,10 @@ import com.drehverschluss.tradescope.trade.TradeReason;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -27,37 +30,61 @@ import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.MerchantOffer;
 
-/** V15: the stalls for the professions of More Villagers. They are only there with this mod, and whoever stands at a market stall already gets the new one. */
-final class MoreVillagersTests {
-    private static final String MOD = "morevillagers";
+/** V15: the stalls for professions of other mods. Each of them is only there with its own mod, and whoever stands at a market stall already gets the new one. */
+final class ProfessionTests {
     /** Light of their own on the levels 1 to 5, besides candles and lanterns. */
-    static final Map<String, List<List<Integer>>> LIGHTS = new TreeMap<>();
+    static final Map<ResourceLocation, List<List<Integer>>> LIGHTS = new TreeMap<>();
+    /** Those that only shine in the evening. */
+    private static final Set<String> EVENING = Set.of("woodworker", "wizard_merchant", "jeweler", "innkeeper");
 
     static {
-        List<Integer> no = List.of();
-        for (String dark : List.of("miner", "iceman", "florist", "explorer", "hunter", "enderian")) LIGHTS.put(dark, List.of(no, no, no, no, no));
-        LIGHTS.put("oceanographer", List.of(List.of(15), no, no, no, List.of(15)));
-        LIGHTS.put("woodworker", List.of(no, no, no, no, List.of(12)));
-        LIGHTS.put("engineer", List.of(List.of(7), List.of(7, 15), List.of(7, 15), List.of(7, 15), List.of(7, 15)));
-        LIGHTS.put("netherian", List.of(no, List.of(15), List.of(15), List.of(15), List.of(15)));
+        List<Integer> no = List.of(), window = List.of(12), gem = List.of(6);
+        for (String dark : List.of("miner", "iceman", "florist", "explorer", "hunter", "enderian")) add("morevillagers", dark, no, no, no, no, no);
+        add("morevillagers", "oceanographer", List.of(15), no, no, no, List.of(15));
+        add("morevillagers", "woodworker", no, no, no, no, window);
+        add("morevillagers", "engineer", List.of(7), List.of(7, 15), List.of(7, 15), List.of(7, 15), List.of(7, 15));
+        add("morevillagers", "netherian", no, List.of(15), List.of(15), List.of(15), List.of(15));
+        add("wizards", "wizard_merchant", no, no, window, window, window);
+        add("paladins", "monk", no, no, no, no, no);
+        add("archers", "archery_artisan", no, no, no, no, no);
+        add("rogues", "arms_merchant", no, no, no, no, no);
+        add("bards_rpg", "luthier", no, no, no, no, no);
+        add("jewelry", "jeweler", no, no, no, gem, gem);
+        add("loot_n_explore", "innkeeper", no, no, window, window, window);
     }
 
-    private MoreVillagersTests() {}
+    private ProfessionTests() {}
+
+    @SafeVarargs
+    private static void add(String mod, String name, List<Integer>... lights) {
+        LIGHTS.put(ResourceLocation.fromNamespaceAndPath(mod, name), List.of(lights));
+    }
+
+    static Set<String> mods() {
+        return LIGHTS.keySet().stream().map(ResourceLocation::getNamespace).collect(Collectors.toCollection(TreeSet::new));
+    }
+
+    static List<ResourceLocation> of(String mod) {
+        return LIGHTS.keySet().stream().filter(id -> id.getNamespace().equals(mod)).toList();
+    }
+
+    /** Forms for merchants: 15 of Tradescope, and those of every mod that is there. */
+    static int forms() {
+        return 15 + (int) LIGHTS.keySet().stream().filter(id -> Mods.loaded(id.getNamespace())).count();
+    }
 
     static void register() {
-        TestList.addWith(MOD, "v15_own_stall_for_every_profession", scene -> StallStaffTests.with(scene, MoreVillagersTests::ownStall));
-        TestList.addWith(MOD, "v15_from_the_market_stall", scene -> StallStaffTests.with(scene, MoreVillagersTests::upgraded));
-        TestList.addWith(MOD, "v15_what_shines", MoreVillagersTests::lights);
-        if (!Mods.loaded(MOD)) TestList.add("v15_nothing_without_the_mod", MoreVillagersTests::missing);
+        for (String mod : mods()) {
+            TestList.addWith(mod, "v15_own_stall_for_every_profession_" + mod, scene -> StallStaffTests.with(scene, stand -> ownStall(stand, of(mod))));
+            TestList.addWith(mod, "v15_from_the_market_stall_" + mod, scene -> StallStaffTests.with(scene, stand -> upgraded(stand, mod.equals("morevillagers") ? of(mod).stream().filter(id -> Set.of("miner", "netherian").contains(id.getPath())).toList() : of(mod))));
+            TestList.addWith(mod, "v15_what_shines_" + mod, scene -> lights(scene, of(mod)));
+            if (!Mods.loaded(mod)) TestList.add("v15_nothing_without_the_mod_" + mod, scene -> missing(scene, mod));
+        }
     }
 
-    private static ResourceLocation id(String name) {
-        return ResourceLocation.fromNamespaceAndPath(MOD, name);
-    }
-
-    private static VillagerProfession profession(String name) {
-        check(BuiltInRegistries.VILLAGER_PROFESSION.containsKey(id(name)), "there is no " + name);
-        return BuiltInRegistries.VILLAGER_PROFESSION.get(id(name));
+    private static VillagerProfession profession(ResourceLocation id) {
+        check(BuiltInRegistries.VILLAGER_PROFESSION.containsKey(id), "there is no " + id);
+        return BuiltInRegistries.VILLAGER_PROFESSION.get(id);
     }
 
     private static List<String> offers(Villager villager) {
@@ -65,16 +92,16 @@ final class MoreVillagersTests {
     }
 
     /** Comes in, trades, goes out: its own stall on its level, and nothing about its offers changes. */
-    private static void ownStall(StallStaffTests.Stand stand) {
-        int next = 0, traded = 0;
-        for (String name : LIGHTS.keySet()) {
+    private static void ownStall(StallStaffTests.Stand stand, List<ResourceLocation> professions) {
+        int next = professions.size() == 1 ? 2 : 0, traded = 0;
+        for (ResourceLocation name : professions) {
             int merchantLevel = 1 + next++ % 5;
             Villager villager = stand.villager(profession(name), merchantLevel);
             List<String> before = offers(villager);
             check(!before.isEmpty(), name + " has no offers");
             CompoundTag data = StallStaffTests.data(villager);
             stand.takesIn(villager);
-            same(stand.stall().look().data().form(), id(name), "form of " + name);
+            same(stand.stall().look().data().form(), name, "form of " + name);
             same(stand.stall().look().data().tier(), merchantLevel, "level of " + name);
             StallStaffTests.sameData(StallStaffTests.data(stand.worker()), data, name + " behind the counter");
             StallStaffTests.restart(stand);
@@ -98,13 +125,13 @@ final class MoreVillagersTests {
             same(stand.stall().look().data().form(), StallData.MARKET, "the stall after " + name);
             out.discard();
         }
-        check(traded >= 5, "only " + traded + " of them had something to sell for emeralds");
-        TestMod.LOG.info("[INFO] v15: {} of 10 have sold something", traded);
+        check(traded >= (professions.size() + 1) / 2, "only " + traded + " of them had something to sell for emeralds");
+        TestMod.LOG.info("[INFO] v15: {} of {} have sold something", traded, professions);
     }
 
     /** The data of a stall from before this version: its merchant stands at a market stall. */
-    private static void upgraded(StallStaffTests.Stand stand) {
-        for (String name : List.of("miner", "netherian")) {
+    private static void upgraded(StallStaffTests.Stand stand, List<ResourceLocation> professions) {
+        for (ResourceLocation name : professions) {
             Villager villager = stand.villager(profession(name), 4);
             ((com.drehverschluss.tradescope.mixin.VillagerAccessor) villager).tradescope$decayGossip(); // it was in the world for a while, its clock runs
             CompoundTag before = StallStaffTests.data(villager);
@@ -117,7 +144,7 @@ final class MoreVillagersTests {
             chunk.setBlockEntity(CopyTests.loaded(stall, old));
             same(stand.stall().look().data().form(), StallData.MARKET, "as it was saved");
             Mods.call(StallEntity.class, "tick", stand.level, stand.main, stand.level.getBlockState(stand.main), stand.stall());
-            same(stand.stall().look().data().form(), id(name), "one tick later");
+            same(stand.stall().look().data().form(), name, "one tick later");
             same(stand.stall().look().data().tier(), 4, "level");
             same(stand.stall().look().data().keeper(), StallData.Keeper.VILLAGER, "who is there");
             StallStaffTests.sameData(StallStaffTests.data(stand.worker()), before, name + " with the new stall");
@@ -137,21 +164,21 @@ final class MoreVillagersTests {
         return light;
     }
 
-    private static void lights(Scene scene) {
+    private static void lights(Scene scene, List<ResourceLocation> professions) {
         BlockPos main = StallTests.floor(scene.level, scene.origin);
         long day = scene.level.getDayTime();
         try {
-            for (String name : LIGHTS.keySet()) for (int tier = 1; tier <= StallData.TIERS; tier++) {
+            for (ResourceLocation name : professions) for (int tier = 1; tier <= StallData.TIERS; tier++) {
                 String what = name + " " + tier;
-                StallForm.Tier size = StallForm.get(scene.level.registryAccess(), id(name)).tiers().get(tier - 1);
+                StallForm.Tier size = StallForm.get(scene.level.registryAccess(), name).tiers().get(tier - 1);
                 same(size.lights().stream().map(StallForm.Light::level).distinct().sorted().toList(), LIGHTS.get(name).get(tier - 1), "light of " + what);
-                for (StallForm.Light one : size.lights()) same(one.night(), name.equals("woodworker"), "only in the evening, " + what);
+                for (StallForm.Light one : size.lights()) same(one.night(), EVENING.contains(name.getPath()), "only in the evening, " + what);
                 if (size.lights().isEmpty()) continue;
                 for (boolean night : new boolean[] {false, true}) for (StallData.Light light : StallData.Light.values()) {
                     scene.level.setDayTime(night ? 18_000 : 6_000);
                     scene.level.updateSkyBrightness();
                     same(scene.level.isDay(), !night, "day");
-                    Stalls.place(scene.level, main, Direction.NORTH, StallData.NEW.withForm(id(name)).withTier(tier).withLight(light));
+                    Stalls.place(scene.level, main, Direction.NORTH, StallData.NEW.withForm(name).withTier(tier).withLight(light));
                     int[] found = lit(scene, main);
                     Shine shine = Shine.of(light, night);
                     if (light == StallData.Light.OFF) same(Arrays.stream(found).sum(), 0, what + ": light that is turned off");
@@ -171,20 +198,20 @@ final class MoreVillagersTests {
     }
 
     /** Nobody finds one of them, and a stall that had one shows the market stall. */
-    private static void missing(Scene scene) {
+    private static void missing(Scene scene, String mod) {
         var registries = scene.level.registryAccess();
         List<ResourceLocation> all = StallForm.all(registries);
-        same(all.size(), 15, "forms to choose from");
-        check(all.stream().noneMatch(form -> form.getNamespace().equals(MOD)), "a stall of More Villagers: " + all);
+        same(all.size(), forms(), "forms to choose from");
+        check(all.stream().noneMatch(form -> form.getNamespace().equals(mod)), "a stall of " + mod + ": " + all);
         BlockPos main = StallTests.floor(scene.level, scene.origin);
         try {
-            for (String name : LIGHTS.keySet()) {
-                same(StallForm.known(registries, id(name)), StallData.MARKET, name);
-                StallEntity stall = Stalls.place(scene.level, main, Direction.NORTH, StallData.NEW.withForm(id(name)).withTier(5));
+            for (ResourceLocation name : of(mod)) {
+                same(StallForm.known(registries, name), StallData.MARKET, "form of " + name);
+                StallEntity stall = Stalls.place(scene.level, main, Direction.NORTH, StallData.NEW.withForm(name).withTier(5));
                 check(stall.tier() == StallForm.get(registries, StallData.MARKET).tiers().get(4), name + " is no market stall");
                 // It stood here with its merchant, then the mod was taken away
                 CompoundTag tag = CopyTests.saved(stall), worker = new CompoundTag(), villager = new CompoundTag(), data = new CompoundTag();
-                data.putString("profession", id(name).toString());
+                data.putString("profession", name.toString());
                 data.putString("type", "minecraft:plains");
                 data.putInt("level", 5);
                 villager.put("VillagerData", data);
@@ -199,7 +226,7 @@ final class MoreVillagersTests {
                 StallEntity again = (StallEntity) scene.level.getBlockEntity(main);
                 for (int i = 0; i < 3; i++) Mods.call(StallEntity.class, "tick", scene.level, main, scene.level.getBlockState(main), again);
                 check(again.tier() == StallForm.get(registries, StallData.MARKET).tiers().get(again.look().data().tier() - 1), name + " is no market stall after loading");
-                same(again.worker().missing(), id(name), "the mod of its profession");
+                same(again.worker().missing(), name, "the mod of its profession");
                 check(!again.worker().works() && !again.isSomebodyThere(), name + " stands there without its mod");
                 again.getUpdateTag(registries);
                 same(CopyTests.saved(again).getCompound("worker").getCompound("villager"), villager, "data of the " + name + " without its mod");

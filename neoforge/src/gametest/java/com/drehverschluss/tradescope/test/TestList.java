@@ -109,7 +109,7 @@ public final class TestList {
         ClickTests.register();
         ControlTests.register();
         ImportTests.register();
-        MoreVillagersTests.register();
+        ProfessionTests.register();
         AwayTests.register();
         MotionTests.register();
         ConstructionTests.register();

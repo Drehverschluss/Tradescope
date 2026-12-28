@@ -254,6 +254,10 @@ A villager profession of a mod can get its own stall. Take the id of the profess
 
 All steps stay the same. Every trader with this profession then has this stall. It needs no name, no hint and nothing to unlock, so there is no file for that.
 
+Tradescope already brings stalls for the professions of the game, for More Villagers, and for seven of the RPG Series: `wizards:wizard_merchant`, `paladins:monk`, `archers:archery_artisan`, `rogues:arms_merchant`, `bards_rpg:luthier`, `jewelry:jeweler` and `loot_n_explore:innkeeper`. All others stand at the market stall until you make one.
+
+A stall can show pictures of other mods. If one of them is not there, for example because a pack has removed it, nothing is shown in its place.
+
 Only different colors work too. Copy [market.json](../common/src/main/resources/data/tradescope/tradescope/stall_form/market.json) to `data/my_mod/tradescope/stall_form/baker.json` and write the colors to `assets/my_mod/tradescope/stall_skins/baker.json`. Then open the world again.
 
 ## Movement

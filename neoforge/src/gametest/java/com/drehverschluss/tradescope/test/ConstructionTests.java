@@ -18,7 +18,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Stream;
 
 /** L as well: how a stall turns from one model into the next one. It begins as exactly the old one and ends as exactly the new one, whatever the two are. */
@@ -36,7 +38,9 @@ final class ConstructionTests {
     /** Every model of Tradescope, by its name. */
     private static Map<String, List<Thing>> models() {
         Map<String, List<Thing>> models = new TreeMap<>();
-        for (String mod : new String[] {"tradescope", "morevillagers"}) {
+        Set<String> mods = new TreeSet<>(ProfessionTests.mods());
+        mods.add("tradescope");
+        for (String mod : mods) {
             Path folder = net.neoforged.fml.ModList.get().getModFileById("tradescope").getFile().findResource("assets", mod, "tradescope", "stalls");
             try (Stream<Path> files = Files.list(folder)) {
                 for (Path file : files.toList()) {
@@ -45,13 +49,13 @@ final class ConstructionTests {
                     for (Map.Entry<String, JsonElement> one : json.getAsJsonObject("textures").entrySet()) pictures.put(one.getKey(), one.getValue().getAsString());
                     List<Thing> things = new ArrayList<>(Construction.things(json.getAsJsonArray("elements"), pictures));
                     if (json.has("moving")) for (int i = 0; i < json.getAsJsonArray("moving").size(); i++) things.add(new Thing(i, 60, Kind.GROUP));
-                    models.put((mod.equals("tradescope") ? "" : "mv_") + file.getFileName().toString().replace(".json", ""), things);
+                    models.put((mod.equals("tradescope") ? "" : mod + "_") + file.getFileName().toString().replace(".json", ""), things);
                 }
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
         }
-        same("models", 145, models.size());
+        same("models", 180, models.size());
         return models;
     }
 
@@ -66,7 +70,7 @@ final class ConstructionTests {
                 ways++;
             }
         }
-        same("ways", 232, ways);
+        same("ways", 288, ways);
         way("market to end", models.get("market_5"), models.get("end_5"), true);
         way("turned", models.get("nether_5"), models.get("nether_5"), false);
     }

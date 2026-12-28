@@ -189,14 +189,22 @@ final class RollTests {
                 long now = System.nanoTime();
                 RollOrders.Done done = RollOrders.give(bot.player(), id);
                 slowest = Math.max(slowest, (int) ((System.nanoTime() - now) / 1_000_000));
-                same(done.unclear() + " " + done.pools(), "0 [" + level + "]", id + " level " + level);
+                // The innkeeper of Loot & Explore draws a random item from a tag for each offer, so sometimes nobody can tell its level. Then this villager has to stay as it is.
+                boolean mayBeUnclear = id.getNamespace().equals("loot_n_explore");
+                same((mayBeUnclear ? 0 : done.unclear()) + " " + done.pools(), "0 [" + level + "]", id + " level " + level);
+                int untouched = 0;
                 for (int i = 0; i < scene.merchants.size(); i++) {
                     Villager villager = (Villager) scene.merchants.get(i);
                     boolean has = villager.getVillagerData().getLevel() >= level;
                     int gone = before.get(i).size() - kept(before.get(i), villager).size();
+                    if (mayBeUnclear && has && gone == 0 && pools(villager).isEmpty()) {
+                        untouched++;
+                        continue;
+                    }
                     check(gone <= 2 && pools(villager).size() == (has ? 2 : 0) && pools(villager).values().stream().allMatch(("" + level)::equals), id + " level " + level + ": " + gone + " gone, " + pools(villager));
                     number++;
                 }
+                same(untouched, done.unclear(), id + " level " + level + ": those nobody can tell anything about, and nobody else, keep everything");
             }
         }
         TestMod.LOG.info("[INFO] {} villagers of all professions, every level found, {} ms, slowest order {} ms", number, (System.nanoTime() - start) / 1_000_000, slowest);

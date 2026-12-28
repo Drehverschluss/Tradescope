@@ -138,7 +138,7 @@ final class SkinTests {
         same(Skins.get(test("for_everybody")).name().getString(), "for_everybody", "name of a file without one");
         for (Skin skin : Skins.all()) check(!skin.hint().getString().isEmpty(), "no hint for " + skin.id());
         for (ResourceLocation skin : new ResourceLocation[] {END, NETHER, WITHER, own("create"), test("levers")}) check(!StallForm.all(scene.level.registryAccess()).contains(skin), skin + " can be given to merchants");
-        same(StallForm.all(scene.level.registryAccess()).size(), Mods.loaded("morevillagers") ? 25 : 15, "forms for merchants");
+        same(StallForm.all(scene.level.registryAccess()).size(), ProfessionTests.forms(), "forms for merchants");
         // Read again like after /reload: the same once more
         Skins.apply(scene.level.getServer());
         same(Skins.all().stream().map(skin -> skin.id().toString()).toList(), there, "after reading again");

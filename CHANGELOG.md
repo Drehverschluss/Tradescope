@@ -93,6 +93,7 @@ NeoForge 1.21.1 · client & server
 - Bring a villager next to a stall, take it in and trade with it as usual. It keeps its offers, stock, level, name and discounts, and you can let it go at any time. If the mod its profession comes from is removed, the stall keeps the villager safe until the mod is back.
 - Every villager profession of the game has its own stall. It grows with the level of the villager, from 1 to 5.
 - Stalls for the ten professions of More Villagers too, from a geode to an igloo that becomes a snowman. They are only there if More Villagers is installed.
+- Stalls for seven professions of the RPG Series: the wizard merchant under a giant hat, the monk with a bell tower and a fountain, the archery artisan, the arms dealer in a wagon, the luthier, the jeweler and the innkeeper with a bed upstairs. Each one is there as soon as its own mod is: Wizards, Paladins, Archers, Rogues, Bards, Jewelry or Loot & Explore.
 
 **Marketplaces**
 
@@ -124,7 +125,7 @@ NeoForge 1.21.1 · client & server
 - FTB Filter System: put a Smart Filter into the trader editor, and the trader buys whatever it lets through.
 - Statscope: the value of a found item stands in the footer of its tooltip.
 - JEI, REI and EMI: the keys for recipes and uses work in the trade window. Drag items from the list into the trader editor and into your own stall.
-- More Villagers and Goblin Traders: the trade window, trader files and the editor work with their traders.
+- More Villagers, Goblin Traders and the RPG Series: the trade window, trader files and the editor work with their traders.
 - Villager API: offers changed by its packs stay as they are, and the editor and exported files take them over. If something cannot be taken over, the editor tells you before you save.
 - Reliquified Artifacts: the Villager Hat still multiplies the goods you buy. With funds, the emeralds it adds to a sale end where the money of the trader ends.
 - Easy Villagers: right-click an empty stall with a villager you have picked up, and it moves in.
