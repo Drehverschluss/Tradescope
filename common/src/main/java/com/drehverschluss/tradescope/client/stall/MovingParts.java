@@ -95,7 +95,7 @@ public final class MovingParts {
         try {
             parts = parts.with(GsonHelper.getAsJsonArray(json, "animations", new JsonArray()));
         } catch (RuntimeException e) { // whatever is wrong in there: the stall is more important
-            Constants.LOG.error("The stall {} stands still, its animations are left out: {}", name, e.getMessage() == null ? e.toString() : e.getMessage());
+            Constants.LOG.error("The shop {} stands still, its animations are left out: {}", name, e.getMessage() == null ? e.toString() : e.getMessage());
         }
         motion = parts;
         pose = new Pose(motion).rest().finish();

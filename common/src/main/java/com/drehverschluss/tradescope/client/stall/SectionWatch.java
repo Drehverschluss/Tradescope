@@ -157,7 +157,7 @@ public abstract class SectionWatch {
 
         private static void failed(Exception e) {
             known = false;
-            Constants.LOG.warn("This version of Sodium does not tell when it has built a part of the world. Stalls wait a moment longer before they are rebuilt. ({})", e.toString());
+            Constants.LOG.warn("This version of Sodium does not tell when it has built a part of the world. Shops wait a moment longer before they are rebuilt. ({})", e.toString());
         }
 
         @Nullable

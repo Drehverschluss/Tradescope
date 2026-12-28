@@ -100,7 +100,7 @@ final class KeptStalls {
         try (Stream<Path> files = Files.list(folder)) {
             for (Path file : files.filter(path -> path.toString().endsWith(".dat")).toList()) read(file);
         } catch (IOException e) {
-            Constants.LOG.error("The stalls that were cleared away cannot be read from {}", folder, e);
+            Constants.LOG.error("The shops that were cleared away cannot be read from {}", folder, e);
         }
         return ALL;
     }

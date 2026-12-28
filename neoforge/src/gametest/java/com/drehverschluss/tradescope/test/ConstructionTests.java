@@ -41,7 +41,7 @@ final class ConstructionTests {
         Set<String> mods = new TreeSet<>(ProfessionTests.mods());
         mods.add("tradescope");
         for (String mod : mods) {
-            Path folder = net.neoforged.fml.ModList.get().getModFileById("tradescope").getFile().findResource("assets", mod, "tradescope", "stalls");
+            Path folder = net.neoforged.fml.ModList.get().getModFileById("tradescope").getFile().findResource("assets", mod, "tradescope", "shops");
             try (Stream<Path> files = Files.list(folder)) {
                 for (Path file : files.toList()) {
                     JsonObject json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();

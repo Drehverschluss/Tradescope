@@ -160,7 +160,7 @@ public final class SkinImport {
         if (!problems.isEmpty()) return new Result(id, problems, notes, pack, false, levels, profession);
         if (Files.exists(pack, LinkOption.NOFOLLOW_LINKS) && !replace) return new Result(id, problems, notes, pack, true, levels, profession);
         try {
-            write(pack, id, contents(id, models, levels, who, "block/stall/" + id.getPath() + "/", Map.of()), profession);
+            write(pack, id, contents(id, models, levels, who, "block/shop/" + id.getPath() + "/", Map.of()), profession);
         } catch (IOException e) {
             Constants.LOG.error("The pack {} cannot be written", pack, e);
             problems.add(text("not_written", shown(pack)));
@@ -213,17 +213,17 @@ public final class SkinImport {
         JsonArray tiers = new JsonArray();
         for (int level = 1; level <= StallData.TIERS; level++) {
             ModelConverter.Level one = made.get(levels.get(level - 1));
-            files.put("assets/" + id.getNamespace() + "/tradescope/stalls/" + id.getPath() + "_" + level + ".json", lines(one.look()));
+            files.put("assets/" + id.getNamespace() + "/tradescope/shops/" + id.getPath() + "_" + level + ".json", lines(one.look()));
             tiers.add(one.form());
         }
-        files.put("data/" + id.getNamespace() + "/tradescope/stall_form/" + id.getPath() + ".json", form(tiers, shared.mods()));
+        files.put("data/" + id.getNamespace() + "/tradescope/shop_form/" + id.getPath() + ".json", form(tiers, shared.mods()));
         if (!shared.atlas().isEmpty()) {
             JsonObject atlas = new JsonObject();
             if (!shared.mods().isEmpty()) atlas.add(Requires.WORD, ModelConverter.words(shared.mods()));
             JsonArray sources = new JsonArray();
             shared.atlas().values().forEach(sources::add);
             atlas.add("sources", sources);
-            files.put("assets/" + id.getNamespace() + "/tradescope/stall_pictures/" + id.getPath() + ".json", PRETTY.toJson(atlas) + "\n");
+            files.put("assets/" + id.getNamespace() + "/tradescope/shop_pictures/" + id.getPath() + ".json", PRETTY.toJson(atlas) + "\n");
         }
         Map<String, BufferedImage> pictures = new LinkedHashMap<>();
         shared.pictures().forEach((name, image) -> pictures.put("assets/" + id.getNamespace() + "/textures/" + folder + name + ".png", image));
@@ -285,9 +285,9 @@ public final class SkinImport {
             Files.createDirectories(path.getParent());
             if (!ImageIO.write(picture.getValue(), "png", path.toFile())) throw new IOException("no way to write pictures");
         }
-        write(pack.resolve("pack.mcmeta"), "{\n  \"pack\": {\n    \"description\": \"Market stall: " + id.getPath() + "\",\n    \"pack_format\": 34,\n    \"supported_formats\": [34, 48]\n  }\n}\n");
+        write(pack.resolve("pack.mcmeta"), "{\n  \"pack\": {\n    \"description\": \"Shop: " + id.getPath() + "\",\n    \"pack_format\": 34,\n    \"supported_formats\": [34, 48]\n  }\n}\n");
         // Name, hint and how to unlock it are written by hand, so they are never replaced. The stall of a profession needs no such file.
-        Path skin = pack.resolve("data/" + id.getNamespace() + "/tradescope/stall_skins/" + id.getPath() + ".json");
+        Path skin = pack.resolve("data/" + id.getNamespace() + "/tradescope/shop_skins/" + id.getPath() + ".json");
         if (profession || Files.exists(skin)) return;
         JsonObject json = new JsonObject();
         String name = id.getPath().replace('_', ' ');

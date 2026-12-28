@@ -79,7 +79,7 @@ final class MotionTests {
     }
 
     private static Motion stall(String name) {
-        return motion(resource(SkinImport.class, "/assets/tradescope/tradescope/stalls/" + name + ".json"));
+        return motion(resource(SkinImport.class, "/assets/tradescope/tradescope/shops/" + name + ".json"));
     }
 
     /** How far away the point beside the pivot is from where it should be, at most. */
@@ -362,7 +362,7 @@ final class MotionTests {
         SkinImport.Result result = run("crystal", false);
         same("problems", List.of(), keys(result.problems()));
         same("notes", List.of(), keys(result.notes()));
-        JsonObject look = json(result.pack().resolve("assets/my_pack/tradescope/stalls/look_1.json")), form = json(result.pack().resolve("data/my_pack/tradescope/stall_form/look.json")).getAsJsonArray("tiers").get(0).getAsJsonObject();
+        JsonObject look = json(result.pack().resolve("assets/my_pack/tradescope/shops/look_1.json")), form = json(result.pack().resolve("data/my_pack/tradescope/shop_form/look.json")).getAsJsonArray("tiers").get(0).getAsJsonObject();
         same("only the counter is in the chunk", 1, look.getAsJsonArray("elements").size());
         JsonObject group = look.getAsJsonArray("moving").get(0).getAsJsonObject();
         same("the group", "animated_crystal", group.get("name").getAsString());
@@ -378,7 +378,7 @@ final class MotionTests {
         still.save("still");
         SkinImport.Result second = SkinImport.run("still", net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("my_pack", "still"), false);
         same("problems", List.of(), keys(second.problems()));
-        JsonObject file = json(second.pack().resolve("assets/my_pack/tradescope/stalls/still_1.json"));
+        JsonObject file = json(second.pack().resolve("assets/my_pack/tradescope/shops/still_1.json"));
         check(file.has("moving") && !file.has("animations"), "stands still in its own group");
     }
 
@@ -482,7 +482,7 @@ final class MotionTests {
         SkinImport.Result result = run("clicks", false);
         same("problems", List.of(), keys(result.problems()));
         same("notes", List.of(), keys(result.notes()));
-        JsonObject look = json(result.pack().resolve("assets/my_pack/tradescope/stalls/look_1.json")), form = json(result.pack().resolve("data/my_pack/tradescope/stall_form/look.json"));
+        JsonObject look = json(result.pack().resolve("assets/my_pack/tradescope/shops/look_1.json")), form = json(result.pack().resolve("data/my_pack/tradescope/shop_form/look.json"));
         same("only the counter is in the chunk", 1, look.getAsJsonArray("elements").size());
         same("no mod is needed", false, look.has("requires") || form.has("requires"));
         same("what the server knows", JsonParser.parseString("{\"crystal\":{\"boxes\":[[-4,38,-4,4,46,4]],\"on\":1.5,\"off\":1.5,\"moves\":true}}"), form.getAsJsonArray("tiers").get(0).getAsJsonObject().get("controls"));
@@ -492,7 +492,7 @@ final class MotionTests {
         same("the speed", List.of(new Motion.Tempo(0.5, 1, 2)), control.on().tempo());
         same("two sounds in the same second", List.of("minecraft:block.lever.click", "create:whistle_train", "minecraft:block.bell.use"), control.on().sounds().stream().map(sound -> sound.sound().toString()).toList());
         for (String[] picture : new String[][] {{"pond", "3", "16", "64"}, {"fall", "1", "32", "64"}}) {
-            Path file = result.pack().resolve("assets/my_pack/textures/block/stall/look/" + picture[0] + ".png");
+            Path file = result.pack().resolve("assets/my_pack/textures/block/shop/look/" + picture[0] + ".png");
             same(picture[0], Integer.parseInt(picture[1]), json(Path.of(file + ".mcmeta")).getAsJsonObject("animation").get("frametime").getAsInt());
             try {
                 var image = javax.imageio.ImageIO.read(file.toFile());
@@ -510,8 +510,8 @@ final class MotionTests {
         model.save("mod");
         SkinImport.Result mod = SkinImport.run("mod", net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("my_pack", "mod"), false);
         same("problems", List.of(), keys(mod.problems()));
-        for (String path : new String[] {"assets/my_pack/tradescope/stalls/mod_1.json", "data/my_pack/tradescope/stall_form/mod.json", "data/my_pack/tradescope/stall_skins/mod.json"}) same(path, "[\"gears\"]", "" + json(mod.pack().resolve(path)).get("requires"));
-        check(!Files.exists(mod.pack().resolve("assets/my_pack/textures/block/stall/mod/cog.png")), "the picture of the mod is in the pack");
+        for (String path : new String[] {"assets/my_pack/tradescope/shops/mod_1.json", "data/my_pack/tradescope/shop_form/mod.json", "data/my_pack/tradescope/shop_skins/mod.json"}) same(path, "[\"gears\"]", "" + json(mod.pack().resolve(path)).get("requires"));
+        check(!Files.exists(mod.pack().resolve("assets/my_pack/textures/block/shop/mod/cog.png")), "the picture of the mod is in the pack");
     }
 
     /** One mistake each, and only this one is named. */
@@ -696,7 +696,7 @@ final class MotionTests {
                 continue;
             }
             fine++;
-            JsonObject look = json(result.pack().resolve("assets/my_pack/tradescope/stalls/look_1.json"));
+            JsonObject look = json(result.pack().resolve("assets/my_pack/tradescope/shops/look_1.json"));
             if (look.has("moving")) finite(motion(look), text);
         }
         check(fine > 20 && refused > 100, fine + " were fine and " + refused + " were not");
@@ -705,7 +705,7 @@ final class MotionTests {
 
     private static void brokenFiles() {
         SplittableRandom random = new SplittableRandom(Long.getLong("tradescope.seed", System.nanoTime()));
-        JsonObject[] files = {resource(SkinImport.class, "/assets/tradescope/tradescope/stalls/end_5.json"), resource(SkinImport.class, "/assets/tradescope/tradescope/stalls/create_3.json")};
+        JsonObject[] files = {resource(SkinImport.class, "/assets/tradescope/tradescope/shops/end_5.json"), resource(SkinImport.class, "/assets/tradescope/tradescope/shops/create_3.json")};
         int fine = 0;
         for (int i = 0; i < 2000; i++) {
             JsonObject file = files[i % 2];
@@ -795,7 +795,7 @@ final class MotionTests {
         }
         // Without one of the two, and without both
         for (String gone : new String[] {Motion.IDLE, Motion.SOMETIMES, ""}) {
-            JsonObject file = resource(SkinImport.class, "/assets/tradescope/tradescope/stalls/end_5.json");
+            JsonObject file = resource(SkinImport.class, "/assets/tradescope/tradescope/shops/end_5.json");
             JsonArray left = new JsonArray();
             for (JsonElement one : file.getAsJsonArray("animations")) if (!gone.isEmpty() && !one.getAsJsonObject().get("name").getAsString().equals(gone)) left.add(one);
             Motion motion = Motion.parts(file.getAsJsonArray("moving")).with(left);
@@ -842,11 +842,11 @@ final class MotionTests {
     private static void onlyThere() {
         Map<String, Integer> found = new HashMap<>();
         for (String form : List.of("market", "gambler", "fisher", "farmer", "librarian", "butcher", "leatherworker", "cartographer", "cleric", "mason", "fletcher", "armorer", "shepherd", "weaponsmith", "toolsmith", "end", "nether", "wither")) for (int tier = 1; tier <= 5; tier++) {
-            JsonObject file = resource(SkinImport.class, "/assets/tradescope/tradescope/stalls/" + form + "_" + tier + ".json");
+            JsonObject file = resource(SkinImport.class, "/assets/tradescope/tradescope/shops/" + form + "_" + tier + ".json");
             if (file.has("moving") || file.has("animations")) found.put(form + "_" + tier, motion(file).animations().size());
         }
         for (ResourceLocation profession : ProfessionTests.LIGHTS.keySet()) for (int tier = 1; tier <= 5; tier++) {
-            JsonObject file = resource(SkinImport.class, "/assets/" + profession.getNamespace() + "/tradescope/stalls/" + profession.getPath() + "_" + tier + ".json");
+            JsonObject file = resource(SkinImport.class, "/assets/" + profession.getNamespace() + "/tradescope/shops/" + profession.getPath() + "_" + tier + ".json");
             if (file.has("moving") || file.has("animations")) found.put(profession + "_" + tier, 1);
         }
         same("stalls that move", new java.util.TreeMap<>(Map.of("end_3", 1, "end_4", 1, "end_5", 2, "nether_3", 2, "nether_4", 2, "nether_5", 2, "wither_5", 2)), new java.util.TreeMap<>(found));

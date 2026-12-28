@@ -5,11 +5,13 @@ import com.drehverschluss.tradescope.config.ServerConfig;
 import com.drehverschluss.tradescope.skin.SkinUnlocks;
 import com.drehverschluss.tradescope.market.MarketWatch;
 import com.drehverschluss.tradescope.market.Marking;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -22,6 +24,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -60,8 +63,8 @@ public final class NeoForgeStalls {
         }
     }
 
-    /** tradescope.stalls.max, a number. Whoever has none gets the setting of the server. */
-    private static final PermissionNode<Integer> MOST = new PermissionNode<>(Constants.MOD_ID, "stalls.max", PermissionTypes.INTEGER, (player, id, context) -> ServerConfig.STALL_MOST.get());
+    /** tradescope.shops.max, a number. Whoever has none gets the setting of the server. */
+    private static final PermissionNode<Integer> MOST = new PermissionNode<>(Constants.MOD_ID, "shops.max", PermissionTypes.INTEGER, (player, id, context) -> ServerConfig.STALL_MOST.get());
 
     /** Client only: does this player mark areas right now? */
     public static BooleanSupplier isMarking = () -> false;
@@ -79,24 +82,33 @@ public final class NeoForgeStalls {
         return ServerConfig.STALL_MOST.get();
     }
 
+    private static void wasCalled(RegisterEvent event, ResourceKey<? extends Registry<?>> registry, String before, String now) {
+        if (event.getRegistryKey().equals(registry)) event.getRegistry().addAlias(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, before), ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, now));
+    }
+
     public static void register(IEventBus modEventBus) {
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, Stalls.NAME);
         modEventBus.addListener(RegisterEvent.class, event -> {
             // Hardness -1 like bedrock: nothing without a player breaks or moves it, see StallBlock.getDestroyProgress
+            // The names from before the first release, so worlds from then go on
+            for (var registry : List.of(Registries.BLOCK, Registries.ITEM, Registries.BLOCK_ENTITY_TYPE)) wasCalled(event, registry, "market_stall", Stalls.NAME);
+            wasCalled(event, Registries.DATA_COMPONENT_TYPE, "stall", "shop");
+            wasCalled(event, Registries.DATA_COMPONENT_TYPE, "stall_progress", "shop_progress");
+            for (String what : new String[] {"sales", "emeralds", "purchases"}) wasCalled(event, Registries.CUSTOM_STAT, "stall_" + what, "shop_" + what);
             event.register(Registries.BLOCK, id, () -> Stalls.block = new ShinyStallBlock(BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).sound(SoundType.WOOD)
                 .strength(-1, 3_600_000).noLootTable().noOcclusion().dynamicShape().forceSolidOn().pushReaction(PushReaction.BLOCK).lightLevel(state -> state.getValue(StallBlock.LIGHT))
                 .isSuffocating((state, level, pos) -> false).isViewBlocking((state, level, pos) -> false).isValidSpawn((state, level, pos, type) -> false).isRedstoneConductor((state, level, pos) -> false)));
             event.register(Registries.ITEM, id, () -> Stalls.item = new StallItem(Stalls.block, new Item.Properties().stacksTo(1)));
             event.register(Registries.BLOCK_ENTITY_TYPE, id, () -> Stalls.entityType = BlockEntityType.Builder.of(StallEntity::new, Stalls.block).build(null));
-            event.register(Registries.DATA_COMPONENT_TYPE, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall"), () -> StallData.COMPONENT);
-            event.register(Registries.DATA_COMPONENT_TYPE, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall_progress"), () -> StallProgress.COMPONENT);
+            event.register(Registries.DATA_COMPONENT_TYPE, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "shop"), () -> StallData.COMPONENT);
+            event.register(Registries.DATA_COMPONENT_TYPE, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "shop_progress"), () -> StallProgress.COMPONENT);
             for (ResourceLocation what : StallStatistics.ALL) event.register(Registries.CUSTOM_STAT, what, () -> what);
             event.register(Registries.MENU, id, () -> StallMenu.type = new MenuType<>(StallMenu::new, FeatureFlags.VANILLA_SET));
-            event.register(Registries.MENU, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "own_stall"), () -> OwnStallMenu.type = new MenuType<>(OwnStallMenu::new, FeatureFlags.VANILLA_SET));
+            event.register(Registries.MENU, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "own_shop"), () -> OwnStallMenu.type = new MenuType<>(OwnStallMenu::new, FeatureFlags.VANILLA_SET));
         });
         // Also sent to the clients: they need to know the lamps
         modEventBus.addListener(DataPackRegistryEvent.NewRegistry.class, event -> event.dataPackRegistry(StallForm.REGISTRY, StallForm.CODEC, StallForm.CODEC));
-        MOST.setInformation(Component.translatable("tradescope.permission.stalls"), Component.translatable("tradescope.permission.stalls.description"));
+        MOST.setInformation(Component.translatable("tradescope.permission.shops"), Component.translatable("tradescope.permission.shops.description"));
         NeoForge.EVENT_BUS.addListener(PermissionGatherEvent.Nodes.class, event -> event.addNodes(MOST));
         // Hitting a stall does nothing. In creative mode the client breaks blocks at once without waiting for an answer, so it is stopped there as well.
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, PlayerInteractEvent.LeftClickBlock.class, event -> {
@@ -131,7 +143,7 @@ public final class NeoForgeStalls {
         // Out of the files of the world, but it stands at a stall: see StallWorker.isAtStall and Clearing
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, EntityJoinLevelEvent.class, event -> {
             if (!event.loadedFromDisk() || !(event.getEntity() instanceof Villager villager) || !(event.getLevel() instanceof ServerLevel level) || !StallWorker.isAtStall(level, villager.getUUID()) && !Clearing.isStale(level, villager)) return;
-            Constants.LOG.warn("{} stands at a stall or lies ready for its owner as well, the one outside is left out", villager);
+            Constants.LOG.warn("{} stands at a shop or lies ready for its owner as well, the one outside is left out", villager);
             event.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedOutEvent.class, event -> {

@@ -147,9 +147,9 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
             case ON -> Action.LIGHT_OFF;
             case OFF -> Action.LIGHT_AUTO;
         }, 0));
-        turn = button(SIDE_X, TURN_Y, SIDE_WIDTH, SIDE_HEIGHT, text("stall.window.turn"), () -> ClientStall.ask(menu, Action.TURN, 0));
-        takeDown = button(SIDE_X, TAKE_DOWN_Y, SIDE_WIDTH, SIDE_HEIGHT, text("stall.window.take_down"), () -> ask(text("stall.window.ask.take_down"),
-            new Choice(text("stall.window.take_down"), () -> { closeDialog(); ClientStall.ask(menu, Action.TAKE_DOWN, 0); }), new Choice(text("editor.cancel"), this::closeDialog)));
+        turn = button(SIDE_X, TURN_Y, SIDE_WIDTH, SIDE_HEIGHT, text("shop.window.turn"), () -> ClientStall.ask(menu, Action.TURN, 0));
+        takeDown = button(SIDE_X, TAKE_DOWN_Y, SIDE_WIDTH, SIDE_HEIGHT, text("shop.window.take_down"), () -> ask(text("shop.window.ask.take_down"),
+            new Choice(text("shop.window.take_down"), () -> { closeDialog(); ClientStall.ask(menu, Action.TAKE_DOWN, 0); }), new Choice(text("editor.cancel"), this::closeDialog)));
     }
 
     boolean isBusy() {
@@ -168,7 +168,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
         if (view == null) return;
         page.update();
         if (light == null) return;
-        light.setMessage(text("stall.light." + view.data().light().getSerializedName()));
+        light.setMessage(text("shop.light." + view.data().light().getSerializedName()));
         takeDown.active = inTheWay() == null;
         turn.active = !isTraderBusy();
     }
@@ -272,7 +272,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
             leave();
             return;
         }
-        ask(text("stall.window.ask.unsaved"), new Choice(text("editor.save"), () -> {
+        ask(text("shop.window.ask.unsaved"), new Choice(text("editor.save"), () -> {
             closeDialog();
             leaveWhenSaved = true;
             sell.save();
@@ -398,7 +398,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
 
     /** Whose stall it is stands in the header if it is not the own one. */
     Component name(String key) {
-        return view.own() ? text(key) : text("stall.name", view.data().ownerName());
+        return view.own() ? text(key) : text("shop.name", view.data().ownerName());
     }
 
     /** At how many stalls the owner sells, on the right of the header. */
@@ -408,29 +408,29 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
     }
 
     private Component stallsText() {
-        return view.stalls().most() < 0 ? text("stall.window.stalls_unlimited", view.stalls().now()) : text("stall.window.stalls", view.stalls().now(), view.stalls().most());
+        return view.stalls().most() < 0 ? text("shop.window.shops_unlimited", view.stalls().now()) : text("shop.window.shops", view.stalls().now(), view.stalls().most());
     }
 
     /** What belongs to {@link #stallButtons}. */
     void stallLabels(GuiGraphics graphics, Style style, int headings) {
-        label(graphics, style, text("stall.window.light"), SIDE_X + 1, headings, SIDE_WIDTH);
+        label(graphics, style, text("shop.window.light"), SIDE_X + 1, headings, SIDE_WIDTH);
         String reason = inTheWay();
         if (reason == null) return;
-        Component word = text("stall.window.take_down." + reason);
+        Component word = text("shop.window.take_down." + reason);
         graphics.drawString(font, word, SIDE_X + (SIDE_WIDTH - font.width(word) + 1) / 2, REASON_Y, style.color(StyleColor.PRICE_WORSE), style.textShadow());
     }
 
     @Nullable
     List<Component> stallHint(int x, int y) {
-        if (view.worker().isEmpty() && !mayHire() && inside(x, y, RIGHT - font.width(stallsText()), 6, font.width(stallsText()), 11)) return List.of(text("stall.window.hint.stalls"));
-        if (inside(x, y, SIDE_X, LIGHT_Y, SIDE_WIDTH, SIDE_HEIGHT)) return List.of(text("stall.window.hint.light." + view.data().light().getSerializedName()), muted(text("stall.window.hint.light")));
-        if (inside(x, y, SIDE_X, TURN_Y, SIDE_WIDTH, SIDE_HEIGHT)) return List.of(isTraderBusy() ? bad(text("stall.trouble.busy")) : text("stall.window.hint.turn"));
+        if (view.worker().isEmpty() && !mayHire() && inside(x, y, RIGHT - font.width(stallsText()), 6, font.width(stallsText()), 11)) return List.of(text("shop.window.hint.shops"));
+        if (inside(x, y, SIDE_X, LIGHT_Y, SIDE_WIDTH, SIDE_HEIGHT)) return List.of(text("shop.window.hint.light." + view.data().light().getSerializedName()), muted(text("shop.window.hint.light")));
+        if (inside(x, y, SIDE_X, TURN_Y, SIDE_WIDTH, SIDE_HEIGHT)) return List.of(isTraderBusy() ? bad(text("shop.trouble.busy")) : text("shop.window.hint.turn"));
         if (!inside(x, y, SIDE_X, TAKE_DOWN_Y, SIDE_WIDTH, SIDE_HEIGHT + 12)) return null;
         String reason = inTheWay();
-        if (reason == null) return List.of(text("stall.window.hint.take_down"));
+        if (reason == null) return List.of(text("shop.window.hint.take_down"));
         boolean lost = reason.equals("not_empty") && (view.lost() > 0 || view.rows().stream().anyMatch(row -> row.lost() > 0));
-        Component why = bad(text("stall.window.hint.take_down." + reason));
-        return lost ? List.of(why, muted(text("stall.hint.lost")), muted(text("stall.hint.lost.throw"))) : List.of(why);
+        Component why = bad(text("shop.window.hint.take_down." + reason));
+        return lost ? List.of(why, muted(text("shop.hint.lost")), muted(text("shop.hint.lost.throw"))) : List.of(why);
     }
 
     static void slot(GuiGraphics graphics, Style style, int x, int y) {

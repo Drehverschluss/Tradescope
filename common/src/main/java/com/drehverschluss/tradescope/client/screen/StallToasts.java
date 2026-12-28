@@ -228,7 +228,7 @@ public final class StallToasts {
         else small(graphics, place.x, place.y, sold ? sale : null);
         graphics.pose().popPose();
         // Below the message, it must not be covered.
-        if (!sold && place.large && isIn(place.area(), mouseX, mouseY) && screen.getMenu().getCarried().isEmpty()) graphics.renderComponentTooltip(Minecraft.getInstance().font, isOnCross(place, mouseX, mouseY) ? List.of(text("stall.toast.close")) : hint(), isOnCross(place, mouseX, mouseY) ? mouseX : place.x - 8, place.y + HEIGHT + 16);
+        if (!sold && place.large && isIn(place.area(), mouseX, mouseY) && screen.getMenu().getCarried().isEmpty()) graphics.renderComponentTooltip(Minecraft.getInstance().font, isOnCross(place, mouseX, mouseY) ? List.of(text("shop.toast.close")) : hint(), isOnCross(place, mouseX, mouseY) ? mouseX : place.x - 8, place.y + HEIGHT + 16);
     }
 
     /** Before any other mod hears of the click. True: it was for the message. */
@@ -277,16 +277,16 @@ public final class StallToasts {
     }
 
     private static Component deals(int sold, int bought) {
-        if (bought == 0) return number("stall.toast.sales", sold);
-        return sold == 0 ? number("stall.toast.purchases", bought) : number("stall.toast.sales", sold).copy().append(", ").append(number("stall.toast.purchases", bought));
+        if (bought == 0) return number("shop.toast.sales", sold);
+        return sold == 0 ? number("shop.toast.purchases", bought) : number("shop.toast.sales", sold).copy().append(", ").append(number("shop.toast.purchases", bought));
     }
 
     private static Text saleText() {
         int deals = sale.sold() + sale.bought();
-        Component title = deals == 1 ? name(sale.sold() == 1 ? "stall.toast.sold" : "stall.toast.bought", sale.count() > 1 ? text("hint.amount", sale.count(), sale.item().getHoverName()) : sale.item().getHoverName(), WIDTH - TEXT_X - 5) : deals(sale.sold(), sale.bought());
-        Component who = sale.empty() ? text(sale.sold() > 0 ? "stall.toast.sold_out" : "stall.toast.payment_gone")
-            : sale.customers() > 1 ? text(sale.bought() == 0 ? "stall.toast.to_players" : sale.sold() == 0 ? "stall.toast.from_players" : "stall.toast.with_players", sale.customers())
-            : text(sale.bought() == 0 ? "stall.toast.to" : sale.sold() == 0 ? "stall.toast.from" : "stall.toast.with", sale.customer());
+        Component title = deals == 1 ? name(sale.sold() == 1 ? "shop.toast.sold" : "shop.toast.bought", sale.count() > 1 ? text("hint.amount", sale.count(), sale.item().getHoverName()) : sale.item().getHoverName(), WIDTH - TEXT_X - 5) : deals(sale.sold(), sale.bought());
+        Component who = sale.empty() ? text(sale.sold() > 0 ? "shop.toast.sold_out" : "shop.toast.payment_gone")
+            : sale.customers() > 1 ? text(sale.bought() == 0 ? "shop.toast.to_players" : sale.sold() == 0 ? "shop.toast.from_players" : "shop.toast.with_players", sale.customers())
+            : text(sale.bought() == 0 ? "shop.toast.to" : sale.sold() == 0 ? "shop.toast.from" : "shop.toast.with", sale.customer());
         return new Text(sale.empty() ? ItemStack.EMPTY : sale.item(), deals == 1 || !sale.same() ? 1 : sale.count(), title, false, sale.money(), who, sale.empty());
     }
 
@@ -295,26 +295,26 @@ public final class StallToasts {
         if (message.away().isPresent()) {
             StallMessages.Away away = message.away().get();
             Component rest = deals(away.sold(), away.bought());
-            if (away.empty() > 0) rest = rest.copy().append(", ").append(text("stall.toast.empty", away.empty()));
-            return new Text(ItemStack.EMPTY, 1, text("stall.toast.away"), true, away.emeralds() == 0 ? List.of() : List.of(new StallSale.Money(new ItemStack(net.minecraft.world.item.Items.EMERALD), away.emeralds())), rest, false);
+            if (away.empty() > 0) rest = rest.copy().append(", ").append(text("shop.toast.empty", away.empty()));
+            return new Text(ItemStack.EMPTY, 1, text("shop.toast.away"), true, away.emeralds() == 0 ? List.of() : List.of(new StallSale.Money(new ItemStack(net.minecraft.world.item.Items.EMERALD), away.emeralds())), rest, false);
         }
         List<Kind> kinds = problems.stream().map(Problem::kind).distinct().toList();
         String names = problems.stream().map(one -> one.item().getString()).filter(name -> !name.isEmpty()).distinct().collect(Collectors.joining(", "));
-        Component title = kinds.size() > 1 ? text("stall.toast.several", problems.size()) : number(key(kinds.getFirst()), problems.size());
-        Component rest = names.isEmpty() ? text("stall.toast.full.do") : Component.literal(names);
+        Component title = kinds.size() > 1 ? text("shop.toast.several", problems.size()) : number(key(kinds.getFirst()), problems.size());
+        Component rest = names.isEmpty() ? text("shop.toast.full.do") : Component.literal(names);
         return new Text(ItemStack.EMPTY, 1, title, true, List.of(), rest, false);
     }
 
     private static String key(Kind kind) {
-        return "stall.toast.problem." + kind.name().toLowerCase(java.util.Locale.ROOT);
+        return "shop.toast.problem." + kind.name().toLowerCase(java.util.Locale.ROOT).replace("stall", "shop");
     }
 
     /** All of it, with the place if it is about more than one stall. */
     private static List<Component> hint() {
         List<Component> lines = new ArrayList<>();
         message.away().ifPresent(away -> {
-            lines.add(text("stall.toast.away").withStyle(ChatFormatting.GOLD));
-            lines.add(deals(away.sold(), away.bought()).copy().append(away.emeralds() == 0 ? Component.empty() : Component.literal(", ").append(text("stall.toast.emeralds", signed(away.emeralds())))));
+            lines.add(text("shop.toast.away").withStyle(ChatFormatting.GOLD));
+            lines.add(deals(away.sold(), away.bought()).copy().append(away.emeralds() == 0 ? Component.empty() : Component.literal(", ").append(text("shop.toast.emeralds", signed(away.emeralds())))));
         });
         for (Problem problem : message.problems().subList(0, Math.min(8, message.problems().size()))) {
             MutableComponent line = text(key(problem.kind()) + ".line", problem.item());

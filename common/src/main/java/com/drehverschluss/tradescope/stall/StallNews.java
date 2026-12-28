@@ -133,7 +133,7 @@ public final class StallNews extends SavedData {
             if (owner == null || owner.equals(customer.getUUID())) return;
             of(customer.server).count(customer.server, stall, owner, customer, sales);
         } catch (RuntimeException | LinkageError e) {
-            Constants.LOG.error("The owner of the stall at {} is not told about a trade", stall.getBlockPos().toShortString(), e);
+            Constants.LOG.error("The owner of the shop at {} is not told about a trade", stall.getBlockPos().toShortString(), e);
         }
     }
 

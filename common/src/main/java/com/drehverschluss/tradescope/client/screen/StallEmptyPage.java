@@ -56,7 +56,7 @@ final class StallEmptyPage extends StallPage {
 
     @Override
     String picture() {
-        return "stall_empty";
+        return "shop_empty";
     }
 
     private List<Nearby> nearby() {
@@ -84,16 +84,16 @@ final class StallEmptyPage extends StallPage {
     @Override
     void init() {
         window.stallButtons();
-        sell = window.button(MIDDLE - BUTTON_WIDTH / 2, BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT, text("stall.window.sell_myself"), () -> ClientStall.ask(window.getMenu(), Action.SELL_MYSELF, 0));
+        sell = window.button(MIDDLE - BUTTON_WIDTH / 2, BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT, text("shop.window.sell_myself"), () -> ClientStall.ask(window.getMenu(), Action.SELL_MYSELF, 0));
         take.clear();
         for (int i = 0; i < MOST; i++) {
             int place = i;
-            take.add(window.button(TAKE_X, buttonY(i), TAKE_WIDTH, TAKE_HEIGHT, text("stall.window.take_in"), () -> { if (at(place) != null) ClientStall.ask(window.getMenu(), Action.TAKE_IN, at(place).entity()); }));
+            take.add(window.button(TAKE_X, buttonY(i), TAKE_WIDTH, TAKE_HEIGHT, text("shop.window.take_in"), () -> { if (at(place) != null) ClientStall.ask(window.getMenu(), Action.TAKE_IN, at(place).entity()); }));
         }
         pencil = window.button(PENCIL_X, PENCIL_Y, PENCIL_SIZE, PENCIL_SIZE, text("editor.open"), StyleSprite.ICON_EDIT, 8, () -> hiring = !hiring);
-        hire = window.button(MIDDLE - BUTTON_WIDTH / 2, HIRE_Y, BUTTON_WIDTH, BUTTON_HEIGHT, text("stall.window.hire"), () -> ClientStall.ask(window.getMenu(), Action.HIRE, 0));
-        before = window.button(BEFORE_X, FORM_Y, STEP_SIZE, STEP_SIZE, text("stall.window.form_before"), StyleSprite.ICON_PREVIOUS, 7, () -> ClientStall.ask(window.getMenu(), Action.FORM_BEFORE, 0));
-        after = window.button(AFTER_X, FORM_Y, STEP_SIZE, STEP_SIZE, text("stall.window.form_after"), StyleSprite.ICON_NEXT, 7, () -> ClientStall.ask(window.getMenu(), Action.FORM_AFTER, 0));
+        hire = window.button(MIDDLE - BUTTON_WIDTH / 2, HIRE_Y, BUTTON_WIDTH, BUTTON_HEIGHT, text("shop.window.hire"), () -> ClientStall.ask(window.getMenu(), Action.HIRE, 0));
+        before = window.button(BEFORE_X, FORM_Y, STEP_SIZE, STEP_SIZE, text("shop.window.form_before"), StyleSprite.ICON_PREVIOUS, 7, () -> ClientStall.ask(window.getMenu(), Action.FORM_BEFORE, 0));
+        after = window.button(AFTER_X, FORM_Y, STEP_SIZE, STEP_SIZE, text("shop.window.form_after"), StyleSprite.ICON_NEXT, 7, () -> ClientStall.ask(window.getMenu(), Action.FORM_AFTER, 0));
         tiers.clear();
         for (int i = 1; i <= StallData.TIERS; i++) {
             int tier = i;
@@ -143,30 +143,30 @@ final class StallEmptyPage extends StallPage {
     @Override
     void draw(GuiGraphics graphics, Style style, int headings, int x, int y) {
         Font font = Minecraft.getInstance().font;
-        window.label(graphics, style, window.name("stall.window.title"), 8, 8, 170);
+        window.label(graphics, style, window.name("shop.window.title"), 8, 8, 170);
         if (!window.mayHire()) window.stalls(graphics, style); // the pencil is there
-        window.label(graphics, style, text("stall.window.empty"), 9, headings, FIELD_WIDTH);
+        window.label(graphics, style, text("shop.window.empty"), 9, headings, FIELD_WIDTH);
         window.stallLabels(graphics, style, headings);
         if (isHiring()) {
             StallWorkerPage.line(graphics, style, HIRE_LINE_Y);
-            graphics.drawString(font, text("stall.window.form"), WORD_X, FORM_Y + 3, style.color(StyleColor.FIELD_TEXT));
-            graphics.drawString(font, text("stall.window.tier_word"), WORD_X, TIER_Y + 4, style.color(StyleColor.FIELD_TEXT));
+            graphics.drawString(font, text("shop.window.form"), WORD_X, FORM_Y + 3, style.color(StyleColor.FIELD_TEXT));
+            graphics.drawString(font, text("shop.window.tier_word"), WORD_X, TIER_Y + 4, style.color(StyleColor.FIELD_TEXT));
             int from = BEFORE_X + STEP_SIZE + 2, room = AFTER_X - 2 - from;
             String form = window.fit(formName(), from, FORM_Y + 3, room);
             graphics.drawString(font, form, from + (room - font.width(form)) / 2, FORM_Y + 3, style.color(StyleColor.FIELD_TEXT));
-            StallWorkerPage.middle(graphics, font, text("stall.window.creative_only"), ONLY_Y, 1, StallWorkerPage.WIDE, style.color(StyleColor.FIELD_MUTED));
+            StallWorkerPage.middle(graphics, font, text("shop.window.creative_only"), ONLY_Y, 1, StallWorkerPage.WIDE, style.color(StyleColor.FIELD_MUTED));
             return;
         }
         if (!window.view.takesIn()) return; // a stall for a merchant of its own
         StallWorkerPage.line(graphics, style, LINE_Y);
         if (window.view.forOwners()) {
-            StallWorkerPage.middle(graphics, font, text("stall.answer.on_market"), NOBODY_Y, 4, 150, style.color(StyleColor.FIELD_TEXT));
+            StallWorkerPage.middle(graphics, font, text("shop.answer.on_market"), NOBODY_Y, 4, 150, style.color(StyleColor.FIELD_TEXT));
             return;
         }
-        graphics.drawString(font, text("stall.window.nearby"), FIELD_X + 7, HEADING_Y, style.color(StyleColor.FIELD_TEXT));
+        graphics.drawString(font, text("shop.window.nearby"), FIELD_X + 7, HEADING_Y, style.color(StyleColor.FIELD_TEXT));
         if (nearby().isEmpty()) {
-            StallWorkerPage.middle(graphics, font, text("stall.window.nobody_near"), NOBODY_Y, 1, StallWorkerPage.WIDE, style.color(StyleColor.FIELD_TEXT));
-            StallWorkerPage.middle(graphics, font, text("stall.window.nobody_near.how"), HOW_Y, 3, 150, style.color(StyleColor.FIELD_MUTED));
+            StallWorkerPage.middle(graphics, font, text("shop.window.nobody_near"), NOBODY_Y, 1, StallWorkerPage.WIDE, style.color(StyleColor.FIELD_TEXT));
+            StallWorkerPage.middle(graphics, font, text("shop.window.nobody_near.how"), HOW_Y, 3, 150, style.color(StyleColor.FIELD_MUTED));
             return;
         }
         for (int i = 0; i < MOST && at(i) != null; i++) row(graphics, style, font, at(i), LIST_Y + i * step(), x, y);
@@ -183,7 +183,7 @@ final class StallEmptyPage extends StallPage {
         VillagerHead.draw(graphics, real(villager), window.left, window.top, FACE_X, middle - 9, FACE_SIZE, open ? 0 : style.color(StyleColor.DIM));
         int room = TAKE_X - 8 - NAME_X;
         graphics.drawString(font, window.fit(villager.shown().title(), NAME_X, middle - 9, room), NAME_X, middle - 9, style.color(open ? StyleColor.FIELD_TEXT : StyleColor.FIELD_MUTED));
-        Component below = open ? StallWorkerPage.level(villager.shown().data()) : text("stall.villager." + villager.refusal().get());
+        Component below = open ? StallWorkerPage.level(villager.shown().data()) : text("shop.villager." + villager.refusal().get());
         graphics.drawString(font, window.fit(below, NAME_X, middle + 1, room), NAME_X, middle + 1, style.color(StyleColor.FIELD_MUTED));
     }
 
@@ -199,21 +199,21 @@ final class StallEmptyPage extends StallPage {
     @Nullable
     @Override
     List<Component> hint(int x, int y) {
-        if (ItemWindow.inside(x, y, MIDDLE - BUTTON_WIDTH / 2, BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT)) return List.of(window.view.stalls().refusal().map(problem -> (Component) bad(problem)).orElseGet(() -> text("stall.window.hint.sell_myself")));
-        if (pencil.visible && ItemWindow.inside(x, y, PENCIL_X, PENCIL_Y, PENCIL_SIZE, PENCIL_SIZE)) return List.of(pencil.getMessage(), muted(text("stall.window.hint.pencil")));
+        if (ItemWindow.inside(x, y, MIDDLE - BUTTON_WIDTH / 2, BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT)) return List.of(window.view.stalls().refusal().map(problem -> (Component) bad(problem)).orElseGet(() -> text("shop.window.hint.sell_myself")));
+        if (pencil.visible && ItemWindow.inside(x, y, PENCIL_X, PENCIL_Y, PENCIL_SIZE, PENCIL_SIZE)) return List.of(pencil.getMessage(), muted(text("shop.window.hint.pencil")));
         if (isHiring()) {
-            if (ItemWindow.inside(x, y, MIDDLE - BUTTON_WIDTH / 2, HIRE_Y, BUTTON_WIDTH, BUTTON_HEIGHT)) return List.of(window.view.hires() ? text("stall.window.hint.hire") : bad(text("stall.answer.nobody_to_hire")));
+            if (ItemWindow.inside(x, y, MIDDLE - BUTTON_WIDTH / 2, HIRE_Y, BUTTON_WIDTH, BUTTON_HEIGHT)) return List.of(window.view.hires() ? text("shop.window.hint.hire") : bad(text("shop.answer.nobody_to_hire")));
             if (ItemWindow.inside(x, y, BEFORE_X, FORM_Y, STEP_SIZE, STEP_SIZE)) return List.of(before.getMessage());
             if (ItemWindow.inside(x, y, AFTER_X, FORM_Y, STEP_SIZE, STEP_SIZE)) return List.of(after.getMessage());
-            if (ItemWindow.inside(x, y, TIER_X, TIER_Y, TIER_STEP * StallData.TIERS, TIER_HEIGHT)) return List.of(text("stall.window.hint.tier_choice"));
+            if (ItemWindow.inside(x, y, TIER_X, TIER_Y, TIER_STEP * StallData.TIERS, TIER_HEIGHT)) return List.of(text("shop.window.hint.tier_choice"));
             return window.stallHint(x, y);
         }
         for (int i = 0; i < MOST; i++) {
             Nearby villager = at(i);
             if (villager == null) break;
             boolean overButton = take.get(i).visible && ItemWindow.inside(x, y, take.get(i).getX() - window.left, buttonY(i), TAKE_WIDTH, TAKE_HEIGHT);
-            if (villager.refusal().isPresent() && ItemWindow.inside(x, y, LIST_X, LIST_Y + i * step(), LIST_WIDTH, rowHeight())) return List.of(bad(text("stall.villager.hint." + villager.refusal().get())));
-            if (overButton) return List.of(text("stall.window.hint.take_in"));
+            if (villager.refusal().isPresent() && ItemWindow.inside(x, y, LIST_X, LIST_Y + i * step(), LIST_WIDTH, rowHeight())) return List.of(bad(text("shop.villager.hint." + villager.refusal().get())));
+            if (overButton) return List.of(text("shop.window.hint.take_in"));
         }
         return window.stallHint(x, y);
     }

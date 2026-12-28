@@ -50,7 +50,7 @@ public final class Clearing {
     private Clearing() {}
 
     private static Component text(String key, Object... args) {
-        return Component.translatable("tradescope.stall.kept." + key, args);
+        return Component.translatable("tradescope.shop.kept." + key, args);
     }
 
     // ---------------------------------------------------------------- away from the world
@@ -87,7 +87,7 @@ public final class Clearing {
         Stalls.vanish(stall);
         save(level, stall);
         Component name = stall.look().data().ownerName();
-        Constants.LOG.info("The stall of {} at {} in {} was cleared away, everything lies ready for the owner", name.getString(), stall.getBlockPos().toShortString(), level.dimension().location());
+        Constants.LOG.info("The shop of {} at {} in {} was cleared away, everything lies ready for the owner", name.getString(), stall.getBlockPos().toShortString(), level.dimension().location());
         if (server.getPlayerList().getPlayer(owner) instanceof ServerPlayer player) tell(player);
         return null;
     }
@@ -98,7 +98,7 @@ public final class Clearing {
         if (owner == null || !(stall.getLevel() instanceof ServerLevel level)) return false;
         KeptStalls kept = KeptStalls.findOrCreate(level.getServer(), owner);
         if (kept == null || !kept.add(stall.id(), new Bundle("", List.of(), List.of(stall.worker().save().getCompound("villager"))))) return false;
-        Constants.LOG.warn("The stall at {} is gone, and its villager cannot be read. It waits for {} until it can", stall.getBlockPos().toShortString(), stall.look().data().ownerName().getString());
+        Constants.LOG.warn("The shop at {} is gone, and its villager cannot be read. It waits for {} until it can", stall.getBlockPos().toShortString(), stall.look().data().ownerName().getString());
         return true;
     }
 
@@ -107,8 +107,8 @@ public final class Clearing {
         if (lost.isEmpty()) return;
         UUID owner = stall.owner();
         KeptStalls kept = owner == null || !(stall.getLevel() instanceof ServerLevel level) ? null : KeptStalls.findOrCreate(level.getServer(), owner);
-        if (kept != null && kept.add(stall.id(), new Bundle("", lost, List.of()))) Constants.LOG.warn("The stall at {} is gone. {} stacks in it cannot be read, they wait for {} until they can", stall.getBlockPos().toShortString(), lost.size(), stall.look().data().ownerName().getString());
-        else Constants.LOG.error("The stall at {} is gone, and nobody can keep what cannot be read in it: {}", stall.getBlockPos().toShortString(), lost);
+        if (kept != null && kept.add(stall.id(), new Bundle("", lost, List.of()))) Constants.LOG.warn("The shop at {} is gone. {} stacks in it cannot be read, they wait for {} until they can", stall.getBlockPos().toShortString(), lost.size(), stall.look().data().ownerName().getString());
+        else Constants.LOG.error("The shop at {} is gone, and nobody can keep what cannot be read in it: {}", stall.getBlockPos().toShortString(), lost);
     }
 
     @Nullable
@@ -116,7 +116,7 @@ public final class Clearing {
         try {
             return (CompoundTag) ItemStack.CODEC.encodeStart(registries.createSerializationContext(NbtOps.INSTANCE), stack).getOrThrow();
         } catch (RuntimeException e) { // a component of another mod
-            Constants.LOG.error("An item in a stall cannot be saved, so the stall stays: {}", stack.getItem(), e);
+            Constants.LOG.error("An item in a shop cannot be saved, so the shop stays: {}", stack.getItem(), e);
             return null;
         }
     }
@@ -129,7 +129,7 @@ public final class Clearing {
             for (ChunkPos chunk : chunks) if (level.hasChunk(chunk.x, chunk.z)) ((ChunkMapAccessor) level.getChunkSource().chunkMap).tradescope$save(level.getChunk(chunk.x, chunk.z));
             if (stall.worker() != null && stall.worker().cameFrom() != null) StallStaff.saveEntities(level, stall.worker().cameFrom(), false);
         } catch (RuntimeException | LinkageError e) {
-            Constants.LOG.warn("The place of the stall at {} is only saved later", stall.getBlockPos().toShortString(), e);
+            Constants.LOG.warn("The place of the shop at {} is only saved later", stall.getBlockPos().toShortString(), e);
         }
     }
 
@@ -145,7 +145,7 @@ public final class Clearing {
     }
 
     static void removeStale(StallEntity stall) {
-        Constants.LOG.warn("The stall at {} was cleared away before the server has stopped, it is removed", stall.getBlockPos().toShortString());
+        Constants.LOG.warn("The shop at {} was cleared away before the server has stopped, it is removed", stall.getBlockPos().toShortString());
         Stalls.vanish(stall);
     }
 
@@ -166,7 +166,7 @@ public final class Clearing {
     public static void tick() {
         for (StallEntity stall : ABANDONED) {
             Component problem = clear(stall);
-            if (problem != null) Constants.LOG.debug("The abandoned stall at {} stays: {}", stall.getBlockPos().toShortString(), problem.getString());
+            if (problem != null) Constants.LOG.debug("The abandoned shop at {} stays: {}", stall.getBlockPos().toShortString(), problem.getString());
         }
         ABANDONED.clear();
     }

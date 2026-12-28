@@ -3,5 +3,5 @@
   "name": "tradescope.property.rarity",
   "hint": "tradescope.property.rarity.hint",
   "order": 20,
-  "stall_level": 3
+  "shop_level": 3
 }

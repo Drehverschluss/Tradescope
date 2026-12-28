@@ -76,7 +76,7 @@ final class ProfessionTests {
     static void register() {
         for (String mod : mods()) {
             TestList.addWith(mod, "v15_own_stall_for_every_profession_" + mod, scene -> StallStaffTests.with(scene, stand -> ownStall(stand, of(mod))));
-            TestList.addWith(mod, "v15_from_the_market_stall_" + mod, scene -> StallStaffTests.with(scene, stand -> upgraded(stand, mod.equals("morevillagers") ? of(mod).stream().filter(id -> Set.of("miner", "netherian").contains(id.getPath())).toList() : of(mod))));
+            TestList.addWith(mod, "v15_from_the_shop_" + mod, scene -> StallStaffTests.with(scene, stand -> upgraded(stand, mod.equals("morevillagers") ? of(mod).stream().filter(id -> Set.of("miner", "netherian").contains(id.getPath())).toList() : of(mod))));
             TestList.addWith(mod, "v15_what_shines_" + mod, scene -> lights(scene, of(mod)));
             if (!Mods.loaded(mod)) TestList.add("v15_nothing_without_the_mod_" + mod, scene -> missing(scene, mod));
         }

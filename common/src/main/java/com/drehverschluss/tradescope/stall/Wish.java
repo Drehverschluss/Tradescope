@@ -82,7 +82,7 @@ public final class Wish {
     // ---------------------------------------------------------------- what it means
 
     static Component text(String key, Object... args) {
-        return Component.translatable("tradescope.stall.wish." + key, args);
+        return Component.translatable("tradescope.shop.wish." + key, args);
     }
 
     private Read read() {

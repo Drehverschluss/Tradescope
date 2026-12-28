@@ -38,7 +38,7 @@ public record StallProgress(int tier, int experience, List<Customer> customers) 
         Customer.CODEC.listOf().lenientOptionalFieldOf("customers", List.of()).forGetter(StallProgress::customers)).apply(progress, StallProgress::new));
     /** Without the customers: an item in a hand or on the ground is sent to everybody nearby, and it is nobody's business who has bought there. */
     private static final StreamCodec<ByteBuf, StallProgress> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, StallProgress::tier, ByteBufCodecs.VAR_INT, StallProgress::experience, StallProgress::new);
-    /** Registered by the loader as tradescope:stall_progress. Only on items that have more than the start of their level. */
+    /** Registered by the loader as tradescope:shop_progress. Only on items that have more than the start of their level. */
     public static final DataComponentType<StallProgress> COMPONENT = DataComponentType.<StallProgress>builder().persistent(CODEC).networkSynchronized(STREAM_CODEC).build();
 
     public StallProgress {

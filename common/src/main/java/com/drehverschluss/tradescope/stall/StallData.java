@@ -51,7 +51,7 @@ public record StallData(ResourceLocation form, int tier, Optional<ResolvableProf
         Use.STREAM_CODEC.encode(buffer, data.use);
     }, buffer -> new StallData(ResourceLocation.STREAM_CODEC.decode(buffer), ByteBufCodecs.VAR_INT.decode(buffer), OWNER.decode(buffer), Light.STREAM_CODEC.decode(buffer),
         Keeper.STREAM_CODEC.decode(buffer), StallText.STREAM_CODEC.decode(buffer), LOOK.decode(buffer), Use.STREAM_CODEC.decode(buffer)));
-    /** Registered by the loader as tradescope:stall. */
+    /** Registered by the loader as tradescope:shop. */
     public static final DataComponentType<StallData> COMPONENT = DataComponentType.<StallData>builder().persistent(CODEC).networkSynchronized(STREAM_CODEC).build();
 
     public boolean isOwner(UUID player) {
@@ -59,7 +59,7 @@ public record StallData(ResourceLocation form, int tier, Optional<ResolvableProf
     }
 
     public Component ownerName() {
-        return owner.flatMap(ResolvableProfile::name).map(name -> (Component) Component.literal(name)).orElseGet(() -> Component.translatable("tradescope.stall.nobody"));
+        return owner.flatMap(ResolvableProfile::name).map(name -> (Component) Component.literal(name)).orElseGet(() -> Component.translatable("tradescope.shop.nobody"));
     }
 
     public StallData withOwner(GameProfile owner) {

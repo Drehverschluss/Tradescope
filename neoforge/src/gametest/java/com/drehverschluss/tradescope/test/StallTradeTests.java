@@ -89,7 +89,7 @@ final class StallTradeTests {
         add("r13_limit_for_single_players", 1, StallTradeTests::limits);
         add("r13_commands_and_messages", 3, StallTradeTests::commands);
         add("r14_clone_move", 3, market -> clone(market, "replace move"));
-        add("r14_clone_move_filtered", 3, market -> clone(market, "filtered tradescope:market_stall move"));
+        add("r14_clone_move_filtered", 3, market -> clone(market, "filtered tradescope:shop move"));
         add("r14_clone_move_over_itself", 3, StallTradeTests::cloneOverItself);
         add("r14_clone_makes_an_empty_copy", 3, StallTradeTests::cloneCopy);
         add("r14_clone_over_another_stall", 3, StallTradeTests::cloneOverAnother);
@@ -383,7 +383,7 @@ final class StallTradeTests {
         Row bread = market.sell(of(Items.BREAD, 48), 1, of(Items.EMERALD, 2));
         Row wheat = market.buy(of(Items.WHEAT, 20), List.of(of(Items.EMERALD, 1)), of(Items.EMERALD, 5));
         Row noPrice = market.sell(of(Items.DIAMOND, 5), 1);
-        done(run(market, "tradescope stall tier 1"), "one level");
+        done(run(market, "tradescope shop tier 1"), "one level");
         Bot bot = customer(market);
         bot.set(9, of(Items.GOLD_INGOT, 64)).set(10, of(Items.WHEAT, 64)).set(11, of(Items.EMERALD, 64)).set(0, of(Items.GOLD_INGOT, 7));
         List<StallTrade.Line> lines = new ArrayList<>();
@@ -683,7 +683,7 @@ final class StallTradeTests {
         Bot owner = market.owner;
         int[] places = {2, 4, 6, 8, 10};
         for (int tier = 1; tier <= 5; tier++) {
-            run(market, "tradescope stall tier " + tier);
+            run(market, "tradescope shop tier " + tier);
             while (market.shop().rows().size() < places[tier - 1]) {
                 if (market.shop().rows().size() % 2 == 0) market.sell(of(Items.DIRT, 1), 1, of(Items.EMERALD, 1));
                 else market.buy(of(Items.WHEAT, 1), List.of(of(Items.EMERALD, 1)));
@@ -718,7 +718,7 @@ final class StallTradeTests {
         check(stranger.player().containerMenu == stranger.player().inventoryMenu, "nobody sells here any more");
         stranger.openStall(market.stall());
         check(stranger.player().containerMenu == stranger.player().inventoryMenu && stranger.client.aboveHotbar.isEmpty(), "a window without anybody");
-        same(stranger.client.messages.getLast().getString(), Component.translatable("tradescope.stall.nobody_here").getString(), "message");
+        same(stranger.client.messages.getLast().getString(), Component.translatable("tradescope.shop.nobody_here").getString(), "message");
     }
 
     private static void mostStalls(Market market) {
@@ -1041,7 +1041,7 @@ final class StallTradeTests {
         java.util.UUID id = owner.player().getUUID();
         var list = com.drehverschluss.tradescope.stall.StallList.of(server);
         String name = "@a[name=" + owner.player().getScoreboardName() + "]"; // this server has no list of known names, see StallWireServer for players who are offline
-        check(net.neoforged.neoforge.server.permission.PermissionAPI.getRegisteredNodes().stream().anyMatch(node -> node.getNodeName().equals("tradescope.stalls.max")), "the permission is not registered");
+        check(net.neoforged.neoforge.server.permission.PermissionAPI.getRegisteredNodes().stream().anyMatch(node -> node.getNodeName().equals("tradescope.shops.max")), "the permission is not registered");
         BlockPos second = market.main.offset(5, 0, 0);
         try {
             same(most(market), 3, "the setting");
@@ -1052,12 +1052,12 @@ final class StallTradeTests {
             refused(owner.stall(Action.SELL_MYSELF, 0, -1, 0), "answer.one_already", "the second one");
             ServerConfig.STALL_LIMIT_HINT.set("More stalls through quests.");
             check(owner.stall(Action.SELL_MYSELF, 0, -1, 0).getString().endsWith(" More stalls through quests."), "the text of the server is missing");
-            run(server, "tradescope stalls add " + name + " 2");
+            run(server, "tradescope shops add " + name + " 2");
             owner.read();
             same(owner.client.stall.stalls().most(), 3, "the open window shows it at once");
             same(most(market), 3, "one and two extra");
             done(owner.stall(Action.SELL_MYSELF, 0, -1, 0), "now it is possible");
-            run(server, "tradescope stalls add " + name + " -5");
+            run(server, "tradescope shops add " + name + " -5");
             same(list.extra(id), 0, "never below none");
             // Both go on, only a third one is not possible.
             Bot bot = customer(market);
@@ -1065,15 +1065,15 @@ final class StallTradeTests {
             Row dirt = market.sell(of(Items.DIRT, 64), 1, of(Items.EMERALD, 1));
             bot.openStall(market.stall());
             tradeOnce(market, bot, dirt, 1);
-            run(server, "tradescope stalls set " + name + " 7");
+            run(server, "tradescope shops set " + name + " 7");
             same(most(market), 8, "set");
-            owner.run("tradescope stalls set " + name + " 9");
+            owner.run("tradescope shops set " + name + " 9");
             same(list.extra(id), 7, "a player without rights");
             var tag = list.save(new CompoundTag(), market.scene.level.registryAccess());
             check(tag.toString().contains("extra:7"), "not saved: " + tag);
             ServerConfig.STALL_MOST.set(-1);
             same(most(market), -1, "without a limit extra ones do not matter");
-            run(server, "tradescope stalls reset " + name);
+            run(server, "tradescope shops reset " + name);
             same(list.extra(id), 0, "reset");
         } finally {
             ServerConfig.STALL_MOST.set(3);
@@ -1095,16 +1095,16 @@ final class StallTradeTests {
         Bot operator = market.scene.bot(), stranger = market.scene.bot();
         market.sell(of(Items.IRON_INGOT, 48), 3, of(Items.GOLD_INGOT, 2));
         done(market.owner.stallText(new StallText(List.of(plain("Rude words")))), "text");
-        run(market, "tradescope stall text reset");
+        run(market, "tradescope shop text reset");
         check(market.stall().look().data().text().isEmpty(), "the text is still there");
         // Nothing gets out of reach by a command.
-        for (String command : new String[] {"keeper nobody", "keeper merchant", "form tradescope:gambler"}) market.step(command, () -> run(market, "tradescope stall " + command));
+        for (String command : new String[] {"keeper nobody", "keeper merchant", "form tradescope:gambler"}) market.step(command, () -> run(market, "tradescope shop " + command));
         same(market.stall().seller(), market.owner.player().getUUID(), "the owner still sells");
         BlockPos front = market.main;
         var ops = operator.player().getServer().getPlayerList().getOps();
         ops.add(new ServerOpListEntry(operator.player().getGameProfile(), 4, false));
         try {
-            market.step("remove", () -> operator.run("tradescope stall remove " + front.getX() + " " + front.getY() + " " + front.getZ()));
+            market.step("remove", () -> operator.run("tradescope shop remove " + front.getX() + " " + front.getY() + " " + front.getZ()));
             check(market.stall() != null, "a stall with goods is gone");
             Object[][] cases = {{market.owner, "how_to_take_down"}, {operator, "how_to_take_down.operator"}, {stranger, "trouble.not_yours"}};
             for (Object[] one : cases) {

@@ -13,7 +13,7 @@ import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.GsonHelper;
 
-/** One file: data/&lt;namespace&gt;/tradescope/stall_skins/&lt;name&gt;.json. Every text in it is a translation key or stays as it is. */
+/** One file: data/&lt;namespace&gt;/tradescope/shop_skins/&lt;name&gt;.json. Every text in it is a translation key or stays as it is. */
 record SkinFile(Skin skin, Unlock unlock, boolean missesMod, @Nullable String sale) {
     private static final Set<String> WORDS = Set.of("name", "hint", "done", "order", "unlock", "hidden", "enabled", "requires", "sale");
 

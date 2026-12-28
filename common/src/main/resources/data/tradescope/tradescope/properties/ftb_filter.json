@@ -4,5 +4,5 @@
   "name": "tradescope.property.ftb_filter",
   "hint": "tradescope.property.ftb_filter.hint",
   "order": 5,
-  "stall_level": 5
+  "shop_level": 5
 }

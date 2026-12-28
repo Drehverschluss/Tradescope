@@ -242,7 +242,7 @@ public final class BlockbenchModel {
 
     /** Larger ones would end up nowhere as soon as somebody calculates with them. */
     private static double finite(double number) {
-        if (!(Math.abs(number) < 1e6)) throw new JsonSyntaxException(number + " is no number for a stall");
+        if (!(Math.abs(number) < 1e6)) throw new JsonSyntaxException(number + " is no number for a shop");
         return number;
     }
 

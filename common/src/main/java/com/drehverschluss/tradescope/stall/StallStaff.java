@@ -62,7 +62,7 @@ public final class StallStaff {
     private StallStaff() {}
 
     static Component text(String key) {
-        return Component.translatable("tradescope.stall.answer." + key);
+        return Component.translatable("tradescope.shop.answer." + key);
     }
 
     // ---------------------------------------------------------------- who is there
@@ -134,7 +134,7 @@ public final class StallStaff {
         if (!(level.getEntity(entity) instanceof Villager villager) || villager.getType() != EntityType.VILLAGER || !villager.isAlive() || !villager.getBoundingBox().intersects(area(stall))) return text("villager_gone");
         if (!sees(player, villager)) return text("villager_hidden");
         String refusal = refusal(villager, () -> Services.PLATFORM.mayBuild(player, villager.blockPosition()));
-        if (refusal != null) return Component.translatable("tradescope.stall.villager.hint." + refusal);
+        if (refusal != null) return Component.translatable("tradescope.shop.villager.hint." + refusal);
 
         if (villager.isSleeping()) villager.stopSleeping(); // its bed is free then
         StallWorker worker;
@@ -147,7 +147,7 @@ public final class StallStaff {
             VillagerData before = villager.getVillagerData(), after = same.getVillagerData();
             if (before.getProfession() != after.getProfession() || before.getLevel() != after.getLevel() || same.getOffers().size() != villager.getOffers().size()) throw new IllegalStateException("not the same villager");
         } catch (RuntimeException | LinkageError e) { // another mod: it stays where it is
-            Constants.LOG.error("{} cannot come to the stall at {}", villager, stall.getBlockPos().toShortString(), e);
+            Constants.LOG.error("{} cannot come to the shop at {}", villager, stall.getBlockPos().toShortString(), e);
             return text("failed");
         }
         for (MemoryModuleType<net.minecraft.core.GlobalPos> place : GIVEN_UP) {
@@ -173,7 +173,7 @@ public final class StallStaff {
         try {
             ((ChunkMapAccessor) level.getChunkSource().chunkMap).tradescope$save(level.getChunkAt(stall.getBlockPos()));
         } catch (RuntimeException | LinkageError e) {
-            Constants.LOG.warn("The stall at {} is only saved later", stall.getBlockPos().toShortString(), e);
+            Constants.LOG.warn("The shop at {} is only saved later", stall.getBlockPos().toShortString(), e);
         }
     }
 
@@ -191,13 +191,13 @@ public final class StallStaff {
         Villager villager = VillagerItems.read(level, item);
         if (villager == null) return text("failed");
         String refusal = refusal(villager, () -> true);
-        if (refusal != null) return Component.translatable("tradescope.stall.villager.hint." + refusal);
+        if (refusal != null) return Component.translatable("tradescope.shop.villager.hint." + refusal);
         try {
             StallWorker worker = new StallWorker(stall, villager.saveWithoutId(new CompoundTag()), stall.look().data().form(), false);
             worker.villager();
             stall.employ(worker);
         } catch (RuntimeException | LinkageError e) {
-            Constants.LOG.error("{} cannot come out of its item to the stall at {}", villager, stall.getBlockPos().toShortString(), e);
+            Constants.LOG.error("{} cannot come out of its item to the shop at {}", villager, stall.getBlockPos().toShortString(), e);
             return text("failed");
         }
         item.shrink(1);
@@ -432,14 +432,14 @@ public final class StallStaff {
         stall.collapsed();
         if (!stall.worker().works()) {
             if (Clearing.keep(stall)) return;
-            Constants.LOG.error("The stall at {} is gone, and its villager cannot be read. Its data: {}", stall.getBlockPos().toShortString(), stall.worker().save());
+            Constants.LOG.error("The shop at {} is gone, and its villager cannot be read. Its data: {}", stall.getBlockPos().toShortString(), stall.worker().save());
             return;
         }
         List<Vec3> places = places(stall, null);
         stall.worker().goToCounter();
         Villager villager = stall.worker().villager();
         if (!goOut(stall, places.isEmpty() ? villager.position() : places.getFirst())) {
-            Constants.LOG.error("The stall at {} is gone, and another mod does not let its villager into the world. Its data: {}", stall.getBlockPos().toShortString(), stall.worker().save());
+            Constants.LOG.error("The shop at {} is gone, and another mod does not let its villager into the world. Its data: {}", stall.getBlockPos().toShortString(), stall.worker().save());
             return;
         }
         FREED.add(villager);

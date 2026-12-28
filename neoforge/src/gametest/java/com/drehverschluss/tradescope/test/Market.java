@@ -49,7 +49,7 @@ final class Market {
 
     static void refused(Object problem, String key, String what) {
         check(problem instanceof net.minecraft.network.chat.Component text && text.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents content
-            && content.getKey().equals("tradescope.stall." + key), what + ": expected " + key + ", got " + problem);
+            && content.getKey().equals("tradescope.shop." + key), what + ": expected " + key + ", got " + problem);
     }
 
     /** Wherever it stands now, null if there is none. */

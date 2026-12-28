@@ -35,7 +35,7 @@ import net.minecraft.util.GsonHelper;
 import org.joml.Vector3f;
 
 /**
- * The look of one tier of one form: the cubes of a file in assets/&lt;namespace&gt;/tradescope/stalls, written like the elements of a block model.
+ * The look of one tier of one form: the cubes of a file in assets/&lt;namespace&gt;/tradescope/shops, written like the elements of a block model.
  * The cubes are spread over the parts of the stall by their middle, so every one is lit and culled where it stands. Baked by the game itself, once per direction
  * and only when somebody sees it.
  */

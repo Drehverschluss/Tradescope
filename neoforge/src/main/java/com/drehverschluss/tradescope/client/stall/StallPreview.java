@@ -70,7 +70,7 @@ public final class StallPreview {
             return other == this || other == KeyConflictContext.IN_GAME;
         }
     };
-    public static final KeyMapping TURN = new KeyMapping("key.tradescope.turn_stall", HOLDING, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R, "key.categories.tradescope");
+    public static final KeyMapping TURN = new KeyMapping("key.tradescope.turn_shop", HOLDING, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R, "key.categories.tradescope");
     private static final int GREEN = MarketGround.GREEN, RED = MarketGround.RED;
 
     /**
@@ -228,7 +228,7 @@ public final class StallPreview {
             hint(graphics, line, middle, y, 0xFFFF7A6B);
             y += 11;
         }
-        hint(graphics, Component.translatable("tradescope.stall.turn_hint", TURN.getTranslatedKeyMessage()).getVisualOrderText(), middle, y + 1, 0xFFD0D0D0);
+        hint(graphics, Component.translatable("tradescope.shop.turn_hint", TURN.getTranslatedKeyMessage()).getVisualOrderText(), middle, y + 1, 0xFFD0D0D0);
     }
 
     /** On a dark ground, otherwise the frame of the stall runs through the letters. */

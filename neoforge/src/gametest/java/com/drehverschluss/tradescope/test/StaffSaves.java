@@ -30,7 +30,7 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Villagers go in and out of their stalls all the time while the server saves and dies at any moment: -Ptradescope.only=staff for runTestSaves, again and again with the same folder.
  * Stalls and villagers are in different files. After every start each villager has to be there exactly once.
- * With -Ptradescope.only=release they only come in like that, and /tradescope stalls release all lets them go again and again, a third of them in chunks nobody has loaded.
+ * With -Ptradescope.only=release they only come in like that, and /tradescope shops release all lets them go again and again, a third of them in chunks nobody has loaded.
  */
 final class StaffSaves {
     private static final int STALLS = 36;
@@ -98,7 +98,7 @@ final class StaffSaves {
 
     private static void release(MinecraftServer server, ThreadLocalRandom random) {
         if (!RELEASE || com.drehverschluss.tradescope.stall.StallRelease.isRunning() || random.nextInt(20) != 0) return;
-        server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), "tradescope stalls release all confirm");
+        server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), "tradescope shops release all confirm");
         released++;
     }
 

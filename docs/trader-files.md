@@ -174,7 +174,7 @@ With `preset = "rpg"` or `funds = "on"` in `tradescope-server.toml` traders only
 - In the editor the number is on the page of a level. For traders without levels it is the same on the page of every pool. In brackets it is the usual amount.
 - In the window of the game an offer the trader cannot pay for is sold out, and its goods say why. Nobody can be asked there.
 - **Other mods:** money that another mod gives for a sale (like the Villager Hat of Reliquified Artifacts) comes out of what is left after the trade itself, and ends there. Goods are not touched.
-- Machines that trade without a player, trading between players and the own stalls of players have no funds.
+- Machines that trade without a player, trading between players and the own shops of players have no funds.
 - `/tradescope limits show` also shows the money and the villages, `/tradescope limits reset` gives everything back.
 
 ### Sales
@@ -269,7 +269,7 @@ Without a trader file Tradescope never touches what other mods offer, and change
 After saving or restoring the default, operators can choose "All farmers". Players may have waited a long time for one of these offers, so there is a second question that says what gets lost, and it cannot be undone.
 
 - Only levels whose goods have changed since the last time are rolled again, and offers that do not come from the file any more. All other levels, the level and the experience stay. Traders without levels get all of their offers again.
-- Traders that are loaded follow at once, all others as soon as they are loaded, no matter how long that takes. Each of them follows only once. That includes villagers at market stalls, in blocks and items of Easy Villagers, and zombies that are healed later.
+- Traders that are loaded follow at once, all others as soon as they are loaded, no matter how long that takes. Each of them follows only once. That includes villagers at shops, in blocks and items of Easy Villagers, and zombies that are healed later.
 - An open trade window shows the new offers, and what was on the table goes back.
 - If another mod has changed the order of the offers of a villager, nobody can tell which ones belong to which level. It keeps all of them, and the editor says how many did. Roll those one by one.
 - The server log says who has done it, when and for which levels.

@@ -31,12 +31,12 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 /**
- * The simple way to a skin: the market stall made of other things, assets/&lt;namespace&gt;/tradescope/stall_skins/&lt;name&gt;.json. Every material is a picture for blocks, of the game
+ * The simple way to a skin: the market stall made of other things, assets/&lt;namespace&gt;/tradescope/shop_skins/&lt;name&gt;.json. Every material is a picture for blocks, of the game
  * or of any mod or pack. What the file does not name stays like at the market stall. Levels with a model of their own are left alone.
  */
 public final class StallMaterials {
-    private static final FileToIdConverter FILES = FileToIdConverter.json("tradescope/stall_skins");
-    private static final ResourceLocation PARTS = own("tradescope/stall_materials/market.json");
+    private static final FileToIdConverter FILES = FileToIdConverter.json("tradescope/shop_skins");
+    private static final ResourceLocation PARTS = own("tradescope/shop_materials/market.json");
     /** "counter_master" is the counter on the last level. */
     private static final String LANTERN = "lantern", MASTER = "counter_master", LEVELS = "levels", PAUSE = "pause";
     private static final Set<String> MATERIALS = Set.of("counter", "posts", "cloth", "cloth_2", "trim", "emblem", "side");
@@ -57,7 +57,7 @@ public final class StallMaterials {
     /** With every reload of the resource packs. Whatever is wrong is in the log, and the stall looks like a market stall there. */
     public static void bake(ResourceManager packs, Function<ResourceLocation, TextureAtlasSprite> sprites, Map<ResourceLocation, StallGeometry> stalls) {
         Map<ResourceLocation, BlockState> hanging = new HashMap<>();
-        if (!Skins.OLD_FILES.listMatchingResources(packs).isEmpty()) Constants.LOG.warn("There are files in assets/.../tradescope/stall_looks. This folder is called stall_skins now, nothing is read from the old one");
+        if (!Skins.OLD_FILES.listMatchingResources(packs).isEmpty()) Constants.LOG.warn("There are files in assets/.../tradescope/stall_skins. This folder is called shop_skins now, nothing is read from the old one");
         for (Map.Entry<ResourceLocation, Resource> found : FILES.listMatchingResources(packs).entrySet()) {
             ResourceLocation skin = FILES.fileToId(found.getKey());
             try {
@@ -71,7 +71,7 @@ public final class StallMaterials {
                     BlockState lantern = lantern(skin, materials.remove(LANTERN));
                     if (lantern != null) hanging.put(id, lantern);
                     if (stalls.containsKey(id)) continue;
-                    JsonObject market = read(packs.getResourceOrThrow(own("tradescope/stalls/market_" + tier + ".json")));
+                    JsonObject market = read(packs.getResourceOrThrow(own("tradescope/shops/market_" + tier + ".json")));
                     exchange(skin, market, GsonHelper.getAsJsonArray(parts, "tiers").get(tier - 1).getAsJsonObject(), materials, sprites);
                     stalls.put(id, new StallGeometry(id, market, sprites));
                 }
@@ -143,7 +143,7 @@ public final class StallMaterials {
             if (picture == null) throw new JsonSyntaxException(one.getKey() + ": \"" + one.getValue() + "\" is no name of a picture");
             SpriteContents contents = sprites.apply(picture).contents();
             if (contents.name().equals(MissingTextureAtlasSprite.getLocation())) {
-                Constants.LOG.warn("The materials of the skin {}: {}: there is no picture {} for blocks, the one of the market stall stays", skin, one.getKey(), picture);
+                Constants.LOG.warn("The materials of the skin {}: {}: there is no picture {} for blocks, the one of the Market skin stays", skin, one.getKey(), picture);
                 continue;
             }
             String key = "material_" + one.getKey();
@@ -155,7 +155,7 @@ public final class StallMaterials {
                 for (Map.Entry<String, JsonElement> face : GsonHelper.getAsJsonObject(element, "faces").entrySet()) {
                     JsonObject shown = face.getValue().getAsJsonObject();
                     // Small things of the market stall show a single color out of a picture with many. Another picture is laid on as large as the face is.
-                    if (textures.get(GsonHelper.getAsString(shown, "texture")).getAsString().equals("tradescope:block/stall/parts")) shown.add("uv", wholePixels(element, face.getKey()));
+                    if (textures.get(GsonHelper.getAsString(shown, "texture")).getAsString().equals("tradescope:block/shop/parts")) shown.add("uv", wholePixels(element, face.getKey()));
                     shown.addProperty("texture", key);
                 }
             }

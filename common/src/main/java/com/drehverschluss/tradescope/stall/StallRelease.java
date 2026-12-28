@@ -22,12 +22,12 @@ import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.ChunkPos;
 
 /**
- * /tradescope stalls release all: before somebody takes Tradescope out of a world, every merchant goes out of its stall, also where nobody is. One stall after the other, each of
+ * /tradescope shops release all: before somebody takes Tradescope out of a world, every merchant goes out of its stall, also where nobody is. One stall after the other, each of
  * them on the way of the button "Dismiss" ({@link StallStaff#release}), so wherever the server dies nobody is gone or there twice. What lies in stalls stays there, it belongs to
  * their owners: at the end stands where. Server thread only.
  */
 public final class StallRelease {
-    static final String COMMAND = "/tradescope stalls release all confirm";
+    static final String COMMAND = "/tradescope shops release all confirm";
     /** Never saved: after a crash no chunk stays loaded for good. */
     private static final TicketType<ChunkPos> TICKET = TicketType.create(Constants.MOD_ID + "_release", Comparator.comparingLong(ChunkPos::toLong));
     /** Entities are there up to this many chunks around a stall. */
@@ -70,7 +70,7 @@ public final class StallRelease {
     }
 
     private static MutableComponent text(String key, Object... args) {
-        return Component.translatable("tradescope.stall.release." + key, args);
+        return Component.translatable("tradescope.shop.release." + key, args);
     }
 
     // ---------------------------------------------------------------- the command
@@ -138,7 +138,7 @@ public final class StallRelease {
             try {
                 done = level == null || visit(level, one);
             } catch (RuntimeException | LinkageError e) { // another mod: the others still get out
-                Constants.LOG.error("The stall at {} cannot be emptied", shown(one.place), e);
+                Constants.LOG.error("The shop at {} cannot be emptied", shown(one.place), e);
                 left.add(new Left(one.place, "failed", Component.empty()));
                 done = true;
             }
@@ -193,12 +193,12 @@ public final class StallRelease {
     }
 
     private void report() {
-        say(text(freed == 1 ? "done.one" : "done", freed).withStyle(ChatFormatting.GREEN), "Traders that have left their stalls: " + freed);
-        list("left", "still at their stalls", left, one -> Component.literal(shown(one.place) + ": ").append(text("left." + one.why, one.who)));
-        list("full", "stalls that are not empty", full, one -> Component.literal(shown(one.place) + ": ").append(one.who));
+        say(text(freed == 1 ? "done.one" : "done", freed).withStyle(ChatFormatting.GREEN), "Traders that have left their shops: " + freed);
+        list("left", "still at their shops", left, one -> Component.literal(shown(one.place) + ": ").append(text("left." + one.why, one.who)));
+        list("full", "shops that are not empty", full, one -> Component.literal(shown(one.place) + ": ").append(one.who));
         int kept = KeptStalls.waiting(source.getServer());
-        if (kept > 0) say(text("kept", kept).withStyle(ChatFormatting.YELLOW), "Players who have not collected their cleared stalls: " + kept);
-        if (left.isEmpty() && full.isEmpty() && kept == 0) say(text("clean"), "Nothing is left in any stall");
+        if (kept > 0) say(text("kept", kept).withStyle(ChatFormatting.YELLOW), "Players who have not collected their cleared shops: " + kept);
+        if (left.isEmpty() && full.isEmpty() && kept == 0) say(text("clean"), "Nothing is left in any shop");
     }
 
     private void list(String key, String log, List<Left> places, java.util.function.Function<Left, Component> line) {

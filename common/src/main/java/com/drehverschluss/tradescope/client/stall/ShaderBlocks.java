@@ -65,7 +65,7 @@ final class ShaderBlocks {
             endGroup = MethodHandles.publicLookup().findVirtual(found, "endGroup", MethodType.methodType(void.class)).asType(MethodType.methodType(void.class, Object.class));
             groups = found;
         } catch (ReflectiveOperationException | RuntimeException e) {
-            Constants.LOG.warn("This version of Iris cannot be told what belongs together. With shaders traders at a stall may be without parts of their clothes. ({})", e.toString());
+            Constants.LOG.warn("This version of Iris cannot be told what belongs together. With shaders traders at a shop may be without parts of their clothes. ({})", e.toString());
         }
     }
 
@@ -92,7 +92,7 @@ final class ShaderBlocks {
 
     private static void failed(Throwable e) {
         builder = null;
-        Constants.LOG.warn("This version of Iris cannot be told which block is drawn. A stall may be a little brighter with shaders while it is rebuilt. ({})", e.toString());
+        Constants.LOG.warn("This version of Iris cannot be told which block is drawn. A shop may be a little brighter with shaders while it is rebuilt. ({})", e.toString());
     }
 
     static boolean areUsed() {

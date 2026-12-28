@@ -52,8 +52,8 @@ public class StallItem extends BlockItem {
         if (level.isClientSide) return InteractionResult.SUCCESS;
         StallTrouble refusal = player instanceof ServerPlayer placing ? Land.refusal(placing, spot, null) : null;
         if (refusal != null) {
-            Component text = refusal.reason() == StallTrouble.Reason.FORBIDDEN ? Component.translatable("tradescope.stall.forbidden") : refusal.text();
-            ChatNotes.tell((ServerPlayer) player, "stall " + refusal.reason(), text.copy().withStyle(ChatFormatting.YELLOW));
+            Component text = refusal.reason() == StallTrouble.Reason.FORBIDDEN ? Component.translatable("tradescope.shop.forbidden") : refusal.text();
+            ChatNotes.tell((ServerPlayer) player, "shop " + refusal.reason(), text.copy().withStyle(ChatFormatting.YELLOW));
             return InteractionResult.FAIL; // it stays in the hand
         }
         StallEntity stall = Stalls.place(level, spot.main(), spot.facing(), data, stack.get(StallProgress.COMPONENT));
@@ -75,14 +75,14 @@ public class StallItem extends BlockItem {
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         super.appendHoverText(stack, context, lines, flag);
         StallData data = data(stack);
-        lines.add(Component.translatable("tradescope.stall.item.tier", data.tier(), Component.translatable("merchant.level." + data.tier())).withStyle(ChatFormatting.GRAY));
+        lines.add(Component.translatable("tradescope.shop.item.tier", data.tier(), Component.translatable("merchant.level." + data.tier())).withStyle(ChatFormatting.GRAY));
         Skin look = data.showsSkin() ? Skins.get(data.skin().get()) : null;
         if (look != null) lines.add(Component.translatable("tradescope.skin.item", look.name()).withStyle(ChatFormatting.GRAY));
-        lines.add(Component.translatable("tradescope.stall.item.light", Component.translatable("tradescope.stall.light." + data.light().getSerializedName())).withStyle(ChatFormatting.GRAY));
-        if (data.owner().isPresent()) lines.add(Component.translatable("tradescope.stall.item.owner", data.ownerName()).withStyle(ChatFormatting.GRAY));
+        lines.add(Component.translatable("tradescope.shop.item.light", Component.translatable("tradescope.shop.light." + data.light().getSerializedName())).withStyle(ChatFormatting.GRAY));
+        if (data.owner().isPresent()) lines.add(Component.translatable("tradescope.shop.item.owner", data.ownerName()).withStyle(ChatFormatting.GRAY));
     }
 
     public static Component formName(StallData data) {
-        return Component.translatableWithFallback(data.form().toLanguageKey("stall_form"), data.form().getPath());
+        return Component.translatableWithFallback(data.form().toLanguageKey("shop_form"), data.form().getPath());
     }
 }

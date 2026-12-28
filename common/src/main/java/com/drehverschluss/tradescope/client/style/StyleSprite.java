@@ -37,7 +37,7 @@ public enum StyleSprite {
     /** The editor: the button that opens it, and those that change a number. */
     ICON_EDIT("tradescope:icon/edit"),
     /** The way from the trade window to the page of the stall. */
-    ICON_STALL("tradescope:icon/stall"),
+    ICON_SHOP("tradescope:icon/shop"),
     /** Through the forms of a stall. */
     ICON_PREVIOUS("tradescope:icon/previous"),
     ICON_NEXT("tradescope:icon/next"),

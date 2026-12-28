@@ -14,7 +14,7 @@ public final class StallSign {
 
     /** From top to bottom. Every own line is cut to the width of a sign: the server knows no fonts and lets more through. The usual text has no limit. */
     public static List<FormattedCharSequence> lines(StallText text, Component owner) {
-        if (text.isEmpty()) return List.of(Component.translatable("tradescope.stall.name", owner).getVisualOrderText());
+        if (text.isEmpty()) return List.of(Component.translatable("tradescope.shop.name", owner).getVisualOrderText());
         return text.shown().stream().map(line -> Language.getInstance().getVisualOrder(Minecraft.getInstance().font.substrByWidth(line.component(), StallText.WIDTH))).toList();
     }
 

@@ -68,8 +68,9 @@ public enum TradeReason {
         return this == OK;
     }
 
+    /** Players read "shop" for what is called stall in the code. */
     public String translationKey() {
-        return "tradescope.reason." + (name().startsWith("REROLL_") ? "reroll" : name().toLowerCase(Locale.ROOT));
+        return "tradescope.reason." + (name().startsWith("REROLL_") ? "reroll" : name().toLowerCase(Locale.ROOT).replace("stall", "shop"));
     }
 
     public Component message() {
@@ -79,7 +80,7 @@ public enum TradeReason {
     /** At the stall of a player some things have another cause, and another way out. */
     public Component stallMessage() {
         return switch (this) {
-            case MENU_CLOSED, TRADER_GONE, TOO_FAR, SOLD_OUT, NOT_ENOUGH_STOCK, LOCKED -> Component.translatable(translationKey() + ".stall");
+            case MENU_CLOSED, TRADER_GONE, TOO_FAR, SOLD_OUT, NOT_ENOUGH_STOCK, LOCKED -> Component.translatable(translationKey() + ".shop");
             default -> message();
         };
     }

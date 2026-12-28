@@ -746,7 +746,7 @@ public final class MatchDraft {
     }
 
     private Group exactly() {
-        return new Group(EXACTLY, Component.translatable("tradescope.stall.match.exactly"), 1);
+        return new Group(EXACTLY, Component.translatable("tradescope.shop.match.exactly"), 1);
     }
 
     /** From only this item to all items. Of two groups with the same items there is only the first. */
@@ -917,7 +917,7 @@ public final class MatchDraft {
     @Nullable
     private Component notHere(Property property, String key, JsonElement value) {
         int needed = lockedAt(StallFilters.needed(key, value, properties));
-        if (needed > 0) return Component.translatable("tradescope.stall.match.template.level", line(key, value, properties), needed);
+        if (needed > 0) return Component.translatable("tradescope.shop.match.template.level", line(key, value, properties), needed);
         return StallFilters.hidden(key, value, properties);
     }
 

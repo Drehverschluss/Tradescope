@@ -268,7 +268,7 @@ public final class StallShop {
         InventoryDraft income = new InventoryDraft(places);
         for (Sale sale : sales) {
             Row row = sale.row;
-            if (sale.bundles < 1 || sale.bundles > row.uses() || !now.contains(row)) throw new IllegalStateException("not in the stall: " + sale);
+            if (sale.bundles < 1 || sale.bundles > row.uses() || !now.contains(row)) throw new IllegalStateException("not in the shop: " + sale);
             List<ItemStack> held = new ArrayList<>(copy(row.held));
             if (row.buys) {
                 for (ItemStack pay : row.price) take(held, pay, pay.getCount() * sale.bundles);
@@ -313,7 +313,7 @@ public final class StallShop {
             all.add(stack.split(taken));
             count -= taken;
         }
-        if (count > 0) throw new IllegalStateException("not enough in the stall: " + like);
+        if (count > 0) throw new IllegalStateException("not enough in the shop: " + like);
         return all;
     }
 
@@ -408,9 +408,9 @@ public final class StallShop {
         ListTag list = new ListTag();
         for (ItemStack stack : stacks) {
             try {
-                ItemStack.CODEC.encodeStart(ops, stack).resultOrPartial(error -> Constants.LOG.error("An item in a stall cannot be saved: {} ({})", stack, error)).ifPresent(list::add);
+                ItemStack.CODEC.encodeStart(ops, stack).resultOrPartial(error -> Constants.LOG.error("An item in a shop cannot be saved: {} ({})", stack, error)).ifPresent(list::add);
             } catch (RuntimeException e) { // a component of another mod: everything else is saved
-                Constants.LOG.error("An item in a stall cannot be saved: {}", stack.getItem(), e);
+                Constants.LOG.error("An item in a shop cannot be saved: {}", stack.getItem(), e);
             }
         }
         return list;
@@ -432,7 +432,7 @@ public final class StallShop {
         rows = List.copyOf(read);
         lost = new ListTag();
         earnings = load(tag.getList("earnings", Tag.TAG_COMPOUND), lost, ops);
-        if (!lost.isEmpty()) Constants.LOG.warn("{} stacks in the earnings of a stall belong to a mod that is not there, they are kept", lost.size());
+        if (!lost.isEmpty()) Constants.LOG.warn("{} stacks in the earnings of a shop belong to a mod that is not there, they are kept", lost.size());
     }
 
     /** Never cheaper than the owner wanted, never without its conditions, never with another item, and never away: whatever is missing stops the row. */
@@ -447,7 +447,7 @@ public final class StallShop {
         // An item that could not even be saved is not there either, whatever was the reason.
         boolean isItemFine = sample != null || wish != null && item.isEmpty();
         Unread unread = isItemFine && isPriceFine && kept.isEmpty() ? null : new Unread(isItemFine ? null : item.isEmpty() ? new CompoundTag() : item.getFirst().copy(), isPriceFine ? null : price.copy(), one.getInt("price_parts"), kept);
-        if (unread != null) Constants.LOG.warn("Something in row {} of a stall belongs to a mod that is not there, it is kept", one.getInt("id"));
+        if (unread != null) Constants.LOG.warn("Something in row {} of a shop belongs to a mod that is not there, it is kept", one.getInt("id"));
         if (sample == null) sample = new ItemStack(Items.BARRIER);
         int amount = one.getInt("amount");
         amount = unread == null && wish == null ? Math.clamp(amount, 1, sample.getMaxStackSize()) : Math.max(1, amount);

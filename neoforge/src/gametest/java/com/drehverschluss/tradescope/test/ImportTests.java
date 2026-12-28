@@ -138,11 +138,11 @@ final class ImportTests {
         String path = name.replaceFirst("mv_|rpg_", ""), there = name.startsWith("mv_") ? "morevillagers" : profession ? "jewelry" : "tradescope";
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath("tradescope", path);
         SkinImport.mods = mod -> mod.equals("create"); // whether it is there or not
-        Object contents = Mods.call(SkinImport.class, "contents", id, models, List.of(1, 2, 3, 4, 5), who, "block/stall/", cloths);
+        Object contents = Mods.call(SkinImport.class, "contents", id, models, List.of(1, 2, 3, 4, 5), who, "block/shop/", cloths);
         @SuppressWarnings("unchecked") Map<String, String> files = (Map<String, String>) Mods.call(contents, "files");
         @SuppressWarnings("unchecked") Map<String, BufferedImage> pictures = (Map<String, BufferedImage>) Mods.call(contents, "pictures");
-        for (int level = 1; level <= 5; level++) sameFile(files, "assets/tradescope/tradescope/stalls/" + path + "_" + level + ".json", "assets/" + there + "/tradescope/stalls/" + path + "_" + level + ".json");
-        sameFile(files, "data/tradescope/tradescope/stall_form/" + path + ".json", "data/" + there + "/tradescope/stall_form/" + path + ".json");
+        for (int level = 1; level <= 5; level++) sameFile(files, "assets/tradescope/tradescope/shops/" + path + "_" + level + ".json", "assets/" + there + "/tradescope/shops/" + path + "_" + level + ".json");
+        sameFile(files, "data/tradescope/tradescope/shop_form/" + path + ".json", "data/" + there + "/tradescope/shop_form/" + path + ".json");
         List<String> moving = files.keySet().stream().filter(one -> one.endsWith(".mcmeta")).toList();
         same("own pictures that move", name.equals("create") ? 2 : 0, moving.size());
         for (String one : moving) sameFile(files, one, one);
@@ -475,7 +475,7 @@ final class ImportTests {
         SkinImport.Result first = run("stall", false);
         same("problems", List.of(), keys(first.problems()));
         check(!first.exists(), "it is new");
-        Path look = first.pack().resolve("data/my_pack/tradescope/stall_skins/look.json"), form = first.pack().resolve("data/my_pack/tradescope/stall_form/look.json");
+        Path look = first.pack().resolve("data/my_pack/tradescope/shop_skins/look.json"), form = first.pack().resolve("data/my_pack/tradescope/shop_form/look.json");
         String before = read(form);
         try {
             Files.writeString(look, "{\"name\":\"Mine\"}");
@@ -518,14 +518,14 @@ final class ImportTests {
         model.save("pictures");
         SkinImport.Result result = run("pictures", false);
         same("problems", List.of(), keys(result.problems()));
-        same("pictures", List.of("assets/my_pack/textures/block/stall/look/my_wood.png"), files(result.pack()).stream().filter(path -> path.endsWith(".png")).toList());
-        JsonObject textures = json(result.pack().resolve("assets/my_pack/tradescope/stalls/look_1.json")).getAsJsonObject("textures");
+        same("pictures", List.of("assets/my_pack/textures/block/shop/look/my_wood.png"), files(result.pack()).stream().filter(path -> path.endsWith(".png")).toList());
+        JsonObject textures = json(result.pack().resolve("assets/my_pack/tradescope/shops/look_1.json")).getAsJsonObject("textures");
         same("planks", "minecraft:block/oak_planks", textures.get("oak_planks").getAsString());
         same("mod", "create:block/casing", textures.get("casing").getAsString());
-        same("own", "my_pack:block/stall/look/my_wood", textures.get("my_wood").getAsString());
+        same("own", "my_pack:block/shop/look/my_wood", textures.get("my_wood").getAsString());
         same("a copy", "minecraft:block/stone", textures.get("stone").getAsString());
-        same("pig", "tradescope:stall/entity/pig/pig", textures.get("pig").getAsString());
-        JsonArray sources = json(result.pack().resolve("assets/my_pack/tradescope/stall_pictures/look.json")).getAsJsonArray("sources");
+        same("pig", "tradescope:shop/entity/pig/pig", textures.get("pig").getAsString());
+        JsonArray sources = json(result.pack().resolve("assets/my_pack/tradescope/shop_pictures/look.json")).getAsJsonArray("sources");
         check(files(result.pack()).stream().noneMatch(path -> path.startsWith("assets/minecraft/")), "nothing under the name of the game");
         same("atlas", 1, sources.size());
         same("atlas", "tradescope:from_game", sources.get(0).getAsJsonObject().get("type").getAsString());
@@ -560,9 +560,9 @@ final class ImportTests {
             }
             same("the file of somebody else", mine, read(all.resolve("assets/minecraft/atlases/blocks.json")));
             List<String> sprites = new ArrayList<>();
-            for (String file : files(all)) if (file.contains("/stall_pictures/")) for (JsonElement source : json(all.resolve(file)).getAsJsonArray("sources")) sprites.add(source.getAsJsonObject().get("sprite").getAsString());
+            for (String file : files(all)) if (file.contains("/shop_pictures/")) for (JsonElement source : json(all.resolve(file)).getAsJsonArray("sources")) sprites.add(source.getAsJsonObject().get("sprite").getAsString());
             for (String name : colors.keySet()) {
-                JsonObject textures = json(all.resolve("assets/my_pack/tradescope/stalls/" + name + "_1.json")).getAsJsonObject("textures");
+                JsonObject textures = json(all.resolve("assets/my_pack/tradescope/shops/" + name + "_1.json")).getAsJsonObject("textures");
                 ResourceLocation cloth = ResourceLocation.parse(textures.get("cloth").getAsString());
                 BufferedImage image = image(Files.readAllBytes(all.resolve("assets/" + cloth.getNamespace() + "/textures/" + cloth.getPath() + ".png")));
                 same("the cloth of " + name, colors.get(name), image.getRGB(3, 3));
@@ -582,7 +582,7 @@ final class ImportTests {
         SkinImport.Result result = run("tower", false);
         same("problems", List.of(), keys(result.problems()));
         same("levels", List.of(2, 2, 2, 4, 4), result.levels());
-        JsonArray tiers = json(result.pack().resolve("data/my_pack/tradescope/stall_form/look.json")).getAsJsonArray("tiers");
+        JsonArray tiers = json(result.pack().resolve("data/my_pack/tradescope/shop_form/look.json")).getAsJsonArray("tiers");
         for (int i = 0; i < 5; i++) same("level " + (i + 1), tiers.get(i < 3 ? 0 : 3), tiers.get(i));
         check(!tiers.get(0).equals(tiers.get(3)), "two models");
         new Model().save("alone");
@@ -605,14 +605,14 @@ final class ImportTests {
         model.save("evening");
         SkinImport.Result result = run("evening", false);
         same("problems", List.of(), keys(result.problems()));
-        JsonObject look = json(result.pack().resolve("assets/my_pack/tradescope/stalls/look_1.json"));
+        JsonObject look = json(result.pack().resolve("assets/my_pack/tradescope/shops/look_1.json"));
         same("other pictures", "{\"redstone_lamp_on\":\"redstone_lamp\",\"window\":\"window_off\"}", look.get("dark").toString());
         same("lamp", "minecraft:block/redstone_lamp", look.getAsJsonObject("textures").get("redstone_lamp").getAsString());
         List<String> shining = new ArrayList<>();
         for (JsonElement one : look.getAsJsonArray("elements")) shining.add((one.getAsJsonObject().has("glow") ? "glow" : "") + (one.getAsJsonObject().has("night") ? " night" : ""));
         same("what shines", List.of("", "glow night", "glow night", "glow", "glow", ""), shining);
         same("light", "[{\"at\":[-18,22,2],\"level\":12,\"night\":true},{\"at\":[-18,42,2],\"level\":9},{\"at\":[12,62,2],\"level\":15}]",
-            json(result.pack().resolve("data/my_pack/tradescope/stall_form/look.json")).getAsJsonArray("tiers").get(0).getAsJsonObject().get("lights").toString());
+            json(result.pack().resolve("data/my_pack/tradescope/shop_form/look.json")).getAsJsonArray("tiers").get(0).getAsJsonObject().get("lights").toString());
         Model wrong = new Model();
         wrong.picture("window", "", 16, 16);
         wrong.picture("window_off", "", 32, 32);
@@ -638,7 +638,7 @@ final class ImportTests {
         model.save("lamps");
         SkinImport.Result result = run("lamps", false);
         same("problems", List.of(), keys(result.problems()));
-        JsonObject form = json(result.pack().resolve("data/my_pack/tradescope/stall_form/look.json")).getAsJsonArray("tiers").get(0).getAsJsonObject();
+        JsonObject form = json(result.pack().resolve("data/my_pack/tradescope/shop_form/look.json")).getAsJsonArray("tiers").get(0).getAsJsonObject();
         JsonArray lamps = form.getAsJsonArray("lamps");
         same("lamps", 3, lamps.size());
         same("hanging", "true", lamps.get(0).getAsJsonObject().getAsJsonObject("block").getAsJsonObject("Properties").get("hanging").getAsString());
@@ -651,7 +651,7 @@ final class ImportTests {
         same("smoke", array(15, 40, 9), form.getAsJsonArray("smoke"));
         same("fire", 15, form.getAsJsonArray("lights").get(0).getAsJsonObject().get("level").getAsInt());
         same("fire", "flame", form.getAsJsonArray("sparks").get(0).getAsJsonObject().get("kind").getAsString());
-        JsonArray elements = json(result.pack().resolve("assets/my_pack/tradescope/stalls/look_1.json")).getAsJsonArray("elements");
+        JsonArray elements = json(result.pack().resolve("assets/my_pack/tradescope/shops/look_1.json")).getAsJsonArray("elements");
         same("elements", 3, elements.size()); // the counter, the gem and the fire: lamps, figure and smoke come from the game
         check(!elements.get(0).getAsJsonObject().has("glow"), "the counter does not shine");
         check(elements.get(1).getAsJsonObject().has("glow"), "a name that ends with _glow shines");

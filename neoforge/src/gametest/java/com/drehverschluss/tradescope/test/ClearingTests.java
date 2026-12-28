@@ -197,7 +197,7 @@ final class ClearingTests {
         same(StallTests.parts(stand.level, stand.main), 0, "parts");
         check(stand.scene.ground().isEmpty(), "something lies on the ground");
         Market.compare(total(stand), before, "after clearing");
-        check(MarketTests.read(stand.owner, "tradescope.stall.kept.cleared"), "the owner is not told");
+        check(MarketTests.read(stand.owner, "tradescope.shop.kept.cleared"), "the owner is not told");
         stand.owner.run(MarketTests.button(stand.owner));
         Market.compare(Market.of(stand.owner), before, "with the owner");
         check(bundles(stand.owner).isEmpty() && !Clearing.hasSomething(stand.owner.player()), "something is still waiting");
@@ -247,7 +247,7 @@ final class ClearingTests {
         same(owner.item(20).getCount(), 64, "bread that has room");
         Market.compare(total(stand), before, "a little had room");
         owner.run("tradescope collect");
-        check(MarketTests.read(owner, "tradescope.stall.kept.inventory_full"), "nothing about the full inventory");
+        check(MarketTests.read(owner, "tradescope.shop.kept.inventory_full"), "nothing about the full inventory");
         for (int slot = 9; slot < 14; slot++) {
             Market.add(before, owner.item(slot), -owner.item(slot).getCount());
             owner.set(slot, ItemStack.EMPTY);
@@ -273,7 +273,7 @@ final class ClearingTests {
         same(villagersKept(stand.owner), 1, "villagers that wait");
         check(stand.owner.player().getInventory().items.stream().anyMatch(stack -> stack.is(Stalls.item)), "the stall has room");
         stand.owner.run("tradescope collect");
-        check(MarketTests.read(stand.owner, "tradescope.stall.kept.no_place"), "nothing about the place");
+        check(MarketTests.read(stand.owner, "tradescope.shop.kept.no_place"), "nothing about the place");
         walls.remove();
         stand.owner.run("tradescope collect");
         same(villagers(stand), 1, "villagers");
@@ -405,13 +405,13 @@ final class ClearingTests {
         cleared(stand.stall());
         readAgain();
         stand.owner.join();
-        check(MarketTests.read(stand.owner, "tradescope.stall.kept.cleared"), "nothing in the chat after joining");
+        check(MarketTests.read(stand.owner, "tradescope.shop.kept.cleared"), "nothing in the chat after joining");
         stand.owner.run("tradescope collect");
         Market.compare(Market.of(stand.owner), before, "after a restart");
         stand.owner.disconnect();
         stand.owner.join();
         Market.compare(Market.of(stand.owner), before, "saved with the player");
-        check(!MarketTests.read(stand.owner, "tradescope.stall.kept.cleared"), "told again");
+        check(!MarketTests.read(stand.owner, "tradescope.shop.kept.cleared"), "told again");
     }
 
     /** Only the storage was written: the old file of the world still has the stall. */
@@ -590,7 +590,7 @@ final class ClearingTests {
             }
             check(stand.stall() == null, "it still stands after two full days");
             stand.owner.join();
-            check(MarketTests.read(stand.owner, "tradescope.stall.kept.cleared.market"), "the marketplace has no name in the chat");
+            check(MarketTests.read(stand.owner, "tradescope.shop.kept.cleared.market"), "the marketplace has no name in the chat");
             stand.owner.run("tradescope collect");
             check(bundles(stand.owner).isEmpty(), "something is still waiting");
         } finally {

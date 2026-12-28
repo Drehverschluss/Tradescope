@@ -19,14 +19,14 @@ import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 /**
- * The pictures skins of packs need that are not in the atlas for blocks by themselves, one file each: assets/&lt;namespace&gt;/tradescope/stall_pictures/&lt;skin&gt;.json, written
+ * The pictures skins of packs need that are not in the atlas for blocks by themselves, one file each: assets/&lt;namespace&gt;/tradescope/shop_pictures/&lt;skin&gt;.json, written
  * like a file for an atlas. In one folder for everything, like that of KubeJS, there can only be one file for the atlas itself, so skins would replace the pictures of each other.
  */
 public record SkinPictures() implements SpriteSource {
-    public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall_pictures");
+    public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "shop_pictures");
     /** Registered by the loader. */
     public static final SpriteSourceType TYPE = new SpriteSourceType(MapCodec.unit(new SkinPictures()));
-    private static final FileToIdConverter FILES = FileToIdConverter.json("tradescope/stall_pictures");
+    private static final FileToIdConverter FILES = FileToIdConverter.json("tradescope/shop_pictures");
 
     @Override
     public void run(ResourceManager packs, Output output) {

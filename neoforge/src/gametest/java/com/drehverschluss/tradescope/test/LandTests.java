@@ -328,14 +328,14 @@ final class LandTests {
         one.client.aboveHotbar.clear();
         com.drehverschluss.tradescope.server.ChatNotes.clear();
         StallTests.place(one, market.main, Stalls.toItem(StallData.NEW));
-        check(MarketTests.read(one, "tradescope.stall.trouble.claimed") && one.client.aboveHotbar.isEmpty(), "no way out in the chat: " + one.client.messages + ", above the hotbar: " + one.client.aboveHotbar);
+        check(MarketTests.read(one, "tradescope.shop.trouble.claimed") && one.client.aboveHotbar.isEmpty(), "no way out in the chat: " + one.client.messages + ", above the hotbar: " + one.client.aboveHotbar);
         for (Object chunk : List.copyOf((java.util.Collection<?>) Mods.call(chunks(), "getAllClaimedChunks"))) Mods.call(chunk, "unclaim", one.player().createCommandSourceStack(), false);
         // A real click: the item stays in the hand, and the way out is in the chat, never above the hotbar.
         one.client.messages.clear();
         one.client.aboveHotbar.clear();
         StallTests.place(one, market.main, Stalls.toItem(StallData.NEW));
         same(StallTests.parts(market.scene.level, market.main), 0, "parts in the wilderness");
-        check(one.player().getMainHandItem().is(Stalls.item) && MarketTests.read(one, "tradescope.stall.trouble.claim_first"), "no way out in the chat: " + one.client.messages);
+        check(one.player().getMainHandItem().is(Stalls.item) && MarketTests.read(one, "tradescope.shop.trouble.claim_first"), "no way out in the chat: " + one.client.messages);
         check(one.client.aboveHotbar.isEmpty(), "above the hotbar: " + one.client.aboveHotbar);
         one.player().getInventory().clearContent();
     }

@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Map;
 import javax.annotation.Nullable;
 
-/** How groups that move and their animations stand in a file of tradescope/stalls. {@link Motion} reads it again. */
+/** How groups that move and their animations stand in a file of tradescope/shops. {@link Motion} reads it again. */
 final class MotionFile {
     /** What an animation can be called in Blockbench, and its name in the file. */
     private static final Map<String, String> NAMES = Map.of("ruhe", Motion.IDLE, "idle", Motion.IDLE, "zwischendurch", Motion.SOMETIMES, "sometimes", Motion.SOMETIMES);

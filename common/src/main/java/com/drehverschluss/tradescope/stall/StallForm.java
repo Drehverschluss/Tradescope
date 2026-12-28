@@ -29,13 +29,13 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * What both sides know about a kind of stall, one file each: data/&lt;namespace&gt;/tradescope/stall_form/&lt;name&gt;.json. How it looks is a matter
- * of the client: assets/&lt;namespace&gt;/tradescope/stalls/&lt;name&gt;_&lt;tier&gt;.json. A new stall needs only these files.
+ * What both sides know about a kind of stall, one file each: data/&lt;namespace&gt;/tradescope/shop_form/&lt;name&gt;.json. How it looks is a matter
+ * of the client: assets/&lt;namespace&gt;/tradescope/shops/&lt;name&gt;_&lt;tier&gt;.json. A new stall needs only these files.
  *
  * @param requires mods. As long as one of them is missing, this form counts as not there
  */
 public record StallForm(List<String> requires, List<Tier> tiers) {
-    public static final ResourceKey<Registry<StallForm>> REGISTRY = ResourceKey.createRegistryKey(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall_form"));
+    public static final ResourceKey<Registry<StallForm>> REGISTRY = ResourceKey.createRegistryKey(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "shop_form"));
     public static final Codec<StallForm> CODEC = RecordCodecBuilder.create(form -> form.group(
         Codec.withAlternative(Codec.STRING.listOf(), Codec.STRING, List::of).optionalFieldOf(Requires.WORD, List.of()).forGetter(StallForm::requires),
         Tier.CODEC.listOf(StallData.TIERS, StallData.TIERS).fieldOf("tiers").forGetter(StallForm::tiers)).apply(form, StallForm::new));

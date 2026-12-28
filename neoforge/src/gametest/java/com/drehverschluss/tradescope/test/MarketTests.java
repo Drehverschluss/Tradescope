@@ -356,7 +356,7 @@ final class MarketTests {
     }
 
     private static boolean isOnMarket(Component problem) {
-        return problem != null && has(problem, "tradescope.stall.answer.on_market");
+        return problem != null && has(problem, "tradescope.shop.answer.on_market");
     }
 
     private static void noMerchants(Place place) {
@@ -428,7 +428,7 @@ final class MarketTests {
             player.client.aboveHotbar.clear();
             player.openStall(stall);
             check(stall.worker() == null && ItemStack.matches(player.item(0), item), "a player has brought a merchant out of an item to a marketplace");
-            check(read(player, "tradescope.stall.answer.on_market") && player.client.aboveHotbar.isEmpty(), "no reason in the chat: " + player.client.chat + player.client.aboveHotbar);
+            check(read(player, "tradescope.shop.answer.on_market") && player.client.aboveHotbar.isEmpty(), "no reason in the chat: " + player.client.chat + player.client.aboveHotbar);
             StallTests.op(operator);
             operator.player().setGameMode(GameType.CREATIVE);
             operator.player().getInventory().selected = 0;
@@ -503,7 +503,7 @@ final class MarketTests {
         // With a real click, also if the client says nothing
         StallTests.place(owner, place.main.offset(4, 0, 0), Stalls.toItem(StallData.NEW));
         same(StallTests.parts(place.level, place.main), StallSpace.PARTS, "parts after a click for a second one");
-        check(owner.player().getMainHandItem().is(Stalls.item) && read(owner, "tradescope.stall.trouble.market_one"), "no reason in the chat: " + owner.client.messages);
+        check(owner.player().getMainHandItem().is(Stalls.item) && read(owner, "tradescope.shop.trouble.market_one"), "no reason in the chat: " + owner.client.messages);
         // Another marketplace counts for itself.
         place.markets.remove(NAME, plot);
         place.markets.add("Harbor", plot);

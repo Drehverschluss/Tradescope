@@ -254,7 +254,7 @@ final class StallWireServer {
         SCRIPT.failures += Integer.parseInt(Wire.read(CRASHED).split(" ")[1]);
         SCRIPT.act("somebody who is offline", () -> {
             UUID id = server.getProfileCache().get("Dev1").orElseThrow().getId();
-            for (String command : List.of("tradescope stalls add Dev1 2", "tradescope stalls get Dev1", "tradescope skin unlock Dev2 tradescope:nether")) server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command);
+            for (String command : List.of("tradescope shops add Dev1 2", "tradescope shops get Dev1", "tradescope skin unlock Dev2 tradescope:nether")) server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command);
             SCRIPT.same("stalls for somebody who is offline", StallList.most(server, id), 5);
         });
         SCRIPT.step("two clients", 240_000, () -> {}, StallWireServer::both);

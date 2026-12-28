@@ -227,7 +227,7 @@ final class StatisticTests {
 
     private static void skin(Scene scene) {
         MinecraftServer server = scene.level.getServer();
-        rulesAll(server, "{\"tradescope_tests:by_command\": {\"custom\": \"tradescope:stall_sales\", \"count\": 100}}");
+        rulesAll(server, "{\"tradescope_tests:by_command\": {\"custom\": \"tradescope:shop_sales\", \"count\": 100}}");
         Market market = market(scene, 5);
         Bot owner = market.owner;
         try {
@@ -253,7 +253,7 @@ final class StatisticTests {
     private static void withoutTheMod(Scene scene) {
         java.nio.file.Path file = java.nio.file.Path.of("statistics_test.json");
         try {
-            java.nio.file.Files.writeString(file, "{\"stats\": {\"minecraft:custom\": {\"mod_that_is_gone:stall_sales\": 128, \"minecraft:jump\": 7}}, \"DataVersion\": 3955}");
+            java.nio.file.Files.writeString(file, "{\"stats\": {\"minecraft:custom\": {\"mod_that_is_gone:shop_sales\": 128, \"minecraft:jump\": 7}}, \"DataVersion\": 3955}");
             var stats = new net.minecraft.stats.ServerStatsCounter(scene.level.getServer(), file.toFile());
             same(stats.getValue(Stats.CUSTOM.get(Stats.JUMP)) + " " + ((Map<?, ?>) Mods.get(stats, "stats")).size(), "7 1", "the numbers of the game");
             java.nio.file.Files.delete(file);

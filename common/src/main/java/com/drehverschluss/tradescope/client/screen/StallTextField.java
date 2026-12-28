@@ -26,7 +26,7 @@ final class StallTextField extends EditBox {
     Component hint;
 
     StallTextField(Font font, int x, int y, int width, int height, Supplier<Line> line, Supplier<Style> style) {
-        super(font, x, y, width, height, Component.translatable("tradescope.stall.window.text"));
+        super(font, x, y, width, height, Component.translatable("tradescope.shop.window.text"));
         this.font = font;
         this.line = line;
         this.style = style;

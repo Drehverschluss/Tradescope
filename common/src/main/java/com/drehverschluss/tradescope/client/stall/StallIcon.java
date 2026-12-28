@@ -48,7 +48,7 @@ public final class StallIcon {
             drawn = pixels;
         } catch (RuntimeException | LinkageError e) { // only a picture
             broken = true;
-            Constants.LOG.warn("The picture of the stall for messages cannot be drawn", e);
+            Constants.LOG.warn("The picture of the shop for messages cannot be drawn", e);
             return;
         }
         RenderSystem.enableBlend();

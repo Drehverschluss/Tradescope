@@ -31,7 +31,7 @@ import net.minecraft.resources.ResourceLocation;
  */
 final class SkinPack {
     private static final String ASSETS = "assets", META = "pack.mcmeta";
-    private static final String DESCRIPTION = "{\n  \"pack\": {\n    \"description\": \"Skins for market stalls\",\n    \"pack_format\": 34\n  }\n}\n";
+    private static final String DESCRIPTION = "{\n  \"pack\": {\n    \"description\": \"Skins for shops\",\n    \"pack_format\": 34\n  }\n}\n";
     /** Of all files together. The game takes no larger pack from a server. */
     private static final long LARGEST = 250L * 1024 * 1024;
 
@@ -110,7 +110,7 @@ final class SkinPack {
         String[] parts = place.split("/", 3); // assets, namespace, the rest
         if (parts.length < 3 || !ResourceLocation.isValidNamespace(parts[1]) || !ResourceLocation.isValidPath(parts[2])) return false;
         if (parts[1].equals(ResourceLocation.DEFAULT_NAMESPACE)) return false;
-        return parts[2].startsWith("tradescope/") || parts[2].startsWith("textures/block/stall/") || !Services.PLATFORM.isModLoaded(parts[1]);
+        return parts[2].startsWith("tradescope/") || parts[2].startsWith("textures/block/shop/") || !Services.PLATFORM.isModLoaded(parts[1]);
     }
 
     private static List<Path> list(Path folder) throws IOException {

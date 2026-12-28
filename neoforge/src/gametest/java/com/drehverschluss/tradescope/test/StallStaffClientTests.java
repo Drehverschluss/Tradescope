@@ -251,7 +251,7 @@ final class StallStaffClientTests {
         s.act("no gear", () -> s.same("header of a customer", header(), ""));
         onServer("creative", player -> player.setGameMode(GameType.CREATIVE));
         s.step("the gear comes", () -> {}, () -> header().equals("stall 258"));
-        s.act("name", () -> s.same("name of the button", ((AbstractWidget) Mods.get(MC.screen, "stall")).getMessage(), Component.translatable("tradescope.stall.window.keep")));
+        s.act("name", () -> s.same("name of the button", ((AbstractWidget) Mods.get(MC.screen, "stall")).getMessage(), Component.translatable("tradescope.shop.window.keep")));
         press("the page of the other stall", GEAR, "StallSellPage");
         s.step("close", () -> MC.screen.onClose(), () -> MC.screen == null);
         onServer("clean up", player -> { clear(player); player.setGameMode(GameType.SURVIVAL); });

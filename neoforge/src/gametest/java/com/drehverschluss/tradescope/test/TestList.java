@@ -85,6 +85,7 @@ public final class TestList {
         EditorModTests.register();
         SwapTests.register();
         RequestTests.register();
+        NameTests.register();
         StallTests.register();
         StallTradeTests.register();
         StallWishTests.register();

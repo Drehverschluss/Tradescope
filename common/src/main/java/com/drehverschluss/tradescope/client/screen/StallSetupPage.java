@@ -50,7 +50,7 @@ final class StallSetupPage extends StallPage {
 
     @Override
     String picture() {
-        return "stall_setup";
+        return "shop_setup";
     }
 
     private Line line(int index) {
@@ -90,11 +90,11 @@ final class StallSetupPage extends StallPage {
             fields[i].setResponder(typed -> { if (!typed.equals(line(index).text())) set(index, line(index).withText(typed)); });
             colors[i] = window.button(COLOR_X, FIELD_Y + i * STEP, COLOR_SIZE, COLOR_SIZE, Component.empty(), () -> { selected = index; goesOn = true; });
         }
-        if (written().isEmpty()) fields[0].hint = text("stall.name", window.view.data().ownerName());
-        bold = window.button(PALETTE_X, BOLD_Y, BOLD_SIZE, BOLD_SIZE, text("stall.window.bold"), () -> style(new Line(line(selected).text(), line(selected).color(), !line(selected).bold(), line(selected).italic())));
-        italic = window.button(ITALIC_X, BOLD_Y, BOLD_SIZE, BOLD_SIZE, text("stall.window.italic"), () -> style(new Line(line(selected).text(), line(selected).color(), line(selected).bold(), !line(selected).italic())));
+        if (written().isEmpty()) fields[0].hint = text("shop.name", window.view.data().ownerName());
+        bold = window.button(PALETTE_X, BOLD_Y, BOLD_SIZE, BOLD_SIZE, text("shop.window.bold"), () -> style(new Line(line(selected).text(), line(selected).color(), !line(selected).bold(), line(selected).italic())));
+        italic = window.button(ITALIC_X, BOLD_Y, BOLD_SIZE, BOLD_SIZE, text("shop.window.italic"), () -> style(new Line(line(selected).text(), line(selected).color(), line(selected).bold(), !line(selected).italic())));
         window.button(StallScreen.SIDE_X, SKIN_Y, StallScreen.SIDE_WIDTH, FIELD_HEIGHT, text("skin.window"), window::showSkins);
-        reset = window.button(StallScreen.SIDE_X, RESET_Y, StallScreen.SIDE_WIDTH, FIELD_HEIGHT, text("stall.window.text_reset"), () -> {
+        reset = window.button(StallScreen.SIDE_X, RESET_Y, StallScreen.SIDE_WIDTH, FIELD_HEIGHT, text("shop.window.text_reset"), () -> {
             draft = new ArrayList<>(Collections.nCopies(StallText.LINES, Line.EMPTY));
             for (StallTextField field : fields) field.setValue("");
             if (!isChanged()) draft = null;
@@ -119,12 +119,12 @@ final class StallSetupPage extends StallPage {
             if (fields[i].isFocused()) selected = i;
             colors[i].selected = selected == i;
         }
-        fields[0].hint = written().isEmpty() ? text("stall.name", window.view.data().ownerName()) : null;
+        fields[0].hint = written().isEmpty() ? text("shop.name", window.view.data().ownerName()) : null;
         bold.selected = line(selected).bold();
         italic.selected = line(selected).italic();
         reset.active = !written().isEmpty();
         use.visible = hasControls();
-        use.setMessage(text("stall.use." + window.view.data().use().getSerializedName()));
+        use.setMessage(text("shop.use." + window.view.data().use().getSerializedName()));
         boolean changed = isChanged();
         save.active = !window.isBusy();
         save.color = changed ? StyleColor.FIELD_PROBLEM : StyleColor.FIELD_GAIN;
@@ -202,12 +202,12 @@ final class StallSetupPage extends StallPage {
     @Override
     void draw(GuiGraphics graphics, Style style, int headings, int x, int y) {
         Font font = Minecraft.getInstance().font;
-        window.label(graphics, style, window.view.own() ? text("stall.window.set_up_title") : window.name(""), 8, 8, 170);
+        window.label(graphics, style, window.view.own() ? text("shop.window.set_up_title") : window.name(""), 8, 8, 170);
         window.stalls(graphics, style);
-        window.label(graphics, style, text("stall.window.text"), 9, headings, 60);
+        window.label(graphics, style, text("shop.window.text"), 9, headings, 60);
         String place = selected + 1 + " / " + StallText.LINES;
         graphics.drawString(font, place, FIELD_X + FIELD_WIDTH - 1 - font.width(place), headings, style.color(StyleColor.STOCK), style.textShadow());
-        window.label(graphics, style, text("stall.window.color"), PALETTE_X, headings, 60);
+        window.label(graphics, style, text("shop.window.color"), PALETTE_X, headings, 60);
         window.stallLabels(graphics, style, headings);
         for (int i = 0; i < PALETTE.length; i++) {
             int left = PALETTE_X + i % COLUMNS * PALETTE_STEP, top = PALETTE_Y + i / COLUMNS * PALETTE_STEP;
@@ -216,7 +216,7 @@ final class StallSetupPage extends StallPage {
             graphics.fill(left, top, left + PALETTE_SIZE, top + PALETTE_SIZE, 0xFF000000);
             graphics.fill(left + 1, top + 1, left + PALETTE_SIZE - 1, top + PALETTE_SIZE - 1, shown(PALETTE[i]));
         }
-        window.label(graphics, style, text("stall.window.preview"), 9, PREVIEW_HEADING + window.offsets.headings(), USE_X - 12);
+        window.label(graphics, style, text("shop.window.preview"), 9, PREVIEW_HEADING + window.offsets.headings(), USE_X - 12);
         preview(graphics, font);
     }
 
@@ -239,13 +239,13 @@ final class StallSetupPage extends StallPage {
     @Nullable
     @Override
     List<Component> hint(int x, int y) {
-        if (ItemWindow.inside(x, y, COLOR_X, FIELD_Y, COLOR_SIZE, STEP * StallText.LINES - 2) || colorAt(x, y) >= 0) return List.of(text("stall.window.hint.color", selected + 1));
-        if (ItemWindow.inside(x, y, PALETTE_X, BOLD_Y, BOLD_SIZE, BOLD_SIZE)) return List.of(text("stall.window.hint.bold"));
-        if (ItemWindow.inside(x, y, ITALIC_X, BOLD_Y, BOLD_SIZE, BOLD_SIZE)) return List.of(text("stall.window.hint.italic"));
+        if (ItemWindow.inside(x, y, COLOR_X, FIELD_Y, COLOR_SIZE, STEP * StallText.LINES - 2) || colorAt(x, y) >= 0) return List.of(text("shop.window.hint.color", selected + 1));
+        if (ItemWindow.inside(x, y, PALETTE_X, BOLD_Y, BOLD_SIZE, BOLD_SIZE)) return List.of(text("shop.window.hint.bold"));
+        if (ItemWindow.inside(x, y, ITALIC_X, BOLD_Y, BOLD_SIZE, BOLD_SIZE)) return List.of(text("shop.window.hint.italic"));
         if (ItemWindow.inside(x, y, StallScreen.SIDE_X, SKIN_Y, StallScreen.SIDE_WIDTH, FIELD_HEIGHT)) return List.of(text("skin.window.hint.open"));
-        if (ItemWindow.inside(x, y, StallScreen.SIDE_X, RESET_Y, StallScreen.SIDE_WIDTH, FIELD_HEIGHT)) return List.of(text("stall.window.hint.text_reset", window.view.data().ownerName()));
-        if (ItemWindow.inside(x, y, FIELD_X, FIELD_Y - 12, FIELD_WIDTH, 11)) return List.of(text("stall.window.hint.text"), muted(text("stall.window.hint.text_name")));
-        if (use.visible && ItemWindow.inside(x, y, USE_X, USE_Y, USE_WIDTH, USE_HEIGHT)) return List.of(text("stall.window.hint.use." + window.view.data().use().getSerializedName()), muted(text("stall.window.hint.light")));
+        if (ItemWindow.inside(x, y, StallScreen.SIDE_X, RESET_Y, StallScreen.SIDE_WIDTH, FIELD_HEIGHT)) return List.of(text("shop.window.hint.text_reset", window.view.data().ownerName()));
+        if (ItemWindow.inside(x, y, FIELD_X, FIELD_Y - 12, FIELD_WIDTH, 11)) return List.of(text("shop.window.hint.text"), muted(text("shop.window.hint.text_name")));
+        if (use.visible && ItemWindow.inside(x, y, USE_X, USE_Y, USE_WIDTH, USE_HEIGHT)) return List.of(text("shop.window.hint.use." + window.view.data().use().getSerializedName()), muted(text("shop.window.hint.light")));
         return window.stallHint(x, y);
     }
 }

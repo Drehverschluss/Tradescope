@@ -186,7 +186,7 @@ final class StallTests {
         try {
             StringBuilder all = new StringBuilder();
             for (URL file : Collections.list(StallTests.class.getClassLoader().getResources("assets/minecraft/atlases/blocks.json"))) all.append(new String(file.openStream().readAllBytes(), StandardCharsets.UTF_8));
-            for (String mod : new String[] {"morevillagers", "rogues"}) all.append(resource("assets/tradescope/tradescope/stall_pictures/" + mod + ".json").toString().replace("\":\"", "\": \""));
+            for (String mod : new String[] {"morevillagers", "rogues"}) all.append(resource("assets/tradescope/tradescope/shop_pictures/" + mod + ".json").toString().replace("\":\"", "\": \""));
             return all.toString();
         } catch (IOException e) {
             throw new IllegalStateException(e);
@@ -201,7 +201,7 @@ final class StallTests {
         JsonObject english = resource("assets/tradescope/lang/en_us.json"), german = resource("assets/tradescope/lang/de_de.json");
         String atlas = everyAtlas();
         for (ResourceLocation id : own) {
-            String name = id.toLanguageKey("stall_form");
+            String name = id.toLanguageKey("shop_form");
             boolean look = id.getNamespace().equals(Constants.MOD_ID) && !StallForm.all(scene.level.registryAccess()).contains(id);
             if (look) name = "tradescope.skin." + id.getPath();
             check(english.has(name) && german.has(name), "no name for " + id);
@@ -217,8 +217,8 @@ final class StallTests {
                 check(whole.minX >= -1 && whole.maxX <= 2 && whole.minY >= 0 && whole.maxY <= 5 && whole.minZ >= 0 && whole.maxZ <= 2, what + " reaches out of its room: " + whole);
                 check(size.keeper().isPresent(), what + " has no place for its owner");
                 check(!size.lamps().isEmpty(), what + " has no light");
-                outline(resource("assets/" + id.getNamespace() + "/tradescope/stalls/" + id.getPath() + "_" + tier + ".json"), size, data, what);
-                looks(resource("assets/" + id.getNamespace() + "/tradescope/stalls/" + id.getPath() + "_" + tier + ".json"), atlas, what);
+                outline(resource("assets/" + id.getNamespace() + "/tradescope/shops/" + id.getPath() + "_" + tier + ".json"), size, data, what);
+                looks(resource("assets/" + id.getNamespace() + "/tradescope/shops/" + id.getPath() + "_" + tier + ".json"), atlas, what);
                 if (there) with(scene, main -> {
                     Stalls.place(scene.level, main, Direction.NORTH, data);
                     standing(scene.level, main, what);
@@ -269,7 +269,7 @@ final class StallTests {
     private static void looks(JsonObject look, String atlas, String what) {
         for (Map.Entry<String, JsonElement> texture : look.getAsJsonObject("textures").entrySet()) {
             ResourceLocation id = ResourceLocation.parse(texture.getValue().getAsString());
-            if (id.getPath().startsWith("stall/")) check(atlas.contains("\"sprite\": \"" + id + "\""), what + ": " + id + " is not in the atlas");
+            if (id.getPath().startsWith("shop/")) check(atlas.contains("\"sprite\": \"" + id + "\""), what + ": " + id + " is not in the atlas");
             else if (id.getNamespace().equals(Constants.MOD_ID)) check(StallTests.class.getClassLoader().getResource("assets/tradescope/textures/" + id.getPath() + ".png") != null, what + ": no picture " + id);
             else check(id.getPath().startsWith("block/") || id.getPath().startsWith("item/"), what + ": " + id + " would come from a resource pack");
         }
@@ -366,15 +366,15 @@ final class StallTests {
                     // The stranger looks at it and tries it first.
                     BlockPos counter = main.above(size.tier() == 1 ? 0 : 1);
                     lookAt(stranger, main);
-                    stranger.run("tradescope stall remove");
+                    stranger.run("tradescope shop remove");
                     stranger.stall(StallRequest.Action.TAKE_DOWN, 0, -1, 0);
                     standing(scene.level, main, "a stranger");
                     same(stranger.player().getInventory().countItem(Stalls.item), 0, "item of the stranger");
                     who.player().getInventory().clearContent();
-                    if (who == operator) who.run("tradescope stall remove " + at(counter));
+                    if (who == operator) who.run("tradescope shop remove " + at(counter));
                     else {
                         lookAt(who, main);
-                        who.run("tradescope stall remove"); // only for operators, the owner has a window
+                        who.run("tradescope shop remove"); // only for operators, the owner has a window
                         standing(scene.level, main, "the owner uses the command");
                         who.openStall((StallEntity) scene.level.getBlockEntity(main));
                         who.stall(StallRequest.Action.TAKE_DOWN, 0, -1, 0);
@@ -783,24 +783,24 @@ final class StallTests {
         Bot bot = scene.bot();
         with(scene, main -> {
             Stalls.place(scene.level, main, Direction.NORTH, StallData.NEW.withOwner(bot.player().getGameProfile()));
-            bot.run("tradescope stall tier 5 " + at(main));
+            bot.run("tradescope shop tier 5 " + at(main));
             same(((StallEntity) scene.level.getBlockEntity(main)).look().data().tier(), 1, "changed by a player without rights");
-            run(scene, "tradescope stall tier 5 " + at(main.above(4))); // any part will do
-            run(scene, "tradescope stall light off " + at(main));
-            run(scene, "tradescope stall form tradescope:nothing " + at(main));
+            run(scene, "tradescope shop tier 5 " + at(main.above(4))); // any part will do
+            run(scene, "tradescope shop light off " + at(main));
+            run(scene, "tradescope shop form tradescope:nothing " + at(main));
             StallData data = ((StallEntity) scene.level.getBlockEntity(main)).look().data();
             same(data, StallData.NEW.withTier(5).withLight(StallData.Light.OFF).withOwner(bot.player().getGameProfile()), "after the commands");
-            run(scene, "tradescope stall turn right " + at(main));
+            run(scene, "tradescope shop turn right " + at(main));
             standing(scene.level, main, "turned by command");
         });
     }
 
     private static void recipe(Scene scene) {
-        var recipe = scene.level.getRecipeManager().byKey(ResourceLocation.parse("tradescope:market_stall"));
+        var recipe = scene.level.getRecipeManager().byKey(ResourceLocation.parse("tradescope:shop"));
         check(recipe.isPresent(), "the recipe is missing");
         ItemStack made = recipe.get().value().getResultItem(scene.level.registryAccess());
         check(made.is(Stalls.item) && com.drehverschluss.tradescope.stall.StallItem.data(made).equals(StallData.NEW), "it does not make a new stall");
-        check(scene.level.getServer().getAdvancements().get(ResourceLocation.parse("tradescope:recipes/decorations/market_stall")) != null, "nothing unlocks the recipe");
+        check(scene.level.getServer().getAdvancements().get(ResourceLocation.parse("tradescope:recipes/decorations/shop")) != null, "nothing unlocks the recipe");
     }
 
     // ---------------------------------------------------------------- tests that take a while

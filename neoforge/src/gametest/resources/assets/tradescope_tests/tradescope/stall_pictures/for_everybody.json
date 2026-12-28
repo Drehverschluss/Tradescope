@@ -1,5 +1,0 @@
-{
-  "sources": [
-    { "type": "tradescope:from_game", "resource": "minecraft:entity/bat", "sprite": "tradescope_tests:stall/bat", "width": 32, "height": 32 }
-  ]
-}

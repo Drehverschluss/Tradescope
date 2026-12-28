@@ -196,7 +196,7 @@ public class TradescopeNeoForgeClient {
         });
         modEventBus.addListener(EntityRenderersEvent.RegisterRenderers.class, event -> event.registerBlockEntityRenderer(Stalls.entityType, StallRenderer::new));
         modEventBus.addListener(RegisterKeyMappingsEvent.class, event -> event.register(StallPreview.TURN));
-        modEventBus.addListener(RegisterGuiLayersEvent.class, event -> event.registerAbove(VanillaGuiLayers.CROSSHAIR, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall_hints"), StallPreview::hints));
+        modEventBus.addListener(RegisterGuiLayersEvent.class, event -> event.registerAbove(VanillaGuiLayers.CROSSHAIR, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "shop_hints"), StallPreview::hints));
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> StallPreview.tick());
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, InputEvent.Key.class, event -> { if (event.getAction() != GLFW.GLFW_RELEASE) StallPreview.onKey(InputConstants.getKey(event.getKey(), event.getScanCode())); });
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, InputEvent.MouseButton.Post.class, event -> { if (event.getAction() != GLFW.GLFW_RELEASE) StallPreview.onKey(InputConstants.Type.MOUSE.getOrCreate(event.getButton())); });

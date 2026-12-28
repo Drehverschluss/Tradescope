@@ -320,7 +320,10 @@ final class StallStaffTests {
             restart(stand);
             sameData(data(stand.worker()), before, "after a restart");
         }
+        long time = stand.level.getDayTime();
+        stand.level.setDayTime(18_000); // by day it could restock in these ticks, once in a while
         stand.tick(100);
+        stand.level.setDayTime(time);
         sameData(data(stand.dismisses()), before, "after turning, restarts and some time");
         same(stand.stall().look().data(), StallData.NEW.withLight(StallData.Light.ON).withOwner(stand.owner.player().getGameProfile()), "the stall is as it was before");
         TestMod.LOG.info("[INFO] v1: {} entries of the villager are the same: {}", before.size(), before.getAllKeys());
@@ -765,15 +768,15 @@ final class StallStaffTests {
         trader(stand, 2);
         Bot operator = operator(stand);
         try {
-            for (String command : new String[] {"tradescope stall remove ", "tradescope stall tier 4 ", "tradescope stall form tradescope:fisher ", "tradescope stall keeper nobody ", "tradescope stall keeper owner "}) {
+            for (String command : new String[] {"tradescope shop remove ", "tradescope shop tier 4 ", "tradescope shop form tradescope:fisher ", "tradescope shop keeper nobody ", "tradescope shop keeper owner "}) {
                 operator.run(command + at(stand.main));
                 check(stand.stall() != null && stand.worker() != null, command + "has taken it away");
                 same(stand.stall().look().data().tier(), 2, command);
                 same(stand.stall().look().data().form(), ResourceLocation.parse("tradescope:farmer"), command);
             }
-            operator.run("tradescope stall light off " + at(stand.main));
+            operator.run("tradescope shop light off " + at(stand.main));
             same(stand.stall().look().data().light(), StallData.Light.OFF, "the light by command");
-            operator.run("tradescope stall turn right " + at(stand.main));
+            operator.run("tradescope shop turn right " + at(stand.main));
             check(stand.worker() != null && stand.stall().facing() == Direction.EAST, "turning by command");
         } finally {
             noOperator(stand, operator);

@@ -58,9 +58,9 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** The block, its item, and how a stall gets into the world, turns and leaves it again. A stall always is exactly one: 30 parts or one item. */
 public final class Stalls {
-    public static final String NAME = "market_stall";
+    public static final String NAME = "shop";
     /** Plants and snow that make room, besides everything that always does. */
-    public static final TagKey<Block> MAKES_ROOM = TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "makes_room_for_stalls"));
+    public static final TagKey<Block> MAKES_ROOM = TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "makes_room_for_shops"));
     /** Set by the loader while it registers them. */
     public static StallBlock block;
     public static Item item;
@@ -191,23 +191,23 @@ public final class Stalls {
         if (VillagerItems.isVillager(player.getMainHandItem()) && data.keeper() == StallData.Keeper.NOBODY && mayKeep(player, stall)) {
             Component problem = StallStaff.takeIn(player, stall, player.getMainHandItem());
             if (problem == null) return;
-            ChatNotes.tell(player, "stall villager " + problem.getString(), problem.copy().withStyle(ChatFormatting.YELLOW));
+            ChatNotes.tell(player, "shop villager " + problem.getString(), problem.copy().withStyle(ChatFormatting.YELLOW));
             player.level().playSound(null, stall.getBlockPos(), SoundEvents.VILLAGER_NO, SoundSource.NEUTRAL, 1, 1);
             return;
         }
         // An operator goes through the trade window, like for the editor of merchants. Only a stall without anybody has none.
         if (data.isOwner(player.getUUID()) || stall.seller() == null && mayKeep(player, stall)) openOwn(player, stall);
         else if (stall.seller() == null) nobodyHere(player);
-        else open(player, new SimpleMenuProvider((id, inventory, who) -> new StallMenu(id, inventory, stall), Component.translatable("tradescope.stall.name", data.ownerName())));
+        else open(player, new SimpleMenuProvider((id, inventory, who) -> new StallMenu(id, inventory, stall), Component.translatable("tradescope.shop.name", data.ownerName())));
     }
 
     static void nobodyHere(ServerPlayer player) {
-        ChatNotes.tell(player, "stall nobody", Component.translatable("tradescope.stall.nobody_here").withStyle(ChatFormatting.YELLOW));
+        ChatNotes.tell(player, "shop nobody", Component.translatable("tradescope.shop.nobody_here").withStyle(ChatFormatting.YELLOW));
     }
 
     static void openOwn(ServerPlayer player, StallEntity stall) {
         SkinUnlocks.showProgress(player);
-        open(player, new SimpleMenuProvider((id, inventory, who) -> new OwnStallMenu(id, inventory, stall), Component.translatable("block.tradescope.market_stall")));
+        open(player, new SimpleMenuProvider((id, inventory, who) -> new OwnStallMenu(id, inventory, stall), Component.translatable("block.tradescope.shop")));
     }
 
     /** The goods follow at once and not with the next tick, so the window never shows an empty stall. */
@@ -474,10 +474,10 @@ public final class Stalls {
 
     /** Hitting a stall does nothing. Whoever may take it down reads how, the others read whose it is. */
     public static void tellHitter(ServerPlayer player, StallEntity stall) {
-        Component text = Component.translatable("tradescope.stall.trouble.not_yours", stall.look().data().ownerName());
-        if (mayKeep(player, stall)) text = Component.translatable("tradescope.stall.how_to_take_down");
-        else if (mayChange(player, stall)) text = Component.translatable("tradescope.stall.how_to_take_down.operator", Component.literal("/" + StallCommand.REMOVE)
+        Component text = Component.translatable("tradescope.shop.trouble.not_yours", stall.look().data().ownerName());
+        if (mayKeep(player, stall)) text = Component.translatable("tradescope.shop.how_to_take_down");
+        else if (mayChange(player, stall)) text = Component.translatable("tradescope.shop.how_to_take_down.operator", Component.literal("/" + StallCommand.REMOVE)
             .withStyle(style -> style.withColor(ChatFormatting.GREEN).withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/" + StallCommand.REMOVE))));
-        ChatNotes.tell(player, "stall " + stall.look().data().ownerName().getString(), text);
+        ChatNotes.tell(player, "shop " + stall.look().data().ownerName().getString(), text);
     }
 }

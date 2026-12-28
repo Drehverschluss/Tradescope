@@ -238,17 +238,17 @@ final class AwayTests {
             }
         }
         same(((Set<?>) Mods.call(StallList.of(level.getServer()), "staffed", level.getServer())).size(), 4, "stalls with a merchant in the list");
-        run(level, heard, "tradescope stalls release all");
+        run(level, heard, "tradescope shops release all");
         check(heard.getFirst().toString().contains("release.count'") && heard.getFirst().toString().contains("4"), "what the command says first: " + heard);
         check(!StallRelease.isRunning(), "it begins without being asked twice");
 
         helper.startSequence().thenWaitUntil(() -> {
             for (int i = 0; i < 6; i++) helper.assertTrue(!level.isLoaded(main(i)), "stall " + i + " is still loaded");
         }).thenExecute(() -> {
-            run(level, heard, "tradescope stalls release all confirm");
+            run(level, heard, "tradescope shops release all confirm");
             check(StallRelease.isRunning(), "it does not begin: " + heard);
             List<Component> second = new ArrayList<>();
-            run(level, second, "tradescope stalls release all confirm");
+            run(level, second, "tradescope shops release all confirm");
             check(second.toString().contains("release.running"), "twice at the same time: " + second);
         }).thenWaitUntil(() -> helper.assertTrue(!StallRelease.isRunning(), "it is still running")).thenExecute(() -> {
             String all = heard.toString();
@@ -301,7 +301,7 @@ final class AwayTests {
         net.minecraft.server.level.TicketType<ChunkPos> ticket = (net.minecraft.server.level.TicketType<ChunkPos>) Mods.get(StallRelease.class, "TICKET");
         int[] taken = new int[1];
         helper.startSequence().thenWaitUntil(() -> helper.assertTrue(!level.isLoaded(main(far)) && !StallRelease.isRunning(), "still loaded"))
-            .thenExecute(() -> run(level, heard, "tradescope stalls release all confirm"))
+            .thenExecute(() -> run(level, heard, "tradescope shops release all confirm"))
             .thenExecuteFor(5, () -> {
                 level.getChunkSource().removeRegionTicket(ticket, chunk, 2, chunk);
                 taken[0]++;
@@ -349,7 +349,7 @@ final class AwayTests {
         around(stand.level, stand.main);
         StallRelease.stopped(); // one of a slow test can still be running, then this one would never begin
         List<Component> heard = new ArrayList<>();
-        run(stand.level, heard, "tradescope stalls release all confirm");
+        run(stand.level, heard, "tradescope shops release all confirm");
         for (int i = 0; i < 2000 && StallRelease.isRunning(); i++) StallRelease.tick(); // everything happens in one tick here, this chunk is there
         check(!StallRelease.isRunning(), "it does not end");
         check(customer.player().containerMenu == customer.player().inventoryMenu, "the window is still open: " + heard);

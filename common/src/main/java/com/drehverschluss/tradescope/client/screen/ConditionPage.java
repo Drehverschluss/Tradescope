@@ -265,7 +265,7 @@ final class ConditionPage {
                 com.google.gson.JsonObject with = draft.with();
                 naming = new NameBox(text("editor.match.template.name"), "", MatchDraft.lines(with, draft.properties()), style, X, Y, WIDTH,
                     name -> templates.all().stream().anyMatch(one -> one.name().equalsIgnoreCase(name)), (name, overwrite) -> {
-                        if (!overwrite && templates.most() >= 0 && templates.all().size() >= templates.most()) refuse(text("stall.answer.templates_full", templates.most()));
+                        if (!overwrite && templates.most() >= 0 && templates.all().size() >= templates.most()) refuse(text("shop.answer.templates_full", templates.most()));
                         else templates.save(name, with, overwrite);
                     });
             }
@@ -352,11 +352,11 @@ final class ConditionPage {
 
     /** "AB STUFE 4" */
     private static String lockText(int level) {
-        return level == 0 ? "" : text("stall.match.level", level).getString();
+        return level == 0 ? "" : text("shop.match.level", level).getString();
     }
 
     private void refuseLevel(int level) {
-        refuse(text("stall.match.level.why", level));
+        refuse(text("shop.match.level.why", level));
     }
 
     private Choice tags() {
@@ -504,7 +504,7 @@ final class ConditionPage {
 
             @Override
             public void refused(String id) {
-                if (draft.isHidden(property, id)) ConditionPage.this.refuse(text("stall.wish.hidden", property.nameOf(entries.getOrDefault(id, List.of(id)).getFirst())));
+                if (draft.isHidden(property, id)) ConditionPage.this.refuse(text("shop.wish.hidden", property.nameOf(entries.getOrDefault(id, List.of(id)).getFirst())));
                 else refuseLevel(level(id));
             }
 
@@ -891,7 +891,7 @@ final class ConditionPage {
                 else window.item(graphics, draft.filterItem(), 1, null, end() - 17, y - 2);
             }
             case MatchDraft.Other other -> {
-                String same = text(row.isLost() ? "stall.match.lost" : "editor.match.as_written").getString();
+                String same = text(row.isLost() ? "shop.match.lost" : "editor.match.as_written").getString();
                 if (TinyFont.canWrite(same)) TinyFont.draw(graphics, same, right + 3, textY + 1, color);
             }
         }
@@ -949,12 +949,12 @@ final class ConditionPage {
         if (open != null) return open.contains(x, y) ? open.hint(x, y) : null; // nothing may cover the list
         if (picker && covers(x, y)) {
             int row = (int) Math.floor((y - PICKER_Y - 13) / (double) PICKER_ROW);
-            return row < 0 || row > 2 ? List.of(text(draft.isAtStall() ? "stall.match.picture.hint" : "editor.match.picture.hint"), muted(text("editor.match.picture.put"))) : List.of(text("editor.match.picture." + WantedIcon.Style.values()[row].key()), muted(text("editor.match.picture." + WantedIcon.Style.values()[row].key() + ".hint")));
+            return row < 0 || row > 2 ? List.of(text(draft.isAtStall() ? "shop.match.picture.hint" : "editor.match.picture.hint"), muted(text("editor.match.picture.put"))) : List.of(text("editor.match.picture." + WantedIcon.Style.values()[row].key()), muted(text("editor.match.picture." + WantedIcon.Style.values()[row].key() + ".hint")));
         }
-        if (isOnTemplates(x, y)) return List.of(text("editor.match.templates"), muted(text(draft.isAtStall() ? "stall.match.templates.hint" : "editor.match.templates.hint")), muted(text(draft.isAtStall() ? "stall.match.templates.copy" : "editor.match.templates.copy")));
+        if (isOnTemplates(x, y)) return List.of(text("editor.match.templates"), muted(text(draft.isAtStall() ? "shop.match.templates.hint" : "editor.match.templates.hint")), muted(text(draft.isAtStall() ? "shop.match.templates.copy" : "editor.match.templates.copy")));
         if (!ItemWindow.inside(x, y, X, Y - 1, WIDTH, HEIGHT + 1)) return null;
         if (picker) return List.of();
-        if (ItemWindow.inside(x, y, LEFT, SAMPLE_Y, 18, 18)) return List.of(text("editor.match.sample"), muted(text(draft.isAtStall() ? "stall.match.sample.put" : "editor.match.sample.put")));
+        if (ItemWindow.inside(x, y, LEFT, SAMPLE_Y, 18, 18)) return List.of(text("editor.match.sample"), muted(text(draft.isAtStall() ? "shop.match.sample.put" : "editor.match.sample.put")));
         if (y < LINE_Y) return x < GROUP_X ? List.of(text("editor.match.for.hint"), muted(text("editor.match.sample.click"))) : groupHint();
         if (taken != null && ItemWindow.inside(x, y, LEFT, DONE_Y, doneX() - LEFT, DONE_HEIGHT)) {
             List<Component> lines = new ArrayList<>(List.of(takenText()));
@@ -971,7 +971,7 @@ final class ConditionPage {
 
     private List<Component> groupHint() {
         Group group = draft.chosen();
-        if (draft.isExact()) return List.of(group.name(), muted(text("stall.match.exactly.hint")));
+        if (draft.isExact()) return List.of(group.name(), muted(text("shop.match.exactly.hint")));
         List<Component> lines = new ArrayList<>(List.of(group.name()));
         if (group.match().startsWith("#")) lines.add(muted(Component.literal(group.match())));
         if (group.size() != 1) lines.add(muted(text(group.size() == 0 ? "editor.match.items.all" : "editor.match.items", group.size())));
@@ -982,10 +982,10 @@ final class ConditionPage {
         if (isLocked(row)) {
             List<Component> why = new ArrayList<>(List.of(row.title()));
             if (row.property.hint() != null) why.add(muted(Component.translatable(row.property.hint())));
-            why.add(text("stall.match.level.why", draft.locked(row)));
+            why.add(text("shop.match.level.why", draft.locked(row)));
             return why;
         }
-        if (row.isLost()) return List.of(row.title(), bad(text("stall.match.lost.hint")));
+        if (row.isLost()) return List.of(row.title(), bad(text("shop.match.lost.hint")));
         if (isOnPencil(row, x)) return List.of(text("editor.match.name.hint"), muted(Component.literal(row.where())), muted(text("editor.match.name.file")));
         if (row.asked instanceof Numbers numbers && x >= places(row, numbers).first) return isOpen(row, numbers) ? List.of(muted(text("editor.hint.steps"))) : List.of(muted(text("editor.hint.steps")), muted(text("editor.match.open.hint")));
         List<Component> lines = new ArrayList<>(List.of(row.title()));

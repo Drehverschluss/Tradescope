@@ -1,0 +1,40 @@
+{
+  "requires": "morevillagers",
+  "sources": [
+    {
+      "type": "tradescope:from_game",
+      "resource": "minecraft:entity/bear/polarbear",
+      "sprite": "tradescope:shop/entity/bear/polarbear",
+      "width": 128,
+      "height": 64
+    },
+    {
+      "type": "tradescope:from_game",
+      "resource": "minecraft:entity/enderman/enderman",
+      "sprite": "tradescope:shop/entity/enderman/enderman",
+      "width": 64,
+      "height": 32
+    },
+    {
+      "type": "tradescope:from_game",
+      "resource": "minecraft:entity/enderman/enderman_eyes",
+      "sprite": "tradescope:shop/entity/enderman/enderman_eyes",
+      "width": 64,
+      "height": 32
+    },
+    {
+      "type": "tradescope:from_game",
+      "resource": "minecraft:entity/goat/goat",
+      "sprite": "tradescope:shop/entity/goat/goat",
+      "width": 64,
+      "height": 64
+    },
+    {
+      "type": "tradescope:from_game",
+      "resource": "minecraft:entity/slime/magmacube",
+      "sprite": "tradescope:shop/entity/slime/magmacube",
+      "width": 64,
+      "height": 32
+    }
+  ]
+}

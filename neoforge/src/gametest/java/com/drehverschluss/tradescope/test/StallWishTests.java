@@ -387,7 +387,7 @@ final class StallWishTests {
             replace(market, without.copy());
             Row row = market.row(0);
             check(row.wish() != null && row.wish().toString().equals(wish) && row.amount() == 2, "the conditions are not the same any more: " + row);
-            check(trouble(market, row).startsWith("stall.wish.missing_"), "it goes on: " + trouble(market, row));
+            check(trouble(market, row).startsWith("shop.wish.missing_"), "it goes on: " + trouble(market, row));
             same(CopyTests.saved(market.stall()).getCompound("shop"), without.getCompound("shop"), "saved again without the mod");
             Bot bot = customer(market);
             bot.set(9, of(Items.BOW, 1)).set(10, of(Items.BOW, 1));
@@ -397,7 +397,7 @@ final class StallWishTests {
             }
             // Saving what cannot be read is not possible, whoever wants to go on chooses something else.
             Component why = market.owner.stallWish(row.id(), row.mark(), row.item(), 2, wish, row.price().toArray(ItemStack[]::new));
-            check(key(why).startsWith("stall.wish.missing_"), "saved with what is missing: " + why);
+            check(key(why).startsWith("shop.wish.missing_"), "saved with what is missing: " + why);
             bot.disconnect();
             market.scene.bots.remove(bot);
             // The mod is back.
@@ -424,10 +424,10 @@ final class StallWishTests {
         same(trouble(market, row), "", "it works");
         property("ask_test", "{'requires':'not_there','component':'minecraft:custom_data','name':'Ask'}");
         reload(market);
-        same(trouble(market, row), "stall.wish.missing_mod", "its mod is not there");
+        same(trouble(market, row), "shop.wish.missing_mod", "its mod is not there");
         property("ask_test", null);
         reload(market);
-        same(trouble(market, row), "stall.wish.gone", "the file is gone");
+        same(trouble(market, row), "shop.wish.gone", "the file is gone");
         Bot bot = customer(market);
         bot.set(9, of(Items.IRON_SWORD, 1));
         same(market.trade(bot, line(row, 1, 9, 1)), TradeReason.STALL_HALTED, "any sword");
@@ -470,7 +470,7 @@ final class StallWishTests {
             bot.set(9, of(Items.IRON_SWORD, 1)).set(10, of(Items.BREAD, 8)).set(11, emeralds(64)).set(12, of(Items.STONE_SWORD, 1));
             for (int i = 0; i < 6; i++) {
                 Row row = market.row(i);
-                check(i == 5 ? trouble(market, row).isEmpty() : trouble(market, row).startsWith("stall.wish.missing_"), "row " + i + ": " + trouble(market, row));
+                check(i == 5 ? trouble(market, row).isEmpty() : trouble(market, row).startsWith("shop.wish.missing_"), "row " + i + ": " + trouble(market, row));
                 int[] slots = i == 0 ? new int[] {9, 1} : i == 1 ? new int[] {10, 4} : i == 3 ? new int[] {9, 1} : new int[0];
                 TradeReason reason = market.trade(bot, line(row, 1, slots));
                 if (i == 5) same(reason, TradeReason.OK, "a row with everything");
@@ -613,9 +613,9 @@ final class StallWishTests {
     /** Turned, cloned, taken down: a row that stands still goes along like any other. */
     private static void moving(Market market) {
         market.wish("{'match':'#tradescope:groups/bows','with':{'enchantments':'none'}}", of(Items.BOW, 1), 1, List.of(emeralds(3)), emeralds(30));
-        property("enchantments", "{'component':'minecraft:enchantments','path':['levels'],'list':'minecraft:enchantment','name':'Ench','several':true,'stall_level':5}");
+        property("enchantments", "{'component':'minecraft:enchantments','path':['levels'],'list':'minecraft:enchantment','name':'Ench','several':true,'shop_level':5}");
         reload(market);
-        same(trouble(market, market.row(0)), "stall.wish.level", "it stands still");
+        same(trouble(market, market.row(0)), "shop.wish.level", "it stands still");
         CompoundTag before = CopyTests.saved(market.stall()).getCompound("shop");
         market.step("turning", () -> done(market.owner.stall(Action.TURN, 0, -1, 0), "turning"));
         same(CopyTests.saved(market.stall()).getCompound("shop"), before, "turned");
@@ -627,7 +627,7 @@ final class StallWishTests {
         });
         same(CopyTests.saved(market.stall()).getCompound("shop"), before, "moved with /clone");
         market.owner.openStall(market.stall());
-        same(trouble(market, market.row(0)), "stall.wish.level", "still");
+        same(trouble(market, market.row(0)), "shop.wish.level", "still");
         refused(market.owner.stall(Action.TAKE_DOWN, 0, -1, 0), "trouble.not_empty", "with the payment in it");
         market.step("taking out", () -> done(market.owner.stall(Action.TAKE_OUT, market.row(0).id(), -1, 0), "what was paid in comes back"));
         market.step("taking down", () -> done(market.owner.stall(Action.TAKE_DOWN, 0, -1, 0), "taking down"));
@@ -761,12 +761,12 @@ final class StallWishTests {
         ServerConfig.STALL_FILTER_LEVELS.set(false);
         done(wish(market, "{'match':'*','with':{'enchantments':{'min':3}}}", of(Items.BOW, 1)), "without the rule everything is possible");
         ServerConfig.STALL_FILTER_LEVELS.set(true);
-        same(trouble(market, market.row(1)), "stall.wish.level", "with it again that one stands still");
+        same(trouble(market, market.row(1)), "shop.wish.level", "with it again that one stands still");
         same(trouble(market, market.row(0)), "", "the other one goes on");
     }
 
     private static void levelFiles(Market market) {
-        String file = "{'component':'minecraft:custom_data','path':['some.mod','tags'],'list':'test_tags','several':true,'name':'Ask','stall_level':%s}";
+        String file = "{'component':'minecraft:custom_data','path':['some.mod','tags'],'list':'test_tags','several':true,'name':'Ask','shop_level':%s}";
         Object[][] cases = {{"3", 3, 3, 3}, {"{'any':3,'one':5,'several':5}", 3, 5, 5}, {"{'any':2}", 2, 2, 2}, {"{'any':1,'one':2}", 1, 2, 2}, {"{'several':4}", 1, 1, 4}};
         for (Object[] one : cases) {
             property("ask_test", String.format(file, one[0]));
@@ -776,7 +776,7 @@ final class StallWishTests {
         }
         for (String wrong : new String[] {"0", "6", "'x'", "{}", "{'any':9}", "{'some':1}", "[1]", "2.5"}) {
             property("ask_test", String.format(file, wrong));
-            check(PropertyFiles.apply(market.scene.level.getServer()).stream().anyMatch(problem -> problem.contains("ask_test") && problem.contains("stall_level")), "no problem with " + wrong);
+            check(PropertyFiles.apply(market.scene.level.getServer()).stream().anyMatch(problem -> problem.contains("ask_test") && problem.contains("shop_level")), "no problem with " + wrong);
             same(PropertyFiles.current().find("ask_test").stallLevel().first(), 5, "a mistake never opens anything");
         }
     }
@@ -828,7 +828,7 @@ final class StallWishTests {
         same(shown.uses() + " " + shown.closed(), "0 STALL_HALTED", "what customers see");
         check(shown.wanted().isPresent(), "they still see what it was about");
         check(bot.client.wanted.getLast().items().stream().allMatch(one -> one.offers().equals(List.of(any.mark()))), "something still lights up for it: " + bot.client.wanted.getLast());
-        same(trouble(market, row), "stall.wish.hidden", "what the owner sees");
+        same(trouble(market, row), "shop.wish.hidden", "what the owner sees");
         same(trouble(market, any), "", "\"any\" names nothing that is hidden");
         same(market.trade(bot, line(any, 1, 10, 1)), TradeReason.OK, "the other row goes on");
         row = market.shop().row(row.id());
@@ -848,10 +848,10 @@ final class StallWishTests {
     /** A pack wants a higher level for something later. */
     private static void raised(Market market) {
         Row row = market.wish("{'match':'minecraft:bow','with':{'enchantments':'none'}}", of(Items.BOW, 1), 1, List.of(emeralds(1)), emeralds(9));
-        String file = "{'component':['minecraft:enchantments','minecraft:stored_enchantments'],'path':['levels'],'list':'minecraft:enchantment','name':'Ench','several':true,'stall_level':%s}";
+        String file = "{'component':['minecraft:enchantments','minecraft:stored_enchantments'],'path':['levels'],'list':'minecraft:enchantment','name':'Ench','several':true,'shop_level':%s}";
         property("enchantments", String.format(file, "4"));
         reload(market);
-        same(trouble(market, row), "stall.wish.level", "level 2 is not enough any more");
+        same(trouble(market, row), "shop.wish.level", "level 2 is not enough any more");
         Bot bot = customer(market);
         bot.set(9, of(Items.BOW, 1));
         same(market.trade(bot, line(row, 1, 9, 1)), TradeReason.STALL_HALTED, "nobody can sell");
@@ -1093,7 +1093,7 @@ final class StallWishTests {
         two.toggle(row(two, "enchantments"));
         check(two.problem() == null, "any enchantment on level 2");
         two.choose(group(two, "#tradescope:found/ranged"));
-        same(key(two.problem()), "stall.wish.level", "a group on level 2");
+        same(key(two.problem()), "shop.wish.level", "a group on level 2");
         // Templates: what is not possible here is left out, and the player reads why.
         write("lists", "enchantments", "{'minecraft:flame': false}");
         reload(market);
@@ -1102,10 +1102,10 @@ final class StallWishTests {
         MatchDraft.Taken taken = page.use(template);
         same(taken.taken() + " of " + taken.all(), "1 of 4", "taken");
         same(wish(page), "{'match':'minecraft:bow','with':{'durability':'50+'}}", "only that");
-        same(taken.left().stream().filter(text -> key(text).equals("stall.match.template.level")).map(text -> ((TranslatableContents) text.getContents()).getArgs()[1]).toList(), List.of(4, 4), "from which level on");
+        same(taken.left().stream().filter(text -> key(text).equals("shop.match.template.level")).map(text -> ((TranslatableContents) text.getContents()).getArgs()[1]).toList(), List.of(4, 4), "from which level on");
         MatchDraft high = page(market, null, bow, 5);
         taken = high.use(com.google.gson.JsonParser.parseString("{\"enchantments\":\"minecraft:flame\"}").getAsJsonObject());
-        same(taken.taken() + " " + key(taken.left().getFirst()), "0 stall.wish.hidden", "hidden here");
+        same(taken.taken() + " " + key(taken.left().getFirst()), "0 shop.wish.hidden", "hidden here");
         same(wish(high), "exact", "nothing was taken, nothing has changed");
         check(high.isHidden(row(high, "enchantments").property, "minecraft:flame") && !((MatchDraft.Names) row(high, "enchantments").asked).chosen.containsKey("minecraft:flame"), "it is filled in from the example");
     }
@@ -1136,7 +1136,7 @@ final class StallWishTests {
         check(market.shop().earnings().stream().anyMatch(stack -> ItemStack.matches(stack, sword)), "not as it was: " + market.shop().earnings());
         write("lists", "affixes", "{'" + affix + "': false}");
         reload(market);
-        same(trouble(market, market.row(0)), "stall.wish.hidden", "taken out of the list");
+        same(trouble(market, market.row(0)), "shop.wish.hidden", "taken out of the list");
     }
 
     private static void filter(Market market) {

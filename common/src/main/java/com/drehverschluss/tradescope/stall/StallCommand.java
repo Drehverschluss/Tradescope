@@ -30,15 +30,15 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
 /**
- * For operators only. /tradescope stall changes the stall you look at, or the one at a position at the end of the command:
+ * For operators only. /tradescope shop changes the stall you look at, or the one at a position at the end of the command:
  * tier &lt;1 to 5&gt;, form &lt;id&gt;, keeper &lt;nobody, owner, merchant&gt;, light &lt;auto, on, off&gt;, text reset, turn &lt;left, right&gt;, remove. And give &lt;form&gt; &lt;tier&gt;.
- * /tradescope stalls add, set, get, reset is about how many stalls a player can sell at. It also works for players who are offline. And release all, see {@link StallRelease}.
+ * /tradescope shops add, set, get, reset is about how many stalls a player can sell at. It also works for players who are offline. And release all, see {@link StallRelease}.
  */
 public final class StallCommand {
-    static final String REMOVE = "tradescope stall remove";
-    private static final SimpleCommandExceptionType NOT_EMPTY = new SimpleCommandExceptionType(Component.translatable("tradescope.stall.trouble.not_empty"));
-    private static final SimpleCommandExceptionType DISMISS_FIRST = new SimpleCommandExceptionType(Component.translatable("tradescope.stall.trouble.dismiss_first"));
-    private static final SimpleCommandExceptionType NONE = new SimpleCommandExceptionType(Component.translatable("tradescope.stall.command.none"));
+    static final String REMOVE = "tradescope shop remove";
+    private static final SimpleCommandExceptionType NOT_EMPTY = new SimpleCommandExceptionType(Component.translatable("tradescope.shop.trouble.not_empty"));
+    private static final SimpleCommandExceptionType DISMISS_FIRST = new SimpleCommandExceptionType(Component.translatable("tradescope.shop.trouble.dismiss_first"));
+    private static final SimpleCommandExceptionType NONE = new SimpleCommandExceptionType(Component.translatable("tradescope.shop.command.none"));
 
     private StallCommand() {}
 
@@ -47,7 +47,7 @@ public final class StallCommand {
         for (StallData.Light choice : StallData.Light.values()) light.then(at(Commands.literal(choice.getSerializedName()), context -> data -> data.withLight(choice)));
         LiteralArgumentBuilder<CommandSourceStack> keeper = Commands.literal("keeper");
         for (StallData.Keeper choice : StallData.Keeper.values()) if (choice != StallData.Keeper.VILLAGER) keeper.then(at(Commands.literal(choice.getSerializedName()), context -> data -> data.withKeeper(choice)));
-        return admin("stall").then(light).then(keeper)
+        return admin("shop").then(light).then(keeper)
             .then(Commands.literal("remove").executes(context -> remove(context, seen(context))).then(Commands.argument("pos", BlockPosArgument.blockPos()).executes(context -> remove(context, named(context)))))
             .then(Commands.literal("tier").then(at(Commands.argument("tier", IntegerArgumentType.integer(1, StallData.TIERS)), context -> data -> data.withTier(IntegerArgumentType.getInteger(context, "tier")))))
             .then(Commands.literal("form").then(at(form(), context -> data -> data.withForm(ResourceLocationArgument.getId(context, "form")))))
@@ -60,9 +60,9 @@ public final class StallCommand {
         return Commands.literal(name).requires(source -> source.hasPermission(2));
     }
 
-    /** /tradescope stalls: a permission or the setting says how many, this gives some on top for good, for example as the reward of a quest. */
+    /** /tradescope shops: a permission or the setting says how many, this gives some on top for good, for example as the reward of a quest. */
     public static LiteralArgumentBuilder<CommandSourceStack> buildLimits() {
-        return admin("stalls")
+        return admin("shops")
             .then(Commands.literal("release").then(Commands.literal("all").executes(context -> StallRelease.count(context.getSource())).then(Commands.literal("confirm").executes(context -> StallRelease.start(context.getSource())))))
             .then(Commands.literal("add").then(players().then(Commands.argument("number", IntegerArgumentType.integer(-StallList.MOST_EXTRA, StallList.MOST_EXTRA)).executes(context -> limit(context, extra -> extra + number(context))))))
             .then(Commands.literal("set").then(players().then(Commands.argument("number", IntegerArgumentType.integer(0, StallList.MOST_EXTRA)).executes(context -> limit(context, extra -> number(context))))))
@@ -87,8 +87,8 @@ public final class StallCommand {
             int before = list.extra(player.getId()), now = Math.max(0, change.applyAsInt(before));
             if (now != before) list.setExtra(player.getId(), now);
             most = StallList.most(server, player.getId());
-            Component limit = most < 0 ? Component.translatable("tradescope.stall.command.unlimited") : Component.literal("" + most);
-            context.getSource().sendSuccess(() -> Component.translatable("tradescope.stall.command.limit", player.getName(), list.count(server, player.getId()), limit, list.extra(player.getId())), now != before);
+            Component limit = most < 0 ? Component.translatable("tradescope.shop.command.unlimited") : Component.literal("" + most);
+            context.getSource().sendSuccess(() -> Component.translatable("tradescope.shop.command.limit", player.getName(), list.count(server, player.getId()), limit, list.extra(player.getId())), now != before);
         }
         // An open window of an empty stall shows the number.
         for (ServerPlayer player : server.getPlayerList().getPlayers()) if (player.containerMenu instanceof OwnStallMenu menu) StallNetwork.update(player, menu);
@@ -100,10 +100,10 @@ public final class StallCommand {
         if (trouble != null) {
             context.getSource().sendFailure(trouble.text());
             if (trouble.reason() == StallTrouble.Reason.NOT_EMPTY && !stall.shop().lost().isEmpty()) // what cannot simply be taken out
-                for (String line : new String[] {"tradescope.stall.hint.lost", "tradescope.stall.hint.lost.throw"}) context.getSource().sendSystemMessage(Component.translatable(line).withStyle(ChatFormatting.GRAY));
+                for (String line : new String[] {"tradescope.shop.hint.lost", "tradescope.shop.hint.lost.throw"}) context.getSource().sendSystemMessage(Component.translatable(line).withStyle(ChatFormatting.GRAY));
             return 0;
         }
-        context.getSource().sendSuccess(() -> Component.translatable("tradescope.stall.command.removed"), false);
+        context.getSource().sendSuccess(() -> Component.translatable("tradescope.shop.command.removed"), false);
         return 1;
     }
 
@@ -125,13 +125,13 @@ public final class StallCommand {
         if (stall.worker() != null && (data.keeper() != before.keeper() || !data.form().equals(before.form()) || data.tier() != before.tier())) throw DISMISS_FIRST.create();
         if ((data.keeper() != before.keeper() || !data.form().equals(before.form())) && !stall.isEmpty()) throw NOT_EMPTY.create();
         stall.setData(data);
-        if (data.text().isEmpty() && !before.text().isEmpty()) context.getSource().sendSuccess(() -> Component.translatable("tradescope.stall.command.text_reset"), true);
-        else context.getSource().sendSuccess(() -> Component.translatable("tradescope.stall.command.done", data.tier(), StallItem.formName(data), Component.translatable("tradescope.stall.light." + data.light().getSerializedName())), true);
+        if (data.text().isEmpty() && !before.text().isEmpty()) context.getSource().sendSuccess(() -> Component.translatable("tradescope.shop.command.text_reset"), true);
+        else context.getSource().sendSuccess(() -> Component.translatable("tradescope.shop.command.done", data.tier(), StallItem.formName(data), Component.translatable("tradescope.shop.light." + data.light().getSerializedName())), true);
         return 1;
     }
 
     private static void checkForm(CommandContext<CommandSourceStack> context, ResourceLocation form) throws CommandSyntaxException {
-        if (!StallForm.all(context.getSource().registryAccess()).contains(form)) throw new SimpleCommandExceptionType(Component.translatable("tradescope.stall.command.unknown", form.toString())).create();
+        if (!StallForm.all(context.getSource().registryAccess()).contains(form)) throw new SimpleCommandExceptionType(Component.translatable("tradescope.shop.command.unknown", form.toString())).create();
     }
 
     private static ArgumentBuilder<CommandSourceStack, ?> turn(String name, Function<Direction, Direction> way) {
@@ -141,10 +141,10 @@ public final class StallCommand {
     private static int turn(CommandContext<CommandSourceStack> context, StallEntity stall, Function<Direction, Direction> way) {
         StallTrouble trouble = Stalls.turn(stall, way.apply(stall.facing()));
         if (trouble == null) {
-            context.getSource().sendSuccess(() -> Component.translatable("tradescope.stall.command.turned"), true);
+            context.getSource().sendSuccess(() -> Component.translatable("tradescope.shop.command.turned"), true);
             return 1;
         }
-        context.getSource().sendFailure(Component.translatable("tradescope.stall.command.no_room", trouble.text(), trouble.pos().toShortString()));
+        context.getSource().sendFailure(Component.translatable("tradescope.shop.command.no_room", trouble.text(), trouble.pos().toShortString()));
         return 0;
     }
 

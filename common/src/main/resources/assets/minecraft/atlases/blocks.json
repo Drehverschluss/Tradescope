@@ -3,89 +3,89 @@
     {
       "type": "tradescope:from_game",
       "resource": "minecraft:entity/blaze",
-      "sprite": "tradescope:stall/entity/blaze",
+      "sprite": "tradescope:shop/entity/blaze",
       "width": 64,
       "height": 32
     },
     {
       "type": "tradescope:from_game",
       "resource": "minecraft:entity/cow/cow",
-      "sprite": "tradescope:stall/entity/cow/cow",
+      "sprite": "tradescope:shop/entity/cow/cow",
       "width": 64,
       "height": 32
     },
     {
       "type": "tradescope:from_game",
       "resource": "minecraft:entity/end_crystal/end_crystal",
-      "sprite": "tradescope:stall/entity/end_crystal/end_crystal",
+      "sprite": "tradescope:shop/entity/end_crystal/end_crystal",
       "width": 128,
       "height": 64
     },
     {
       "type": "tradescope:from_game",
       "resource": "minecraft:entity/enderdragon/dragon",
-      "sprite": "tradescope:stall/entity/enderdragon/dragon",
+      "sprite": "tradescope:shop/entity/enderdragon/dragon",
       "width": 256,
       "height": 256
     },
     {
       "type": "tradescope:from_game",
       "resource": "minecraft:entity/pig/pig",
-      "sprite": "tradescope:stall/entity/pig/pig",
+      "sprite": "tradescope:shop/entity/pig/pig",
       "width": 64,
       "height": 32
     },
     {
       "type": "tradescope:from_game",
       "resource": "minecraft:entity/sheep/sheep",
-      "sprite": "tradescope:stall/entity/sheep/sheep",
+      "sprite": "tradescope:shop/entity/sheep/sheep",
       "width": 64,
       "height": 32
     },
     {
       "type": "tradescope:from_game",
       "resource": "minecraft:entity/shulker/shulker_purple",
-      "sprite": "tradescope:stall/entity/shulker/shulker_purple",
+      "sprite": "tradescope:shop/entity/shulker/shulker_purple",
       "width": 64,
       "height": 64
     },
     {
       "type": "tradescope:from_game",
       "resource": "minecraft:entity/skeleton/skeleton",
-      "sprite": "tradescope:stall/entity/skeleton/skeleton",
+      "sprite": "tradescope:shop/entity/skeleton/skeleton",
       "width": 64,
       "height": 32
     },
     {
       "type": "tradescope:from_game",
       "resource": "minecraft:entity/skeleton/wither_skeleton",
-      "sprite": "tradescope:stall/entity/skeleton/wither_skeleton",
+      "sprite": "tradescope:shop/entity/skeleton/wither_skeleton",
       "width": 64,
       "height": 32
     },
     {
       "type": "tradescope:from_game",
       "resource": "minecraft:entity/wither/wither",
-      "sprite": "tradescope:stall/entity/wither/wither",
+      "sprite": "tradescope:shop/entity/wither/wither",
       "width": 64,
       "height": 64
     },
     {
       "type": "tradescope:from_game",
       "resource": "minecraft:item/nether_star",
-      "sprite": "tradescope:stall/item/nether_star",
+      "sprite": "tradescope:shop/item/nether_star",
       "width": 16,
       "height": 16
     },
     {
       "type": "tradescope:from_game",
       "resource": "minecraft:painting/skull_and_roses",
-      "sprite": "tradescope:stall/painting/skull_and_roses",
+      "sprite": "tradescope:shop/painting/skull_and_roses",
       "width": 32,
       "height": 32
     },
     {
-      "type": "tradescope:stall_pictures"
+      "type": "tradescope:shop_pictures"
     }
   ]
 }

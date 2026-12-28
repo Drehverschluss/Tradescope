@@ -179,13 +179,13 @@ public final class ServerConfig {
             .comment("How much more they pay for the rarity then, in percent.")
             .defineInRange("demandBonus", 50, 1, 1000);
         builder.pop();
-        builder.comment("All trade windows: traders, market stalls and trading between players").push("windows");
+        builder.comment("All trade windows: traders, shops and trading between players").push("windows");
         LEAVE_ITEMS_ON_GROUND = builder
             .comment("While such a window is open, the player picks up no items, arrows or tridents. They stay on the ground and come once the window is closed,",
                 "so nobody can fill the inventory of somebody who is trading. Experience comes as usual.")
             .define("leaveItemsOnGround", true);
         TRADE_FULL_BOXES = builder
-            .comment("Shulker boxes and bundles can be traded between players and at market stalls while something is in them. Off: only empty ones, because nobody sees everything",
+            .comment("Shulker boxes and bundles can be traded between players and at shops while something is in them. Off: only empty ones, because nobody sees everything",
                 "that is inside. Backpacks and other boxes that keep their content somewhere else always have to be empty. Traders take all of them either way.",
                 "The item tag tradescope:never_between_players locks items for good.")
             .define("tradeFullBoxes", false);
@@ -193,7 +193,7 @@ public final class ServerConfig {
             .comment("Items with something special on them are never taken by themselves, the player has to click them. Some mods write their own data into every item somebody carries,",
                 "which would make all of them special. List such data here: \"some.key=1\" ignores the key in the custom_data of an item only if it has exactly this value,",
                 "\"some.key\" ignores it with any value, so use that only for markers that say nothing about the item. Everything else on the item still counts.",
-                "At market stalls the same data does not count when an item is compared with what the owner is looking for. For whole data components there is the tag tradescope:usual_data.")
+                "At shops the same data does not count when an item is compared with what the owner is looking for. For whole data components there is the tag tradescope:usual_data.")
             .defineListAllowEmpty("usualCustomData", List.of(), () -> "some.key=1", o -> o instanceof String text && !text.isBlank() && text.trim().indexOf('=') != 0);
         builder.pop();
         builder.comment("Rolling new offers for a villager nobody has traded with yet").push("reroll");
@@ -241,15 +241,15 @@ public final class ServerConfig {
             .comment("Write finished trades between players into the log of the server: who has given which items. What they wrote to each other is never logged.")
             .define("logTrades", true);
         builder.pop();
-        builder.comment("The market stalls of players").push("stallTrading");
+        builder.comment("The shops of players").push("shopTrading");
         STALL_PLACES = builder
-            .comment("Rows for selling and buying together, on the levels 1 to 5. A stall never loses what is in a row that is locked now.")
-            .defineList("stallPlaces", List.of(2, 4, 6, 8, 10), () -> 2, o -> o instanceof Integer places && places >= 0 && places <= 50);
+            .comment("Rows for selling and buying together, on the levels 1 to 5. A shop never loses what is in a row that is locked now.")
+            .defineList("shopPlaces", List.of(2, 4, 6, 8, 10), () -> 2, o -> o instanceof Integer places && places >= 0 && places <= 50);
         STALL_EXPERIENCE = builder
-            .comment("Experience a stall needs for the levels 2 to 5. A level that is reached stays.")
-            .defineList("stallExperience", List.of(10, 70, 150, 250), () -> 10, o -> o instanceof Integer experience && experience >= 0);
+            .comment("Experience a shop needs for the levels 2 to 5. A level that is reached stays.")
+            .defineList("shopExperience", List.of(10, 70, 150, 250), () -> 10, o -> o instanceof Integer experience && experience >= 0);
         STALL_EXPERIENCE_PER_TRADE = builder
-            .comment("Experience a stall gets for each trade, the same for a small and a large one. The owner never brings any.")
+            .comment("Experience a shop gets for each trade, the same for a small and a large one. The owner never brings any.")
             .defineInRange("experiencePerTrade", 2, 0, 1000);
         STALL_TRADES_PER_CUSTOMER = builder
             .comment("How many trades of the same customer give experience within a day (24000 ticks). They can trade as often as they like. -1: all of them.")
@@ -258,58 +258,58 @@ public final class ServerConfig {
             .comment("Members of the owner's party bring no experience, like the owner. They can trade as usual. Only has an effect with FTB Teams.")
             .define("partyWithoutExperience", true);
         STALL_FILTER_LEVELS = builder
-            .comment("The level of a stall decides what its owner can ask for when buying with conditions. The level of each property stands in its file (\"stall_level\"),",
+            .comment("The level of a shop decides what its owner can ask for when buying with conditions. The level of each property stands in its file (\"shop_level\"),",
                 "see docs/properties.md. Off: everything from the first level on. Operators in creative mode can always use everything.")
             .define("filterLevels", true);
         STALL_GROUP_LEVEL = builder
-            .comment("From which level on a stall can buy whole groups like \"Bows\".")
+            .comment("From which level on a shop can buy whole groups like \"Bows\".")
             .defineInRange("groupLevel", 3, 1, 5);
         STALL_EVERYTHING_LEVEL = builder
-            .comment("From which level on a stall can buy \"All items\" with certain properties.")
+            .comment("From which level on a shop can buy \"All items\" with certain properties.")
             .defineInRange("everythingLevel", 5, 1, 5);
         STALL_TEMPLATES = builder
-            .comment("How many templates for conditions a player can have, by the level of the stall in front of the player. They count for all own stalls together. Nobody loses one.")
-            .defineList("stallTemplates", List.of(2, 4, 6, 8, 10), () -> 2, o -> o instanceof Integer templates && templates >= 0 && templates <= 100);
+            .comment("How many templates for conditions a player can have, by the level of the shop in front of the player. They count for all own shops together. Nobody loses one.")
+            .defineList("shopTemplates", List.of(2, 4, 6, 8, 10), () -> 2, o -> o instanceof Integer templates && templates >= 0 && templates <= 100);
         STALL_MOST = builder
-            .comment("At how many stalls one player can sell. Empty stalls do not count. If the number goes down, all stalls go on selling. -1: no limit.",
-                "The permission tradescope.stalls.max (a number) replaces it for single players, /tradescope stalls add gives more on top.")
-            .defineInRange("stallLimit", 3, -1, 10_000);
+            .comment("At how many shops one player can sell. Empty shops do not count. If the number goes down, all shops go on selling. -1: no limit.",
+                "The permission tradescope.shops.max (a number) replaces it for single players, /tradescope shops add gives more on top.")
+            .defineInRange("shopLimit", 3, -1, 10_000);
         STALL_LIMIT_HINT = builder
-            .comment("Shown behind the reason why a player cannot sell at one more stall, for example \"More stalls through quests.\". A text or a translation key.")
-            .define("stallLimitHint", "");
+            .comment("Shown behind the reason why a player cannot sell at one more shop, for example \"More shops through quests.\". A text or a translation key.")
+            .define("shopLimitHint", "");
         STALL_LOG = builder
-            .comment("Write every trade at a stall into the log of the server: who has traded with whose stall, and which items.")
-            .define("logStallTrades", true);
+            .comment("Write every trade at a shop into the log of the server: who has traded with whose shop, and which items.")
+            .define("logShopTrades", true);
         SKIN_MESSAGE = builder
-            .comment("Whoever unlocks a new skin for the own stalls reads it in the chat, once for each skin.")
+            .comment("Whoever unlocks a new skin for the own shops reads it in the chat, once for each skin.")
             .define("skinMessage", true);
         DISABLED_SKINS = builder
-            .comment("Skins nobody can choose, also no operator, for example [\"tradescope:wither\"]. It counts as soon as the file is saved. Stalls with such a skin show the market stall and get it back later,",
-                "and whoever has unlocked it keeps that. The market stall itself always stays, and so do the stalls of professions.")
+            .comment("Skins nobody can choose, also no operator, for example [\"tradescope:wither\"]. It counts as soon as the file is saved. Shops with such a skin show the Market skin and get it back later,",
+                "and whoever has unlocked it keeps that. The Market skin itself always stays, and so do the shops of professions.")
             .defineListAllowEmpty("disabledSkins", List.of(), () -> "tradescope:wither", o -> o instanceof String);
         builder.pop();
-        builder.comment("Where market stalls can be placed with FTB Chunks. Without that mod nothing in here has an effect. Stalls that stand already always stay and work.").push("ftbChunks");
+        builder.comment("Where shops can be placed with FTB Chunks. Without that mod nothing in here has an effect. Shops that stand already always stay and work.").push("ftbChunks");
         USE_FTB_CHUNKS = builder
-            .comment("Turns everything in this section on. Off: stalls can be placed wherever the player may build.")
+            .comment("Turns everything in this section on. Off: shops can be placed wherever the player may build.")
             .define("useFtbChunks", true);
         ONLY_ON_OWN_CLAIM = builder
             .comment("Only on the own claim and on marketplaces. Off: also where nobody has claimed anything, but still not on the claims of others.")
             .define("onlyOnOwnClaim", true);
         PARTY_CLAIMS = builder
-            .comment("Who can place stalls on the claims of a party. OWN_CHUNKS: everybody on the chunks they have brought into the party, its owner on all of them.",
+            .comment("Who can place shops on the claims of a party. OWN_CHUNKS: everybody on the chunks they have brought into the party, its owner on all of them.",
                 "PARTY_OWNER: only its owner. EVERYONE: all members.")
             .defineEnum("partyClaims", ClaimRule.OWN_CHUNKS);
         builder.pop();
-        builder.comment("Marketplaces, where everybody can place a stall. Operators mark them with /tradescope market edit <name>.").push("marketplaces");
+        builder.comment("Marketplaces, where everybody can place a shop. Operators mark them with /tradescope market edit <name>.").push("marketplaces");
         STALLS_PER_MARKET = builder
-            .comment("How many stalls one player can have on the same marketplace. -1: no limit.")
-            .defineInRange("stallsPerMarket", 1, -1, 10_000);
+            .comment("How many shops one player can have on the same marketplace. -1: no limit.")
+            .defineInRange("shopsPerMarket", 1, -1, 10_000);
         MARKET_FREE_BLOCKS = builder
-            .comment("Blocks that stay free in front of every stall and beside it, so there are always ways. Not on plots of 3 x 3 blocks.")
+            .comment("Blocks that stay free in front of every shop and beside it, so there are always ways. Not on plots of 3 x 3 blocks.")
             .defineInRange("freeBlocks", 1, 0, 3);
         CLEAR_AFTER_DAYS = builder
-            .comment("Clears a stall on a marketplace away when its owner was not online for this many days. The owner gets everything back. 0: never.",
-                "Only days on which the server was running count. Stalls of operators and hired traders stay.")
+            .comment("Clears a shop on a marketplace away when its owner was not online for this many days. The owner gets everything back. 0: never.",
+                "Only days on which the server was running count. Shops of operators and hired traders stay.")
             .defineInRange("clearAfterDays", 0, 0, 3650);
         builder.pop();
         SPEC = builder.build();

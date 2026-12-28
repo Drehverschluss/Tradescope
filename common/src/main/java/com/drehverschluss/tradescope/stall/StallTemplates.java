@@ -70,7 +70,7 @@ public final class StallTemplates extends SavedData {
         List<Template> own = new ArrayList<>(all.players.getOrDefault(player, List.of()));
         Template before = own.stream().filter(one -> one.name().equalsIgnoreCase(name)).findFirst().orElse(null);
         if (before != null && !overwrite) return text("editor.answer.name_taken", name);
-        if (before == null && most >= 0 && own.size() >= most) return text("stall.answer.templates_full", most);
+        if (before == null && most >= 0 && own.size() >= most) return text("shop.answer.templates_full", most);
         own.remove(before);
         own.add(template(name, with));
         own.sort(Comparator.comparing(one -> one.name().toLowerCase(Locale.ROOT)));

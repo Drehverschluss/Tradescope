@@ -192,7 +192,7 @@ final class StallWishClientTests {
         carry(9, line("wish"));
         waitFor("a bow opens the page by itself", () -> page() != null);
         see("nothing is chosen", StallWishClientTests::wish, "exact");
-        s.act("room", () -> { for (String[] one : new String[][] {{"tradescope.stall.match.title", "94"}, {"tradescope.stall.match.exactly", "78"}, {"tradescope.editor.match", "84"}}) s.check(Component.translatable(one[0]).getString() + " fits", MC.font.width(Component.translatable(one[0])) <= Integer.parseInt(one[1])); });
+        s.act("room", () -> { for (String[] one : new String[][] {{"tradescope.shop.match.title", "94"}, {"tradescope.shop.match.exactly", "78"}, {"tradescope.editor.match", "84"}}) s.check(Component.translatable(one[0]).getString() + " fits", MC.font.width(Component.translatable(one[0])) <= Integer.parseInt(one[1])); });
         see("only the very same bow fits", StallWishClientTests::fitting, "[9]");
         at(AWAY);
         shot("wish_" + style + "_" + tier + "_exact");
@@ -202,7 +202,7 @@ final class StallWishClientTests {
         clickAt(option(ranged), 0);
         see("a group on level " + tier, StallWishClientTests::wish, tier < 3 ? "exact" : "{'match':'" + ranged + "','with':{'durability':'100+'}}");
         if (tier < 3) {
-            see("why not", StallClientTests::problem, Component.translatable("tradescope.stall.match.level.why", 3).getString());
+            see("why not", StallClientTests::problem, Component.translatable("tradescope.shop.match.level.why", 3).getString());
             escape();
             clickAt(row("durability", 118), 0);
             see("the durability always works", StallWishClientTests::wish, "{'match':'minecraft:bow','with':{'durability':'100+'}}");
@@ -258,7 +258,7 @@ final class StallWishClientTests {
         see("the first one", StallWishClientTests::wish, "{'match':'minecraft:bow','with':{'durability':'100+','enchantments':'minecraft:flame'}}");
         clickAt(option("minecraft:punch"), 0);
         see("the second one", StallWishClientTests::wish, "{'match':'minecraft:bow','with':{'durability':'100+','enchantments':'minecraft:flame'}}");
-        see("why not", StallClientTests::problem, Component.translatable("tradescope.stall.match.level.why", 4).getString());
+        see("why not", StallClientTests::problem, Component.translatable("tradescope.shop.match.level.why", 4).getString());
         s.act("from the top", () -> Mods.set(list(), list().getClass(), "scroll", 0));
         at(AWAY);
         s.pause(4);

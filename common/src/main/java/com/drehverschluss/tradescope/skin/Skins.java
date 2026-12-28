@@ -26,9 +26,9 @@ import net.minecraft.world.entity.EntityType;
  * singleplayer both use this one list, it has the same content for them.
  */
 public final class Skins {
-    private static final FileToIdConverter FILES = FileToIdConverter.json("tradescope/stall_skins");
+    private static final FileToIdConverter FILES = FileToIdConverter.json("tradescope/shop_skins");
     /** What the folder was called while Tradescope was not released yet. Nothing is read from there. */
-    public static final FileToIdConverter OLD_FILES = FileToIdConverter.json("tradescope/stall_looks");
+    public static final FileToIdConverter OLD_FILES = FileToIdConverter.json("tradescope/stall_skins");
     private static final Comparator<Skin> ORDER = Comparator.comparingInt(Skin::order).thenComparing(Skin::id);
     /** Without its file, or if that is wrong: everybody always has the market stall. */
     private static final Skin MARKET = new Skin(StallData.MARKET, Component.translatable("tradescope.skin.market"), Component.translatable("tradescope.skin.hint.always"), Component.translatable("tradescope.skin.hint.always"), 0, false, true);
@@ -136,14 +136,14 @@ public final class Skins {
         Map<ResourceLocation, String> parts = new HashMap<>();
         Map<ResourceLocation, Unlock> rules = SkinRules.all();
         List<String> off = List.copyOf(Services.CONFIG.disabledSkins());
-        if (!OLD_FILES.listMatchingResources(server.getResourceManager()).isEmpty()) Constants.LOG.warn("There are files in data/.../tradescope/stall_looks. This folder is called stall_skins now, nothing is read from the old one");
+        if (!OLD_FILES.listMatchingResources(server.getResourceManager()).isEmpty()) Constants.LOG.warn("There are files in data/.../tradescope/stall_skins. This folder is called shop_skins now, nothing is read from the old one");
         for (Map.Entry<ResourceLocation, Resource> found : FILES.listMatchingResources(server.getResourceManager()).entrySet()) {
             ResourceLocation id = FILES.fileToId(found.getKey());
             try (Reader reader = found.getValue().openAsReader()) {
                 JsonObject json = GsonHelper.parse(reader);
                 SkinFile file = SkinFile.read(id, json, id.equals(StallData.MARKET) ? null : rules.get(id), advancement -> SkinFile.title(server, advancement), (namespace, hidden) -> SkinFile.every(server, namespace, hidden));
                 if (id.equals(StallData.MARKET) && (!file.skin().there() || !file.unlock().ways().contains(Unlock.Way.ALWAYS))) {
-                    Constants.LOG.warn("The skin {} is what every stall starts with, it cannot be turned off or locked", id);
+                    Constants.LOG.warn("The skin {} is what every shop starts with, it cannot be turned off or locked", id);
                     continue;
                 }
                 next.put(id, file.skin());
@@ -154,7 +154,7 @@ public final class Skins {
                 Constants.LOG.error("The skin {} from {} is left out: {}", id, found.getValue().sourcePackId(), e.getMessage() == null ? e.toString() : e.getMessage());
             }
         }
-        for (ResourceLocation rule : rules.keySet()) if (!next.containsKey(rule) || rule.equals(StallData.MARKET)) Constants.LOG.warn("skins.json: {}", next.containsKey(rule) ? "everybody always has the market stall" : "there is no skin " + rule);
+        for (ResourceLocation rule : rules.keySet()) if (!next.containsKey(rule) || rule.equals(StallData.MARKET)) Constants.LOG.warn("skins.json: {}", next.containsKey(rule) ? "everybody always has the Market skin" : "there is no skin " + rule);
         turnOff(off, next);
         skins = Map.copyOf(next);
         unlocks = Map.copyOf(ways);
@@ -179,7 +179,7 @@ public final class Skins {
             if (id != null && !all.containsKey(id) && id.getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE)) id = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, id.getPath());
             Skin skin = id == null ? null : all.get(id);
             if (skin == null) Constants.LOG.warn("disabledSkins: there is no skin \"{}\"", name);
-            else if (skin.id().equals(StallData.MARKET)) Constants.LOG.warn("disabledSkins: the market stall is what every stall starts with, it stays");
+            else if (skin.id().equals(StallData.MARKET)) Constants.LOG.warn("disabledSkins: the Market skin is what every shop starts with, it stays");
             else all.put(id, new Skin(skin.id(), skin.name(), skin.hint(), skin.done(), skin.order(), skin.hidden(), false));
         }
     }

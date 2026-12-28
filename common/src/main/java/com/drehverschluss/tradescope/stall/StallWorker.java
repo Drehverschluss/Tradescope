@@ -123,7 +123,7 @@ public final class StallWorker {
             try {
                 saved = villager.saveWithoutId(new CompoundTag());
             } catch (RuntimeException | LinkageError e) { // another mod: without this the whole chunk would not be saved
-                Constants.LOG.error("The villager of the stall at {} cannot be saved, it is kept as it was the last time", stall.getBlockPos().toShortString(), e);
+                Constants.LOG.error("The villager of the shop at {} cannot be saved, it is kept as it was the last time", stall.getBlockPos().toShortString(), e);
             }
         }
         CompoundTag tag = new CompoundTag();
@@ -171,7 +171,7 @@ public final class StallWorker {
             return true;
         } catch (RuntimeException | LinkageError e) {
             broken = true;
-            Constants.LOG.error("The villager of the stall at {} cannot be read, it is kept as it is", stall.getBlockPos().toShortString(), e);
+            Constants.LOG.error("The villager of the shop at {} cannot be read, it is kept as it is", stall.getBlockPos().toShortString(), e);
             return false;
         }
     }
@@ -256,7 +256,7 @@ public final class StallWorker {
      */
     private void removeDouble(ServerLevel level) {
         if (!(level.getEntity(villager.getUUID()) instanceof Villager other) || other == villager) return;
-        Constants.LOG.warn("{} stands at the stall at {} as well, the one outside is removed", other, stall.getBlockPos().toShortString());
+        Constants.LOG.warn("{} stands at the shop at {} as well, the one outside is removed", other, stall.getBlockPos().toShortString());
         other.discard();
     }
 

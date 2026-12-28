@@ -18,7 +18,7 @@ import net.minecraft.world.item.ItemStack;
  * about the own stall do.
  */
 public final class StallStatistics {
-    public static final ResourceLocation SALES = id("stall_sales"), EMERALDS = id("stall_emeralds"), PURCHASES = id("stall_purchases"), PLAYER_TRADES = id("player_trades");
+    public static final ResourceLocation SALES = id("shop_sales"), EMERALDS = id("shop_emeralds"), PURCHASES = id("shop_purchases"), PLAYER_TRADES = id("player_trades");
     /** In the order the loader registers them. */
     public static final List<ResourceLocation> ALL = List.of(SALES, EMERALDS, PURCHASES, PLAYER_TRADES);
 
@@ -46,7 +46,7 @@ public final class StallStatistics {
             StallTotals.of(customer.server).note(customer.server, stall);
             count(customer, PURCHASES, bundles);
         } catch (RuntimeException | LinkageError e) {
-            Constants.LOG.error("A trade at the stall at {} is missing in the statistics", stall.getBlockPos().toShortString(), e);
+            Constants.LOG.error("A trade at the shop at {} is missing in the statistics", stall.getBlockPos().toShortString(), e);
         }
     }
 

@@ -21,14 +21,14 @@ public final class CreateCannon {
             Object answer = Proxy.newProxyInstance(CreateCannon.class.getClassLoader(), new Class<?>[] {requirement}, (proxy, method, args) -> switch (method.getName()) {
                 case "equals" -> proxy == args[0];
                 case "hashCode" -> System.identityHashCode(proxy);
-                case "toString" -> "Tradescope: no stalls";
+                case "toString" -> "Tradescope: no shops";
                 default -> invalid;
             });
             Object registry = Class.forName("com.simibubi.create.api.schematic.requirement.SchematicRequirementRegistries").getField("BLOCKS").get(null);
             Method register = Arrays.stream(Class.forName("com.simibubi.create.api.registry.SimpleRegistry").getMethods()).filter(method -> method.getName().equals("register")).findFirst().orElseThrow();
             register.invoke(registry, Stalls.block, answer);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
-            Constants.LOG.warn("The schematicannon of Create cannot be told to leave out market stalls: {}", e.toString());
+            Constants.LOG.warn("The schematicannon of Create cannot be told to leave out shops: {}", e.toString());
         }
     }
 }

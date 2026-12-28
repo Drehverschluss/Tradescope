@@ -42,7 +42,7 @@ public final class FtbChunks {
             };
         } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
             broken = true;
-            Constants.LOG.warn("This version of FTB Chunks is not known, stalls can be placed wherever players may build: {}", e.toString());
+            Constants.LOG.warn("This version of FTB Chunks is not known, shops can be placed wherever players may build: {}", e.toString());
             return Claim.OWN; // the caller still asks whether the player may build there
         }
     }
@@ -54,7 +54,7 @@ public final class FtbChunks {
             return ((Collection<?>) land.getClass().getMethod("getOriginalClaims", UUID.class).invoke(land, player)).contains(chunk);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
             withoutOrigin = true;
-            Constants.LOG.warn("This version of FTB Chunks does not tell who has brought a chunk into a party, so only the owner of a party can place stalls on its claims: {}", e.toString());
+            Constants.LOG.warn("This version of FTB Chunks does not tell who has brought a chunk into a party, so only the owner of a party can place shops on its claims: {}", e.toString());
             return false;
         }
     }

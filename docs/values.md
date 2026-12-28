@@ -25,7 +25,7 @@ It works at once, no restart needed.
 | Fletcher | Bows and crossbows | `tradescope:found/ranged` |
 | Cleric | Jewelry and relics | `tradescope:found/jewelry` |
 
-They do so on every level, at a market stall and in the trader block of Easy Villagers as well. Axes go to the weaponsmith and the toolsmith. The tags already contain the gear of the game, of mods that use the common tags, and of the RPG Series, Curios, Relics and Artifacts.
+They do so on every level, at a shop and in the trader block of Easy Villagers as well. Axes go to the weaponsmith and the toolsmith. The tags already contain the gear of the game, of mods that use the common tags, and of the RPG Series, Curios, Relics and Artifacts.
 
 Never bought: money, boxes and backpacks, and everything in `tradescope:found/never`. That tag has the totem of undying and all gear of Silent Gear, because there one weapon can be made of cobblestone or of netherite and nobody can tell what it is worth.
 

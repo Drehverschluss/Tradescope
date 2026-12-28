@@ -44,7 +44,7 @@ public final class StallControls {
             Control control = name == null ? null : stall.tier().controls().get(name);
             if (control != null && !control.isSwitch()) move((ServerLevel) stall.getLevel(), stall, name, control);
         } catch (RuntimeException e) {
-            Constants.LOG.error("The stall at {} cannot show that something was sold", stall.getBlockPos(), e);
+            Constants.LOG.error("The shop at {} cannot show that something was sold", stall.getBlockPos(), e);
         }
     }
 

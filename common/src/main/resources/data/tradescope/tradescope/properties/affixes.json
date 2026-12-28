@@ -13,7 +13,7 @@
     "#tradescope:found/jewelry"
   ],
   "order": 30,
-  "stall_level": {
+  "shop_level": {
     "any": 3,
     "one": 5,
     "several": 5

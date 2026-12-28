@@ -21,7 +21,7 @@ public final class FtbTeams {
             return (boolean) Class.forName(API + "TeamManager").getMethod("arePlayersInSameTeam", UUID.class, UUID.class).invoke(type.getMethod("getManager").invoke(api), one, other);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
             broken = true;
-            Constants.LOG.warn("This version of FTB Teams is not known, members of a party bring experience to each other's stalls: {}", e.toString());
+            Constants.LOG.warn("This version of FTB Teams is not known, members of a party bring experience to each other's shops: {}", e.toString());
             return false;
         }
     }

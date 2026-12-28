@@ -38,7 +38,7 @@ final class StallWorkerPage extends StallPage {
 
     @Override
     String picture() {
-        return "stall_empty";
+        return "shop_empty";
     }
 
     private StallView.Worker worker() {
@@ -48,8 +48,8 @@ final class StallWorkerPage extends StallPage {
     @Override
     void init() {
         window.stallButtons();
-        dismiss = window.button(MIDDLE - BUTTON_WIDTH / 2, BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT, text("stall.window.dismiss"), () -> ClientStall.ask(window.getMenu(), Action.DISMISS, 0));
-        another = window.button(MIDDLE - BUTTON_WIDTH / 2, ANOTHER_Y, BUTTON_WIDTH, BUTTON_HEIGHT, text("stall.window.another"), () -> ClientStall.ask(window.getMenu(), Action.ANOTHER, 0));
+        dismiss = window.button(MIDDLE - BUTTON_WIDTH / 2, BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT, text("shop.window.dismiss"), () -> ClientStall.ask(window.getMenu(), Action.DISMISS, 0));
+        another = window.button(MIDDLE - BUTTON_WIDTH / 2, ANOTHER_Y, BUTTON_WIDTH, BUTTON_HEIGHT, text("shop.window.another"), () -> ClientStall.ask(window.getMenu(), Action.ANOTHER, 0));
         back = window.button(StallScreen.SIDE_X, BACK_Y, StallScreen.SIDE_WIDTH, BACK_HEIGHT, text("editor.back"), () -> ClientStall.ask(window.getMenu(), Action.TRADE, 0));
     }
 
@@ -74,11 +74,11 @@ final class StallWorkerPage extends StallPage {
     void draw(GuiGraphics graphics, Style style, int headings, int x, int y) {
         Font font = Minecraft.getInstance().font;
         VillagerData villager = worker().shown().data();
-        window.label(graphics, style, window.name("stall.window.title"), 8, 8, 170);
-        window.label(graphics, style, text("stall.window.worker"), 9, headings, FIELD_WIDTH);
+        window.label(graphics, style, window.name("shop.window.title"), 8, 8, 170);
+        window.label(graphics, style, text("shop.window.worker"), 9, headings, FIELD_WIDTH);
         window.stallLabels(graphics, style, headings);
         if (worker().away()) {
-            middle(graphics, font, text("stall.window.away"), AWAY_Y, 1, WIDE, style.color(StyleColor.FIELD_TEXT));
+            middle(graphics, font, text("shop.window.away"), AWAY_Y, 1, WIDE, style.color(StyleColor.FIELD_TEXT));
             worker().refusal().ifPresent(why -> middle(graphics, font, why, AWAY_Y + 16, 5, WIDE, style.color(StyleColor.FIELD_PROBLEM)));
             return;
         }
@@ -92,10 +92,10 @@ final class StallWorkerPage extends StallPage {
             if (filled > 0) graphics.blitSprite(style.sprite(StyleSprite.EXPERIENCE), BAR_WIDTH, BAR_HEIGHT, 0, 0, TEXT_X, BAR_Y, filled, BAR_HEIGHT);
         }
         line(graphics, style, LINE_Y);
-        if (!isReplaceable()) middle(graphics, font, text("stall.window.takes_along"), TAKES_Y, 1, WIDE, style.color(StyleColor.FIELD_TEXT));
-        if (!isReplaceable()) middle(graphics, font, text("stall.window.takes_along.all"), ALL_Y, 2, 138, style.color(StyleColor.FIELD_MUTED));
+        if (!isReplaceable()) middle(graphics, font, text("shop.window.takes_along"), TAKES_Y, 1, WIDE, style.color(StyleColor.FIELD_TEXT));
+        if (!isReplaceable()) middle(graphics, font, text("shop.window.takes_along.all"), ALL_Y, 2, 138, style.color(StyleColor.FIELD_MUTED));
         if (hasProblem()) middle(graphics, font, worker().refusal().get(), BELOW_Y - 5, 2, WIDE, style.color(StyleColor.FIELD_PROBLEM));
-        else middle(graphics, font, text("stall.window.dismissed_where"), BELOW_Y, 2, WIDE, style.color(StyleColor.FIELD_MUTED));
+        else middle(graphics, font, text("shop.window.dismissed_where"), BELOW_Y, 2, WIDE, style.color(StyleColor.FIELD_MUTED));
     }
 
     /** Like the game names it, "Expert". */
@@ -117,15 +117,15 @@ final class StallWorkerPage extends StallPage {
     @Override
     List<Component> hint(int x, int y) {
         if (ItemWindow.inside(x, y, MIDDLE - BUTTON_WIDTH / 2, BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT))
-            return worker().refusal().filter(problem -> hasProblem()).map(problem -> List.of((Component) bad(problem))).orElseGet(() -> List.of(text("stall.window.hint.dismiss")));
-        if (another.visible && ItemWindow.inside(x, y, MIDDLE - BUTTON_WIDTH / 2, ANOTHER_Y, BUTTON_WIDTH, BUTTON_HEIGHT)) return List.of(text("stall.window.hint.another"), muted(text("stall.window.creative_only")));
+            return worker().refusal().filter(problem -> hasProblem()).map(problem -> List.of((Component) bad(problem))).orElseGet(() -> List.of(text("shop.window.hint.dismiss")));
+        if (another.visible && ItemWindow.inside(x, y, MIDDLE - BUTTON_WIDTH / 2, ANOTHER_Y, BUTTON_WIDTH, BUTTON_HEIGHT)) return List.of(text("shop.window.hint.another"), muted(text("shop.window.creative_only")));
         if (worker().away()) return window.stallHint(x, y);
         VillagerData villager = worker().shown().data();
         if (VillagerData.canLevelUp(villager.getLevel()) && ItemWindow.inside(x, y, TEXT_X, BAR_Y - 1, BAR_WIDTH, BAR_HEIGHT + 2)) {
             int from = VillagerData.getMinXpPerLevel(villager.getLevel());
             return List.of(text("hint.experience", worker().experience() - from, VillagerData.getMaxXpPerLevel(villager.getLevel()) - from));
         }
-        if (ItemWindow.inside(x, y, StallScreen.SIDE_X, BACK_Y, StallScreen.SIDE_WIDTH, BACK_HEIGHT)) return List.of(muted(text("stall.window.hint.back_to_trade")));
+        if (ItemWindow.inside(x, y, StallScreen.SIDE_X, BACK_Y, StallScreen.SIDE_WIDTH, BACK_HEIGHT)) return List.of(muted(text("shop.window.hint.back_to_trade")));
         return window.stallHint(x, y);
     }
 }

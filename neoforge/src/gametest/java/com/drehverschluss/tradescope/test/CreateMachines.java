@@ -125,11 +125,11 @@ final class CreateMachines {
         try {
             var folder = ((java.nio.file.Path) Mods.get(Mods.type("com.simibubi.create.foundation.utility.CreatePaths"), "UPLOADED_SCHEMATICS_DIR")).resolve("tester");
             java.nio.file.Files.createDirectories(folder);
-            net.minecraft.nbt.NbtIo.writeCompressed(template.save(new net.minecraft.nbt.CompoundTag()), folder.resolve("stall.nbt"));
+            net.minecraft.nbt.NbtIo.writeCompressed(template.save(new net.minecraft.nbt.CompoundTag()), folder.resolve("shop.nbt"));
         } catch (java.io.IOException e) {
             throw new IllegalStateException(e);
         }
-        ItemStack schematic = (ItemStack) Mods.call(Mods.type("com.simibubi.create.content.schematics.SchematicItem"), "create", level, "stall.nbt", "tester");
+        ItemStack schematic = (ItemStack) Mods.call(Mods.type("com.simibubi.create.content.schematics.SchematicItem"), "create", level, "shop.nbt", "tester");
         Class<?> components = Mods.type("com.simibubi.create.AllDataComponents");
         component(schematic, Mods.get(components, "SCHEMATIC_DEPLOYED"), true);
         component(schematic, Mods.get(components, "SCHEMATIC_ANCHOR"), anchor);

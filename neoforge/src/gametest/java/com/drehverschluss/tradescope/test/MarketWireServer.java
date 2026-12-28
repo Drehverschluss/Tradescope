@@ -82,13 +82,13 @@ final class MarketWireServer {
     /** @param reason the last part of its key, null if the stall may stand there */
     private static void place(String name, BlockPos ground, String reason, String what) {
         stand(name, ground, Stalls.toItem(StallData.NEW));
-        S.act("preview", () -> S.check(what + ", " + name + ", the preview says " + answer, answer.startsWith(reason == null ? "fits" : "tradescope.stall.trouble." + reason + " ")));
+        S.act("preview", () -> S.check(what + ", " + name + ", the preview says " + answer, answer.startsWith(reason == null ? "fits" : "tradescope.shop.trouble." + reason + " ")));
         order(name, "click");
         S.pause(5);
         S.act("placed", () -> {
             S.same(what + ", " + name + ": a stall stands", at(ground) != null, reason == null);
             S.same(what + ", " + name + ": it is in the hand", player(name).getMainHandItem().is(Stalls.item), reason != null);
-            if (reason != null && !reason.startsWith("way") && !reason.equals("block")) S.check("the reason is in the chat and not above the hotbar: " + answer, answer.contains("chat tradescope.stall.") && !answer.contains("above"));
+            if (reason != null && !reason.startsWith("way") && !reason.equals("block")) S.check("the reason is in the chat and not above the hotbar: " + answer, answer.contains("chat tradescope.shop.") && !answer.contains("above"));
         });
         leave(name);
     }

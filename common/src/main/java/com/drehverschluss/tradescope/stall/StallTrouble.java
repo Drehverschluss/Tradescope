@@ -19,7 +19,7 @@ public record StallTrouble(Reason reason, BlockPos pos, Component what, @Nullabl
         CLAIM_FIRST, CLAIMED, PARTY_CHUNK, PARTY_OWNER;
 
         public String key() {
-            return "tradescope.stall.trouble." + name().toLowerCase(java.util.Locale.ROOT);
+            return "tradescope.shop.trouble." + name().toLowerCase(java.util.Locale.ROOT);
         }
     }
 

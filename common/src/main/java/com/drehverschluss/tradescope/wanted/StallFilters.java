@@ -50,7 +50,7 @@ public record StallFilters(boolean on, int level, int groups, int everything) {
     }
 
     private static Component text(String key, Object... args) {
-        return Component.translatable("tradescope.stall.wish." + key, args);
+        return Component.translatable("tradescope.shop.wish." + key, args);
     }
 
     /** Why this stall cannot ask for it yet, null if it can. */

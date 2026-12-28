@@ -33,7 +33,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.storage.LevelResource;
 
 /**
- * Skins of a server, as docs/stall-skins.md says: the first start reads in a model, makes the zip with the command, puts the folders into the data packs of the world and writes the lines
+ * Skins of a server, as docs/shop-skins.md says: the first start reads in a model, makes the zip with the command, puts the folders into the data packs of the world and writes the lines
  * into server.properties. The second start has the skins, and a small web server hands out the zip. The real client ({@link SkinWire}) has none of the files.
  */
 final class SkinWireServer {
@@ -81,8 +81,8 @@ final class SkinWireServer {
         S.check("the model: " + result.problems(), result.problems().isEmpty());
         Path colors = SkinImport.packs().resolve("example_pack");
         write(colors.resolve("pack.mcmeta"), "{\"pack\": {\"description\": \"ocean\", \"pack_format\": 34, \"supported_formats\": [34, 48]}}");
-        write(colors.resolve("data/my_pack/tradescope/stall_skins/ocean.json"), "{\"name\": \"Ocean\", \"order\": 100, \"unlock\": \"always\"}");
-        write(colors.resolve("assets/my_pack/tradescope/stall_skins/ocean.json"), "{\"counter\": \"minecraft:block/prismarine_bricks\", \"counter_master\": \"minecraft:block/dark_prismarine\", \"posts\": \"minecraft:block/stripped_warped_stem\", \"cloth\": \"minecraft:block/cyan_wool\", \"cloth_2\": \"minecraft:block/white_wool\", \"trim\": \"minecraft:block/sea_lantern\", \"lantern\": \"minecraft:soul_lantern\"}");
+        write(colors.resolve("data/my_pack/tradescope/shop_skins/ocean.json"), "{\"name\": \"Ocean\", \"order\": 100, \"unlock\": \"always\"}");
+        write(colors.resolve("assets/my_pack/tradescope/shop_skins/ocean.json"), "{\"counter\": \"minecraft:block/prismarine_bricks\", \"counter_master\": \"minecraft:block/dark_prismarine\", \"posts\": \"minecraft:block/stripped_warped_stem\", \"cloth\": \"minecraft:block/cyan_wool\", \"cloth_2\": \"minecraft:block/white_wool\", \"trim\": \"minecraft:block/sea_lantern\", \"lantern\": \"minecraft:soul_lantern\"}");
         List<String> said = new ArrayList<>();
         S.same("/tradescope skin pack", SkinTests.run(server, 2, said, "tradescope skin pack"), 2);
         String sum = said.stream().filter(line -> line.startsWith("SHA-1: ")).findFirst().orElse("SHA-1: ?").substring(7);

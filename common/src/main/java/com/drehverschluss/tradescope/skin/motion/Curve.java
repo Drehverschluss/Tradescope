@@ -68,7 +68,7 @@ final class Curve {
     }
 
     private static double number(double value) {
-        if (!(Math.abs(value) < 1e6)) throw new JsonSyntaxException("this is no number for a stall: " + value);
+        if (!(Math.abs(value) < 1e6)) throw new JsonSyntaxException("this is no number for a shop: " + value);
         return value;
     }
 

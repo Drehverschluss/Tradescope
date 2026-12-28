@@ -56,7 +56,7 @@ import net.minecraft.world.level.block.Blocks;
 /** Y9 to Y13: skins for what the statistics of the game count, for helping to defeat something, set with a command, turned off in the config, and one pack for a server. */
 final class SkinRuleTests {
     private static final ResourceLocation SKIN = test("by_command"), END = own("end"), WITHER = own("wither");
-    private static final String NEW = "New skin for your market stall: By command";
+    private static final String NEW = "New skin for your shop: By command";
 
     private SkinRuleTests() {}
 
@@ -290,7 +290,7 @@ final class SkinRuleTests {
         all.put("{\"picked_up\": \"minecraft:stick\", \"count\": 2}", "Pick up: Stick (2)");
         all.put("{\"dropped\": \"minecraft:stick\"}", "Drop: Stick");
         all.put("{\"custom\": \"minecraft:traded_with_villager\", \"count\": 500}", "Traded with Villagers (500)");
-        all.put("{\"custom\": \"tradescope:stall_sales\", \"count\": 100}", "Sales at Own Market Stalls (100)");
+        all.put("{\"custom\": \"tradescope:shop_sales\", \"count\": 100}", "Sales at Own Shops (100)");
         all.put("{\"tradescope_tests:petted\": \"minecraft:cat\", \"count\": 5}", "Petted: Cat (5)");
         all.put("{\"killed\": {\"minecraft:cow\": 1}, \"crafted\": {\"minecraft:cake\": 2}}", "Defeat: Cow; Craft: Cake (2)");
         all.put("[{\"mined\": \"minecraft:stone\", \"count\": 5}, {\"advancement\": \"minecraft:end/kill_dragon\"}]", "Needs the advancement \"Free the End\" / Mine: Stone (5)");
@@ -651,7 +651,7 @@ final class SkinRuleTests {
         same(run(server, 2, said, start + "wither always"), 1, "always");
         check(has(bot, WITHER), "not for everybody");
         String[][] all = {{"mined minecraft:diamond_ore 1000", "Mine: Diamond Ore (1,000)"}, {"custom minecraft:play_time 10h", "Time Played (10 h)"}, {"custom minecraft:horse_one_cm 2.5km", "Distance by Horse (2.5 km)"}, {"killed #minecraft:undead 50", "Defeat: Undead (50)"}, {"killed monsters 7", "Defeat: Monsters (7)"},
-            {"killed minecraft:warden", "Defeat Warden"}, {"tradescope_tests:petted minecraft:cat 5", "Petted: Cat (5)"}, {"advancement minecraft:end/kill_dragon", "Needs the advancement \"Free the End\""}, {"custom tradescope:stall_sales 100", "Sales at Own Market Stalls (100)"}, {"crafted cake 3", "Craft: Cake (3)"}};
+            {"killed minecraft:warden", "Defeat Warden"}, {"tradescope_tests:petted minecraft:cat 5", "Petted: Cat (5)"}, {"advancement minecraft:end/kill_dragon", "Needs the advancement \"Free the End\""}, {"custom tradescope:shop_sales 100", "Sales at Own Shops (100)"}, {"crafted cake 3", "Craft: Cake (3)"}};
         for (String[] one : all) {
             said.clear();
             same(run(server, 2, said, start + "wither " + one[0]), 1, one[0] + ": " + said);
@@ -810,13 +810,13 @@ final class SkinRuleTests {
             clear(packs, zip);
             same(run(server, 2, said, "tradescope skin pack"), 0, "without a folder");
             check(!Files.exists(zip) && said.getFirst().contains("config/tradescope/skin_packs"), "what it says: " + said);
-            write(packs, "my_pack-ocean/data/my_pack/tradescope/stall_skins/ocean.json", "{}");
+            write(packs, "my_pack-ocean/data/my_pack/tradescope/shop_skins/ocean.json", "{}");
             write(packs, "my_pack-ocean/pack.mcmeta", "{}");
-            write(packs, "my_pack-ocean/assets/my_pack/tradescope/stall_skins/ocean.json", "{\"cloth\": \"minecraft:block/cyan_wool\"}");
-            write(packs, "my_pack-tower/assets/my_pack/tradescope/stalls/tower_1.json", "{}");
-            write(packs, "my_pack-tower/assets/my_pack/textures/block/stall/tower/wood.png", "one picture");
-            write(packs, "my_pack-castle/assets/my_pack/textures/block/stall/castle/wood.png", "another picture with the same name");
-            write(packs, "some_mod-baker/assets/tradescope_tests/textures/block/stall/baker/wood.png", "a stall for a profession of a mod");
+            write(packs, "my_pack-ocean/assets/my_pack/tradescope/shop_skins/ocean.json", "{\"cloth\": \"minecraft:block/cyan_wool\"}");
+            write(packs, "my_pack-tower/assets/my_pack/tradescope/shops/tower_1.json", "{}");
+            write(packs, "my_pack-tower/assets/my_pack/textures/block/shop/tower/wood.png", "one picture");
+            write(packs, "my_pack-castle/assets/my_pack/textures/block/shop/castle/wood.png", "another picture with the same name");
+            write(packs, "some_mod-baker/assets/tradescope_tests/textures/block/shop/baker/wood.png", "a stall for a profession of a mod");
             write(packs, "some_mod-baker/assets/tradescope_tests/textures/block/theirs.png", "a picture of this mod");
             write(packs, "some_mod-baker/assets/minecraft/textures/block/stone.png", "a picture of the game");
             write(packs, "readme.txt", "no folder");
@@ -825,13 +825,13 @@ final class SkinRuleTests {
             List<String> inside = new ArrayList<>();
             try (ZipFile file = new ZipFile(zip.toFile())) {
                 file.stream().forEach(entry -> inside.add(entry.getName()));
-                same(new String(file.getInputStream(file.getEntry("assets/my_pack/textures/block/stall/castle/wood.png")).readAllBytes(), StandardCharsets.UTF_8), "another picture with the same name", "two pictures with the same name");
+                same(new String(file.getInputStream(file.getEntry("assets/my_pack/textures/block/shop/castle/wood.png")).readAllBytes(), StandardCharsets.UTF_8), "another picture with the same name", "two pictures with the same name");
                 try (InputStream meta = file.getInputStream(file.getEntry("pack.mcmeta"))) {
                     same(JsonParser.parseString(new String(meta.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonObject("pack").get("pack_format").getAsInt(), net.minecraft.SharedConstants.getCurrentVersion().getPackVersion(net.minecraft.server.packs.PackType.CLIENT_RESOURCES), "made for this version");
                 }
             }
-            same(inside, List.of("assets/my_pack/textures/block/stall/castle/wood.png", "assets/my_pack/textures/block/stall/tower/wood.png", "assets/my_pack/tradescope/stall_skins/ocean.json", "assets/my_pack/tradescope/stalls/tower_1.json",
-                "assets/tradescope_tests/textures/block/stall/baker/wood.png", "pack.mcmeta"), "what is in it, nothing of the game or of a mod");
+            same(inside, List.of("assets/my_pack/textures/block/shop/castle/wood.png", "assets/my_pack/textures/block/shop/tower/wood.png", "assets/my_pack/tradescope/shop_skins/ocean.json", "assets/my_pack/tradescope/shops/tower_1.json",
+                "assets/tradescope_tests/textures/block/shop/baker/wood.png", "pack.mcmeta"), "what is in it, nothing of the game or of a mod");
             String sum = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(Files.readAllBytes(zip)));
             check(said.stream().anyMatch(line -> line.equals("SHA-1: " + sum)) && said.stream().anyMatch(line -> line.contains("config/tradescope/skin_packs.zip")) && said.stream().anyMatch(line -> line.contains("2 files")), "what it says: " + said);
             // The same files at another time, in another order: the same number
@@ -840,13 +840,13 @@ final class SkinRuleTests {
             said.clear();
             run(server, 2, said, "tradescope skin pack");
             check(said.contains("SHA-1: " + sum), "another number for the same files: " + said);
-            write(packs, "my_pack-ocean/assets/my_pack/tradescope/stall_skins/ocean.json", "{\"cloth\": \"minecraft:block/red_wool\"}");
+            write(packs, "my_pack-ocean/assets/my_pack/tradescope/shop_skins/ocean.json", "{\"cloth\": \"minecraft:block/red_wool\"}");
             said.clear();
             run(server, 2, said, "tradescope skin pack");
             check(!said.contains("SHA-1: " + sum), "the same number for other files");
             // Two folders with the same file: neither replaces the other
             byte[] last = Files.readAllBytes(zip);
-            write(packs, "copy/assets/my_pack/tradescope/stall_skins/ocean.json", "{}");
+            write(packs, "copy/assets/my_pack/tradescope/shop_skins/ocean.json", "{}");
             said.clear();
             same(run(server, 2, said, "tradescope skin pack"), 0, "two that do not fit");
             check(said.stream().anyMatch(line -> line.contains("ocean.json (copy, my_pack-ocean)")) && java.util.Arrays.equals(last, Files.readAllBytes(zip)), "it names both and leaves the file: " + said);

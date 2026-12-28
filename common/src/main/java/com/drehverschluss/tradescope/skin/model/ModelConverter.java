@@ -67,7 +67,7 @@ final class ModelConverter {
      */
     record Shared(ResourceLocation id, String folder, Map<String, BufferedImage> pictures, Map<ResourceLocation, JsonObject> atlas, Map<String, Integer> frames, Set<String> mods, Map<String, Map.Entry<String, BufferedImage>> cloths) {}
 
-    /** @param look a file in tradescope/stalls, @param form one level of a file in tradescope/stall_form */
+    /** @param look a file in tradescope/shops, @param form one level of a file in tradescope/shop_form */
     record Level(JsonObject look, JsonObject form) {}
 
     private record Used(String key, double width, double height) {}
@@ -501,7 +501,7 @@ final class ModelConverter {
             // Everything else lies outside of the atlas for blocks. It comes in under a name of its own, from the game itself and never from a resource pack.
             if (!game.getPath().startsWith("block/") && !game.getPath().startsWith("item/")) {
                 boolean vanilla = game.getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE);
-                ResourceLocation sprite = ResourceLocation.fromNamespaceAndPath(vanilla ? Constants.MOD_ID : game.getNamespace(), "stall/" + game.getPath());
+                ResourceLocation sprite = ResourceLocation.fromNamespaceAndPath(vanilla ? Constants.MOD_ID : game.getNamespace(), "shop/" + game.getPath());
                 JsonObject source = new JsonObject();
                 source.addProperty("type", vanilla ? "tradescope:from_game" : "minecraft:single");
                 source.addProperty("resource", id);

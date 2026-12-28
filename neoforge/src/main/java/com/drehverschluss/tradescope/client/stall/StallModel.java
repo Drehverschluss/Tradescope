@@ -65,7 +65,7 @@ public final class StallModel extends BakedModelWrapper<BakedModel> {
     @Nullable
     private static final Direction LAMPS = Services.PLATFORM.isModLoaded("iris") ? Direction.UP : null;
     private static final ModelProperty<Shown> SHOWN = new ModelProperty<>();
-    private static final FileToIdConverter FILES = FileToIdConverter.json("tradescope/stalls");
+    private static final FileToIdConverter FILES = FileToIdConverter.json("tradescope/shops");
     private final Map<ResourceLocation, StallGeometry> stalls;
 
     private StallModel(BakedModel original, Map<ResourceLocation, StallGeometry> stalls) {
@@ -83,7 +83,7 @@ public final class StallModel extends BakedModelWrapper<BakedModel> {
                 JsonObject json = GsonHelper.parse(reader);
                 if (Requires.areThere(json)) stalls.put(FILES.fileToId(file.getKey()), new StallGeometry(FILES.fileToId(file.getKey()), json, sprites));
             } catch (Exception e) { // whatever is wrong with the file: only this stall is missing
-                Constants.LOG.error("The model of a stall could not be read: {}", file.getKey(), e);
+                Constants.LOG.error("The model of a shop could not be read: {}", file.getKey(), e);
             }
         });
         StallMaterials.bake(Minecraft.getInstance().getResourceManager(), sprites, stalls);

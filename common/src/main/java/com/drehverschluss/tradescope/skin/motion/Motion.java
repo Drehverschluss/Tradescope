@@ -14,7 +14,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.GsonHelper;
 
 /**
- * The parts of a stall that move and everything they can do, out of "moving" and "animations" in a file of tradescope/stalls. Which animations there are and how they look comes
+ * The parts of a stall that move and everything they can do, out of "moving" and "animations" in a file of tradescope/shops. Which animations there are and how they look comes
  * from the model alone. Never changed after it was read.
  */
 public final class Motion {

@@ -171,7 +171,7 @@ public class TradeScreen extends MerchantWindow {
         showNothingFound();
         trade = addRenderableWidget(new StyledButton(left + TRADE_X, top + BUTTON_Y, TRADE_WIDTH, BUTTON_HEIGHT, text("screen.trade"), null, 0, this::trade));
         clear = addRenderableWidget(new StyledButton(left + CLEAR_X, top + BUTTON_Y, CLEAR_WIDTH, BUTTON_HEIGHT, text("screen.clear"), StyleSprite.ICON_CLEAR, 6, table::clear));
-        stall = headerButton("stall.window.keep", StyleSprite.ICON_STALL, 9, () -> ClientStall.keep(menu));
+        stall = headerButton("shop.window.keep", StyleSprite.ICON_SHOP, 9, () -> ClientStall.keep(menu));
         reroll = headerButton("screen.reroll", StyleSprite.ICON_REROLL, 8, () -> ClientTrading.reroll(menu));
         edit = headerButton("editor.open", StyleSprite.ICON_EDIT, 8, () -> ClientEditing.open(menu));
         sync();
@@ -454,7 +454,7 @@ public class TradeScreen extends MerchantWindow {
     private Component noUse(int slot) {
         if (table.currency().isMoney(table.left(slot))) return text("hint.is_money");
         if (demands[slot].isEmpty()) {
-            return demands[slot].closed().isEmpty() ? text(table.isStall() ? "stall.hint.not_wanted" : "hint.not_wanted")
+            return demands[slot].closed().isEmpty() ? text(table.isStall() ? "shop.hint.not_wanted" : "hint.not_wanted")
                 : demands[slot].closed().stream().flatMap(offer -> table.info(offer).lock().stream()).findFirst().orElseGet(() -> Hints.message(table, TradeReason.SOLD_OUT));
         }
         return text("hint.choose");
@@ -867,7 +867,7 @@ public class TradeScreen extends MerchantWindow {
     private List<Component> fieldHint(int x, int y, int mouseX, int mouseY) {
         if (inside(x, y, TRADE_X, BUTTON_Y, TRADE_WIDTH, BUTTON_HEIGHT)) {
             if (refusal != null) return List.of(bad(Hints.message(table, refusal)));
-            if (waitingTicks > WAITING_TICKS) return List.of(muted(text(table.isStall() ? "stall.hint.waiting" : "hint.waiting")));
+            if (waitingTicks > WAITING_TICKS) return List.of(muted(text(table.isStall() ? "shop.hint.waiting" : "hint.waiting")));
             if (!table.plan().reason().ok()) return Hints.blocked(table);
             return Hints.trade(table, isAsked());
         }
@@ -878,7 +878,7 @@ public class TradeScreen extends MerchantWindow {
             StyledButton button = button(which);
             if (!button.visible || !inside(x, y, button.getX() - left, HEADER_Y, HEADER_SIZE, HEADER_SIZE)) continue;
             return List.of(button.getMessage(), muted(text(switch (which) {
-                case STALL -> table.isStall() ? "stall.hint.keep" : "stall.hint.keep_worker";
+                case STALL -> table.isStall() ? "shop.hint.keep" : "shop.hint.keep_worker";
                 case REROLL -> "hint.reroll";
                 case EDIT -> "editor.open.hint";
             })));
@@ -897,7 +897,7 @@ public class TradeScreen extends MerchantWindow {
         Skin skin = ClientStall.skin(menu).map(Skins::get).orElse(null);
         if (skin != null && inside(x, y, 8, 7, Math.min(font.width(name()), headerEnd() - 9), 10)) {
             boolean everybody = skin.done().equals(text("skin.hint.always"));
-            return List.of(name(), muted(everybody ? text("skin.item", skin.name()) : text("skin.of_stall", skin.name(), skin.done())));
+            return List.of(name(), muted(everybody ? text("skin.item", skin.name()) : text("skin.of_shop", skin.name(), skin.done())));
         }
         if (search.isMouseOver(mouseX, mouseY) && list.rows().isEmpty() && !search.getValue().isBlank()) return List.of(bad(text("hint.nothing_found")));
         return shortenedAt(x, y);

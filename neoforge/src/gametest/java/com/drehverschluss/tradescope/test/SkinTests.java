@@ -109,7 +109,7 @@ final class SkinTests {
     static List<String> told(Bot bot) {
         SkinUnlocks.tick(bot.player().server);
         bot.read();
-        List<String> lines = bot.client.chat.stream().filter(line -> line.contains("market stall:")).toList();
+        List<String> lines = bot.client.chat.stream().filter(line -> line.contains("for your shop:")).toList();
         bot.client.chat.clear();
         check(bot.client.aboveHotbar.isEmpty(), "a text above the hotbar");
         return lines;
@@ -151,17 +151,17 @@ final class SkinTests {
         check(has(bot, StallData.MARKET) && !has(bot, END), "what everybody has at the beginning");
         same(bot.client.looks.open().contains(StallData.MARKET) && !bot.client.looks.open().contains(END), true, "what the client knows");
         award(bot, "minecraft:story/enter_the_nether");
-        same(told(bot), List.of("New skin for your market stall: Nether"), "the line in the chat");
+        same(told(bot), List.of("New skin for your shop: Nether"), "the line in the chat");
         check(has(bot, NETHER) && !has(bot, END) && !has(other, NETHER), "only this one, and only for this player");
         check(bot.client.looks.open().contains(NETHER), "the client does not know it");
         award(bot, "minecraft:end/kill_dragon");
-        same(told(bot), List.of("New skin for your market stall: End"), "the next line");
+        same(told(bot), List.of("New skin for your shop: End"), "the next line");
         same(SkinUnlocks.way(bot.player().server, bot.player().getUUID(), END), Way.ADVANCEMENT, "the way it remembers");
         // All of them, or one
         award(bot, "tradescope_tests:first");
-        same(told(bot), List.of("New skin for your market stall: One of them"), "one of two advancements");
+        same(told(bot), List.of("New skin for your shop: One of them"), "one of two advancements");
         award(bot, "tradescope_tests:second");
-        same(told(bot), List.of("New skins for your market stall: Both, Vendor or luck"), "two in the same moment");
+        same(told(bot), List.of("New skins for your shop: Both, Vendor or luck"), "two in the same moment");
         check(!has(bot, COMMAND), "only by command");
         // It stays, also if the advancement is taken away, and nothing is said twice
         var holder = bot.player().server.getAdvancements().get(ResourceLocation.parse("minecraft:end/kill_dragon"));
@@ -196,11 +196,11 @@ final class SkinTests {
         same(told(bot), List.of(), "one of each is missing");
         same(progress(bot, SHOWN) + ", " + progress(bot, HIDDEN), "2 / 3, 1 / 2", "with two and one of them");
         award(bot, "every_tests:three");
-        same(told(bot), List.of("New skin for your market stall: Every shown"), "the last one, without the secret ones and without the recipe");
+        same(told(bot), List.of("New skin for your shop: Every shown"), "the last one, without the secret ones and without the recipe");
         check(has(bot, SHOWN) && !has(bot, HIDDEN) && !has(bot, NOTHING) && !has(other, SHOWN), "who has what");
         check(progress(bot, SHOWN) == null, "a number for something the player has");
         award(bot, "every_tests:secret_two");
-        same(told(bot), List.of("New skin for your market stall: Every hidden"), "the last secret one");
+        same(told(bot), List.of("New skin for your shop: Every hidden"), "the last secret one");
         for (String all : new String[] {"minecraft:story/root", "every_tests:recipes/stone"}) award(bot, all);
         same(told(bot), List.of(), "nothing in a list is never enough");
         check(!has(bot, NOTHING), "a mod without advancements gives its skin to everybody");
@@ -230,7 +230,7 @@ final class SkinTests {
         forget(scene.level.getServer()); // as if the skin was not there before
         Bot again = new Bot(scene.level, bot.player().getScoreboardName(), bot.player().position(), true);
         try {
-            same(told(again), List.of("New skin for your market stall: Every shown"), "one line when joining");
+            same(told(again), List.of("New skin for your shop: Every shown"), "one line when joining");
         } finally {
             again.disconnect();
             bot.join();
@@ -249,7 +249,7 @@ final class SkinTests {
         check(!has(bot, own("create")), "one is missing");
         same(progress(bot, own("create")), shown.size() - 1 + " / " + shown.size(), "all but one");
         award(bot, shown.getFirst());
-        same(told(bot), List.of("New skin for your market stall: Create"), "the last one");
+        same(told(bot), List.of("New skin for your shop: Create"), "the last one");
         check(!has(bot, test("create_hidden")), "the secret ones are another skin");
         for (String one : secret.subList(1, secret.size())) award(bot, one);
         told(bot);
@@ -271,7 +271,7 @@ final class SkinTests {
         } finally {
             wither.discard();
         }
-        same(told(bot), List.of("New skin for your market stall: Wither"), "the line in the chat");
+        same(told(bot), List.of("New skin for your shop: Wither"), "the line in the chat");
         check(has(bot, WITHER) && !has(other, WITHER), "who has it");
         var advancement = bot.player().server.getAdvancements().get(own("looks/wither"));
         check(advancement.value().display().isEmpty() && advancement.value().parent().isEmpty(), "the advancement can be seen");
@@ -286,7 +286,7 @@ final class SkinTests {
         forget(scene.level.getServer()); // as if Tradescope was not there before
         Bot again = new Bot(scene.level, bot.player().getScoreboardName(), bot.player().position(), true);
         try {
-            same(told(again), List.of("New skins for your market stall: Nether, End, Wither"), "one line for all");
+            same(told(again), List.of("New skins for your shop: Nether, End, Wither"), "one line for all");
             again.disconnect();
             again.join();
             same(told(again), List.of(), "the next time");
@@ -359,7 +359,7 @@ final class SkinTests {
         List<String> said = new ArrayList<>();
         check(run(server, 1, said, "tradescope skin unlock " + name + " tradescope:end") <= 0 && !has(bot, END), "without the rights of an operator");
         same(run(server, 2, said, "tradescope skin unlock " + name + " tradescope:end"), 1, "unlock");
-        same(told(bot), List.of("New skin for your market stall: End"), "the player reads it");
+        same(told(bot), List.of("New skin for your shop: End"), "the player reads it");
         same(run(server, 2, said, "tradescope skin unlock " + name + " end"), 0, "a second time, with the short name");
         same(run(server, 2, said, "tradescope skin lock " + name + " end"), 1, "lock");
         check(!has(bot, END), "still unlocked");
@@ -375,7 +375,7 @@ final class SkinTests {
         check(SkinUnlocks.has(server, id, NETHER) && SkinUnlocks.has(server, id, SECRET), "offline");
         same(run(server, 2, said, "tradescope skin list " + name), 4, "market, nether, for everybody and the secret one");
         bot.join();
-        same(told(bot), List.of("New skins for your market stall: Nether, Secret"), "read when joining");
+        same(told(bot), List.of("New skins for your shop: Nether, Secret"), "read when joining");
     }
 
     private static void saved(Scene scene) {

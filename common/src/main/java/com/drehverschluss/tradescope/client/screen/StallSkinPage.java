@@ -61,7 +61,7 @@ final class StallSkinPage extends StallPage {
 
     @Override
     String picture() {
-        return "stall_skin";
+        return "shop_skin";
     }
 
     /** Opened with the button: it begins with what the stall looks like now. */

@@ -143,7 +143,7 @@ public final class StallTrading {
         menu.advance();
         menu.slotsChanged(inventory);
         menu.broadcastChanges();
-        if (Services.CONFIG.logsStalls()) Constants.LOG.info("{} has traded at the stall of {} at {}: {}", player.getScoreboardName(), menu.stall().look().data().ownerName().getString(), menu.stall().getBlockPos().toShortString(), text(sales));
+        if (Services.CONFIG.logsStalls()) Constants.LOG.info("{} has traded at the shop of {} at {}: {}", player.getScoreboardName(), menu.stall().look().data().ownerName().getString(), menu.stall().getBlockPos().toShortString(), text(sales));
         StallNews.traded(menu.stall(), player, sales);
         StallControls.sold(menu.stall());
         return TradeReason.OK;

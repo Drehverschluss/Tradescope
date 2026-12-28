@@ -47,7 +47,7 @@ NeoForge 1.21.1 · client & server
 **Sales** (off by default)
 
 - On some days a trader sells one or two of the goods for 20 to 40 percent less, until the next sunrise. That is drawn once for each profession in a village, so everybody sees the same sale. Villagers need level 3 for it, wandering traders and goblins can have one for as long as they stay.
-- A small golden % sign hangs above the head of a trader with a sale, also behind the counter of a stall. As soon as you see the name of the trader, the sign is gone. It never shows through walls. You choose in the settings from how far you see it, or turn it off.
+- A small golden % sign hangs above the head of a trader with a sale, also behind the counter of a shop. As soon as you see the name of the trader, the sign is gone. It never shows through walls. You choose in the settings from how far you see it, or turn it off.
 - In the window the sign of the goods is golden and the old price is crossed out. The hint tells you how much less it is and until when.
 - Come back often and you get a sale of your own: after five days on which you have traded with the same profession in a village, one of the goods costs less for you alone, the one you have bought most often if possible. It waits until you come. Five small dots at the top of the window show how far you are.
 - On some days a trader who buys found items looks for one kind, like swords or helmets, and pays 50 percent more for its rarity. You only find out in the window: the row says so, and the values of these items are golden.
@@ -58,47 +58,47 @@ NeoForge 1.21.1 · client & server
 - Nobody sees your inventory by itself. Only when both of you tick "Show inventories?", you see each other's, and if one of you removes the tick, both are hidden again. It counts for this one trade. A setting ticks it for you.
 - Ctrl + click one of your items to show it in the chat of the window, with its whole tooltip. It is not an offer and does not restart the countdown.
 - After every change neither of you can confirm for five seconds, so nothing can be swapped out at the last moment.
-- Players can only trade boxes and backpacks with each other while they are empty, also at market stalls, because nobody sees everything that is inside. Servers can allow full shulker boxes and bundles.
+- Players can only trade boxes and backpacks with each other while they are empty, also at shops, because nobody sees everything that is inside. Servers can allow full shulker boxes and bundles.
 - While a trade window is open, items stay on the ground, so nobody can fill up your inventory while you trade. You pick them up as soon as you close it.
 
-**Your own market stall**
+**Your own shop**
 
-- Place a market stall with a preview that shows where it fits and what is in the way, and turn it with R. You stand behind the counter yourself.
-- Sell your own goods and set the price yourself, in one or two different items. Your stall can also buy things for you with what you have paid in. Others can trade there even while you are offline, and your earnings wait in the stall.
-- Your stall can buy everything with certain properties instead of one exact item, for example "all bows with full durability for 20 emeralds" or "three epic rings for a gem". Choose an example, say what it stands for and tick what matters. What you can ask for grows with the level of your stall: durability and potions from the start, then enchantments, groups and rarities, several enchantments at once and values like attack damage, and in the end all items and single affixes.
+- Place a shop with a preview that shows where it fits and what is in the way, and turn it with R. You stand behind the counter yourself.
+- Sell your own goods and set the price yourself, in one or two different items. Your shop can also buy things for you with what you have paid in. Others can trade there even while you are offline, and your earnings wait in the shop.
+- Your shop can buy everything with certain properties instead of one exact item, for example "all bows with full durability for 20 emeralds" or "three epic rings for a gem". Choose an example, say what it stands for and tick what matters. What you can ask for grows with the level of your shop: durability and potions from the start, then enchantments, groups and rarities, several enchantments at once and values like attack damage, and in the end all items and single affixes.
 - See what you have sold: a small message slides in with the item, the price and the buyer, and several sales in a row become one. After your next login you read once what happened while you were away.
-- When something is sold out, a payment is used up, a stall is full or a row has stopped, a small box stays at the edge of the screen until you click it away in your inventory, or until you have fixed it. It never covers JEI, REI or EMI. Choose all messages, only the summary or none, their place and their sound in the settings.
-- If a mod is removed, your stall keeps its items safe until it is back, in goods, payments and earnings. A row that needs them stops instead of taking something else. If the mod never comes back, you can throw them away.
-- Keep conditions as templates and use them again at all of your stalls, from 2 on level 1 up to 10 on level 5.
-- The stall gains experience with your customers and grows from level 1 to 5, with a new look and more places on every level.
-- Write up to four lines above your stall, with colors, bold and italic.
+- When something is sold out, a payment is used up, a shop is full or a row has stopped, a small box stays at the edge of the screen until you click it away in your inventory, or until you have fixed it. It never covers JEI, REI or EMI. Choose all messages, only the summary or none, their place and their sound in the settings.
+- If a mod is removed, your shop keeps its items safe until it is back, in goods, payments and earnings. A row that needs them stops instead of taking something else. If the mod never comes back, you can throw them away.
+- Keep conditions as templates and use them again at all of your shops, from 2 on level 1 up to 10 on level 5.
+- The shop gains experience with your customers and grows from level 1 to 5, with a new look and more places on every level.
+- Write up to four lines above your shop, with colors, bold and italic.
 - Lanterns and candles give real light and shine with shaders. Candles go on in the evening and when it rains.
-- Stalls build themselves up from the bottom to the top when you place them or when they get another level or skin. You can turn this off.
-- Nobody breaks a stall by accident: hitting it does nothing, and explosions, pistons and machines cannot move or break it. Only the owner can take it down, and operators in creative mode.
-- Each player can sell their own goods at three stalls, stalls with a villager do not count. Servers can change that.
+- Shops build themselves up from the bottom to the top when you place them or when they get another level or skin. You can turn this off.
+- Nobody breaks a shop by accident: hitting it does nothing, and explosions, pistons and machines cannot move or break it. Only the owner can take it down, and operators in creative mode.
+- Each player can sell their own goods at three shops, shops with a villager do not count. Servers can change that.
 
-**Skins for your stall**
+**Skins for your shop**
 
 - Unlock three skins by playing: Nether when you enter the Nether, End when you defeat the Ender Dragon and Wither when you defeat the Wither. They burn and glow, and parts of them move: the dragon beats its wings, crystals float and skulls look around.
 - With Create installed there is a fourth one, from a hand crank to a steam engine. You unlock it by completing every advancement of Create, the hidden ones are not needed.
-- Click the cranks, brakes, sluices and the steam whistle of the Create stall. Everybody nearby sees and hears the same. You decide whether everybody can use them at your stall or only you.
-- Skins are only for stalls where players sell their own goods. Make your own ones: change the colors with one small file, or build a model in Blockbench, with moving parts and parts to click. See [docs/stall-skins.md](docs/stall-skins.md).
+- Click the cranks, brakes, sluices and the steam whistle of the Create skin. Everybody nearby sees and hears the same. You decide whether everybody can use them at your shop or only you.
+- Skins are only for shops where players sell their own goods. Make your own ones: change the colors with one small file, or build a model in Blockbench, with moving parts and parts to click. See [docs/shop-skins.md](docs/shop-skins.md).
 - Skins can be unlocked by everything the statistics of the game count: defeat 10,000 zombies, mine 1,000 diamond ores, ride 5 km or play for 10 hours. What you did before counts too, and the window shows how far you are. When several players defeat a boss together, it counts for everybody who has hurt it.
-- The statistics of the game show your sales at your own market stalls, the emeralds earned with them, your purchases at stalls of others and your trades with other players. Sales count while you are offline too.
-- Operators change how players get a skin with one command, `/tradescope skin condition`, without a file and without `/reload`. Skins can be turned off in the server config, stalls with one show the market stall until it is allowed again.
-- `/tradescope skin pack` makes one resource pack out of all your own skins, for servers without a modpack. Whoever does not have the pictures of a skin sees a market stall, and the window says why.
+- The statistics of the game show your sales at your own shops, the emeralds earned with them, your purchases at shops of others and your trades with other players. Sales count while you are offline too.
+- Operators change how players get a skin with one command, `/tradescope skin condition`, without a file and without `/reload`. Skins can be turned off in the server config, shops with one show the Market skin until it is allowed again.
+- `/tradescope skin pack` makes one resource pack out of all your own skins, for servers without a modpack. Whoever does not have the pictures of a skin sees the Market skin, and the window says why.
 
-**Villagers at market stalls**
+**Villagers at shops**
 
-- Bring a villager next to a stall, take it in and trade with it as usual. It keeps its offers, stock, level, name and discounts, and you can let it go at any time. If the mod its profession comes from is removed, the stall keeps the villager safe until the mod is back.
-- Every villager profession of the game has its own stall. It grows with the level of the villager, from 1 to 5.
-- Stalls for the ten professions of More Villagers too, from a geode to an igloo that becomes a snowman. They are only there if More Villagers is installed.
-- Stalls for seven professions of the RPG Series: the wizard merchant under a giant hat, the monk with a bell tower and a fountain, the archery artisan, the arms dealer in a wagon, the luthier, the jeweler and the innkeeper with a bed upstairs. Each one is there as soon as its own mod is: Wizards, Paladins, Archers, Rogues, Bards, Jewelry or Loot & Explore.
+- Bring a villager next to a shop, take it in and trade with it as usual. It keeps its offers, stock, level, name and discounts, and you can let it go at any time. If the mod its profession comes from is removed, the shop keeps the villager safe until the mod is back.
+- Every villager profession of the game has its own shop. It grows with the level of the villager, from 1 to 5.
+- Shops for the ten professions of More Villagers too, from a geode to an igloo that becomes a snowman. They are only there if More Villagers is installed.
+- Shops for seven professions of the RPG Series: the wizard merchant under a giant hat, the monk with a bell tower and a fountain, the archery artisan, the arms dealer in a wagon, the luthier, the jeweler and the innkeeper with a bed upstairs. Each one is there as soon as its own mod is: Wizards, Paladins, Archers, Rogues, Bards, Jewelry or Loot & Explore.
 
 **Marketplaces**
 
-- Operators can mark areas where every player can place a stall to sell their own goods, even at a protected spawn. The ways between the stalls stay free.
-- Operators can clear a stall away. Servers can also have this done for owners who have not been online for a while, this is off by default. Nothing is lost: the stall and everything in it wait for the owner.
+- Operators can mark areas where every player can place a shop to sell their own goods, even at a protected spawn. The ways between the shops stay free.
+- Operators can clear a shop away. Servers can also have this done for owners who have not been online for a while, this is off by default. Nothing is lost: the shop and everything in it wait for the owner.
 - See [docs/marketplaces.md](docs/marketplaces.md).
 
 **For modpacks and servers**
@@ -112,11 +112,11 @@ NeoForge 1.21.1 · client & server
 - `/tradescope values show` tells you what the item in your hand is worth and why. `/tradescope check` finds goods in your pack that cost less at one trader than another one pays.
 - Edit traders in the game: in creative mode a pencil in the trade window opens the editor. It shows the whole list a kind of trader draws its offers from, not only what this one has right now. Change goods, prices, stock and chances, press Save, and it counts for this kind of trader in all your worlds, for example for all farmers. Traders that are there already keep the goods they have, until you roll new offers for this one or, as an operator, for all traders of its kind. Only levels that have changed are rolled again, and it reaches traders in places nobody has loaded too. A changed price, count or stock reaches them too, but only in offers they have rolled from your saved list. The last 10 versions are kept as a backup, and servers can allow the editor only for operators.
 - Let traders buy everything with certain properties instead of one exact item: put an example into the editor, choose what it stands for (this item, swords, weapons, everything) and tick what matters, like durability, enchantments, attack damage or armor. Your inventory shows at once what fits. Lists only show enchantments and affixes these items can have, and they tell you which ones can never be on one item together. Choose the picture of the offer too: the items that fit one after the other, a fixed one, or one veiled in violet. Keep conditions as a template and use them again at the next trader.
-- The editor also finds what other mods write on an item: whatever you can see in the tooltip is there to choose, with names and lists from the language file where they are clear. A small pencil gives such a value your own name for everybody. Packs and mods can add more properties with a small file. `/tradescope lists scan` writes the lists the editor offers, so you can hide what nobody should choose. Players at their stalls cannot use it either: whatever asks for it stops until you allow it again, and nothing in it is lost. See [docs/properties.md](docs/properties.md).
+- The editor also finds what other mods write on an item: whatever you can see in the tooltip is there to choose, with names and lists from the language file where they are clear. A small pencil gives such a value your own name for everybody. Packs and mods can add more properties with a small file. `/tradescope lists scan` writes the lists the editor offers, so you can hide what nobody should choose. Players at their shops cannot use it either: whatever asks for it stops until you allow it again, and nothing in it is lost. See [docs/properties.md](docs/properties.md).
 - Traders without levels, like the wandering trader and the goblins of Goblin Traders, draw their offers from pools. Add your own pools with a click, each with its own name, goods and chance.
 - Trader files: one small JSON file for each trader, in `config/tradescope/traders` or in a data pack, with random goods, item tags, goods only for villagers of some biomes and goods that need an advancement. Without files every trader keeps the normal offers. See [docs/trader-files.md](docs/trader-files.md).
 - `/tradescope export` writes ready-made files with everything a kind of trader can offer now, as a start for your own.
-- `/tradescope stalls release all` counts the villagers at market stalls. With `confirm` behind it, it lets them out, also in places nobody has loaded, and shows which stalls still have something in them. Use it before you remove Tradescope: villagers, goods and earnings that are still in a stall are gone together with the mod.
+- `/tradescope shops release all` counts the villagers at shops. With `confirm` behind it, it lets them out, also in places nobody has loaded, and shows which shops still have something in them. Use it before you remove Tradescope: villagers, goods and earnings that are still in a shop are gone together with the mod.
 
 **Mod compatibility** (all optional)
 
@@ -124,14 +124,14 @@ NeoForge 1.21.1 · client & server
 - Dungeon Difficulty: traders can ask for a power level.
 - FTB Filter System: put a Smart Filter into the trader editor, and the trader buys whatever it lets through.
 - Statscope: the value of a found item stands in the footer of its tooltip.
-- JEI, REI and EMI: the keys for recipes and uses work in the trade window. Drag items from the list into the trader editor and into your own stall.
+- JEI, REI and EMI: the keys for recipes and uses work in the trade window. Drag items from the list into the trader editor and into your own shop.
 - More Villagers, Goblin Traders and the RPG Series: the trade window, trader files and the editor work with their traders.
 - Villager API: offers changed by its packs stay as they are, and the editor and exported files take them over. If something cannot be taken over, the editor tells you before you save.
 - Reliquified Artifacts: the Villager Hat still multiplies the goods you buy. With funds, the emeralds it adds to a sale end where the money of the trader ends.
-- Easy Villagers: right-click an empty stall with a villager you have picked up, and it moves in.
-- FTB Chunks: stalls can only be placed on your own claim or on a marketplace, and everybody can buy at them there. Servers can change where stalls can be placed.
-- FTB Teams: your stall gains no experience when members of your own party trade there. Servers can change that.
-- MineColonies and Create: builders and schematics never copy the goods, earnings or level of a stall.
+- Easy Villagers: right-click an empty shop with a villager you have picked up, and it moves in.
+- FTB Chunks: shops can only be placed on your own claim or on a marketplace, and everybody can buy at them there. Servers can change where shops can be placed.
+- FTB Teams: your shop gains no experience when members of your own party trade there. Servers can change that.
+- MineColonies and Create: builders and schematics never copy the goods, earnings or level of a shop.
 
 **Good to know**
 

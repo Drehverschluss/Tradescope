@@ -494,7 +494,7 @@ public class StallEntity extends BlockEntity {
 
     private void saveLook(CompoundTag tag, StallData data, HolderLookup.Provider registries) {
         StallData.CODEC.encodeStart(registries.createSerializationContext(NbtOps.INSTANCE), data)
-            .resultOrPartial(error -> Constants.LOG.error("Stall at {} could not be saved: {}", worldPosition, error)).ifPresent(saved -> tag.put("stall", saved));
+            .resultOrPartial(error -> Constants.LOG.error("Shop at {} could not be saved: {}", worldPosition, error)).ifPresent(saved -> tag.put("stall", saved));
     }
 
     /**
@@ -509,7 +509,7 @@ public class StallEntity extends BlockEntity {
 
     private void load(CompoundTag tag, HolderLookup.Provider registries) {
         StallData data = !tag.contains("stall") ? StallData.NEW : StallData.CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), tag.getCompound("stall"))
-            .resultOrPartial(error -> Constants.LOG.error("Stall at {} could not be read: {}", worldPosition, error)).orElse(StallData.NEW);
+            .resultOrPartial(error -> Constants.LOG.error("Shop at {} could not be read: {}", worldPosition, error)).orElse(StallData.NEW);
         worker = tag.contains("worker") ? StallWorker.load(this, tag.getCompound("worker")) : null;
         // Without a villager nobody is there, whatever the data say. A client has none, it only knows what is shown.
         controls.load(tag, looksLike(data));

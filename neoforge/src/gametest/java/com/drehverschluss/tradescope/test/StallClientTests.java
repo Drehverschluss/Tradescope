@@ -639,7 +639,7 @@ final class StallClientTests {
             goods(player);
         });
         open();
-        see("the hint at the name", () -> ((List<?>) Mods.call(MC.screen, "fieldHint", 20, 11, 0, 0)).stream().map(line -> ((net.minecraft.network.chat.Component) line).getString()).toList().toString(), "[Alex's Market Stall, Skin: End (Dragon defeated)]");
+        see("the hint at the name", () -> ((List<?>) Mods.call(MC.screen, "fieldHint", 20, 11, 0, 0)).stream().map(line -> ((net.minecraft.network.chat.Component) line).getString()).toList().toString(), "[Alex's Shop, Skin: End (Dragon defeated)]");
         noGhosts("skins");
         // The market stall made of other things. What the file does not name, and what is not there, stays
         String[] counters = {"diamond_block", "gold_block", "diamond_block", "diamond_block", "emerald_block"};
@@ -651,8 +651,8 @@ final class StallClientTests {
         }
         for (StallData.Light light : StallData.Light.values()) see("lamps of a skin with light " + light, () -> materials(StallData.NEW.withForm(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(TestMod.ID, "lamps")).withTier(5).withLight(light)).stream().filter(one -> one.startsWith("redstone_lamp")).toList().toString(),
             light == StallData.Light.OFF ? "[redstone_lamp]" : "[redstone_lamp_on]");
-        see("a picture that only the list of a skin brings", () -> sprite("tradescope_tests:stall/bat"), "tradescope_tests:stall/bat");
-        see("the star of the game, whatever the resource packs say", () -> pictures(StallData.NEW.withForm(SkinTests.own("wither")).withTier(5)).stream().filter(name -> name.contains("nether_star")).toList().toString(), "[tradescope:stall/item/nether_star]");
+        see("a picture that only the list of a skin brings", () -> sprite("tradescope_tests:shop/bat"), "tradescope_tests:shop/bat");
+        see("the star of the game, whatever the resource packs say", () -> pictures(StallData.NEW.withForm(SkinTests.own("wither")).withTier(5)).stream().filter(name -> name.contains("nether_star")).toList().toString(), "[tradescope:shop/item/nether_star]");
         see("what moves at the dragon", () -> com.drehverschluss.tradescope.client.stall.StallGeometry.of(StallData.NEW.withForm(SkinTests.own("end")).withTier(5)).moving().motion.animations().keySet().toString(), "[idle, sometimes]");
         see("nothing moves at a market stall", () -> String.valueOf(com.drehverschluss.tradescope.client.stall.StallGeometry.of(StallData.NEW.withTier(5)).moving()), "null");
         // Every face is there while it stands still, for the item and the preview: two bones and two skins a wing, three cubes a crystal
@@ -704,7 +704,7 @@ final class StallClientTests {
         onServer("goods", player -> { goods(player); set(player, 9, Items.GOLD_INGOT, 9, 10, Items.WHEAT, 34, 11, Items.EMERALD, 12, 12, Items.DIAMOND, 2); });
         open();
         see("the trade window", () -> MC.screen instanceof TradeScreen, true);
-        see("whose stall it is", () -> MC.screen.getTitle().getString(), "Alex's Market Stall");
+        see("whose stall it is", () -> MC.screen.getTitle().getString(), "Alex's Shop");
         clickAt(() -> offer(0), 0);
         clickAt(() -> offer(2), 0);
         clickAt(() -> slot(10), 0);

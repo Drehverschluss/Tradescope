@@ -48,7 +48,7 @@ public final class StallKeeping {
     private StallKeeping() {}
 
     private static MutableComponent text(String key, Object... args) {
-        return Component.translatable("tradescope.stall.answer." + key, args);
+        return Component.translatable("tradescope.shop.answer." + key, args);
     }
 
     /** May this player look after the stall of this window right now? */

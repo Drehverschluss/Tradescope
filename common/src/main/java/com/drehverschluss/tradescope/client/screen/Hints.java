@@ -173,7 +173,7 @@ final class Hints {
 
     /** At the own money: that of the player and that of the merchant. */
     static List<Component> money(TradeTable table) {
-        List<Component> lines = new ArrayList<>(List.of(emeralds(table.money()), muted(text(table.isStall() ? "stall.hint.money" : "hint.money"))));
+        List<Component> lines = new ArrayList<>(List.of(emeralds(table.money()), muted(text(table.isStall() ? "shop.hint.money" : "hint.money"))));
         Funds funds = table.funds();
         if (funds == null) return lines;
         if (funds.isEmpty()) {
@@ -322,7 +322,7 @@ final class Hints {
         if (need != null) return text("hint.missing_items", need.needed() - need.left(), need.item().getHoverName());
         if (attempt.reason() == TradeReason.FUNDS_EMPTY) return text("funds.no_more");
         if (attempt.reason() == TradeReason.CLICK_IN_HOTBAR && !Styles.showsHotbar()) return TradeReason.ONLY_IN_HOTBAR.message();
-        return attempt.reason() == TradeReason.NOT_ENOUGH_STOCK ? text(table.isStall() ? "stall.hint.no_more" : table.refill() != null ? "limit.no_more" : "hint.no_more") : message(table, attempt.reason());
+        return attempt.reason() == TradeReason.NOT_ENOUGH_STOCK ? text(table.isStall() ? "shop.hint.no_more" : table.refill() != null ? "limit.no_more" : "hint.no_more") : message(table, attempt.reason());
     }
 
     /** Why the table cannot be settled. */

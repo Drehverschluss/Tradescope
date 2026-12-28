@@ -57,7 +57,7 @@ public record GamePicture(ResourceLocation resource, ResourceLocation sprite, in
     private SpriteContents load(SpriteResourceLoader loader, Resource file) {
         SpriteContents contents = loader.loadSprite(sprite, file);
         if (contents == null || width == 0 || contents.width() == width && contents.height() == height) return contents;
-        Constants.LOG.warn("The picture {} of the game is {} x {} instead of {} x {}, stalls are drawn without it", resource, contents.width(), contents.height(), width, height);
+        Constants.LOG.warn("The picture {} of the game is {} x {} instead of {} x {}, shops are drawn without it", resource, contents.width(), contents.height(), width, height);
         contents.close();
         return null;
     }

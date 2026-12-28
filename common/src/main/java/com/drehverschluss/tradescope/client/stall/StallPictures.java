@@ -81,7 +81,7 @@ public final class StallPictures implements AutoCloseable {
         boolean missing = StallGeometry.isMissing(wanted);
         if (missing) {
             ResourceLocation form = wanted.visible().form();
-            if (REPORTED.add(form.toString())) Constants.LOG.warn("The pictures of the skin {} are missing or cannot be read, there is no assets/{}/tradescope/stalls/{}_{}.json and no assets/{}/tradescope/stall_skins/{}.json. Its stalls look like market stalls", form, form.getNamespace(), form.getPath(), wanted.tier(), form.getNamespace(), form.getPath());
+            if (REPORTED.add(form.toString())) Constants.LOG.warn("The pictures of the skin {} are missing or cannot be read, there is no assets/{}/tradescope/shops/{}_{}.json and no assets/{}/tradescope/shop_skins/{}.json. Shops with it show the Market skin", form, form.getNamespace(), form.getPath(), wanted.tier(), form.getNamespace(), form.getPath());
         }
         StallData data = missing ? wanted.shownAs(StallData.MARKET) : wanted;
         Mesh mesh = mesh(data);
@@ -173,7 +173,7 @@ public final class StallPictures implements AutoCloseable {
         if (known != null) known.close();
         meshes.remove(key);
         if (geometry == null) {
-            if (REPORTED.add(key.toString())) Constants.LOG.warn("There is no model for the stall {} on level {}, assets/{}/tradescope/stalls/{}_{}.json", key.form, key.tier, key.form.getNamespace(), key.form.getPath(), key.tier);
+            if (REPORTED.add(key.toString())) Constants.LOG.warn("There is no model for the shop {} on level {}, assets/{}/tradescope/shops/{}_{}.json", key.form, key.tier, key.form.getNamespace(), key.form.getPath(), key.tier);
             return null;
         }
         List<BakedQuad> all = new ArrayList<>();
