@@ -9,6 +9,8 @@ public final class ClientConfig {
     public static final ModConfigSpec.ConfigValue<String> STYLE;
     public static final ModConfigSpec.BooleanValue HOTBAR_SHOWN;
     public static final ModConfigSpec.IntValue SALE_SIGN_DISTANCE;
+    public static final ModConfigSpec.BooleanValue MYSTERY_SOUND;
+    public static final ModConfigSpec.BooleanValue MYSTERY_NEWS;
     public static final ModConfigSpec.BooleanValue TRADE_REQUESTS;
     public static final ModConfigSpec.BooleanValue AGREE_AT_ONCE;
     public static final ModConfigSpec.BooleanValue STALL_PREVIEW;
@@ -44,6 +46,14 @@ public final class ClientConfig {
         SALE_SIGN_DISTANCE = builder
             .comment("How close you have to be to see the golden sign above a trader who has something on sale for you, in blocks. As soon as you see the name of the trader, it is gone. 0: never.")
             .defineInRange("saleSignDistance", 24, 0, 64);
+        builder.pop();
+        builder.comment("Mystery goods: things nobody knows before they have bought them").push("mystery");
+        MYSTERY_SOUND = builder
+            .comment("A sound when you buy mystery goods and when they show what they are.")
+            .define("mysterySound", true);
+        MYSTERY_NEWS = builder
+            .comment("A line in the chat when somebody on the server finds something very rare in mystery goods. Off: you do not see such lines, others still do.")
+            .define("mysteryNews", true);
         builder.pop();
         builder.comment("Trading with other players").push("players");
         TRADE_REQUESTS = builder

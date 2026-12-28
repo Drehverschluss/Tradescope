@@ -97,6 +97,8 @@ public final class TestList {
         LimitTests.register();
         FundsTests.register();
         SaleTests.register();
+        MysteryTests.register();
+        MysteryEditTests.register();
         TemplateTests.register();
         StallStaffTests.register();
         CopyTests.register();

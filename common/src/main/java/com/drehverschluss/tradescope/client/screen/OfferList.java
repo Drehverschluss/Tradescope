@@ -89,7 +89,7 @@ final class OfferList {
         String wanted = search.trim().toLowerCase(Locale.ROOT);
         List<Integer> goods = new ArrayList<>(), wants = new ArrayList<>();
         for (int i = 0; i < texts.size(); i++) {
-            if (texts.get(i).contains(wanted)) (table.terms(i).kind() == OfferTerms.Kind.SELL ? wants : goods).add(i);
+            if (!table.info(i).gone() && texts.get(i).contains(wanted)) (table.terms(i).kind() == OfferTerms.Kind.SELL ? wants : goods).add(i);
         }
         if (foundText != null && foundText.contains(wanted)) wants.addFirst(TradeTable.FOUND);
         List<Row> placed = new ArrayList<>();

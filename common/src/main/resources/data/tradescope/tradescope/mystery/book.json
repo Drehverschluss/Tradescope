@@ -1,0 +1,7 @@
+{
+  "name": "tradescope.mystery.book",
+  "icon": "minecraft:enchanted_book",
+  "enchantments": "#tradescope:random/book",
+  "price": 15,
+  "limit": 3
+}

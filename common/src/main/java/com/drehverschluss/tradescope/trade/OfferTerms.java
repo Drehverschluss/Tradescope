@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.trade;
 
 import com.drehverschluss.tradescope.inventory.InventoryDraft;
+import com.drehverschluss.tradescope.mystery.Mystery;
 import java.util.List;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.trading.MerchantOffer;
@@ -77,6 +78,17 @@ public record OfferTerms(MerchantOffer offer, Kind kind, int bundle, int itemsA,
 
     /** Does the offer take this item for its first (or second) cost? The offer decides itself, some mods have their own rules. */
     public boolean accepts(boolean first, ItemStack stack) {
+        return !isRefused(stack) && wouldAccept(first, stack);
+    }
+
+    /** What came out of mystery goods is never sold to a trader, and neither is what is still closed. Players buy it from each other. */
+    public boolean isRefused(ItemStack stack) {
+        return !(offer instanceof ExactOffer) && Mystery.isRefused(stack);
+    }
+
+    /** The same without that rule, so the window can say what is wrong with the item. */
+    boolean wouldAccept(boolean first, ItemStack given) {
+        ItemStack stack = isRefused(given) ? Mystery.unmarked(given) : given;
         if (offer instanceof WantedOffer wanted) return first ? wanted.fits(stack) : wanted.getItemCostB().filter(cost -> cost.test(stack)).isPresent();
         ItemStack costA = offer.getCostA(), costB = offer.getCostB().copy();
         return first ? offer.satisfiedBy(stack.copyWithCount(costA.getCount()), costB) : offer.satisfiedBy(costA, stack.copyWithCount(costB.getCount()));

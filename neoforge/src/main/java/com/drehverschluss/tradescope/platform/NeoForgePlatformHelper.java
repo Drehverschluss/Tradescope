@@ -132,4 +132,9 @@ public class NeoForgePlatformHelper implements IPlatformHelper {
             return false;
         }
     }
+
+    @Override
+    public void finishSaving() {
+        net.neoforged.neoforge.common.IOUtilities.waitUntilIOWorkerComplete();
+    }
 }

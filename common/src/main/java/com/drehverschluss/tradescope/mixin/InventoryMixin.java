@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.mixin;
 
 import com.drehverschluss.tradescope.limit.MerchantFunds;
+import com.drehverschluss.tradescope.mystery.Mystery;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.world.entity.player.Inventory;
@@ -19,6 +20,10 @@ abstract class InventoryMixin {
     /** Money another mod gives for a trade that is just being booked, see {@link MerchantFunds#withExtra}. What the merchant cannot pay is gone, so nobody drops it either. */
     @WrapMethod(method = "add(ILnet/minecraft/world/item/ItemStack;)Z")
     private boolean tradescope$addFromFunds(int slot, ItemStack stack, Operation<Boolean> add) {
+        if (Mystery.isDoubled(player, stack)) { // one trade, one of them: whoever wants more has to pay for it
+            stack.setCount(0);
+            return true;
+        }
         int payable = MerchantFunds.payable(player, stack);
         if (payable < 0) return add.call(slot, stack);
         ItemStack kind = stack.copy();

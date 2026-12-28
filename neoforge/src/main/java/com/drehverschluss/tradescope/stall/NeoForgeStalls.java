@@ -2,6 +2,8 @@ package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.config.ServerConfig;
+import com.drehverschluss.tradescope.mystery.Mystery;
+import com.drehverschluss.tradescope.mystery.MysteryItem;
 import com.drehverschluss.tradescope.skin.SkinUnlocks;
 import com.drehverschluss.tradescope.market.MarketWatch;
 import com.drehverschluss.tradescope.market.Marking;
@@ -18,7 +20,9 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -49,7 +53,7 @@ import net.neoforged.neoforge.server.permission.events.PermissionGatherEvent;
 import net.neoforged.neoforge.server.permission.nodes.PermissionNode;
 import net.neoforged.neoforge.server.permission.nodes.PermissionTypes;
 
-/** Registers what the stalls need. Runs on both sides. */
+/** Registers what the stalls and the mystery goods need. Runs on both sides. */
 public final class NeoForgeStalls {
     /** Says to shaders which lamp burns in a part. Only its upper side does, see StallModel.LAMPS. */
     private static final class ShinyStallBlock extends StallBlock {
@@ -99,9 +103,13 @@ public final class NeoForgeStalls {
                 .strength(-1, 3_600_000).noLootTable().noOcclusion().dynamicShape().forceSolidOn().pushReaction(PushReaction.BLOCK).lightLevel(state -> state.getValue(StallBlock.LIGHT))
                 .isSuffocating((state, level, pos) -> false).isViewBlocking((state, level, pos) -> false).isValidSpawn((state, level, pos, type) -> false).isRedstoneConductor((state, level, pos) -> false)));
             event.register(Registries.ITEM, id, () -> Stalls.item = new StallItem(Stalls.block, new Item.Properties().stacksTo(1)));
+            event.register(Registries.ITEM, Mystery.ITEM_ID, () -> Mystery.item = new MysteryItem(new Item.Properties().stacksTo(1)));
             event.register(Registries.BLOCK_ENTITY_TYPE, id, () -> Stalls.entityType = BlockEntityType.Builder.of(StallEntity::new, Stalls.block).build(null));
             event.register(Registries.DATA_COMPONENT_TYPE, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "shop"), () -> StallData.COMPONENT);
             event.register(Registries.DATA_COMPONENT_TYPE, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "shop_progress"), () -> StallProgress.COMPONENT);
+            event.register(Registries.DATA_COMPONENT_TYPE, Mystery.DATA_ID, () -> Mystery.DATA);
+            event.register(Registries.DATA_COMPONENT_TYPE, Mystery.LUCKY_ID, () -> Mystery.LUCKY);
+            event.register(Registries.CREATIVE_MODE_TAB, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, Constants.MOD_ID), () -> CreativeModeTab.builder().title(Component.literal("Tradescope")).icon(() -> new ItemStack(Stalls.item)).displayItems((parameters, output) -> output.accept(Stalls.item)).build());
             for (ResourceLocation what : StallStatistics.ALL) event.register(Registries.CUSTOM_STAT, what, () -> what);
             event.register(Registries.MENU, id, () -> StallMenu.type = new MenuType<>(StallMenu::new, FeatureFlags.VANILLA_SET));
             event.register(Registries.MENU, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "own_shop"), () -> OwnStallMenu.type = new MenuType<>(OwnStallMenu::new, FeatureFlags.VANILLA_SET));

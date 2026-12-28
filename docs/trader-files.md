@@ -113,7 +113,7 @@ This level has two of its usual offers, and one of two rare finds:
 
 ## An entry
 
-Every entry has exactly one of `item`, `tag`, `original` or `match`.
+Every entry has exactly one of `item`, `tag`, `original`, `match` or `mystery`.
 
 | Setting | Meaning | If it is missing |
 |---|---|---|
@@ -122,6 +122,7 @@ Every entry has exactly one of `item`, `tag`, `original` or `match`.
 | `tag` | An item tag like `"c:crops"`. In `buys` the trader wants every item of the tag, each in its own line, at most 16. In `sells` one of the items is drawn. | |
 | `original` | A normal offer of this trader that stays random, for example enchanted books and treasure maps. The export writes these names. | |
 | `match`, `with`, `icon` | Only in `buys`: everything with certain properties, see [below](#purchases-with-conditions) | |
+| `mystery` | Only in `sells`: something nobody knows before it is bought, see [below](#mystery-goods) | |
 | `count` | Pieces per trade | 1 |
 | `price` | Always in emeralds. In `sells` what the player pays, in `buys` what the trader pays. 1 to 64, in `sells` without `extra` up to 128. | required, except for a swap |
 | `extra` | Something the player also has to give: `"minecraft:book"` or `{ "item": "minecraft:gold_ingot", "count": 2 }` | nothing |
@@ -236,6 +237,146 @@ In `buys` a trader can want everything with certain properties. This weaponsmith
 - These offers only work in the window of Tradescope. In the vanilla window and for machines like the Auto Trader they are sold out, and without Tradescope as well.
 - More examples: `{ "match": "minecraft:enchanted_book", "with": { "enchantments": "mending" }, "price": 12 }`, or old pickaxes without enchantments: `{ "match": "#minecraft:pickaxes", "with": { "durability": "0-25", "enchantments": "none" }, "price": 1 }`.
 - To see where buying like this costs you emeralds, use `/tradescope check`.
+
+### Mystery goods
+
+A trader can sell things nobody knows before they are bought: an "Unknown Weapon" turns into a real weapon as soon as it lies in the inventory of the player. No trader sells them by itself, only if they are in its file. This cleric sells all five kinds that come with Tradescope:
+
+```json
+{
+  "trader": "minecraft:cleric",
+  "levels": {
+    "3": {
+      "sells": [
+        { "mystery": "tradescope:weapon" },
+        { "mystery": "tradescope:ranged" },
+        { "mystery": "tradescope:armor" },
+        { "mystery": "tradescope:tool" },
+        { "mystery": "tradescope:book", "price": 20, "limit": 2 }
+      ]
+    }
+  }
+}
+```
+
+| Template | What is in it | Price | Stock |
+|---|---|---|---|
+| `tradescope:weapon` | swords and axes | 12 | 3 |
+| `tradescope:ranged` | bow, crossbow and very rarely a trident | 8 | 3 |
+| `tradescope:armor` | helmets, chestplates, leggings and boots | 14 | 3 |
+| `tradescope:tool` | pickaxes, shovels, hoes and axes | 10 | 3 |
+| `tradescope:book` | an enchanted book with any enchantment on any level, sometimes with two or three | 15 | 3 |
+
+- **What the entry can change:** `price`, `extra`, `limit`, `per_day`, `xp`, `chance`, `requires`, and how it looks: `name` and `tooltip` (text or translation key) and `icon` (an item, Tradescope dyes it violet and puts a question mark on it). For mystery goods they stand on the item itself, so everybody sees them everywhere. `count`, `components`, `price_multiplier` and `sale` are not possible.
+- **The price is the same for everybody:** no reputation, no Hero of the Village, no demand, no sale and no other mod changes it.
+- **When it opens:** on the server, as soon as it lies in the inventory or the other hand of a player in survival or adventure mode, in the same slot. In chests, backpacks, bundles, hoppers and machines it stays closed, and in creative mode as well, so you can put it into chests and quests.
+- **No way back:** traders buy neither closed mystery goods nor what came out of them, in no window. The item has a line about it, and the mark (`tradescope:lucky`) stays in the anvil, the grindstone, the smithing table and the crafting grid. Players can sell it to each other, in shops as well.
+- **Nobody finds out the chances:** they are in no tooltip and no window, and the server never sends them to a client, only the trader file to somebody who opens the editor in creative mode. So do not write them into names. If your pack comes with the config folder, players can of course read the files there. The safe place is a data pack on the server, see [below](#the-chances).
+- **The dice cannot be thrown again:** every player has an own row of results for each kind. After a crash, or in an older copy of the world, the same comes out again.
+- **Nothing left:** if there is nothing in it, for example because a mod is gone, the trader does not show it any more and the log says so. Whoever has bought one already gets back what was paid. One nobody has paid for stays closed.
+- **Without Tradescope:** if you remove the mod, whatever came out of mystery goods stays complete and only loses its mark. Closed ones are gone, so open them before. Traders keep the rest of their goods.
+
+#### Set them up in the game
+
+You need no file for this. In creative mode, everything is at the item itself:
+
+1. Open the creative inventory, tab "Tradescope". There are the five ready-made kinds, "New mystery goods" and all of your own ones. JEI, REI and EMI show them as well.
+2. Take "New mystery goods" and right-click with it.
+3. Put an item in the place "Icon", for example a sword. It turns violet, and the type becomes "Weapons" by itself. You can choose another type beside it.
+4. Type a name and press "Save". The item in your hand is the new one now, and you find it in the creative inventory.
+5. Open a trader, press the pencil and put the item into an empty place on the left like any other goods. Set price and stock and save. Or click the empty place with nothing at the mouse pointer and choose from the list. The small pencil in the row opens the window of the goods again.
+
+You can put the same item into quests, chests and loot.
+
+- **On the left** you see everything that can come out. Click an item to switch it off or on, put more in from your inventory, and change its tier with Shift and the wheel. For books it is a list of enchantments.
+- **Chances:** "For all" changes them for all mystery goods, "Only this" just here. The last tier always gets what is left to 100 percent. You can type `8`, `0.05 %` or `1:2000`.
+- **Try it** opens 1000 of them and shows what came out, for books also how many had three matching enchantments and how many were perfect. Nothing of it is real.
+- **More:** the text of the tooltip and a loot table.
+- **The list at the top** shows all mystery goods there are. Look at one, change something and press "Save as ...", then it was only the start for your own.
+- **Saving counts everywhere:** also for pieces that traders already offer and that lie closed in chests, because the content never stands on the item. "To default" takes a ready-made kind back to how it came. Own ones can be deleted. A copy of every file that is replaced or deleted goes to `config/tradescope/backup/mystery/`.
+- **Who may do this:** everybody in creative mode, or only operators with `editorOperatorsOnly` in `tradescope-server.toml`. In survival mode the right click does nothing.
+
+The files below are the same goods, written by hand. After changing one of them use `/reload`.
+
+#### Your own content
+
+Instead of the name of a template, `mystery` can be an item tag, or an object with everything about the content:
+
+```json
+{ "mystery": "#tradescope:random/armor", "price": 14 }
+```
+
+```json
+{
+  "mystery": {
+    "template": "tradescope:weapon",
+    "add": [ "minecraft:trident", { "item": "minecraft:golden_sword", "tier": 3 } ],
+    "remove": [ "minecraft:stone_axe", "minecraft:stone_sword" ],
+    "chances": { "3": "rest", "4": 15, "5": "1:200" },
+    "enchanted": 80
+  },
+  "name": "Dusty Blade",
+  "icon": "minecraft:diamond_sword",
+  "tooltip": "The dust looks old.",
+  "price": 30
+}
+```
+
+| Setting | Meaning |
+|---|---|
+| `template` | Begins with a template, everything else here changes it. |
+| `kind` | An item tag. By itself only items with a tier come out of it, see below. |
+| `add`, `remove` | Items, tags with a `#`, or lists of them. In `add` also `{ "item": ..., "components": ..., "tier": 4 }`. With `components` it comes out exactly like that. |
+| `enchantments` | An enchantment tag: an enchanted book instead of an item. |
+| `loot_table` | A loot table that gives exactly one item every time, like `"minecraft:gameplay/fishing/treasure"`. Tables with none or several are refused, the log says why. What other mods add to loot everywhere does not come along. |
+| `chances`, `enchanted`, ... | Only for these goods, see [below](#the-chances). |
+
+Exactly one of `template`, `kind`, `enchantments` or `loot_table`. Only a list in `add` works as well.
+
+- **Kinds are tags:** `tradescope:random/weapon`, `ranged`, `armor` and `tool`, and for books the enchantment tag `tradescope:random/book` (the same as `#minecraft:on_random_loot`, curses included). Make your own ones in that folder, for example `data/tradescope/tags/item/random/spears.json`. Tags that begin with `tradescope:random` are not sent to clients.
+- **Tiers** say how good an item is, from 1 to 7: the item tags `tradescope:random_tier/1` and so on. Wood and leather are 1, stone, chainmail, gold, bow and crossbow 2, iron 3, diamond 4, netherite and the trident 5. An item without a tier never comes into a kind by itself. In `add` it gets one after its rarity if you do not say it.
+- **Never:** whatever is in the item tag `tradescope:never_random` never comes out, whoever has added it. The mace and the elytra are in it.
+- Wood, leather and gold are left out in the templates.
+- The luck of the player changes nothing.
+
+#### Templates
+
+Write your own ones into `config/tradescope/mystery/<name>.json`, they are called `config:<name>`. A file in a folder, `config/tradescope/mystery/<namespace>/<name>.json`, replaces the template of a mod or a data pack with this name. In data packs they are in `data/<namespace>/tradescope/mystery/<name>.json`. They have everything of the last table, and `name`, `icon`, `tooltip`, `price` and `limit`:
+
+```json
+{
+  "kind": "#tradescope:random/spears",
+  "name": "Unknown Spear",
+  "icon": "minecraft:trident",
+  "price": 18,
+  "limit": 2
+}
+```
+
+#### The chances
+
+They are the same for all mystery goods and stand in one place, `config/tradescope/mystery.json`. A data pack can have them as well, in `data/tradescope/tradescope/mystery.json`: on a server that is the safe place, because nobody else gets that file. What the file in the config folder says counts more. Without a file these count:
+
+```json
+{
+  "chances": { "2": "rest", "3": 45, "4": 8, "5": "1:1000" },
+  "enchanted": 50,
+  "enchanting_levels": [10, 30],
+  "two_enchantments": 12,
+  "three_enchantments": 3
+}
+```
+
+- Numbers are percent, decimals are fine. `"1:1000"` is exactly one of a thousand. One tier gets the `"rest"` to 100 percent.
+- If a kind has nothing on a tier, its chance goes to the next lower one that has something, otherwise to the next higher one. So the ranged weapons are bows and crossbows, and 1 of 1000 is a trident.
+- `enchanted`: how many items have enchantments, thrown like at the enchanting table with a level from `enchanting_levels`, without curses.
+- `two_enchantments`, `three_enchantments`: how many books have two or three. They need not fit together, only the same one never comes twice.
+- Everybody online reads a line in the chat when somebody finds something of tier 5, a book with three enchantments that go together on one item, or the perfect book with all three on their highest level. Turn it off with `announceFinds` in `tradescope-server.toml`. Every player can turn it off in the own settings.
+
+| Command | What it does |
+|---|---|
+| `/tradescope mystery give <players> <template> [count]` | Gives closed ones, for quests and events. Nobody has paid for them. |
+| `/tradescope mystery test <template> [count]` | Tries it out 1000 times or up to 100000 times and writes the result into the chat. Nothing of it is real. |
 
 ### Original offers
 

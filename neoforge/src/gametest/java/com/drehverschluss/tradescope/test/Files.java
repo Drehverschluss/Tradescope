@@ -140,6 +140,7 @@ final class Files {
             { 'trader': 'minecraft:%s', 'mode': '%s', 'levels': { '1': { 'pick_sells': 3, 'sells': [
               { 'id': 'locked_bread', 'item': 'minecraft:bread', 'count': 3, 'price': %d, 'limit': %d, 'requires': '%s' },
               { 'item': 'minecraft:cake', 'price': %d },
+              { 'mystery': 'tradescope:%s', 'price': %d, 'limit': %d },
               { 'id': 'locked_swap', 'item': 'minecraft:gold_ingot', 'count': 2, 'extra': { 'item': 'minecraft:cobblestone', 'count': %d }, 'requires': '%s' },
               { 'item': 'minecraft:golden_apple', 'price': %d, 'extra': 'minecraft:book', 'chance': 'rare' } ],
               'buys': [
@@ -151,7 +152,7 @@ final class Files {
         for (int i = 0; i < 2; i++) {
             texts[i * 2] = "random" + i;
             texts[i * 2 + 1] = String.format(file, i == 0 ? "farmer" : "fletcher", random.nextBoolean() ? "add" : "replace", 1 + random.nextInt(4), 1 + random.nextInt(16), ADVANCEMENT,
-                1 + random.nextInt(9), 1 + random.nextInt(12), ADVANCEMENT, 1 + random.nextInt(64), 1 + random.nextInt(30), ADVANCEMENT, 1 + random.nextInt(3), 1 + random.nextInt(9), 1 + random.nextInt(4), 1 + random.nextInt(9), 1 + random.nextInt(8), ADVANCEMENT, 1 + random.nextInt(20), 1 + random.nextInt(9));
+                1 + random.nextInt(9), MysteryTests.KINDS.get(random.nextInt(5)), 1 + random.nextInt(70), 1 + random.nextInt(6), 1 + random.nextInt(12), ADVANCEMENT, 1 + random.nextInt(64), 1 + random.nextInt(30), ADVANCEMENT, 1 + random.nextInt(3), 1 + random.nextInt(9), 1 + random.nextInt(4), 1 + random.nextInt(9), 1 + random.nextInt(8), ADVANCEMENT, 1 + random.nextInt(20), 1 + random.nextInt(9));
         }
         Report report = use(scene, texts);
         Scene.check(report.problems().isEmpty(), "random files: " + report.problems());

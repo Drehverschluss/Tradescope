@@ -72,6 +72,9 @@ final class EditorClientTests {
         parts.put("everybody", () -> ConditionClientTests.everybody(s));
         parts.put("texts", () -> TextFitTests.script(s));
         parts.put("funds", () -> FundsClientTests.editor(s));
+        parts.put("mystery_use", () -> MysteryWindowTests.use(s));
+        parts.put("mystery_looks", () -> MysteryWindowTests.looks(s, false));
+        parts.put("mystery_small", () -> MysteryWindowTests.looks(s, true));
         parts.put("per_day", () -> { LimitClientTests.editor(s); LimitClientTests.editorPictures(s); });
         for (String hand : List.of("empty", "full")) parts.put("clicks_" + hand, () -> everythingAnywhere(hand.equals("full")));
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
@@ -108,7 +111,7 @@ final class EditorClientTests {
         talk();
     }
 
-    private static void meet(ServerPlayer player, int level) {
+    static void meet(ServerPlayer player, int level) {
         player.serverLevel().getEntitiesOfClass(Villager.class, new AABB(player.blockPosition()).inflate(20)).forEach(Villager::discard);
         villager = EntityType.VILLAGER.create(player.serverLevel());
         villager.setVillagerData(villager.getVillagerData().setProfession(VillagerProfession.FARMER).setLevel(level));

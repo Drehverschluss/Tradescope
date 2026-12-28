@@ -2,6 +2,8 @@ package com.drehverschluss.tradescope.trader;
 
 import com.drehverschluss.tradescope.limit.Limit;
 import com.drehverschluss.tradescope.limit.PriceRules;
+import com.drehverschluss.tradescope.mystery.Mystery;
+import com.drehverschluss.tradescope.mystery.MysteryFiles;
 import com.drehverschluss.tradescope.sale.SaleInfo;
 import com.drehverschluss.tradescope.sale.Sales;
 import com.drehverschluss.tradescope.trade.OfferInfo;
@@ -43,13 +45,19 @@ public final class OfferLocks {
 
     /** Is this offer locked for the player who is trading with the merchant? */
     public static boolean isLocked(Merchant merchant, MerchantOffer offer) {
+        if (isEmpty(offer)) return true;
         return OfferMark.of(offer) != null && merchant.getTradingPlayer() instanceof ServerPlayer player && lock(player, merchant, offer) != null;
     }
 
     /** Can an offer only be used by a player? For blocks that trade without one: nobody is there who could have the advancement, or who chooses the items. */
     public static boolean needsPlayer(MerchantOffer offer) {
         OfferMark mark = OfferMark.of(offer);
-        return mark != null && mark.gated() || WantedOffers.data(offer) != null;
+        return mark != null && mark.gated() || WantedOffers.data(offer) != null || isEmpty(offer);
+    }
+
+    /** Mystery goods with nothing left in them. The merchant keeps the offer, maybe the mod comes back, but nobody can buy it. */
+    private static boolean isEmpty(MerchantOffer offer) {
+        return Mystery.isSoldBy(offer) && MysteryFiles.isEmpty(offer.getResult());
     }
 
     /** The reason, or null if the offer is open. */
@@ -85,6 +93,10 @@ public final class OfferLocks {
             Optional<Limit> limit = Optional.ofNullable(limits.get(i));
             int stopped = rules == null ? 0 : rules.stoppedAt(offers.get(i));
             Optional<SaleInfo> sale = Optional.ofNullable(Sales.info(offers.get(i)));
+            if (isEmpty(offers.get(i))) {
+                infos.put(i, OfferInfo.gone(TraderFiles.message("lock.mystery", "There is nothing left of it.")));
+                continue;
+            }
             if (mark == null) {
                 if (limit.isPresent() || stopped > 0 || sale.isPresent()) infos.put(i, new OfferInfo(Optional.empty(), List.of(), Optional.empty(), limit, stopped, sale));
                 continue;
@@ -103,6 +115,7 @@ public final class OfferLocks {
     /** A text that is no translation key stays as it is. */
     private static List<Component> lines(TraderEntry entry) {
         List<Component> lines = new ArrayList<>();
+        if (entry.goods() instanceof TraderEntry.Goods.Hidden) return lines; // they stand on the item itself
         if (entry.name() != null) lines.add(Component.translatable(entry.name()));
         for (String line : entry.tooltip()) lines.add(Component.translatable(line).withStyle(ChatFormatting.GRAY));
         return lines;
@@ -126,7 +139,7 @@ public final class OfferLocks {
         CHANGED.clear();
     }
 
-    static void refreshOpenMenus(MinecraftServer server) {
+    public static void refreshOpenMenus(MinecraftServer server) {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) if (player.containerMenu instanceof MerchantMenu menu) refresh(player, menu);
     }
 

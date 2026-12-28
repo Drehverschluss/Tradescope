@@ -17,6 +17,7 @@ import net.minecraft.network.chat.Component;
 final class ClientWire {
     private static Script s;
     private static long nextTry;
+    private static int port = Wire.PORT;
 
     private ClientWire() {}
 
@@ -103,14 +104,20 @@ final class ClientWire {
         s.pause(2);
     }
 
-    private static void join() {
+    /** For another server with a real client. */
+    static void use(Script script, int port) {
+        s = script;
+        ClientWire.port = port;
+    }
+
+    static void join() {
         s.step("join", 240_000, () -> nextTry = 0, () -> {
             if (MC.player != null && MC.level != null && MC.getConnection() != null) return true;
             // Never a second attempt while the first one is still loading, that takes long when all tests run at once.
             boolean idle = MC.screen instanceof TitleScreen || MC.screen instanceof DisconnectedScreen;
             if (idle && Wire.has("up") && System.currentTimeMillis() > nextTry) { // not before the server is there
                 nextTry = System.currentTimeMillis() + 3000;
-                String address = "127.0.0.1:" + Wire.PORT; // localhost could become an IPv6 address
+                String address = "127.0.0.1:" + port; // localhost could become an IPv6 address
                 ConnectScreen.startConnecting(new TitleScreen(), MC, ServerAddress.parseString(address), new ServerData("tests", address, ServerData.Type.OTHER), false, null);
             }
             return false;

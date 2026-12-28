@@ -7,6 +7,7 @@ import static com.drehverschluss.tradescope.client.screen.Hints.text;
 import com.drehverschluss.tradescope.client.ClientBoxes;
 import com.drehverschluss.tradescope.client.ClientEditing;
 import com.drehverschluss.tradescope.client.ClientFound;
+import com.drehverschluss.tradescope.client.ClientMystery;
 import com.drehverschluss.tradescope.client.ClientStall;
 import com.drehverschluss.tradescope.client.ClientTrading;
 import com.drehverschluss.tradescope.client.ClientWanted;
@@ -15,11 +16,13 @@ import com.drehverschluss.tradescope.client.TradeTable.Attempt;
 import com.drehverschluss.tradescope.client.TradeTable.Demand;
 import com.drehverschluss.tradescope.client.TradeTable.Entry;
 import com.drehverschluss.tradescope.client.TradeTable;
+import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
 import com.drehverschluss.tradescope.client.style.Styles;
 import com.drehverschluss.tradescope.limit.Funds;
+import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.network.FoundValues.Worth;
 import com.drehverschluss.tradescope.network.TraderState;
 import com.drehverschluss.tradescope.network.WantedItems.Fitting;
@@ -127,6 +130,9 @@ public class TradeScreen extends MerchantWindow {
     @Nullable
     private Attempt hoverAttempt;
     private int hoverVersion;
+    /** Where the mouse was when the last trade was done, as long as it has not moved. */
+    @Nullable
+    private double[] restingAt;
     /** Why the last click did nothing. It replaces the item tooltip until the mouse leaves the place. */
     @Nullable
     private Component clickProblem;
@@ -269,7 +275,9 @@ public class TradeScreen extends MerchantWindow {
         if (answer != state) {
             boolean settled = answer != null && answer.revision() > (state == null ? 0 : state.revision());
             state = answer;
+            if (settled && table.received().stream().anyMatch(entry -> Mystery.isMystery(entry.stack()))) ClientMystery.bought();
             if (settled) table.clear();
+            restingAt = settled ? new double[] {ItemLists.mouseX(), ItemLists.mouseY()} : null;
             if (answer != null && !answer.reason().ok()) refuse(answer.reason());
             else if (answer != null && !answer.update()) refusal = null;
         }
@@ -454,6 +462,7 @@ public class TradeScreen extends MerchantWindow {
     private Component noUse(int slot) {
         if (table.currency().isMoney(table.left(slot))) return text("hint.is_money");
         if (demands[slot].isEmpty()) {
+            if (!table.isStall() && Mystery.isRefused(table.left(slot))) return TradeReason.LUCKY_ITEM.message();
             return demands[slot].closed().isEmpty() ? text(table.isStall() ? "shop.hint.not_wanted" : "hint.not_wanted")
                 : demands[slot].closed().stream().flatMap(offer -> table.info(offer).lock().stream()).findFirst().orElseGet(() -> Hints.message(table, TradeReason.SOLD_OUT));
         }
@@ -771,7 +780,7 @@ public class TradeScreen extends MerchantWindow {
             if (demand.offers().contains(shownWanted())) frame(graphics, Styles.active(), slot.x, slot.y);
             else dim(graphics, Styles.active(), slot.x, slot.y);
         } else if (showsFound() && demand.found()) worth(graphics, Styles.active(), table.worth(left), slot.x, slot.y);
-        else if (showsFound() || demand.isEmpty()) dim(graphics, Styles.active(), slot.x, slot.y);
+        else if (showsFound() || demand.isEmpty() && !ClientMystery.isFresh(slot.getContainerSlot(), left)) dim(graphics, Styles.active(), slot.x, slot.y);
         if (picked != null && picked.slot() == slot.getContainerSlot()) highlight(graphics, slot.x, slot.y);
     }
 
@@ -862,12 +871,21 @@ public class TradeScreen extends MerchantWindow {
         return state == null ? Set.of() : state.prices();
     }
 
+    /** The mouse is still on the button of the trade that was just made: that the table is empty now is no news, and the hint would cover the list. */
+    private boolean isResting() {
+        if (restingAt == null) return false;
+        if (table.isEmpty() && Math.hypot(ItemLists.mouseX() - restingAt[0], ItemLists.mouseY() - restingAt[1]) < 1) return true;
+        restingAt = null;
+        return false;
+    }
+
     /** Buttons, amounts and names, null if there is nothing to say. */
     @Nullable
     private List<Component> fieldHint(int x, int y, int mouseX, int mouseY) {
         if (inside(x, y, TRADE_X, BUTTON_Y, TRADE_WIDTH, BUTTON_HEIGHT)) {
             if (refusal != null) return List.of(bad(Hints.message(table, refusal)));
             if (waitingTicks > WAITING_TICKS) return List.of(muted(text(table.isStall() ? "shop.hint.waiting" : "hint.waiting")));
+            if (isResting()) return null;
             if (!table.plan().reason().ok()) return Hints.blocked(table);
             return Hints.trade(table, isAsked());
         }

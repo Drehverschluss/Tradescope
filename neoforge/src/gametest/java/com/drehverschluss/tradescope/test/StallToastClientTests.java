@@ -342,7 +342,11 @@ final class StallToastClientTests {
             StallShop shop = StallClientTests.stall(player).shop();
             Mods.call(shop, "hold", shop.rows().getFirst(), List.of(new ItemStack(Items.BREAD, 1)));
         });
-        s.pause(20);
+        // The server only looks now and then. If it is sold out again before that, nothing has happened for it, and the player has seen it already.
+        waitFor("the server knows that it is over", () -> server(player -> {
+            Object owner = ((java.util.Map<?, ?>) Mods.get(StallNews.of(player.getServer()), "owners")).get(player.getUUID());
+            return owner == null || ((java.util.Map<?, ?>) Mods.get(owner, "problems")).isEmpty();
+        }));
         buy();
         waitFor("again", () -> !StallToasts.state().equals("nothing"));
         s.step("the sale is over", 9_000, () -> {}, () -> !StallToasts.state().equals("sale"));

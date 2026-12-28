@@ -29,10 +29,11 @@ public final class Veil {
     private static final int MARK = 0xFFFFCE46, EDGE = 0xFF1E0E30;
     private static final String[] QUESTION = {"###", "..#", ".##", "...", ".#."};
 
-    private record Key(ItemStack stack, int scale) {
+    /** @param marked with the question mark in the picture itself */
+    private record Key(ItemStack stack, int scale, boolean marked) {
         @Override
         public boolean equals(Object other) {
-            return other instanceof Key key && scale == key.scale && ItemStack.isSameItemSameComponents(stack, key.stack);
+            return other instanceof Key key && scale == key.scale && marked == key.marked && ItemStack.isSameItemSameComponents(stack, key.stack);
         }
 
         @Override
@@ -58,6 +59,52 @@ public final class Veil {
     public static void clear() {
         PICTURES.values().forEach(Minecraft.getInstance().getTextureManager()::release);
         PICTURES.clear();
+        WHOLE.values().forEach(picture -> Minecraft.getInstance().getTextureManager().release(picture.texture()));
+        WHOLE.clear();
+        WANTED.clear();
+    }
+
+    // ---------------------------------------------------------------- for closed mystery goods, which are drawn like any other item
+
+    /** @param solid by row and column: is there anything to see in this sixteenth of the picture? */
+    public record Whole(ResourceLocation texture, boolean[][] solid) {}
+
+    /** Not thrown away before the resource packs change: a model holds on to them. There are only a few kinds of goods. */
+    private static final Map<Key, Whole> WHOLE = new java.util.HashMap<>();
+    private static final java.util.Set<Key> WANTED = new java.util.LinkedHashSet<>();
+
+    /** The dyed picture with its question mark, null as long as it is not there yet: it cannot be made while something else is being drawn. */
+    @javax.annotation.Nullable
+    public static Whole whole(ItemStack stack) {
+        ItemStack plain = stack.copyWithCount(1);
+        plain.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, false);
+        Key key = new Key(plain, Math.max(1, (int) Math.ceil(Minecraft.getInstance().getWindow().getGuiScale())), true);
+        Whole whole = WHOLE.get(key);
+        if (whole == null) WANTED.add(key);
+        return whole;
+    }
+
+    /** Before every frame. */
+    public static void prepare() {
+        if (WANTED.isEmpty() || Minecraft.getInstance().level == null) return;
+        GuiGraphics graphics = new GuiGraphics(Minecraft.getInstance(), Minecraft.getInstance().renderBuffers().bufferSource());
+        for (Key key : java.util.List.copyOf(WANTED)) {
+            NativeImage image = picture(graphics, key);
+            mark(image, key.scale);
+            boolean[][] solid = new boolean[SIZE][SIZE];
+            for (int row = 0; row < SIZE; row++) for (int column = 0; column < SIZE; column++) solid[row][column] = image.getPixelRGBA(column * key.scale + key.scale / 2, row * key.scale + key.scale / 2) >>> 24 > 25;
+            WHOLE.put(key, new Whole(register(image), solid));
+        }
+        WANTED.clear();
+    }
+
+    private static void mark(NativeImage image, int scale) {
+        for (int pass = 0; pass < 2; pass++) for (int row = 0; row < QUESTION.length; row++) for (int column = 0; column < 3; column++) {
+            if (QUESTION[row].charAt(column) != '#') continue;
+            int around = pass == 0 ? 1 : 0, color = pass == 0 ? EDGE : MARK;
+            for (int y = Math.max(0, 1 + row - around) * scale; y < (2 + row + around) * scale; y++) for (int x = Math.max(0, 1 + column - around) * scale; x < (2 + column + around) * scale; x++)
+                image.setPixelRGBA(x, y, color & 0xFF00FF00 | color >> 16 & 255 | (color & 255) << 16); // blue is on the left here
+        }
     }
 
     /** In the place of the item, 16 x 16. */
@@ -65,7 +112,7 @@ public final class Veil {
         if (stack.isEmpty()) return;
         ItemStack plain = stack.copyWithCount(1);
         plain.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, false); // it moves, the picture does not
-        Key key = new Key(plain, Math.max(1, (int) Math.ceil(Minecraft.getInstance().getWindow().getGuiScale())));
+        Key key = new Key(plain, Math.max(1, (int) Math.ceil(Minecraft.getInstance().getWindow().getGuiScale())), false);
         ResourceLocation picture = PICTURES.get(key);
         if (picture == null) PICTURES.put(key, picture = dyed(graphics, key));
         graphics.pose().pushPose();
@@ -82,6 +129,16 @@ public final class Veil {
     }
 
     private static ResourceLocation dyed(GuiGraphics graphics, Key key) {
+        return register(picture(graphics, key));
+    }
+
+    private static ResourceLocation register(NativeImage image) {
+        ResourceLocation name = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "veil/" + number++);
+        Minecraft.getInstance().getTextureManager().register(name, new DynamicTexture(image));
+        return name;
+    }
+
+    private static NativeImage picture(GuiGraphics graphics, Key key) {
         graphics.flush();
         int size = SIZE * key.scale;
         Minecraft minecraft = Minecraft.getInstance();
@@ -116,9 +173,7 @@ public final class Veil {
             if (cut) GL11.glEnable(GL11.GL_SCISSOR_TEST);
         }
         dye(image);
-        ResourceLocation name = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "veil/" + number++);
-        minecraft.getTextureManager().register(name, new DynamicTexture(image));
-        return name;
+        return image;
     }
 
     private static void dye(NativeImage image) {

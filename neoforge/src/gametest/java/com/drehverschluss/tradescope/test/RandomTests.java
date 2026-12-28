@@ -175,7 +175,7 @@ final class RandomTests {
             if ((i + 1) % 10_000 == 0) TestMod.LOG.info("[INFO] {} random sequences, {} s", i + 1, (System.nanoTime() - start) / 1_000_000_000);
         }
         if (block != null) scene.level.setBlock(block.getBlockPos(), Blocks.AIR.defaultBlockState(), 2);
-        TestMod.LOG.info("[INFO] {} random sequences with {} steps, first seed {}, {} trades for properties, {} with too little money in the funds, {} orders for everybody with {} merchants, {} trades on sale, {} for more because of the demand, answers {}", SEQUENCES, steps, SEED, TestMod.matched, TestMod.shortOnes, orders, ordered, TestMod.onSale, TestMod.inDemand, answers);
+        TestMod.LOG.info("[INFO] {} random sequences with {} steps, first seed {}, {} trades for properties, {} with too little money in the funds, {} orders for everybody with {} merchants, {} trades on sale, {} for mystery goods, {} for more because of the demand, answers {}", SEQUENCES, steps, SEED, TestMod.matched, TestMod.shortOnes, orders, ordered, TestMod.onSale, TestMod.mysteries, TestMod.inDemand, answers);
     }
 
     // ---------------------------------------------------------------- setting up

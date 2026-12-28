@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.limit;
 
+import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.sale.OfferSale;
 import com.drehverschluss.tradescope.trade.Currency;
@@ -103,6 +104,7 @@ public record PriceRules(boolean steady, int discount, int bonus) {
 
     /** The limit in percent that keeps this price from being even better, 0 if none does. */
     public int stoppedAt(MerchantOffer offer) {
+        if (Mystery.isSoldBy(offer)) return 0; // no discount ever counts there
         ItemCost cost = offer.getItemCostA();
         OfferSale sale = OfferSale.of(offer);
         int wanted = Mth.clamp(cost.count() + (steady ? 0 : demand(offer, cost)) + offer.getSpecialPriceDiff() - (sale == null ? 0 : sale.less()), 1, cost.itemStack().getMaxStackSize());

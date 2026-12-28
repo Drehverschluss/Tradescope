@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.limit.LimitedOffer;
 import com.drehverschluss.tradescope.limit.Limits;
 import com.drehverschluss.tradescope.limit.MerchantFunds;
+import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.trade.TradePlan.Booking;
 import com.drehverschluss.tradescope.trade.WantedOffer;
 import java.util.List;
@@ -47,9 +48,12 @@ final class TradeBooking {
                 }
                 int uses = offer.getUses();
                 try {
-                    MerchantFunds.withExtra(player, trader, offer, () -> {
-                        if (!(booking.offer() instanceof WantedOffer)) bookBundle(player, trader, booking, offer);
-                        else bookWithoutSlot(player, trader, offer);
+                    Mystery.whileBuying(player, offer, () -> {
+                        MerchantFunds.withExtra(player, trader, offer, () -> {
+                            if (!(booking.offer() instanceof WantedOffer)) bookBundle(player, trader, booking, offer);
+                            else bookWithoutSlot(player, trader, offer);
+                        });
+                        return true;
                     });
                 } catch (Exception | LinkageError e) {
                     // A listener of another mod failed. The player has paid and has the goods, so the trade stands.

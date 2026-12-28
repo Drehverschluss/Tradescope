@@ -45,6 +45,7 @@ public final class ServerConfig {
     public static final ModConfigSpec.EnumValue<Extra> DEMAND;
     public static final ModConfigSpec.DoubleValue DEMAND_CHANCE;
     public static final ModConfigSpec.IntValue DEMAND_BONUS;
+    public static final ModConfigSpec.BooleanValue MYSTERY_NEWS;
     public static final ModConfigSpec.BooleanValue LEAVE_ITEMS_ON_GROUND;
     public static final ModConfigSpec.BooleanValue TRADE_FULL_BOXES;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> USUAL_CUSTOM_DATA;
@@ -178,6 +179,12 @@ public final class ServerConfig {
         DEMAND_BONUS = builder
             .comment("How much more they pay for the rarity then, in percent.")
             .defineInRange("demandBonus", 50, 1, 1000);
+        builder.pop();
+        // How likely anything is does not stand here: these settings are sent to every player. See config/tradescope/mystery.json.
+        builder.comment("Mystery goods: things nobody knows before they have bought them. Only traders with such goods in their file sell them.").push("mystery");
+        MYSTERY_NEWS = builder
+            .comment("Everybody online reads in the chat when somebody finds something very rare in them. Every player can turn it off for themselves.")
+            .define("announceFinds", true);
         builder.pop();
         builder.comment("All trade windows: traders, shops and trading between players").push("windows");
         LEAVE_ITEMS_ON_GROUND = builder

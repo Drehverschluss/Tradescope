@@ -1,0 +1,17 @@
+{
+  "name": "tradescope.mystery.tool",
+  "icon": "minecraft:iron_pickaxe",
+  "kind": "#tradescope:random/tool",
+  "remove": [
+    "minecraft:wooden_axe",
+    "minecraft:wooden_pickaxe",
+    "minecraft:wooden_shovel",
+    "minecraft:wooden_hoe",
+    "minecraft:golden_axe",
+    "minecraft:golden_pickaxe",
+    "minecraft:golden_shovel",
+    "minecraft:golden_hoe"
+  ],
+  "price": 10,
+  "limit": 3
+}

@@ -5,6 +5,8 @@ import com.drehverschluss.tradescope.TradescopeNeoForgeClient;
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.items.ItemTargetScreen;
 import com.drehverschluss.tradescope.client.screen.ItemWindow;
+import com.drehverschluss.tradescope.mystery.Mystery;
+import com.drehverschluss.tradescope.mystery.MysteryData;
 import com.drehverschluss.tradescope.platform.Services;
 import java.util.Collection;
 import java.util.List;
@@ -17,7 +19,10 @@ import mezz.jei.api.gui.handlers.IGhostIngredientHandler;
 import mezz.jei.api.gui.handlers.IGlobalGuiHandler;
 import mezz.jei.api.gui.handlers.IGuiContainerHandler;
 import mezz.jei.api.ingredients.ITypedIngredient;
+import mezz.jei.api.ingredients.subtypes.ISubtypeInterpreter;
+import mezz.jei.api.ingredients.subtypes.UidContext;
 import mezz.jei.api.registration.IGuiHandlerRegistration;
+import mezz.jei.api.registration.ISubtypeRegistration;
 import mezz.jei.api.runtime.IClickableIngredient;
 import mezz.jei.api.runtime.IJeiRuntime;
 import net.minecraft.client.Minecraft;
@@ -41,6 +46,23 @@ public class TradescopeJeiPlugin implements IModPlugin {
     @Override
     public ResourceLocation getPluginUid() {
         return ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "jei_plugin");
+    }
+
+    /** Every kind of mystery goods is an entry of its own in the list. */
+    @Override
+    public void registerItemSubtypes(ISubtypeRegistration registration) {
+        registration.registerSubtypeInterpreter(Mystery.item, new ISubtypeInterpreter<ItemStack>() {
+            @Override
+            public Object getSubtypeData(ItemStack stack, UidContext context) {
+                return stack.get(Mystery.DATA);
+            }
+
+            @Override
+            public String getLegacyStringSubtypeInfo(ItemStack stack, UidContext context) {
+                MysteryData data = stack.get(Mystery.DATA);
+                return data == null ? "" : data.goods();
+            }
+        });
     }
 
     @Override

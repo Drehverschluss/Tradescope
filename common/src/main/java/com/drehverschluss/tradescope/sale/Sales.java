@@ -8,6 +8,7 @@ import com.drehverschluss.tradescope.limit.TradeDay;
 import com.drehverschluss.tradescope.limit.Village;
 import com.drehverschluss.tradescope.limit.Villages;
 import com.drehverschluss.tradescope.mixin.AbstractVillagerAccessor;
+import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.sale.RegularDays.Purchase;
 import com.drehverschluss.tradescope.sale.SaleEvents.Event;
@@ -187,7 +188,7 @@ public final class Sales {
     @Nullable
     private static Candidate candidate(Merchant merchant, MerchantOffer offer) {
         OfferMark mark = OfferMark.of(offer);
-        if (WantedOffers.data(offer) != null || offer.getMaxUses() <= 0 || offer.getResult().isEmpty() || mark != null && mark.gated() || !TraderFiles.canBeOnSale(merchant, offer)) return null;
+        if (WantedOffers.data(offer) != null || Mystery.isSoldBy(offer) || offer.getMaxUses() <= 0 || offer.getResult().isEmpty() || mark != null && mark.gated() || !TraderFiles.canBeOnSale(merchant, offer)) return null;
         Currency currency = Currency.current();
         Kind kind = OfferTerms.of(currency, offer).kind();
         if (kind != Kind.BUY && kind != Kind.BUY_WITH_ITEM || !currency.isMoney(offer.getBaseCostA())) return null;

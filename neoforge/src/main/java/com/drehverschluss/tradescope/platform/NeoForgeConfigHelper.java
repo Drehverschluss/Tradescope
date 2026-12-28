@@ -267,6 +267,11 @@ public class NeoForgeConfigHelper implements IConfigHelper {
     }
 
     @Override
+    public boolean tellsAboutFinds() {
+        return ServerConfig.MYSTERY_NEWS.get();
+    }
+
+    @Override
     public boolean tellsAboutSkins() {
         return ServerConfig.SKIN_MESSAGE.get();
     }

@@ -63,6 +63,15 @@ final class TextFitTests {
             Mods.call(MC.screen, "showNotice", everybody(true), net.minecraft.ChatFormatting.GREEN);
         });
         shot("fit_message_wide");
+        s.act("high", () -> GLFW.glfwSetWindowSize(MC.getWindow().getWindow(), 940, 560));
+        s.pause(20);
+        s.act("room for two lines", () -> {
+            Component message = Component.translatable("tradescope.mystery.window.refuse.kind", about("tradescope.mystery.window.refuse.kind"), Component.translatable("tradescope.mystery.kind.weapon"));
+            Mods.call(MC.screen, "showNotice", message, net.minecraft.ChatFormatting.RED);
+            List<FormattedCharSequence> lines = (List<FormattedCharSequence>) Mods.call(MC.screen, "noticeLines", Mods.get(MC.screen, "notice"));
+            s.check("two lines, none wider than the window: " + lines.stream().map(line -> MC.font.width(line)).toList(), lines.size() == 2 && lines.stream().allMatch(line -> MC.font.width(line) <= (int) Mods.get(MC.screen, "imageWidth")) && !isCut(lines, message));
+        });
+        shot("fit_message_two_lines");
         s.act("usual language", () -> Language.inject(before[0]));
         style("vanilla");
         s.act("brackets", () -> {
@@ -181,20 +190,38 @@ final class TextFitTests {
     // ---------------------------------------------------------------- messages above the window
 
     @SuppressWarnings("unchecked")
+    /** Some messages name an item, and that can be a long one. */
+    private static Object about(String key) {
+        return key.contains(".window.refuse.") || key.contains(".hint.g") ? new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ENCHANTED_GOLDEN_APPLE).getHoverName() : "12";
+    }
+
+    private static boolean isCut(List<FormattedCharSequence> lines, Component message) {
+        StringBuilder last = new StringBuilder();
+        lines.getLast().accept((index, style, letter) -> { last.appendCodePoint(letter); return true; });
+        return last.toString().endsWith("...") && !message.getString().endsWith("...");
+    }
+
+    /** What stands above any window right now, null if all of it can be read. Every picture of every test asks this. */
+    @SuppressWarnings("unchecked")
+    static String cutNotice(com.drehverschluss.tradescope.client.screen.ItemWindow<?> window) {
+        if (!(Mods.get(window, "notice") instanceof Component notice)) return null;
+        List<FormattedCharSequence> lines = (List<FormattedCharSequence>) Mods.call(window, "noticeLines", notice);
+        return isCut(lines, notice) || lines.size() > 2 || lines.stream().anyMatch(line -> MC.font.width(line) > window.width - 8) ? notice.getString() : null;
+    }
+
     private static void messages(String where) {
         int looked = 0, two = 0;
         List<String> cut = new java.util.ArrayList<>();
-        Stream<Component> plain = java.util.stream.Stream.of("tradescope.editor.answer.", "tradescope.editor.notice.", "tradescope.editor.match.", "tradescope.hint.gone", "tradescope.shop.answer.", "tradescope.shop.window.notice.", "tradescope.shop.match.", "tradescope.shop.wish.")
-            .flatMap(start -> ((com.drehverschluss.tradescope.mixin.client.ClientLanguageAccessor) Language.getInstance()).tradescope$texts().keySet().stream().filter(key -> key.startsWith(start) && !key.endsWith(".hint")).sorted()).map(key -> Component.translatable(key, "12", "12", "12"));
+        Stream<Component> plain = java.util.stream.Stream.of("tradescope.editor.answer.", "tradescope.editor.notice.", "tradescope.editor.match.", "tradescope.hint.gone", "tradescope.shop.answer.", "tradescope.shop.window.notice.", "tradescope.shop.match.", "tradescope.shop.wish.", "tradescope.mystery.window.refuse.", "tradescope.mystery.window.plus", "tradescope.mystery.window.odds.typed", "tradescope.mystery.window.odds.all.notice",
+                "tradescope.mystery.window.table.wrong", "tradescope.mystery.window.too_large", "tradescope.box.", "tradescope.hint.gem", "tradescope.skin.window.no_pictures")
+            .flatMap(start -> ((com.drehverschluss.tradescope.mixin.client.ClientLanguageAccessor) Language.getInstance()).tradescope$texts().keySet().stream().filter(key -> key.startsWith(start) && !key.endsWith(".hint")).sorted()).map(key -> Component.translatable(key, about(key), key.endsWith("refuse.kind") ? Component.translatable("tradescope.mystery.kind.tool") : "12", "12"));
         for (Component message : Stream.concat(Stream.of(everybody(true), everybody(false)), plain).toList()) {
             Mods.call(MC.screen, "showNotice", message, net.minecraft.ChatFormatting.GREEN);
             List<FormattedCharSequence> lines = (List<FormattedCharSequence>) Mods.call(MC.screen, "noticeLines", Mods.get(MC.screen, "notice"));
             looked++;
             if (lines.size() > 1) two++;
             if (lines.size() > 2 || lines.stream().anyMatch(line -> MC.font.width(line) > MC.screen.width - 8)) s.check(where + ": too wide: " + message.getString(), false);
-            StringBuilder last = new StringBuilder();
-            lines.getLast().accept((index, style, letter) -> { last.appendCodePoint(letter); return true; });
-            if (last.toString().endsWith("...") && !message.getString().endsWith("...")) cut.add(message.getString());
+            if (isCut(lines, message)) cut.add(message.getString());
         }
         int top = (int) Mods.get(MC.screen, "topPos");
         s.check(where + ": " + looked + " messages, " + two + " in two lines, room above the window " + top + ", cut " + cut, top >= 10 && cut.isEmpty());

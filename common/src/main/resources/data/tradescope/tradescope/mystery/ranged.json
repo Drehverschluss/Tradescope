@@ -1,0 +1,7 @@
+{
+  "name": "tradescope.mystery.ranged",
+  "icon": "minecraft:bow",
+  "kind": "#tradescope:random/ranged",
+  "price": 8,
+  "limit": 3
+}

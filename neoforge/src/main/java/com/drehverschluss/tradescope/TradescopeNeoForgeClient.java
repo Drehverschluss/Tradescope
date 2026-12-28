@@ -1,10 +1,13 @@
 package com.drehverschluss.tradescope;
 
+import com.drehverschluss.tradescope.client.ClientMysteries;
+import com.drehverschluss.tradescope.client.ClientMystery;
 import com.drehverschluss.tradescope.client.ClientSkins;
 import com.drehverschluss.tradescope.client.ClientMarkets;
 import com.drehverschluss.tradescope.client.ClientPackets;
 import com.drehverschluss.tradescope.client.ClientSales;
 import com.drehverschluss.tradescope.client.ClientSwap;
+import com.drehverschluss.tradescope.client.MysteryItemModel;
 import com.drehverschluss.tradescope.client.TagNames;
 import com.drehverschluss.tradescope.client.TradeScreens;
 import com.drehverschluss.tradescope.client.editor.ClientEyes;
@@ -12,6 +15,7 @@ import com.drehverschluss.tradescope.client.editor.MatchDraft;
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.screen.EditorScreen;
 import com.drehverschluss.tradescope.client.screen.ItemWindow;
+import com.drehverschluss.tradescope.client.screen.MysteryScreen;
 import com.drehverschluss.tradescope.client.screen.SettingsScreen;
 import com.drehverschluss.tradescope.client.screen.StallScreen;
 import com.drehverschluss.tradescope.client.screen.StallToasts;
@@ -35,6 +39,7 @@ import com.drehverschluss.tradescope.client.stall.StallVillagers;
 import com.drehverschluss.tradescope.client.stall.VillagerFigures;
 import com.drehverschluss.tradescope.client.style.StyleLoader;
 import com.drehverschluss.tradescope.config.ClientConfig;
+import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.skin.model.SkinImport;
 import com.drehverschluss.tradescope.market.MarketRules;
 import com.drehverschluss.tradescope.network.NeoForgeNetwork;
@@ -49,6 +54,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.world.inventory.MenuType;
@@ -61,6 +67,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.ContainerScreenEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
@@ -75,6 +82,8 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import org.lwjgl.glfw.GLFW;
 
@@ -88,11 +97,13 @@ public class TradescopeNeoForgeClient {
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> ClientSwap.tick());
         stalls(modEventBus);
         toasts(modEventBus);
+        mysteries(modEventBus);
         modEventBus.addListener(RegisterClientReloadListenersEvent.class, event -> {
             event.registerReloadListener(new StyleLoader());
             event.registerReloadListener(new TagNames());
             event.registerReloadListener((ResourceManagerReloadListener) manager -> {
                 Veil.clear();
+                MysteryItemModel.clear();
                 StallIcon.clear();
                 StallLooks.refresh(); // somebody may have the pictures of a skin now
             });
@@ -124,6 +135,9 @@ public class TradescopeNeoForgeClient {
                 window.keyPressed(event.getKeyCode(), event.getScanCode(), event.getModifiers());
                 event.setCanceled(true);
             } else if (event.getScreen() instanceof EditorScreen window && window.isWriting()) {
+                window.keyPressed(event.getKeyCode(), event.getScanCode(), event.getModifiers());
+                event.setCanceled(true);
+            } else if (event.getScreen() instanceof MysteryScreen window && window.isWriting()) {
                 window.keyPressed(event.getKeyCode(), event.getScanCode(), event.getModifiers());
                 event.setCanceled(true);
             } else if (ItemLists.keyPressed(event.getKeyCode(), event.getScanCode(), event.getModifiers())) event.setCanceled(true);
@@ -166,6 +180,21 @@ public class TradescopeNeoForgeClient {
             if (event.getScreen() instanceof AbstractContainerScreen<?> screen) StallToasts.window(event.getGuiGraphics(), screen, area(screen), event.getMouseX(), event.getMouseY());
         });
         NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> StallToasts.clear());
+    }
+
+    private static void mysteries(IEventBus modEventBus) {
+        modEventBus.addListener(MysteryItemModel::bake);
+        NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, event -> Veil.prepare());
+        NeoForge.EVENT_BUS.addListener(ContainerScreenEvent.Render.Foreground.class, event -> ClientMystery.draw(event.getGuiGraphics(), event.getContainerScreen().getMenu()));
+        NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> {
+            ClientMystery.clear();
+            ClientMysteries.clear();
+        });
+        modEventBus.addListener(BuildCreativeModeTabContentsEvent.class, event -> { if (event.getTabKey() == ClientMysteries.TAB) event.acceptAll(ClientMysteries.items()); });
+        // The one line about items out of mystery goods, wherever they are shown. After everything else, so it stands at the end.
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, ItemTooltipEvent.class, event -> {
+            if (event.getItemStack().has(Mystery.LUCKY)) event.getToolTip().add(Component.translatable("tradescope.tooltip.lucky").withColor(0xA98AE0));
+        });
     }
 
     private static void stalls(IEventBus modEventBus) {

@@ -1,6 +1,8 @@
 package com.drehverschluss.tradescope.trader;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.mystery.MysteryFiles;
+import com.drehverschluss.tradescope.mystery.MysteryGoods;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.sale.Sales;
 import com.google.gson.JsonElement;
@@ -69,6 +71,9 @@ public final class TraderFiles {
             report.entries += used.entries().size();
             checkOriginals(server, used, report);
         }
+        Map<String, MysteryGoods> mysteries = new HashMap<>();
+        for (Active used : next.values()) checkMysteries(used, mysteries, report);
+        MysteryFiles.setEntries(mysteries);
         Map<ResourceLocation, Active> before = active;
         active = Map.copyOf(next);
         if (running) for (ResourceLocation trader : Stream.concat(before.keySet().stream(), next.keySet().stream()).distinct().toList())
@@ -169,6 +174,15 @@ public final class TraderFiles {
         }
     }
 
+    /** Mystery goods with a content of their own are known by their entry. Whatever has nothing in it is not sold. */
+    private static void checkMysteries(Active used, Map<String, MysteryGoods> all, Report report) {
+        for (TraderEntry entry : used.entries().values()) {
+            if (!(entry.goods() instanceof TraderEntry.Goods.Hidden hidden) || hidden.goods() == null) continue;
+            if (hidden.template() == null) all.put(entry.mysteryId(used.file().trader()), hidden.goods());
+            if (hidden.goods().isEmpty()) report.problem(used.file().source(), entry.id(), new Message("mystery_empty", "there is nothing in these mystery goods, nobody sells them"));
+        }
+    }
+
     // ---------------------------------------------------------------- messages
 
     private static void log(Report report) {
@@ -195,6 +209,11 @@ public final class TraderFiles {
     }
 
     // ---------------------------------------------------------------- in use
+
+    /** Traders whose file has these mystery goods. */
+    public static List<ResourceLocation> sellers(ResourceLocation mystery) {
+        return active.values().stream().filter(one -> one.entries().values().stream().anyMatch(entry -> entry.goods() instanceof TraderEntry.Goods.Hidden hidden && mystery.equals(hidden.template()))).map(one -> one.file().trader()).sorted().toList();
+    }
 
     public static int revision() {
         return revision;

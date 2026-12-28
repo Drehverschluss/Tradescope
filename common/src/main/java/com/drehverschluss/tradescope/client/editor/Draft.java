@@ -274,7 +274,7 @@ public final class Draft {
         written.keySet().forEach(entry -> { if (entry.savedId != null) names.add(entry.savedId); });
         for (DraftPool pool : pools) {
             for (DraftEntry entry : Stream.concat(pool.entries(false).stream(), pool.entries(true).stream()).toList()) {
-                if (entry.savedId != null || !(written.get(entry) instanceof JsonObject json) || json.has("id") || entry.kind() != DraftEntry.Kind.ITEM) continue;
+                if (entry.savedId != null || !(written.get(entry) instanceof JsonObject json) || json.has("id") || entry.kind() != DraftEntry.Kind.ITEM && entry.kind() != DraftEntry.Kind.MYSTERY) continue;
                 if (pool.entries(entry.buys()).stream().noneMatch(other -> other != entry && other.hasSameGoods(entry))) continue;
                 String name = pool.name() + "/" + (entry.buys() ? "buys" : "sells") + "/" + BuiltInRegistries.ITEM.getKey(entry.stack().getItem()).getPath() + "_";
                 int number = 1;

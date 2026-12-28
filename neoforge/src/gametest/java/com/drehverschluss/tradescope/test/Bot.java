@@ -87,6 +87,8 @@ final class Bot {
     private ServerGamePacketListenerImpl listener;
     private boolean online;
     Mirror client;
+    /** Hears every packet to this client before anybody reads it. */
+    java.util.function.Consumer<Object> wire = packet -> {};
 
     Bot(ServerLevel level, String name, Vec3 place) {
         this(level, name, place, false);
@@ -194,7 +196,7 @@ final class Bot {
 
     void read() {
         client.learn(player().containerMenu, player());
-        for (Object packet; (packet = nextPacket()) != null; ) client.receive(packet instanceof ClientboundCustomPayloadPacket payload ? new ClientboundCustomPayloadPacket(overTheWire(payload.payload())) : packet);
+        for (Object packet; (packet = nextPacket()) != null; wire.accept(packet)) client.receive(packet instanceof ClientboundCustomPayloadPacket payload ? new ClientboundCustomPayloadPacket(overTheWire(payload.payload())) : packet);
     }
 
     /** What the windows of the stalls get has really been written and read once. */
@@ -210,6 +212,8 @@ final class Bot {
             case PlaceAnswer answer -> encoded(PlaceAnswer.STREAM_CODEC, answer);
             case com.drehverschluss.tradescope.network.WantedItems items -> encoded(com.drehverschluss.tradescope.network.WantedItems.STREAM_CODEC, items);
             case TraderState state -> encoded(TraderState.STREAM_CODEC, state);
+            case com.drehverschluss.tradescope.network.MysteryAnswer answer -> encoded(com.drehverschluss.tradescope.network.MysteryAnswer.STREAM_CODEC, answer);
+            case com.drehverschluss.tradescope.network.MysteryShelf shelf -> encoded(com.drehverschluss.tradescope.network.MysteryShelf.STREAM_CODEC, shelf);
             default -> packet;
         };
     }
@@ -242,6 +246,16 @@ final class Bot {
         listener.handleCustomPayload(new ServerboundCustomPayloadPacket(encoded(EditorRequest.STREAM_CODEC, new EditorRequest(containerId(), action, base))));
         read();
         return editorAnswer();
+    }
+
+    /** Asks about mystery goods and returns the answer, both once over the wire. */
+    com.drehverschluss.tradescope.network.MysteryAnswer mystery(com.drehverschluss.tradescope.network.MysteryRequest request) {
+        read();
+        client.mysteries.clear();
+        listener.handleCustomPayload(new ServerboundCustomPayloadPacket(encoded(com.drehverschluss.tradescope.network.MysteryRequest.STREAM_CODEC, request)));
+        read();
+        if (client.mysteries.size() != 1) throw new IllegalStateException("expected one answer, got " + client.mysteries);
+        return client.mysteries.getFirst();
     }
 
     /** Why it was refused, empty if it was done. */

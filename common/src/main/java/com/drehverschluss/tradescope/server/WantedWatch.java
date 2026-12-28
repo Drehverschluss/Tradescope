@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.server;
 
+import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.network.WantedItems;
 import com.drehverschluss.tradescope.network.WantedItems.Fitting;
 import com.drehverschluss.tradescope.platform.Services;
@@ -31,9 +32,12 @@ public final class WantedWatch {
     private final ItemStack[] seen = new ItemStack[Inventory.INVENTORY_SIZE];
     private final Fitting[] fitting = new Fitting[Inventory.INVENTORY_SIZE];
     private List<Row> rows = List.of();
+    /** Not the shop of a player, where everybody can sell everything. */
+    private boolean trader;
     private int version;
 
     void update(ServerPlayer player, MerchantMenu menu) {
+        trader = true;
         update(player, menu, rows(menu.trader.getOffers()));
     }
 
@@ -79,7 +83,7 @@ public final class WantedWatch {
 
     @Nullable
     private Fitting look(int slot, ItemStack stack) {
-        if (stack.isEmpty()) return null;
+        if (stack.isEmpty() || trader && Mystery.isRefused(stack)) return null;
         ItemReading reading = new ItemReading(stack);
         List<Long> offers = rows.stream().filter(row -> row.wanted.isBought(reading)).map(Row::offer).toList();
         return offers.isEmpty() ? null : new Fitting(slot, offers, FoundItems.isSpecial(stack), Values.hasGems(stack), Boxes.isLocked(stack));

@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.server;
 
 import com.drehverschluss.tradescope.limit.LimitCommand;
+import com.drehverschluss.tradescope.mystery.MysteryCommand;
 import com.drehverschluss.tradescope.skin.SkinCommand;
 import com.drehverschluss.tradescope.market.MarketCommand;
 import com.drehverschluss.tradescope.sale.SaleCommand;
@@ -28,13 +29,13 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 
-/** /tradescope export writes start files for traders, stall and stalls are about market stalls, skin about how they can look, market about the places for them, values and check about what items are worth, lists about what can be chosen from, limits and village about how much players can trade in a day, sale about what costs less today, and the answers to a trade request of another player run through here. */
+/** /tradescope export writes start files for traders, stall and stalls are about market stalls, skin about how they can look, market about the places for them, values and check about what items are worth, lists about what can be chosen from, limits and village about how much players can trade in a day, sale about what costs less today, mystery about goods nobody knows before they are bought, and the answers to a trade request of another player run through here. */
 public final class TradescopeCommand {
     private TradescopeCommand() {}
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("tradescope")
-            .then(StallCommand.build()).then(StallCommand.buildLimits()).then(SkinCommand.build()).then(MarketCommand.build()).then(MarketCommand.buildCollect()).then(ValueCommand.build()).then(ValueCommand.buildCheck()).then(ListFiles.build()).then(LimitCommand.build()).then(LimitCommand.buildVillage()).then(SaleCommand.build()).then(answer(Swaps.ACCEPT, true)).then(answer(Swaps.DECLINE, false))
+            .then(StallCommand.build()).then(StallCommand.buildLimits()).then(SkinCommand.build()).then(MarketCommand.build()).then(MarketCommand.buildCollect()).then(ValueCommand.build()).then(ValueCommand.buildCheck()).then(ListFiles.build()).then(LimitCommand.build()).then(LimitCommand.buildVillage()).then(SaleCommand.build()).then(MysteryCommand.build()).then(answer(Swaps.ACCEPT, true)).then(answer(Swaps.DECLINE, false))
             .then(Commands.literal("export").requires(source -> source.hasPermission(2))
             .then(Commands.literal("all").executes(TradescopeCommand::exportAll))
             .then(Commands.argument("trader", ResourceLocationArgument.id()).suggests((context, builder) -> SharedSuggestionProvider.suggestResource(Traders.known(), builder))

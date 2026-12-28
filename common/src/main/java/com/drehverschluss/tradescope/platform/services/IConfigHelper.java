@@ -80,6 +80,9 @@ public interface IConfigHelper {
     /** How much more for the rarity, in percent. */
     int demandBonus();
 
+    /** Does everybody read in the chat when somebody finds something very rare in mystery goods? */
+    boolean tellsAboutFinds();
+
     boolean rerollEnabled();
 
     /** Ids of professions and entity types whose offers cannot be rolled again. */

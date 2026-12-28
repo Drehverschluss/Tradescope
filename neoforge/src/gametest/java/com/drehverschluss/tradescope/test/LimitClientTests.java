@@ -67,6 +67,7 @@ final class LimitClientTests {
 
     private static void off(ServerPlayer player) {
         for (var one : List.of(ServerConfig.DAILY_LIMIT, ServerConfig.STEADY_PRICES, ServerConfig.DISCOUNT_LIMIT)) one.set(Extra.AUTOMATIC);
+        player.removeAllEffects(); // the Hero of the Village would make the prices of the next part lower
         PriceRules.update();
         player.server.overworld().getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, player.server);
     }

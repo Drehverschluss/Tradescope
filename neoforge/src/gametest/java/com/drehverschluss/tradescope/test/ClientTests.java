@@ -62,6 +62,8 @@ final class ClientTests {
         parts.put("funds", () -> FundsClientTests.script(s));
         parts.put("sales", () -> SaleClientTests.window(s));
         parts.put("signs", () -> SaleClientTests.world(s));
+        parts.put("mystery", () -> MysteryClientTests.script(s));
+        if (System.getProperty("tradescope.sound") != null) parts.put("sounds", () -> MysteryClientTests.sounds(s));
         parts.put("clicks", ClientTests::everyClick);
         parts.put("keys", ClientTests::everyKey);
         parts.put("styles", ClientTests::styles);
@@ -164,6 +166,8 @@ final class ClientTests {
         // No heading is ever cut, in no window. Names of merchants, players, groups and properties can be.
         s.act("headings", () -> {
             if (!(MC.screen instanceof com.drehverschluss.tradescope.client.screen.ItemWindow<?> window)) return;
+            String cut = TextFitTests.cutNotice(window);
+            if (cut != null) s.check(name + ": the message \"" + cut + "\" is cut", false);
             for (Object label : (List<?>) Mods.get(window, "shortened"))
                 if (Mods.call(label, "full") instanceof net.minecraft.network.chat.Component text && text.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents heading && heading.getKey().startsWith("tradescope.") && !heading.getKey().startsWith("tradescope.property.") && heading.getArgs().length == 0) s.check(name + ": \"" + text.getString() + "\" is cut", false);
         });

@@ -116,11 +116,17 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
         if (noticeTicks > 0 && --noticeTicks == 0) notice = null;
     }
 
-    /** As wide as the screen, two at most. */
+    /** Two at most. As wide as the window if there is room for two lines above it, otherwise or if that is not enough as wide as the screen. */
     private List<FormattedCharSequence> noticeLines(Component notice) {
-        List<FormattedText> lines = font.getSplitter().splitLines(notice, width - 8, net.minecraft.network.chat.Style.EMPTY);
+        int screen = width - 8;
+        List<FormattedText> lines = font.getSplitter().splitLines(notice, hasRoomForTwo() ? Math.min(imageWidth, screen) : screen, net.minecraft.network.chat.Style.EMPTY);
+        if (lines.size() > 2) lines = font.getSplitter().splitLines(notice, screen, net.minecraft.network.chat.Style.EMPTY);
         if (lines.size() > 2) lines = List.of(lines.get(0), FormattedText.composite(font.substrByWidth(lines.get(1), width - 8 - font.width("...")), FormattedText.of("...", notice.getStyle())));
         return net.minecraft.locale.Language.getInstance().getVisualOrder(lines);
+    }
+
+    private boolean hasRoomForTwo() {
+        return topPos >= 2 * NOTICE_LINE + 1;
     }
 
     final void notice(GuiGraphics graphics) {
@@ -133,7 +139,7 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
             if (end > 0) lines = List.of(Component.literal(text.substring(0, end)).withStyle(shown.getStyle()).getVisualOrderText(), Component.literal(text.substring(end + 1)).withStyle(shown.getStyle()).getVisualOrderText());
         }
         // On a small screen there is only room for one line above the window: then one after the other.
-        if (lines.size() == 2 && topPos < 2 * NOTICE_LINE + 1) lines = List.of(lines.get(notice == null ? (int) (net.minecraft.Util.getMillis() / 50 / NOTICE_TICKS % 2) : noticeTicks > NOTICE_TICKS ? 0 : 1));
+        if (lines.size() == 2 && !hasRoomForTwo()) lines = List.of(lines.get(notice == null ? (int) (net.minecraft.Util.getMillis() / 50 / NOTICE_TICKS % 2) : noticeTicks > NOTICE_TICKS ? 0 : 1));
         for (int i = 0; i < lines.size(); i++) graphics.drawCenteredString(font, lines.get(i), width / 2, Math.max(1, topPos - 2 - (lines.size() - i) * NOTICE_LINE), 0xFFFFFFFF);
     }
 

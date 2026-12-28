@@ -1,6 +1,11 @@
 package com.drehverschluss.tradescope.client.editor;
 
+import com.drehverschluss.tradescope.client.ClientMysteries;
 import com.drehverschluss.tradescope.client.TagNames;
+import com.drehverschluss.tradescope.mystery.Mystery;
+import com.drehverschluss.tradescope.mystery.MysteryData;
+import com.drehverschluss.tradescope.mystery.MysteryGoods;
+import com.drehverschluss.tradescope.network.MysteryShelf;
 import com.drehverschluss.tradescope.trader.DraftReader;
 import com.drehverschluss.tradescope.trader.EditorFile.Sample;
 import com.drehverschluss.tradescope.trader.TraderEntry;
@@ -37,6 +42,8 @@ public final class DraftEntry {
         ORIGINAL,
         /** Everything with certain properties. */
         MATCHING,
+        /** Mystery goods. What is in them is said at the item itself, here they only get a price. */
+        MYSTERY,
         /** Cannot be read. It stays in the file as it is, or goes as a whole. */
         BROKEN
     }
@@ -96,7 +103,7 @@ public final class DraftEntry {
         kind = Kind.BROKEN;
         JsonElement check = json;
         // Without a price it is unfinished, not wrong.
-        if (json instanceof JsonObject object && !object.has("price") && !object.has("original")) (check = object.deepCopy()).getAsJsonObject().addProperty("price", 1);
+        if (json instanceof JsonObject object && !object.has("price") && !object.has("original") && !(object.get("mystery") instanceof JsonObject)) (check = object.deepCopy()).getAsJsonObject().addProperty("price", 1);
         DraftReader.Reading reading = DraftReader.readEntry(draft.registries, draft.file.trader(), check, buys);
         if (reading.entries().isEmpty() && check != json) reading = DraftReader.readEntry(draft.registries, draft.file.trader(), check = json, buys); // two things to give and no price
         read = reading.entries().get(check);
@@ -115,6 +122,7 @@ public final class DraftEntry {
             case Goods.Tag tag -> Kind.TAG;
             case Goods.Original original -> Kind.ORIGINAL;
             case Goods.Matching matching -> Kind.MATCHING;
+            case Goods.Hidden hidden -> hidden.template() != null ? Kind.MYSTERY : Kind.ORIGINAL; // with a content of its own in this file it stays as it is
         };
     }
 
@@ -176,7 +184,7 @@ public final class DraftEntry {
     boolean keepsId() {
         return savedId != null && json instanceof JsonObject object && (object.has("requires") || saved instanceof JsonObject before
             && java.util.Objects.equals(object.get("item"), before.get("item")) && java.util.Objects.equals(object.get("components"), before.get("components"))
-            && java.util.Objects.equals(object.get("tag"), before.get("tag")) && java.util.Objects.equals(object.get("original"), before.get("original")));
+            && java.util.Objects.equals(object.get("tag"), before.get("tag")) && java.util.Objects.equals(object.get("original"), before.get("original")) && java.util.Objects.equals(object.get("mystery"), before.get("mystery")));
     }
 
     // ---------------------------------------------------------------- what it is
@@ -192,7 +200,43 @@ public final class DraftEntry {
             }
             case Goods.Original original -> sample() == null ? ItemStack.EMPTY : sample().item();
             case Goods.Matching matching -> matching.wanted().icon(read.icon().item(), read.icon().style()).now().copyWithCount(read.count());
+            case Goods.Hidden hidden -> shelf() != null ? ClientMysteries.item(shelf()) : read.closed(draft.file.trader());
         };
+    }
+
+    /** What the server says about these mystery goods, null if it does not know them (any more). */
+    @Nullable
+    private MysteryShelf.Entry shelf() {
+        return mystery().isEmpty() ? null : ClientMysteries.find(mystery());
+    }
+
+    /** The id of the mystery goods, empty for anything else. */
+    public String mystery() {
+        return read != null && read.goods() instanceof Goods.Hidden hidden && hidden.template() != null ? hidden.template().toString() : "";
+    }
+
+    /** Other goods with the same price, for example a copy that was just made of them. */
+    public void setMystery(String goods) {
+        if (kind != Kind.MYSTERY) return;
+        object().addProperty("mystery", goods);
+        refresh();
+    }
+
+    /** Why this item cannot be put in as mystery goods, null if it can or if it is something else. */
+    @Nullable
+    public static Component refusal(ItemStack stack, boolean buys) {
+        if (!Mystery.isMystery(stack)) return null;
+        if (buys) return Component.translatable("tradescope.editor.notice.mystery_buys");
+        return stack.has(Mystery.DATA) ? null : Component.translatable("tradescope.editor.notice.mystery_new");
+    }
+
+    /** Only the name of the goods stands in the file of the trader. False if this item is something else. */
+    static boolean writeMystery(ItemStack stack, JsonObject into) {
+        MysteryData data = stack.get(Mystery.DATA);
+        if (!Mystery.isMystery(stack) || data == null || data.goods().indexOf(' ') >= 0) return false;
+        for (String key : List.of("item", "components", "count")) into.remove(key);
+        into.addProperty("mystery", data.goods());
+        return true;
     }
 
     /** The name of the tag, empty for anything else. */
@@ -242,12 +286,14 @@ public final class DraftEntry {
     @Nullable
     public Integer price() {
         if (json instanceof JsonObject object && object.has("price")) return read == null ? null : read.price();
-        return swap ? (Integer) 0 : null;
+        if (swap) return 0;
+        return kind == Kind.MYSTERY && shelf() != null && shelf().price() > 0 ? shelf().price() : null;
     }
 
     public String priceText() {
         if (price() != null) return "" + price();
         if (kind != Kind.ORIGINAL) return "?";
+        if (read != null && read.goods() instanceof Goods.Hidden hidden && hidden.goods() != null && read.price() != null) return "" + read.price();
         Sample sample = sample();
         return sample == null || sample.maxPrice() == 0 ? "..." : sample.minPrice() == sample.maxPrice() ? "" + sample.minPrice() : sample.minPrice() + "-" + sample.maxPrice();
     }
@@ -283,12 +329,17 @@ public final class DraftEntry {
 
     public int limit() {
         if (read == null) return 0;
+        if (kind == Kind.MYSTERY && !object().has("limit")) return usualLimit();
         return read.limit() != null ? read.limit() : sample() == null ? 0 : sample().limit();
+    }
+
+    private int usualLimit() {
+        return kind != Kind.MYSTERY ? DraftReader.defaultLimit(buys) : shelf() == null ? MysteryGoods.USUAL_LIMIT : shelf().limit();
     }
 
     public void setLimit(int limit) {
         if (kind == Kind.BROKEN) return;
-        set("limit", Math.clamp(limit, 1, MAX_LIMIT), kind == Kind.ORIGINAL ? null : (Integer) DraftReader.defaultLimit(buys));
+        set("limit", Math.clamp(limit, 1, MAX_LIMIT), kind == Kind.ORIGINAL ? null : (Integer) usualLimit());
     }
 
     /** Back to the usual stock. */
@@ -365,6 +416,12 @@ public final class DraftEntry {
     /** Replaces item and count, price and stock stay. False if this item cannot be written down. */
     public boolean setItem(ItemStack stack) {
         JsonObject changed = object().deepCopy();
+        if (writeMystery(stack, changed)) {
+            json = saved != null && changed.equals(saved) ? saved.deepCopy() : changed;
+            refresh();
+            return true;
+        }
+        changed.remove("mystery");
         changed.remove("count");
         if (!DraftReader.writeItem(draft.registries, stack, changed)) return false;
         if (saved instanceof JsonObject before && before.has("item") && ItemStack.isSameItemSameComponents(stack, item(before))) {

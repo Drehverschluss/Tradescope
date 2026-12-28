@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.value;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.server.Boxes;
 import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.Fraction;
@@ -125,7 +126,7 @@ public final class FoundItems {
 
     /** Nobody gives away money or what is in a box, not even an empty one: backpacks keep their content somewhere else. */
     static boolean canBeSold(ItemStack stack) {
-        return !stack.isEmpty() && !stack.is(NEVER) && !Currency.current().isMoney(stack) && !Boxes.isBox(stack);
+        return !stack.isEmpty() && !Mystery.isRefused(stack) && !stack.is(NEVER) && !Currency.current().isMoney(stack) && !Boxes.isBox(stack);
     }
 
     /** Does any merchant buy this kind of item? */

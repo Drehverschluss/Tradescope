@@ -5,6 +5,10 @@ import com.drehverschluss.tradescope.client.stall.StallMotions;
 import com.drehverschluss.tradescope.network.EditorAnswer;
 import com.drehverschluss.tradescope.network.FoundValues;
 import com.drehverschluss.tradescope.network.LockedSlots;
+import com.drehverschluss.tradescope.network.MysteryAnswer;
+import com.drehverschluss.tradescope.network.MysteryNews;
+import com.drehverschluss.tradescope.network.MysteryRevealed;
+import com.drehverschluss.tradescope.network.MysteryShelf;
 import com.drehverschluss.tradescope.network.PropertyList;
 import com.drehverschluss.tradescope.network.TemplateList;
 import com.drehverschluss.tradescope.network.SaleSigns;
@@ -55,6 +59,10 @@ public final class ClientPackets {
             }
             case TemplateList list -> ClientProperties.receive(list.templates());
             case WantedItems items -> ClientWanted.receive(items);
+            case MysteryRevealed revealed -> ClientMystery.receive(revealed);
+            case MysteryNews news -> ClientMystery.receive(news);
+            case MysteryShelf shelf -> ClientMysteries.receive(shelf);
+            case MysteryAnswer answer -> ClientMysteries.receive(answer);
             case MarketView view -> ClientMarkets.receive(view);
             case PlaceAnswer answer -> ClientMarkets.receive(answer);
             case SomebodyWaits waiting -> ClientSwap.receive(waiting);

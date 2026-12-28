@@ -75,6 +75,7 @@ public final class TestClient {
             else if (MODE.equals("stallwire")) StallWire.script(SCRIPT);
             else if (MODE.equals("marketwire")) MarketWire.script(SCRIPT);
             else if (MODE.equals("skinwire")) SkinWire.script(SCRIPT);
+            else if (MODE.equals("mysterywire")) MysteryWire.script(SCRIPT);
             else ClientWire.script(SCRIPT);
         }
         SCRIPT.run();
@@ -94,7 +95,7 @@ public final class TestClient {
 
     private static void options() {
         MC.options.pauseOnLostFocus = false;
-        MC.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.0);
+        MC.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(Double.parseDouble(System.getProperty("tradescope.sound", "0"))); // only if somebody wants to listen
         MC.options.enableVsync().set(false);
         MC.options.framerateLimit().set(260);
         MC.options.renderDistance().set(2);

@@ -149,6 +149,16 @@ public class NeoForgeClientHelper implements IClientHelper {
     }
 
     @Override
+    public boolean mysterySound() {
+        return ClientConfig.MYSTERY_SOUND.get();
+    }
+
+    @Override
+    public boolean mysteryNews() {
+        return ClientConfig.MYSTERY_NEWS.get();
+    }
+
+    @Override
     public boolean stallMessageSound() {
         return ClientConfig.STALL_MESSAGE_SOUND.get();
     }

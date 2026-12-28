@@ -2,6 +2,8 @@
   "format": 1,
   "line_rules": [
     { "id": "tradescope_merchant_value", "source": "tradescope",
-      "match": { "key": "tradescope.tooltip.value", "scope": "outer" }, "section": "footer", "order": 5 }
+      "match": { "key": "tradescope.tooltip.value", "scope": "outer" }, "section": "footer", "order": 5 },
+    { "id": "tradescope_lucky", "source": "tradescope",
+      "match": { "key": "tradescope.tooltip.lucky", "scope": "outer" }, "section": "footer", "order": 6 }
   ]
 }

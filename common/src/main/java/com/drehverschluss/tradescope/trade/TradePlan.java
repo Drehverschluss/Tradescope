@@ -197,7 +197,7 @@ public record TradePlan(TradeReason reason, int culprit, Fraction bought, Fracti
             if (use.slot() < 0 || use.slot() >= slots.size() || use.count() < 1 || use.count() > needed[cost]) return TradeReason.INVALID_REQUEST;
             ItemStack stack = slots.get(use.slot());
             if (stack.getCount() < use.count()) return TradeReason.ITEMS_MISSING;
-            if (!terms.accepts(cost == 0, stack)) return TradeReason.WRONG_ITEM;
+            if (!terms.accepts(cost == 0, stack)) return terms.isRefused(stack) ? TradeReason.LUCKY_ITEM : TradeReason.WRONG_ITEM;
             if (paid[cost].isEmpty()) paid[cost] = stack.copyWithCount(1);
             slots.take(use.slot(), use.count());
             needed[cost] -= use.count();

@@ -5,6 +5,8 @@ import com.drehverschluss.tradescope.limit.Funds;
 import com.drehverschluss.tradescope.limit.Limit;
 import com.drehverschluss.tradescope.limit.Limits;
 import com.drehverschluss.tradescope.limit.MerchantFunds;
+import com.drehverschluss.tradescope.mystery.Mystery;
+import com.drehverschluss.tradescope.mystery.Opened;
 import com.drehverschluss.tradescope.network.TradeNetwork;
 import com.drehverschluss.tradescope.sale.Sales;
 import com.drehverschluss.tradescope.stall.Handed;
@@ -29,22 +31,26 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ServerPlayer.class)
-abstract class ServerPlayerMixin implements Handed, Bought.Holder {
+abstract class ServerPlayerMixin implements Handed, Bought.Holder, Opened.Holder {
     @Unique
     private Mark tradescope$handed;
     @Unique
     private final Bought tradescope$bought = new Bought();
+    @Unique
+    private final Opened tradescope$opened = new Opened();
 
     @Inject(method = "addAdditionalSaveData", at = @At("TAIL"))
     private void tradescope$save(CompoundTag tag, CallbackInfo info) {
         Mark.save(tradescope$handed, tag);
         tradescope$bought.write(tag);
+        tradescope$opened.write(tag);
     }
 
     @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
     private void tradescope$load(CompoundTag tag, CallbackInfo info) {
         tradescope$handed = Mark.load(tag);
         tradescope$bought.load(tag.getCompound(Bought.KEY));
+        tradescope$opened.load(tag);
     }
 
     /** After dying the player is another object. */
@@ -52,16 +58,23 @@ abstract class ServerPlayerMixin implements Handed, Bought.Holder {
     private void tradescope$keep(ServerPlayer old, boolean everything, CallbackInfo info) {
         tradescope$handed = ((Handed) old).tradescope$handed();
         tradescope$bought.take(((Bought.Holder) old).tradescope$bought());
+        tradescope$opened.take(((Opened.Holder) old).tradescope$opened());
     }
 
     /** Money another mod gives for a trade that is just being booked, see {@link MerchantFunds#withExtra}. */
     @WrapMethod(method = "drop(Lnet/minecraft/world/item/ItemStack;ZZ)Lnet/minecraft/world/entity/item/ItemEntity;")
     private ItemEntity tradescope$dropFromFunds(ItemStack stack, boolean around, boolean trace, Operation<ItemEntity> drop) {
+        if (Mystery.isDoubled((ServerPlayer) (Object) this, stack)) return null;
         int payable = MerchantFunds.payable((ServerPlayer) (Object) this, stack);
         if (payable < 0) return drop.call(stack, around, trace);
         ItemEntity dropped = payable == 0 ? null : drop.call(stack.copyWithCount(payable), around, trace);
         if (dropped != null) MerchantFunds.added(stack, payable);
         return dropped;
+    }
+
+    @Override
+    public Opened tradescope$opened() {
+        return tradescope$opened;
     }
 
     @Override

@@ -5,6 +5,9 @@ import com.drehverschluss.tradescope.config.ServerConfig;
 import com.drehverschluss.tradescope.limit.PriceRules;
 import com.drehverschluss.tradescope.limit.TradeDay;
 import com.drehverschluss.tradescope.limit.Villages;
+import com.drehverschluss.tradescope.mystery.MysteryEditing;
+import com.drehverschluss.tradescope.mystery.MysteryFiles;
+import com.drehverschluss.tradescope.mystery.Reveals;
 import com.drehverschluss.tradescope.skin.Helpers;
 import com.drehverschluss.tradescope.skin.SkinUnlocks;
 import com.drehverschluss.tradescope.skin.Skins;
@@ -93,6 +96,7 @@ public class TradescopeNeoForge {
             PriceRules.update();
             PropertyFiles.apply(event.getServer());
             TemplateFiles.apply();
+            MysteryFiles.apply(event.getServer());
             TraderFiles.apply(event.getServer());
             Skins.apply(event.getServer());
         });
@@ -107,6 +111,8 @@ public class TradescopeNeoForge {
             Resale.stopped();
             PropertyFiles.clear();
             TemplateFiles.clear();
+            MysteryFiles.clear();
+            Reveals.clear();
             BusyMerchants.clear();
             ChatNotes.clear();
             Brake.clear();
@@ -121,10 +127,15 @@ public class TradescopeNeoForge {
         });
         NeoForge.EVENT_BUS.addListener(OnDatapackSyncEvent.class, event -> {
             MinecraftServer server = event.getPlayerList().getServer();
-            if (event.getPlayer() != null) return;
+            if (event.getPlayer() != null) { // before the recipes: lists of all items are made with them
+                MysteryEditing.tell(event.getPlayer());
+                return;
+            }
             PropertyFiles.tell(server, PropertyFiles.apply(server));
             TemplateFiles.apply();
+            MysteryFiles.tell(server, MysteryFiles.apply(server));
             TraderFiles.tell(server, TraderFiles.apply(server));
+            MysteryEditing.refreshLooks(server);
             Skins.apply(server);
             SkinUnlocks.applied(server);
             Values.reload(server);
@@ -137,6 +148,9 @@ public class TradescopeNeoForge {
             Values.tick(event.getServer());
             Resale.tick(event.getServer());
             Sales.tick(event.getServer());
+            if (MysteryFiles.tick(event.getServer())) OfferLocks.refreshOpenMenus(event.getServer());
+            Reveals.tick(event.getServer());
+            MysteryEditing.tick(event.getServer());
             MerchantSession.tick(event.getServer());
             OfferLocks.tick(event.getServer());
             BusyMerchants.tick();
@@ -194,7 +208,9 @@ public class TradescopeNeoForge {
             if (merchant != null) BusyMerchants.clicked(player, merchant);
         });
         NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedOutEvent.class, event -> {
-            if (event.getEntity() instanceof ServerPlayer player) Swaps.left(player);
+            if (!(event.getEntity() instanceof ServerPlayer player)) return;
+            Swaps.left(player);
+            Reveals.left(player);
         });
         NeoForge.EVENT_BUS.addListener(LivingDamageEvent.Post.class, event -> {
             if (event.getNewDamage() > 0 && event.getEntity() instanceof ServerPlayer player) Swaps.hurt(player);

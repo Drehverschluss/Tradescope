@@ -1,5 +1,7 @@
 package com.drehverschluss.tradescope.limit;
 
+import com.drehverschluss.tradescope.mystery.Mystery;
+import com.drehverschluss.tradescope.mystery.MysteryData;
 import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.OfferTerms;
 import com.drehverschluss.tradescope.trade.OfferTerms.Kind;
@@ -38,6 +40,8 @@ public record Goods(boolean sold, String key, int bundle) {
     }
 
     private static String data(ItemStack item, HolderLookup.Provider registries) {
+        // Another price, name or picture makes no other goods out of it.
+        if (item.get(Mystery.DATA) instanceof MysteryData mystery) return SEPARATOR + sum(mystery.goods());
         DataComponentPatch patch = item.getComponentsPatch();
         if (patch.isEmpty()) return "";
         // The game writes the names inside in a lasting order.

@@ -405,6 +405,7 @@ final class Scene implements AutoCloseable {
             return reason[0];
         });
         if (reason[0].ok()) for (TradeLine line : request.lines()) if (com.drehverschluss.tradescope.sale.OfferSale.of(list.get(line.offer())) != null) TestMod.onSale++;
+        if (reason[0].ok()) for (TradeLine line : request.lines()) if (com.drehverschluss.tradescope.mystery.Mystery.isSoldBy(list.get(line.offer()))) TestMod.mysteries++;
         if (reason[0].ok() && !request.found().isEmpty() && request.found().stream().anyMatch(use -> with instanceof Villager smith && com.drehverschluss.tradescope.value.FoundItems.isInDemand(use.item(), com.drehverschluss.tradescope.sale.Sales.demand(smith)))) TestMod.inDemand++;
         if (payout != null && (with.getVillagerXp() > learned || experience(bot) > experience)) check(reason[0].ok() && (payout.paid > 0 || payout.goods), what + ": experience for nothing");
         if (reason[0].ok()) for (TradeLine line : request.lines()) {

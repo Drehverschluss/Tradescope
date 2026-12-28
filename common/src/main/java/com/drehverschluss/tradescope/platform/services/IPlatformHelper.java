@@ -53,6 +53,9 @@ public interface IPlatformHelper {
     /** How far the time of day usually moves in a tick: 1 in the game, other mods can make days longer. */
     double dayTimePerTick(net.minecraft.server.level.ServerLevel level);
 
+    /** Server only: does not return before all data of the world that was handed over for saving is really in its files. */
+    void finishSaving();
+
     /** Running in a development environment (Gradle run). */
     boolean isDevelopmentEnvironment();
 

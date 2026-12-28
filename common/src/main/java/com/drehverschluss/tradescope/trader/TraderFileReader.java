@@ -1,5 +1,8 @@
 package com.drehverschluss.tradescope.trader;
 
+import com.drehverschluss.tradescope.mystery.MysteryFiles;
+import com.drehverschluss.tradescope.mystery.MysteryGoods;
+import com.drehverschluss.tradescope.mystery.Thing;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.trader.TraderEntry.Goods;
 import com.drehverschluss.tradescope.trader.TraderFile.Pick;
@@ -57,7 +60,7 @@ public final class TraderFileReader {
     private static final Set<String> FILE_KEYS = Set.of("trader", "mode", "funds", "sale", "levels", "groups"),
         POOL_KEYS = Set.of("name", "group_chance", "pick", "pick_sells", "pick_buys", "sells", "buys"),
         LEVEL_KEYS = Set.of("name", "group_chance", "pick", "pick_sells", "pick_buys", "sells", "buys", "groups", "max_offers"),
-        ENTRY_KEYS = Set.of("id", "item", "tag", "original", "match", "with", "count", "components", "price", "extra", "limit", "per_day", "sale", "xp", "price_multiplier", "chance", "types", "except_types", "name", "tooltip", "requires", "requires_text", "icon"),
+        ENTRY_KEYS = Set.of("id", "item", "tag", "original", "match", "mystery", "with", "count", "components", "price", "extra", "limit", "per_day", "sale", "xp", "price_multiplier", "chance", "types", "except_types", "name", "tooltip", "requires", "requires_text", "icon"),
         COST_KEYS = Set.of("item", "count", "components");
     static final Map<String, Integer> CHANCES = Map.of("rare", 1, "normal", 4, "often", 12);
     /** Instead of a word. */
@@ -377,14 +380,15 @@ public final class TraderFileReader {
     }
 
     private Draft entry(JsonObject json, boolean buys, String place, String idBase, Defaults defaults, boolean drawn) throws Wrong, MissingMod {
-        int kinds = (json.has("item") ? 1 : 0) + (json.has("tag") ? 1 : 0) + (json.has("original") ? 1 : 0) + (json.has("match") ? 1 : 0);
-        if (kinds != 1) throw new Wrong("one_kind", "expected exactly one of \"item\", \"tag\", \"original\" or \"match\"");
-        boolean original = json.has("original"), matching = json.has("match");
+        int kinds = (json.has("item") ? 1 : 0) + (json.has("tag") ? 1 : 0) + (json.has("original") ? 1 : 0) + (json.has("match") ? 1 : 0) + (json.has("mystery") ? 1 : 0);
+        if (kinds != 1) throw new Wrong("one_kind", "expected exactly one of \"item\", \"tag\", \"original\", \"match\" or \"mystery\"");
+        boolean original = json.has("original"), matching = json.has("match"), hidden = json.has("mystery");
         if (json.has("with") && !matching) throw new Wrong("with_needs_match", "\"with\" only works together with \"match\": { \"match\": \"minecraft:bow\", \"with\": { ... } }");
         if (matching && !buys) throw new Wrong("match_sells", "\"match\" is only possible in \"buys\"");
-        if (json.has("icon") && !matching) problem(place + ".icon", "icon_without_match", "has no effect without \"match\", the item itself is shown");
-        unknown(json, ENTRY_KEYS, place + ".", original ? Set.of("count", "components", "extra") : matching ? Set.of("components", "price_multiplier") : Set.of(),
-            original ? new Message("not_with_original", "not possible together with \"original\"") : new Message("not_with_match", "not possible together with \"match\", conditions stand in \"with\" and the price is always the same"));
+        if (hidden && buys) throw new Wrong("mystery_buys", "\"mystery\" is only possible in \"sells\"");
+        if (json.has("icon") && !matching && !hidden) problem(place + ".icon", "icon_without_match", "has no effect without \"match\", the item itself is shown");
+        unknown(json, ENTRY_KEYS, place + ".", original ? Set.of("count", "components", "extra") : matching ? Set.of("components", "price_multiplier") : hidden ? Set.of("count", "components", "price_multiplier", "sale") : Set.of(),
+            original ? new Message("not_with_original", "not possible together with \"original\"") : hidden ? new Message("not_with_mystery", "not possible together with \"mystery\", it is always one item and its price never changes") : new Message("not_with_match", "not possible together with \"match\", conditions stand in \"with\" and the price is always the same"));
 
         Goods goods;
         String what;
@@ -396,8 +400,12 @@ public final class TraderFileReader {
             goods = new Goods.Original(key);
             what = "original:" + key;
         } else {
-            count = json.has("count") ? whole(json, "count", 1, matching ? 64 : 99) : 1;
-            if (matching) {
+            count = json.has("count") && !hidden ? whole(json, "count", 1, matching ? 64 : 99) : 1;
+            if (hidden) {
+                Goods.Hidden mystery = hidden(json, place);
+                goods = mystery;
+                what = "mystery:" + (mystery.template() != null ? mystery.template() : json.get("mystery") instanceof JsonObject own ? List.of("template", "kind", "enchantments", "loot_table").stream().filter(own::has).findFirst().map(key -> own.get(key).toString().replace("\"", "")).orElse("own") : json.get("mystery").getAsString());
+            } else if (matching) {
                 Wanted wanted = wanted(json);
                 goods = new Goods.Matching(wanted);
                 what = "match~" + sum(wanted.text());
@@ -416,8 +424,10 @@ public final class TraderFileReader {
         }
 
         Integer price = null;
+        MysteryGoods mystery = goods instanceof Goods.Hidden known ? known.goods() : null;
+        if (mystery != null && !json.has("price") && extra.isEmpty()) price = mystery.price();
         if (json.has("price")) price = whole(json, "price", 1, buys || !extra.isEmpty() ? MAX_PRICE : 2 * MAX_PRICE);
-        if (!original) {
+        if (!original && !(hidden && mystery == null)) {
             if (buys && price == null) throw new Wrong("price_buys", "expected \"price\": the emeralds the trader pays, from 1 to %s", MAX_PRICE);
             if (price == null && extra.isEmpty()) throw new Wrong("price_sells", "expected \"price\" in emeralds or \"extra\" for a swap");
             int costs = extra.size() + (buys || price != null ? 1 : 0);
@@ -426,6 +436,8 @@ public final class TraderFileReader {
                 throw new Wrong("costs_sells", "too many things to give, an offer of the game has room for two: emeralds and one \"extra\", or two \"extra\" without \"price\"");
             }
         }
+
+        if (hidden && price == null && extra.isEmpty()) price = 1; // a client that does not know the template, it only shows it
 
         JsonElement chance = json.get("chance");
         Integer weight = weight(chance);
@@ -436,7 +448,7 @@ public final class TraderFileReader {
             problem(place + ".chance", "chance_no_effect", "has no effect, because nothing is drawn here: \"%s\" is missing", buys ? "pick_buys" : "pick_sells");
         }
 
-        String name = text(json, "name");
+        String name = hidden ? null : text(json, "name");
         List<String> lines = new ArrayList<>();
         if (json.get("tooltip") instanceof JsonArray several) for (JsonElement line : several) lines.add(text(line, "tooltip"));
         else if (json.has("tooltip")) lines.add(text(json, "tooltip"));
@@ -451,7 +463,7 @@ public final class TraderFileReader {
         String id = text(json, "id");
         if (id != null && id.isBlank()) throw new Wrong("empty_id", "\"id\" must not be empty");
         TraderEntry entry = new TraderEntry(id == null ? idBase + what : id, buys, goods, count, price, extra,
-            json.has("limit") ? (Integer) whole(json, "limit", 1, MAX_NUMBER) : original ? null : (Integer) Defaults.limit(buys),
+            json.has("limit") ? (Integer) whole(json, "limit", 1, MAX_NUMBER) : hidden ? (Integer) (mystery == null ? MysteryGoods.USUAL_LIMIT : mystery.limit()) : original ? null : (Integer) Defaults.limit(buys),
             json.has("xp") ? (Integer) whole(json, "xp", 0, MAX_NUMBER) : original ? null : (Integer) defaults.xp(buys),
             json.has("price_multiplier") ? (Float) decimal(json, "price_multiplier") : original ? null : (Float) defaults.priceMultiplier(),
             json.has("per_day") ? (Integer) whole(json, "per_day", 1, MAX_NUMBER) : null,
@@ -509,6 +521,37 @@ public final class TraderFileReader {
         } catch (WantedException e) {
             if (e.missing() != null) throw new MissingMod(e.missing(), new Message(e.key(), e.english(), e.args()));
             throw new Wrong(e.key(), e.english(), e.args());
+        }
+    }
+
+    /** Mystery goods: a template, a kind of items, or all of it written down right here. What is sold looks as the entry says. */
+    private Goods.Hidden hidden(JsonObject json, String place) throws Wrong, MissingMod {
+        JsonElement written = json.get("mystery");
+        ResourceLocation template = null;
+        JsonObject content = new JsonObject();
+        if (written instanceof JsonObject own) content = own;
+        else {
+            String text = text(json, "mystery");
+            content.addProperty(text.startsWith("#") ? "kind" : "template", text);
+            if (!text.startsWith("#")) template = ResourceLocation.tryParse(text);
+        }
+        List<String> lines = new ArrayList<>();
+        if (json.has("tooltip")) for (JsonElement line : json.get("tooltip") instanceof JsonArray several ? several.asList() : List.of(json.get("tooltip"))) lines.add(text(line, "tooltip"));
+        String name = text(json, "name");
+        Thing picture = null;
+        if (json.has("icon")) {
+            JsonObject icon = new JsonObject();
+            if (json.get("icon") instanceof JsonObject own) icon = own;
+            else icon.add("item", json.get("icon"));
+            Goods.Single single = item(icon);
+            picture = new Thing(single.item(), 1, single.data());
+        }
+        if (!MysteryFiles.isKnown()) return new Goods.Hidden(template, null);
+        try {
+            return new Goods.Hidden(template, MysteryFiles.read(content, registries, (where, problem) -> problem(place + ".mystery." + where, "mystery", "%s", problem)).shownAs(name, picture, lines));
+        } catch (MysteryGoods.Refused e) {
+            if (e.mod != null) throw new MissingMod(e.mod);
+            throw new Wrong("at", "\"%s\": %s", "mystery", e.getMessage());
         }
     }
 

@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.compat.rei;
 
 import com.drehverschluss.tradescope.client.items.ItemLists;
+import java.util.List;
 import javax.annotation.Nullable;
 import me.shedaniel.rei.api.client.ClientHelper;
 import me.shedaniel.rei.api.client.REIRuntime;
@@ -9,7 +10,9 @@ import me.shedaniel.rei.api.client.gui.config.ItemCheatingMode;
 import me.shedaniel.rei.api.client.gui.drag.DraggingContext;
 import me.shedaniel.rei.api.client.overlay.OverlayListWidget;
 import me.shedaniel.rei.api.client.overlay.ScreenOverlay;
+import me.shedaniel.rei.api.client.registry.entry.EntryRegistry;
 import me.shedaniel.rei.api.common.entry.EntryStack;
+import me.shedaniel.rei.api.common.entry.type.VanillaEntryTypes;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -66,5 +69,14 @@ final class ReiList implements ItemLists.ItemList {
         if (REIRuntime.getInstance().getOverlay().isEmpty()) return false;
         var dragged = DraggingContext.getInstance().getCurrentStack();
         return dragged != null && !item(dragged.getStack()).isEmpty();
+    }
+
+    @Override
+    public void changed(List<ItemStack> gone, List<ItemStack> added) {
+        EntryRegistry registry = EntryRegistry.getInstance();
+        if (registry.isReloading()) return; // it looks into the creative inventory itself then
+        gone.forEach(stack -> registry.removeEntry(EntryStack.of(VanillaEntryTypes.ITEM, stack)));
+        registry.addEntries(added.stream().map(stack -> EntryStack.of(VanillaEntryTypes.ITEM, stack)).toList());
+        registry.refilter();
     }
 }

@@ -1,0 +1,255 @@
+package com.drehverschluss.tradescope.mystery;
+
+import com.drehverschluss.tradescope.trade.Fraction;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.BiConsumer;
+import javax.annotation.Nullable;
+import net.minecraft.util.RandomSource;
+
+/**
+ * How likely everything is. All shares are exact: 1:1000 is one of a thousand, not some rounded percent. Never sent to anybody but whoever edits a trader.
+ *
+ * @param tiers     for each tier but the one with the rest
+ * @param rest      the tier everything goes to that is left to 100 percent
+ * @param enchanted an item of a kind has enchantments
+ * @param from      the level of the enchanting table, at least
+ * @param to        and at most
+ * @param two       a book has two enchantments, @param three or even three
+ */
+public record Odds(Map<Integer, Fraction> tiers, int rest, Fraction enchanted, int from, int to, Fraction two, Fraction three) {
+    public static final int MOST_TIERS = 7;
+    /** What these settings are called, in the file for everybody and in every single one. */
+    public static final Set<String> KEYS = Set.of("chances", "enchanted", "enchanting_levels", "two_enchantments", "three_enchantments");
+    private static final Fraction ALL = Fraction.of(1);
+    private static final int MOST_OF = 1_000_000_000, MOST_LEVEL = 100;
+    /** Below one percent, each of them about half of the one before. */
+    private static final int[] STEPS = {100, 200, 500, 1000, 2000, 5000, 10_000, 20_000, 50_000, 100_000};
+
+    /** As it comes with Tradescope, for gear of the game alone. */
+    public static final Odds USUAL = new Odds(Map.of(3, new Fraction(45, 100), 4, new Fraction(8, 100), 5, new Fraction(1, 1000)), 2, new Fraction(1, 2), 10, 30, new Fraction(12, 100), new Fraction(3, 100));
+
+    public Odds {
+        tiers = java.util.Collections.unmodifiableMap(new TreeMap<>(tiers));
+    }
+
+    /** How likely this tier is, before it is known whether there is anything in it. */
+    public Fraction share(int tier) {
+        return tier == rest ? ALL.minus(sum(tiers)) : tiers.getOrDefault(tier, Fraction.ZERO);
+    }
+
+    private static Fraction sum(Map<Integer, Fraction> tiers) {
+        Fraction sum = Fraction.ZERO;
+        for (Fraction one : tiers.values()) sum = sum.plus(one);
+        return sum;
+    }
+
+    // ---------------------------------------------------------------- dice
+
+    int drawTier(RandomSource random) {
+        long all = 1;
+        for (Fraction one : tiers.values()) all = common(all, one.denominator());
+        long number = below(random, all);
+        for (Map.Entry<Integer, Fraction> tier : tiers.entrySet()) {
+            number -= tier.getValue().times(all).floor(); // a whole number
+            if (number < 0) return tier.getKey();
+        }
+        return rest;
+    }
+
+    /** One, two or three. */
+    int drawEnchantments(RandomSource random) {
+        long all = common(two.denominator(), three.denominator()), number = below(random, all) - three.times(all).floor();
+        return number < 0 ? 3 : number < two.times(all).floor() ? 2 : 1;
+    }
+
+    static boolean hits(Fraction share, RandomSource random) {
+        return below(random, share.denominator()) < share.numerator();
+    }
+
+    private static long common(long a, long b) {
+        return BigInteger.valueOf(a).divide(BigInteger.valueOf(a).gcd(BigInteger.valueOf(b))).multiply(BigInteger.valueOf(b)).longValueExact();
+    }
+
+    /** Every number from 0 to one below the end is equally likely, also with ends that are far too large for an int. */
+    static long below(RandomSource random, long end) {
+        if (end <= Integer.MAX_VALUE) return random.nextInt((int) end);
+        long most = Long.MAX_VALUE - Long.MAX_VALUE % end, number;
+        do number = random.nextLong() >>> 1; while (number >= most);
+        return number % end;
+    }
+
+    // ---------------------------------------------------------------- files
+
+    /** @param usual for everything that is not in there, @param problems place and what was expected. What is wrong counts as not written */
+    public static Odds read(JsonObject json, Odds usual, BiConsumer<String, String> problems) {
+        Map<Integer, Fraction> tiers = usual.tiers;
+        int rest = usual.rest, from = usual.from, to = usual.to;
+        if (json.has("chances")) {
+            Map<Integer, Fraction> own = new TreeMap<>();
+            Integer ownRest = json.get("chances") instanceof JsonObject written ? tiers(written, own, problems) : null;
+            if (ownRest != null) {
+                tiers = own;
+                rest = ownRest;
+            } else if (!(json.get("chances") instanceof JsonObject)) problems.accept("chances", "expected { \"2\": \"rest\", \"3\": 45, \"4\": 8, \"5\": \"1:1000\" }, found " + json.get("chances"));
+        }
+        Fraction enchanted = share(json, "enchanted", usual.enchanted, problems), two = share(json, "two_enchantments", usual.two, problems), three = share(json, "three_enchantments", usual.three, problems);
+        if (two.plus(three).compareTo(ALL) > 0) {
+            problems.accept("two_enchantments", "together with \"three_enchantments\" that is more than 100 percent, both are not used");
+            two = usual.two;
+            three = usual.three;
+        }
+        if (json.has("enchanting_levels")) {
+            if (json.get("enchanting_levels") instanceof JsonArray range && range.size() == 2 && level(range.get(0)) > 0 && level(range.get(1)) > 0) {
+                from = Math.min(level(range.get(0)), level(range.get(1)));
+                to = Math.max(level(range.get(0)), level(range.get(1)));
+            } else problems.accept("enchanting_levels", "expected two whole numbers from 1 to " + MOST_LEVEL + " like [10, 30], found " + json.get("enchanting_levels"));
+        }
+        return new Odds(tiers, rest, enchanted, from, to, two, three);
+    }
+
+    /** Returns the tier with the rest, null if all of it is of no use. */
+    private static Integer tiers(JsonObject written, Map<Integer, Fraction> own, BiConsumer<String, String> problems) {
+        Integer rest = null;
+        for (String key : written.keySet()) {
+            if (!key.matches("[1-" + MOST_TIERS + "]")) {
+                problems.accept("chances." + key, "expected a tier from \"1\" to \"" + MOST_TIERS + "\", the chances are not used");
+                return null;
+            }
+            int tier = Integer.parseInt(key);
+            if (written.get(key) instanceof JsonPrimitive word && word.isString() && word.getAsString().equals("rest")) {
+                if (rest != null) {
+                    problems.accept("chances." + key, "only one tier can have the rest, the chances are not used");
+                    return null;
+                }
+                rest = tier;
+                continue;
+            }
+            Fraction share = share(written.get(key));
+            if (share == null) {
+                problems.accept("chances." + key, "expected percent like 8 or 0.5, \"1:1000\" or \"rest\", found " + written.get(key) + ", the chances are not used");
+                return null;
+            }
+            own.put(tier, share);
+        }
+        if (rest == null) {
+            problems.accept("chances", "expected one tier with \"rest\", it gets everything that is left to 100 percent; the chances are not used");
+            return null;
+        }
+        try {
+            long all = 1;
+            for (Fraction one : own.values()) all = common(all, one.denominator());
+            if (sum(own).compareTo(ALL) <= 0) return rest;
+            problems.accept("chances", "more than 100 percent together, they are not used");
+        } catch (ArithmeticException e) {
+            problems.accept("chances", "these numbers have no common measure anybody can count with, use rounder ones; the chances are not used");
+        }
+        return null;
+    }
+
+    private static int level(JsonElement json) {
+        return json instanceof JsonPrimitive number && number.isNumber() && number.getAsDouble() == number.getAsInt() && number.getAsInt() <= MOST_LEVEL ? number.getAsInt() : 0;
+    }
+
+    private static Fraction share(JsonObject json, String key, Fraction usual, BiConsumer<String, String> problems) {
+        if (!json.has(key)) return usual;
+        Fraction share = share(json.get(key));
+        if (share == null) problems.accept(key, "expected percent from 0 to 100 or \"1:1000\", found " + json.get(key));
+        return share == null ? usual : share;
+    }
+
+    /** "8" and "0.5" are percent, "1:1000" is one of a thousand. Null for everything else. */
+    public static Fraction share(JsonElement json) {
+        if (!(json instanceof JsonPrimitive value) || value.isBoolean()) return null;
+        try {
+            String text = value.getAsString().trim();
+            if (value.isString() && text.startsWith("1:")) {
+                long of = Long.parseLong(text.substring(2).trim());
+                return of < 1 || of > MOST_OF ? null : new Fraction(1, of);
+            }
+            BigDecimal percent = new BigDecimal(text).stripTrailingZeros();
+            if (percent.signum() < 0 || percent.compareTo(BigDecimal.valueOf(100)) > 0 || percent.scale() > 7) return null;
+            BigDecimal share = percent.movePointLeft(2);
+            return new Fraction(share.scaleByPowerOfTen(9).longValueExact(), MOST_OF);
+        } catch (ArithmeticException | NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** What somebody types: "8", "0,05 %" or "1:2000". Null if that means nothing. */
+    @Nullable
+    public static Fraction typed(String text) {
+        String plain = text.replace("%", "").replace(',', '.').replaceAll("\\s+", "");
+        return plain.isEmpty() ? null : share(new JsonPrimitive(plain));
+    }
+
+    /** The same as it stands in a file, so that reading it gives exactly this share again. */
+    public static JsonElement json(Fraction share) {
+        if (share.numerator() == 1 && share.denominator() >= 100 && share.denominator() <= MOST_OF && share.times(100).denominator() > 1) return new JsonPrimitive("1:" + share.denominator());
+        BigDecimal percent = new BigDecimal(share.numerator()).multiply(BigDecimal.valueOf(100)).divide(new BigDecimal(share.denominator()), 7, java.math.RoundingMode.DOWN).stripTrailingZeros();
+        return new JsonPrimitive(percent.scale() < 0 ? percent.setScale(0) : percent); // 20 and not 2E+1
+    }
+
+    /** One step more or less: whole percent, and below that one of 200, 500, 1000 and so on. */
+    public static Fraction step(Fraction now, int by) {
+        Fraction one = new Fraction(1, 100);
+        if (by > 0) {
+            if (now.signum() == 0) return one.times(by);
+            for (int i = STEPS.length - 1; i >= 0; i--) if (now.compareTo(new Fraction(1, STEPS[i])) < 0) return new Fraction(1, STEPS[i]);
+            Fraction more = now.plus(one.times(by));
+            return more.compareTo(ALL) > 0 ? ALL : more;
+        }
+        if (now.compareTo(one) > 0) {
+            Fraction less = now.plus(one.times(by));
+            return less.compareTo(one) < 0 ? one : less;
+        }
+        for (int step : STEPS) if (now.compareTo(new Fraction(1, step)) > 0) return new Fraction(1, step);
+        return Fraction.ZERO;
+    }
+
+    /** The tier with the rest pays for it, so it never gets more than there is. */
+    public Odds with(int tier, Fraction share) {
+        Map<Integer, Fraction> all = new TreeMap<>(tiers);
+        Fraction most = share(tier).plus(share(rest));
+        all.put(tier, share.compareTo(most) > 0 ? most : share);
+        return new Odds(all, rest, enchanted, from, to, two, three);
+    }
+
+    public Odds withEnchanted(Fraction share) {
+        return new Odds(tiers, rest, share, from, to, two, three);
+    }
+
+    /** Books with two and with three, never more than all of them together. */
+    public Odds withBooks(Fraction two, Fraction three) {
+        return two.plus(three).compareTo(ALL) > 0 ? this : new Odds(tiers, rest, enchanted, from, to, two, three);
+    }
+
+    /** Writes down how likely everything is, for books or for items. */
+    public void write(JsonObject into, boolean book) {
+        if (book) {
+            into.add("two_enchantments", json(two));
+            into.add("three_enchantments", json(three));
+            return;
+        }
+        JsonObject chances = new JsonObject();
+        for (int tier = 1; tier <= MOST_TIERS; tier++) {
+            if (tier == rest) chances.addProperty("" + tier, "rest");
+            else if (tiers.containsKey(tier)) chances.add("" + tier, json(tiers.get(tier)));
+        }
+        into.add("chances", chances);
+        into.add("enchanted", json(enchanted));
+    }
+
+    /** Rare things as "1:1000", nobody can read such small percent well. */
+    public static String text(Fraction share) {
+        if (share.numerator() == 1 && share.denominator() >= 100) return "1:" + share.denominator();
+        return new BigDecimal(share.numerator()).multiply(BigDecimal.valueOf(100)).divide(new BigDecimal(share.denominator()), 4, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() + " %";
+    }
+}

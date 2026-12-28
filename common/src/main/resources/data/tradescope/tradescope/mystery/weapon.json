@@ -1,0 +1,13 @@
+{
+  "name": "tradescope.mystery.weapon",
+  "icon": "minecraft:iron_sword",
+  "kind": "#tradescope:random/weapon",
+  "remove": [
+    "minecraft:wooden_sword",
+    "minecraft:wooden_axe",
+    "minecraft:golden_sword",
+    "minecraft:golden_axe"
+  ],
+  "price": 12,
+  "limit": 3
+}

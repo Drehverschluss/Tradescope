@@ -32,7 +32,7 @@ import net.minecraft.world.item.ItemStack;
 public record EditorFile(ResourceLocation trader, String source, boolean dataPack, String base, String json, String normal, Map<String, Sample> originals, Optional<Component> broken, Optional<Component> warning, Optional<Daily> daily, List<Integer> funds) {
     /** Largest trader file the editor opens and saves, in bytes. */
     public static final int MAX_SIZE = 1 << 19;
-    static final String FOLDER = Constants.MOD_ID + "/backup";
+    public static final String FOLDER = Constants.MOD_ID + "/backup";
 
     /**
      * How the usual number of trades a day comes about.

@@ -5,6 +5,7 @@ import com.drehverschluss.tradescope.TradescopeNeoForgeClient;
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.items.ItemTargetScreen;
 import com.drehverschluss.tradescope.client.screen.ItemWindow;
+import com.drehverschluss.tradescope.mystery.Mystery;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -18,6 +19,7 @@ import me.shedaniel.rei.api.client.registry.screen.ExclusionZones;
 import me.shedaniel.rei.api.client.registry.screen.FocusedStackProvider;
 import me.shedaniel.rei.api.client.registry.screen.ScreenRegistry;
 import me.shedaniel.rei.api.common.entry.EntryStack;
+import me.shedaniel.rei.api.common.entry.comparison.ItemComparatorRegistry;
 import me.shedaniel.rei.api.common.entry.type.VanillaEntryTypes;
 import me.shedaniel.rei.forge.REIPluginClient;
 import net.minecraft.client.gui.screens.Screen;
@@ -26,6 +28,12 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 /** Only loaded by REI itself. The same as for JEI: the item under the mouse for the recipe keys, and items dragged from the list. */
 @REIPluginClient
 public class TradescopeReiPlugin implements REIClientPlugin {
+    /** Every kind of mystery goods is an entry of its own in the list. */
+    @Override
+    public void registerItemComparators(ItemComparatorRegistry registry) {
+        registry.registerComponents(Mystery.item);
+    }
+
     @Override
     public void registerScreens(ScreenRegistry registry) {
         registry.registerDraggableStackVisitor(new DraggableStackVisitor<Screen>() {

@@ -2,10 +2,15 @@ package com.drehverschluss.tradescope.compat.emi;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.client.items.ItemLists;
+import com.drehverschluss.tradescope.mystery.Mystery;
 import dev.emi.emi.api.EmiApi;
 import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.config.EmiConfig;
+import dev.emi.emi.runtime.EmiReloadManager;
 import dev.emi.emi.screen.EmiScreenManager;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import net.minecraft.world.item.ItemStack;
 
@@ -66,5 +71,15 @@ final class EmiList implements ItemLists.ItemList {
     private static void unknown(LinkageError e) {
         unknown = true;
         Constants.LOG.warn("This version of EMI is not known. In its cheat mode the list only works with the recipe keys in the editor: {}", e.toString());
+    }
+
+    /** There is no way to add a single item, so all of it is made again, beside the game. Another look alone is not worth that. */
+    @Override
+    public void changed(List<ItemStack> gone, List<ItemStack> added) {
+        if (EmiReloadManager.isLoaded() && !goods(gone).equals(goods(added))) EmiReloadManager.reload();
+    }
+
+    private static Set<String> goods(List<ItemStack> stacks) {
+        return stacks.stream().map(stack -> stack.get(Mystery.DATA)).map(data -> data == null ? "" : data.goods()).collect(Collectors.toSet());
     }
 }

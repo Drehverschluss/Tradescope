@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.client.editor;
 
+import com.drehverschluss.tradescope.client.ClientMysteries;
 import com.drehverschluss.tradescope.trader.DraftReader;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -128,6 +129,13 @@ public final class DraftPool {
     @Nullable
     public DraftEntry add(boolean buys, ItemStack stack) {
         JsonObject json = new JsonObject();
+        if (DraftEntry.writeMystery(stack, json)) {
+            var known = ClientMysteries.find(json.get("mystery").getAsString());
+            if (known != null && known.price() > 0) json.addProperty("price", known.price());
+            DraftEntry entry = DraftEntry.of(draft, buys, json);
+            entries(buys).add(entry);
+            return entry;
+        }
         if (stack.isEmpty() || !DraftReader.writeItem(draft.registries, stack, json)) return null;
         DraftEntry entry = DraftEntry.of(draft, buys, json);
         entry.setCount(stack.getCount());

@@ -1,6 +1,10 @@
 package com.drehverschluss.tradescope.trader;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.mystery.Mystery;
+import com.drehverschluss.tradescope.mystery.MysteryFiles;
+import com.drehverschluss.tradescope.mystery.MysteryGoods;
+import com.drehverschluss.tradescope.mystery.Thing;
 import com.drehverschluss.tradescope.trade.WantedIcon;
 import com.drehverschluss.tradescope.wanted.Wanted;
 import com.drehverschluss.tradescope.wanted.WantedOffers;
@@ -65,6 +69,13 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
         record Original(String key) implements Goods {}
         /** Wanted: everything with certain properties, all of it in one offer. */
         record Matching(Wanted wanted) implements Goods {}
+        /**
+         * Sold: something nobody knows before it is bought.
+         *
+         * @param template the template it is, null if the file has changed anything about its content
+         * @param goods    null if the reader does not know that template, like a client that edits the file of a server
+         */
+        record Hidden(@Nullable ResourceLocation template, @Nullable MysteryGoods goods) implements Goods {}
     }
 
     OfferMark mark(@Nullable String pool) {
@@ -101,6 +112,9 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
                 if (offer != null) offers.add(changed(offer, 0, offer.getDemand()));
             }
             case Goods.Matching matching -> offers.add(offer(matching, 0));
+            case Goods.Hidden hidden -> {
+                if (hidden.goods() != null && !hidden.goods().isEmpty()) offers.add(offer(hidden, trader, 0));
+            }
         }
         for (MerchantOffer offer : offers) OfferMark.set(offer, mark(null));
         return offers;
@@ -113,7 +127,18 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
             case Goods.Tag tag -> items(tag.tag(), count).stream().limit(buys ? MAX_TAG_ITEMS : Long.MAX_VALUE).map(item -> offer(item, tag.data(), 0, 0)).toList();
             case Goods.Original original -> List.of();
             case Goods.Matching matching -> List.of();
+            case Goods.Hidden hidden -> List.of(); // nobody buys any of it back
         };
+    }
+
+    /** What the closed item is called in {@link com.drehverschluss.tradescope.mystery.MysteryFiles#find}. */
+    String mysteryId(ResourceLocation trader) {
+        return ((Goods.Hidden) goods).template() != null ? ((Goods.Hidden) goods).template().toString() : MysteryFiles.idOf(trader, id);
+    }
+
+    /** How it looks in the editor. */
+    public ItemStack closed(ResourceLocation trader) {
+        return goods instanceof Goods.Hidden hidden && hidden.goods() != null ? hidden.goods().closed(mysteryId(trader), List.of()) : new ItemStack(Mystery.item);
     }
 
     /** An offer of the original entry with the values that are written here. */
@@ -121,12 +146,24 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
         return changed(original, 0, 0);
     }
 
+    /** What the player gives besides the goods. */
+    private List<ItemCost> costs() {
+        List<ItemCost> costs = new ArrayList<>();
+        if (price != null) for (int open = price; open > 0; open -= 64) costs.add(new ItemCost(Items.EMERALD, Math.min(64, open)));
+        costs.addAll(extra);
+        return costs;
+    }
+
+    /** The closed item knows what it has cost, and that never changes: no discount, no demand. */
+    private MerchantOffer offer(Goods.Hidden hidden, ResourceLocation trader, int uses) {
+        List<ItemCost> costs = costs();
+        return new MerchantOffer(costs.getFirst(), costs.size() > 1 ? Optional.of(costs.get(1)) : Optional.empty(), hidden.goods().closed(mysteryId(trader), costs.stream().map(Thing::of).toList()), uses, limit, xp, 0, 0);
+    }
+
     private MerchantOffer offer(Holder<Item> item, DataComponentPatch data, int uses, int demand) {
         ItemStack goods = new ItemStack(item, count, data);
-        List<ItemCost> costs = new ArrayList<>();
-        if (buys) costs.add(cost(item, count, data));
-        else if (price != null) for (int open = price; open > 0; open -= 64) costs.add(new ItemCost(Items.EMERALD, Math.min(64, open)));
-        costs.addAll(extra);
+        List<ItemCost> costs = buys ? new ArrayList<>(List.of(cost(item, count, data))) : costs();
+        if (buys) costs.addAll(extra);
         return new MerchantOffer(costs.getFirst(), costs.size() > 1 ? Optional.of(costs.get(1)) : Optional.empty(), buys ? new ItemStack(Items.EMERALD, price) : goods,
             uses, limit, xp, priceMultiplier, demand);
     }
@@ -169,6 +206,7 @@ public record TraderEntry(String id, boolean buys, Goods goods, int count, @Null
                 offer(buys ? old.getItemCostA().item() : old.getResult().getItemHolder(), tag.data(), old.getUses(), demand);
             case Goods.Original original when buys == old.getResult().is(Items.EMERALD) -> changed(old, old.getUses(), demand);
             case Goods.Matching matching when WantedOffers.data(old) != null -> offer(matching, old.getUses());
+            case Goods.Hidden hidden when hidden.goods() != null && Mystery.isSoldBy(old) -> offer(hidden, Traders.idOf(merchant), old.getUses());
             default -> old;
         };
         if (now == old || sameTerms(now, old)) {

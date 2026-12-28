@@ -52,6 +52,14 @@ NeoForge 1.21.1 · client & server
 - Come back often and you get a sale of your own: after five days on which you have traded with the same profession in a village, one of the goods costs less for you alone, the one you have bought most often if possible. It waits until you come. Five small dots at the top of the window show how far you are.
 - On some days a trader who buys found items looks for one kind, like swords or helmets, and pays 50 percent more for its rarity. You only find out in the window: the row says so, and the values of these items are golden.
 
+**Mystery goods** (only at traders a pack or server owner gives them to)
+
+- Buy something nobody knows: an unknown weapon, ranged weapon, armor, tool or book. It turns into a real item as soon as it lies in your inventory, with a short light and a sound that is nicer for rare finds.
+- Most finds are ordinary, some are enchanted, and with a lot of luck you get netherite, a trident or a book with three enchantments. Nobody tells you how likely that is.
+- When somebody finds something very rare, everybody online reads it in the chat. Point at the item to see all of it. Turn these lines and the sounds off in the settings if you like.
+- The price is the same for everybody, and there is no way back: traders buy neither closed mystery goods nor what came out of them. Other players do.
+- In chests, backpacks and in creative mode they stay closed, so they make good presents and rewards.
+
 **Trading with other players**
 
 - Sneak and right-click another player to ask for a trade. Talk in the window and swap everything in one step.
@@ -107,6 +115,7 @@ NeoForge 1.21.1 · client & server
 - Give every player an own amount for each day with the same setting or with `dailyLimit`. Change how much it is, how large a village is, when a new day begins and where discounts end in the server settings, or set the amount of a single offer with `per_day` in a trader file or "Daily" in the editor. The limit also counts in the window of the game.
 - Decide how much money traders have for each player and day, with the same setting or with `funds`: by level, for traders without levels, and in how many villages they pay. `funds` in a trader file or "Funds" in the editor sets it for one kind of trader, and 0 means it never pays money. Emeralds that other mods add to a sale come out of the funds as well.
 - Bring sales into your pack with the same setting, or one by one with `sales`, `regularSales` and `demand`. Change how likely they are, how much less things cost, how many goods it is, the level it takes, the days for an own sale and how much more traders pay for what is in demand. `"sale": false` in a trader file leaves out a trader or a single offer. A sale never goes below what another trader pays for the same goods, also not after a recipe, and all discounts together still end at the limit.
+- Sell mystery goods at any trader with one line in a trader file, for example `{ "mystery": "tradescope:weapon" }`. Five kinds are ready. Make your own ones in creative mode: take "New mystery goods" out of the tab "Tradescope", right-click, put a sword in as the icon, type a name and save. The window shows everything that can come out, lets you switch single things off, set the chances for all goods or only for these, and opens 1000 of them for a try. Then put the item into the editor of a trader, a chest or a quest. Item tags, enchantment tags and loot tables work as well. Chances and content stay on the server and are never sent to players. `/tradescope mystery give` hands them out as rewards, `/tradescope mystery test` tries them out. See [docs/trader-files.md](docs/trader-files.md#mystery-goods).
 - `/tradescope sale start` begins a sale for a market day: for one profession or all traders, everywhere or only in one village, with your own discount and number of days. `stop` ends it, `show` tells you what is on sale around you, and `regular` sets the days of a regular customer. They work from the console and from command blocks, and a sale survives a restart.
 - `/tradescope limits show` and `/tradescope limits reset` tell you what a player has traded today and how much money the traders have paid, and give it back. `/tradescope village` shows the village you are in and its traders.
 - `/tradescope values show` tells you what the item in your hand is worth and why. `/tradescope check` finds goods in your pack that cost less at one trader than another one pays.

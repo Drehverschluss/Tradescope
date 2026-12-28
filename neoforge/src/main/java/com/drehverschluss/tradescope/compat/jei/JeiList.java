@@ -3,6 +3,7 @@ package com.drehverschluss.tradescope.compat.jei;
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.mojang.blaze3d.platform.InputConstants;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -78,5 +79,11 @@ final class JeiList implements ItemLists.ItemList {
     @Override
     public boolean isDragging() {
         return dragging;
+    }
+
+    @Override
+    public void changed(List<ItemStack> gone, List<ItemStack> added) {
+        if (!gone.isEmpty()) runtime.getIngredientManager().removeIngredientsAtRuntime(VanillaTypes.ITEM_STACK, gone);
+        if (!added.isEmpty()) runtime.getIngredientManager().addIngredientsAtRuntime(VanillaTypes.ITEM_STACK, added);
     }
 }

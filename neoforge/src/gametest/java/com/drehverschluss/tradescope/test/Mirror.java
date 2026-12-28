@@ -55,6 +55,9 @@ final class Mirror {
     /** The merchant as Tradescope sees it now, also from messages nobody asked for. */
     TraderState state;
     int updates;
+    /** Answers about mystery goods, oldest first, and the list of all of them. */
+    final List<com.drehverschluss.tradescope.network.MysteryAnswer> mysteries = new ArrayList<>();
+    com.drehverschluss.tradescope.network.MysteryShelf shelf;
     /** Answers of the editor, oldest first. */
     final List<EditorFiles.Result> editor = new ArrayList<>();
     /** Lists the editors share. */
@@ -164,6 +167,8 @@ final class Mirror {
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.FoundValues now -> found.add(now);
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.SaleSigns now -> signs.add(now);
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.WantedItems now -> wanted.add(now);
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.MysteryAnswer answer -> mysteries.add(answer);
+            case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.MysteryShelf now -> shelf = now;
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof EditorAnswer answer -> editor.add(answer.result());
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.TemplateList list -> templates = list.templates();
             case ClientboundCustomPayloadPacket payload when payload.payload() instanceof com.drehverschluss.tradescope.network.PropertyList list -> properties = list;

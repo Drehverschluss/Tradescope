@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.client.items;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.client.screen.EditorScreen;
+import com.drehverschluss.tradescope.client.screen.MysteryScreen;
 import com.drehverschluss.tradescope.client.screen.StallScreen;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -42,10 +43,13 @@ public final class ItemLists {
 
         /** Is an item from the list on its way to a window? The window shows where it fits. */
         boolean isDragging();
+
+        /** The creative inventory has other items now. The list was made when the world was joined and does not notice by itself. */
+        default void changed(List<ItemStack> gone, List<ItemStack> added) {}
     }
 
     /** Every window that is an {@link ItemTargetScreen}, for mods that want to know the classes in advance. */
-    public static final List<Class<? extends AbstractContainerScreen<?>>> WINDOWS = List.of(EditorScreen.class, StallScreen.class);
+    public static final List<Class<? extends AbstractContainerScreen<?>>> WINDOWS = List.of(EditorScreen.class, StallScreen.class, MysteryScreen.class);
     private static final int NONE = -1;
     private static final double FAR_AWAY = -100_000;
     private static final List<ItemList> LISTS = new ArrayList<>();
@@ -66,6 +70,19 @@ public final class ItemLists {
 
     public static boolean isEmpty() {
         return LISTS.isEmpty();
+    }
+
+    /** Tells every list what is new. If one cannot do that, only its list is old until the world is joined again. */
+    public static void changed(List<ItemStack> before, List<ItemStack> now) {
+        List<ItemStack> gone = before.stream().filter(stack -> now.stream().noneMatch(other -> ItemStack.matches(stack, other))).toList(), added = now.stream().filter(stack -> before.stream().noneMatch(other -> ItemStack.matches(stack, other))).toList();
+        if (gone.isEmpty() && added.isEmpty()) return;
+        for (ItemList list : List.copyOf(LISTS)) {
+            try {
+                list.changed(gone, added);
+            } catch (RuntimeException | LinkageError e) {
+                Constants.LOG.warn("{} cannot show new mystery goods before the world is joined again: {}", list.getClass().getSimpleName(), e.toString());
+            }
+        }
     }
 
     /** Call whenever a window for patterns is in front. */

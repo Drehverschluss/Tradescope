@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.limit.Funds;
 import com.drehverschluss.tradescope.limit.Limit;
 import com.drehverschluss.tradescope.limit.Limits;
 import com.drehverschluss.tradescope.limit.MerchantFunds;
+import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.network.TradeRequest;
 import com.drehverschluss.tradescope.sale.Sales;
 import com.drehverschluss.tradescope.trade.Currency;
@@ -64,7 +65,7 @@ public final class TradeExecutor {
             ItemStack stack = inventory.items.get(use.slot());
             if (!use.matches(stack, player.registryAccess())) return TradeReason.ITEMS_MOVED;
             Fraction value = FoundItems.value(Traders.idOf(menu.trader), stack, demand);
-            if (value == null) return TradeReason.FOUND_NOT_BOUGHT;
+            if (value == null) return Mystery.isRefused(stack) ? TradeReason.LUCKY_ITEM : TradeReason.FOUND_NOT_BOUGHT;
             found.add(new TradePlan.Found(use, value));
         }
         if (!request.knowsWorth(found)) return TradeReason.OFFERS_CHANGED;

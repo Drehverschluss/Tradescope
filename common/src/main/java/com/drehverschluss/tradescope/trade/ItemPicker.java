@@ -105,7 +105,9 @@ public final class ItemPicker {
 
         private TradeReason whyNot(long needed) {
             if (count(false, true) >= needed) return isEnoughWithOneClick(needed) ? TradeReason.CLICK_IN_HOTBAR : TradeReason.ONLY_IN_HOTBAR;
-            return clicked == null && count(true, false) >= needed ? TradeReason.SPECIAL_ITEM : TradeReason.ITEMS_MISSING;
+            if (clicked == null && count(true, false) >= needed) return TradeReason.SPECIAL_ITEM;
+            long lucky = IntStream.range(0, left.size()).filter(i -> free(i) > 0 && terms.isRefused(left.get(i)) && terms.wouldAccept(first, left.get(i))).mapToLong(this::free).sum();
+            return lucky > 0 && lucky + count(true, true) >= needed ? TradeReason.LUCKY_ITEM : TradeReason.ITEMS_MISSING;
         }
 
         /** Would it work if the player clicked one stack in the hotbar? Only one stack can be clicked, and one click is used up maybe. */

@@ -81,6 +81,12 @@ public interface IClientHelper {
     /** Saves it as well. */
     void setStallMessageSound(boolean on);
 
+    /** Do mystery goods make a sound when they are bought and opened? */
+    boolean mysterySound();
+
+    /** Does the player want to read what others have found in mystery goods? */
+    boolean mysteryNews();
+
     /** Where they slide in at the edge of the screen, from 0 at the top to 100 at the bottom. */
     int stallMessageHeight();
 

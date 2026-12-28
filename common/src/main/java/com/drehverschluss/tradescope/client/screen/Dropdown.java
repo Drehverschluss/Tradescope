@@ -16,6 +16,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -108,6 +109,20 @@ final class Dropdown {
             return List.of();
         }
 
+        /** Is there an item before every name? The rows are higher then. */
+        default boolean hasPictures() {
+            return false;
+        }
+
+        default ItemStack picture(String id) {
+            return ItemStack.EMPTY;
+        }
+
+        /** So many rows are seen at once. */
+        default int rows() {
+            return SHOWN;
+        }
+
         /** Stands there if there is no option. */
         default Component nothing() {
             return text("editor.match.nothing");
@@ -123,6 +138,8 @@ final class Dropdown {
     private final Supplier<Style> style;
     private final int anchorX, anchorY, anchorWidth;
     private final int width;
+    /** Height of a row. */
+    private final int line;
     private int x, y, scroll;
     @Nullable
     private SearchBox search;
@@ -139,6 +156,7 @@ final class Dropdown {
         anchorY = y;
         this.anchorWidth = anchorWidth;
         this.width = width;
+        line = choice.hasPictures() ? 18 : LINE;
         if (choice.options().size() < SEARCH_FROM && !choice.takesAnything()) return;
         search = new SearchBox(font(), 0, 0, width - 2 * PADDING, LINE, null);
         search.style = style;
@@ -177,11 +195,11 @@ final class Dropdown {
     }
 
     private int shown() {
-        return Math.min(SHOWN, Math.max(1, choice.options().size() + (choice.takesAnything() ? 1 : 0)));
+        return Math.min(choice.rows(), Math.max(1, choice.options().size() + (choice.takesAnything() ? 1 : 0)));
     }
 
     private int height() {
-        return 2 * PADDING + (search == null ? 0 : SEARCH) + shown() * LINE + (choice.least() > 0 || choice.more() != null ? FOOTER : 0);
+        return 2 * PADDING + (search == null ? 0 : SEARCH) + shown() * line + (choice.least() > 0 || choice.more() != null ? FOOTER : 0);
     }
 
     private int mostScroll(int options) {
@@ -206,7 +224,7 @@ final class Dropdown {
 
     @Nullable
     private Option at(double mouseX, double mouseY) {
-        int row = (int) Math.floor((mouseY - rowsTop()) / LINE);
+        int row = (int) Math.floor((mouseY - rowsTop()) / line);
         if (row < 0 || row >= shown() || mouseX < x + 1 || mouseX >= x + width - 7) return null;
         List<Option> options = options();
         int index = row + Math.clamp(scroll, 0, mostScroll(options.size()));
@@ -220,12 +238,12 @@ final class Dropdown {
         if (!contains(mouseX, mouseY)) return false;
         if (search != null && mouseY < rowsTop()) return true;
         List<Option> options = options();
-        if (mouseX >= x + width - 7 && mouseY < rowsTop() + shown() * LINE) {
+        if (mouseX >= x + width - 7 && mouseY < rowsTop() + shown() * line) {
             scrolling = mostScroll(options.size()) > 0;
             drag(mouseY);
             return true;
         }
-        int footer = rowsTop() + shown() * LINE + 2;
+        int footer = rowsTop() + shown() * line + 2;
         if (choice.least() > 0 && mouseY >= footer) {
             if (mouseX >= x + width - STEPPER) choice.stepLeast(mouseX < x + width - STEPPER + FieldParts.SMALL + 4 ? -1 : mouseX >= x + width - FieldParts.SMALL - 6 ? 1 : 0);
             return true;
@@ -266,13 +284,13 @@ final class Dropdown {
     }
 
     private boolean isOnMore(double mouseX, double mouseY) {
-        return choice.more() != null && contains(mouseX, mouseY) && mouseY >= rowsTop() + shown() * LINE + 2;
+        return choice.more() != null && contains(mouseX, mouseY) && mouseY >= rowsTop() + shown() * line + 2;
     }
 
     void drag(double mouseY) {
         if (!scrolling) return;
         int most = mostScroll(options().size());
-        scroll = Math.clamp(Math.round((mouseY - rowsTop() - 5) / (shown() * LINE - 10) * most), 0, most);
+        scroll = Math.clamp(Math.round((mouseY - rowsTop() - 5) / (shown() * line - 10) * most), 0, most);
     }
 
     void release() {
@@ -330,10 +348,14 @@ final class Dropdown {
         if (hovered == null || !hovered.id.equals(removing)) removing = null;
         for (int row = 0; row < shown() && row + scroll < options.size(); row++) {
             Option option = options.get(row + scroll);
-            int rowY = rowsTop() + row * LINE, textX = x + (choice.ticks() ? 16 : 5), end = x + width - (mostScroll(options.size()) > 0 ? 9 : 4);
+            int rowTop = rowsTop() + row * line, rowY = rowTop + (line - LINE) / 2, textX = x + (choice.ticks() ? 16 : 5), end = x + width - (mostScroll(options.size()) > 0 ? 9 : 4);
             boolean on = choice.isOn(option.id);
-            if (option.more && row + scroll > 0) graphics.fill(x + 3, rowY, end - 1, rowY + 1, style.color(StyleColor.FIELD_MUTED));
-            if (on || option == hovered) graphics.fill(x + 2, rowY, end, rowY + LINE, style.color(on ? StyleColor.FIELD_CHOSEN : StyleColor.FIELD_ROW));
+            if (option.more && row + scroll > 0) graphics.fill(x + 3, rowTop, end - 1, rowTop + 1, style.color(StyleColor.FIELD_MUTED));
+            if (on || option == hovered) graphics.fill(x + 2, rowTop, end, rowTop + line, style.color(on ? StyleColor.FIELD_CHOSEN : StyleColor.FIELD_ROW));
+            if (choice.hasPictures()) {
+                graphics.renderItem(choice.picture(option.id), textX - 2, rowTop + 1);
+                textX += 17;
+            }
             String lock = choice.lock(option.id);
             if (!lock.isEmpty()) {
                 textX = x + 16;
@@ -365,16 +387,16 @@ final class Dropdown {
             graphics.drawString(font, name, textX, rowY + 2, style.color(goes ? StyleColor.FIELD_PROBLEM : lock.isEmpty() && (!option.aside || on) ? StyleColor.FIELD_TEXT : StyleColor.FIELD_MUTED));
         }
         if (options.isEmpty()) graphics.drawString(font, font.plainSubstrByWidth((typed().isEmpty() ? choice.nothing() : text("editor.match.nothing")).getString(), width - 10), x + 5, rowsTop() + 2, style.color(StyleColor.FIELD_MUTED));
-        FieldParts.scroller(graphics, style, x + width - 7, rowsTop(), shown() * LINE, scroll, mostScroll(options.size()));
+        FieldParts.scroller(graphics, style, x + width - 7, rowsTop(), shown() * line, scroll, mostScroll(options.size()));
         if (choice.more() != null) {
-            int footer = rowsTop() + shown() * LINE + 2;
+            int footer = rowsTop() + shown() * line + 2;
             graphics.fill(x + 3, footer, x + width - 3, footer + 1, style.color(StyleColor.FIELD_MUTED));
             if (isOnMore(mouseX, mouseY) && choice.canDoMore()) graphics.fill(x + 2, footer + 2, x + width - 4, footer + 2 + LINE, style.color(StyleColor.FIELD_ROW));
             graphics.drawString(font, font.plainSubstrByWidth(choice.more().getString(), width - 10), x + 5, footer + 4, style.color(choice.canDoMore() ? StyleColor.FIELD_TEXT : StyleColor.BUTTON_TEXT_DISABLED));
             graphics.drawString(font, choice.count(), x + width - 5 - font.width(choice.count()), footer + 4, style.color(StyleColor.FIELD_MUTED));
         }
         if (choice.least() > 0) {
-            int footer = rowsTop() + shown() * LINE + 2;
+            int footer = rowsTop() + shown() * line + 2;
             graphics.fill(x + 3, footer, x + width - 3, footer + 1, style.color(StyleColor.FIELD_MUTED));
             graphics.drawString(font, font.plainSubstrByWidth(text("editor.match.least").getString(), width - STEPPER - 10), x + 5, footer + 4, style.color(StyleColor.FIELD_TEXT));
             FieldParts.small(graphics, style, StyleSprite.ICON_MINUS, x + width - STEPPER, footer + 2, ItemWindow.inside(mouseX, mouseY, x + width - STEPPER, footer + 2, FieldParts.SMALL, FieldParts.SMALL));

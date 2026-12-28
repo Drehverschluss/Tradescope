@@ -30,6 +30,8 @@ public enum TradeReason {
     ITEMS_MOVED,
     WRONG_ITEM,
     SPECIAL_ITEM,
+    /** It came out of mystery goods, or it is still closed. */
+    LUCKY_ITEM,
     /** This merchant does not buy it as a found item. */
     FOUND_NOT_BOUGHT,
     /** Only found items on the table, and together they do not even bring the smallest coin. */

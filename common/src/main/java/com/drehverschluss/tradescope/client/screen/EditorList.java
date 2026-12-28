@@ -20,7 +20,7 @@ import net.minecraft.world.item.Items;
 final class EditorList {
     /** The place is the one of the list in the trade window. */
     private static final int X = OfferList.X, Y = OfferList.Y, WIDTH = OfferList.WIDTH, ROW_X = OfferList.ROW_X, ROW_WIDTH = OfferRow.WIDTH, ROW_HEIGHT = OfferRow.HEIGHT;
-    private static final int TEXT_X = 21, DOT_X = 80, GAP = 4;
+    private static final int TEXT_X = 21, DOT_X = 80, GAP = 4, PENCIL_X = 69, PENCIL = 8;
     private static final ItemStack UNREADABLE = new ItemStack(Items.BARRIER);
 
     /**
@@ -64,6 +64,11 @@ final class EditorList {
         return rows;
     }
 
+    /** Beside mystery goods there is a way to their own window. */
+    static boolean isOnPencil(Row row, double x) {
+        return row.entry() != null && row.entry().kind() == DraftEntry.Kind.MYSTERY && x >= ROW_X + PENCIL_X - 2 && x < ROW_X + PENCIL_X + PENCIL + 2;
+    }
+
     int scroll() {
         return scroll;
     }
@@ -97,7 +102,7 @@ final class EditorList {
 
     // ---------------------------------------------------------------- drawing
 
-    void draw(EditorScreen window, GuiGraphics graphics, Style style, DraftPool pool, @Nullable DraftEntry selected, @Nullable Row hovered) {
+    void draw(EditorScreen window, GuiGraphics graphics, Style style, DraftPool pool, @Nullable DraftEntry selected, @Nullable Row hovered, int mouseX) {
         graphics.enableScissor(window.left + X, window.top + Y, window.left + X + WIDTH, window.top + Y + visible);
         graphics.pose().pushPose();
         graphics.pose().translate(0, -scroll, 0);
@@ -106,7 +111,7 @@ final class EditorList {
             if (row.entry() != null && row.entry() == selected) graphics.fill(ROW_X + 18, row.y(), ROW_X + ROW_WIDTH, row.y() + ROW_HEIGHT, style.color(StyleColor.ROW_POINTED));
             TradeScreen.slots(graphics, style, StyleSprite.SLOT_LIST, ROW_X, row.y(), 1, 1);
             if (row.entry() == null) empty(graphics, style, row);
-            else entry(window, graphics, style, pool, row);
+            else entry(window, graphics, style, pool, row, row.equals(hovered) && isOnPencil(row, mouseX));
             if (row.equals(hovered)) TradeScreen.highlight(graphics, ROW_X + 1, row.y() + 1);
         }
         graphics.fill(8, divider, 94, divider + 1, style.color(StyleColor.LINE_DARK));
@@ -128,7 +133,7 @@ final class EditorList {
         graphics.drawString(Minecraft.getInstance().font, Hints.text(row.buys() ? "editor.new_wish" : "editor.new_goods"), ROW_X + TEXT_X, row.y() + 5, style.color(StyleColor.STOCK), style.textShadow());
     }
 
-    private static void entry(EditorScreen window, GuiGraphics graphics, Style style, DraftPool pool, Row row) {
+    private static void entry(EditorScreen window, GuiGraphics graphics, Style style, DraftPool pool, Row row, boolean pencil) {
         Font font = Minecraft.getInstance().font;
         DraftEntry entry = row.entry();
         int x = ROW_X + 1, y = row.y() + 1;
@@ -159,6 +164,7 @@ final class EditorList {
         String text = entry.wanted() == null ? "" : OfferRow.brief(entry.wanted().conditions(), DOT_X - TEXT_X - 2);
         if (text.isEmpty()) text = Hints.text(status, TradeScreen.number(entry.limit())).getString();
         if (TinyFont.canWrite(text)) TinyFont.draw(graphics, text, ROW_X + TEXT_X, y + 11, style.color(entry.kind() == DraftEntry.Kind.BROKEN ? StyleColor.PRICE_WORSE : StyleColor.STOCK));
+        if (entry.kind() == DraftEntry.Kind.MYSTERY) FieldParts.icon(graphics, style, StyleSprite.ICON_EDIT, ROW_X + PENCIL_X, row.y() + 5, PENCIL, pencil ? StyleColor.TEXT : StyleColor.STOCK);
         if (pool.isChanged(entry)) dot(graphics, style, ROW_X + DOT_X, row.y() + 7);
     }
 

@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.network;
 
+import com.drehverschluss.tradescope.mystery.MysteryEditing;
 import com.drehverschluss.tradescope.network.LockedSlots;
 import com.drehverschluss.tradescope.market.MarketWatch;
 import com.drehverschluss.tradescope.network.market.MarketView;
@@ -72,6 +73,11 @@ public final class NeoForgeNetwork {
         toClient(registrar, SaleSigns.TYPE, SaleSigns.STREAM_CODEC);
         toClient(registrar, com.drehverschluss.tradescope.network.WantedItems.TYPE, com.drehverschluss.tradescope.network.WantedItems.STREAM_CODEC);
         toClient(registrar, com.drehverschluss.tradescope.network.PropertyList.TYPE, com.drehverschluss.tradescope.network.PropertyList.STREAM_CODEC);
+        toClient(registrar, com.drehverschluss.tradescope.network.MysteryRevealed.TYPE, com.drehverschluss.tradescope.network.MysteryRevealed.STREAM_CODEC);
+        toClient(registrar, com.drehverschluss.tradescope.network.MysteryNews.TYPE, com.drehverschluss.tradescope.network.MysteryNews.STREAM_CODEC);
+        toClient(registrar, MysteryAnswer.TYPE, MysteryAnswer.STREAM_CODEC);
+        toClient(registrar, MysteryShelf.TYPE, MysteryShelf.STREAM_CODEC);
+        toServer(registrar, MysteryRequest.TYPE, MysteryRequest.STREAM_CODEC, MysteryEditing::onRequest);
         // market stalls
         toServer(registrar, StallTurn.TYPE, StallTurn.STREAM_CODEC.cast(), StallTurn::receive);
         toServer(registrar, StallTrade.TYPE, StallTrade.STREAM_CODEC, StallNetwork::onTrade);
