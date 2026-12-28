@@ -3,9 +3,9 @@ package com.drehverschluss.tradescope.test;
 import static com.drehverschluss.tradescope.test.ImportTests.same;
 import static com.drehverschluss.tradescope.test.Scene.check;
 
-import com.drehverschluss.tradescope.look.rebuild.Construction;
-import com.drehverschluss.tradescope.look.rebuild.Construction.Kind;
-import com.drehverschluss.tradescope.look.rebuild.Construction.Thing;
+import com.drehverschluss.tradescope.skin.rebuild.Construction;
+import com.drehverschluss.tradescope.skin.rebuild.Construction.Kind;
+import com.drehverschluss.tradescope.skin.rebuild.Construction.Thing;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;

@@ -1,11 +1,11 @@
 package com.drehverschluss.tradescope.client.stall;
 
 import com.drehverschluss.tradescope.Constants;
-import com.drehverschluss.tradescope.look.motion.Motion;
-import com.drehverschluss.tradescope.look.motion.Motion.Animation;
-import com.drehverschluss.tradescope.look.motion.MotionClock;
-import com.drehverschluss.tradescope.look.motion.Places;
-import com.drehverschluss.tradescope.look.motion.Pose;
+import com.drehverschluss.tradescope.skin.motion.Motion;
+import com.drehverschluss.tradescope.skin.motion.Motion.Animation;
+import com.drehverschluss.tradescope.skin.motion.MotionClock;
+import com.drehverschluss.tradescope.skin.motion.Places;
+import com.drehverschluss.tradescope.skin.motion.Pose;
 import com.drehverschluss.tradescope.stall.Shine;
 import com.drehverschluss.tradescope.stall.StallSpace;
 import com.google.gson.JsonArray;

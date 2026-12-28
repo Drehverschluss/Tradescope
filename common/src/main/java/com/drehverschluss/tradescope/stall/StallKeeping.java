@@ -1,9 +1,9 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.inventory.InventoryDraft;
-import com.drehverschluss.tradescope.look.LookUnlocks;
-import com.drehverschluss.tradescope.look.Looks;
-import com.drehverschluss.tradescope.network.stall.LookChoice;
+import com.drehverschluss.tradescope.skin.SkinUnlocks;
+import com.drehverschluss.tradescope.skin.Skins;
+import com.drehverschluss.tradescope.network.stall.SkinChoice;
 import com.drehverschluss.tradescope.network.stall.StallRequest;
 import com.drehverschluss.tradescope.network.stall.StallSave;
 import com.drehverschluss.tradescope.network.stall.StallTemplate;
@@ -143,19 +143,19 @@ public final class StallKeeping {
         return null;
     }
 
-    /** The own stall looks like this from now on, at once. Nothing but the look changes. */
+    /** The own stall looks like this from now on, at once. Nothing but the skin changes. */
     @Nullable
-    public static Component chooseLook(ServerPlayer player, LookChoice request) {
+    public static Component chooseSkin(ServerPlayer player, SkinChoice request) {
         Component refusal = refusal(player, request.containerId());
         if (refusal != null) return refusal;
         StallEntity stall = ((OwnStallMenu) player.containerMenu).stall();
         StallData data = stall.look().data();
-        if (!data.form().equals(StallData.MARKET) || data.keeper() != StallData.Keeper.OWNER && data.keeper() != StallData.Keeper.NOBODY) return text("look_only_own");
-        if (!Looks.isThere(request.look())) return text("look_gone");
-        // Operators in creative mode can take every look, to build markets. It stays, also if the owner has not unlocked it.
-        boolean granted = StallStaff.mayHire(player), has = stall.owner() != null && LookUnlocks.has(player.server, stall.owner(), request.look());
-        if (!has && !granted) return text("look_locked");
-        stall.chooseLook(Optional.of(request.look()), !has);
+        if (!data.form().equals(StallData.MARKET) || data.keeper() != StallData.Keeper.OWNER && data.keeper() != StallData.Keeper.NOBODY) return text("skin_only_own");
+        if (!Skins.isThere(request.skin())) return text("skin_gone");
+        // Operators in creative mode can take every skin, to build markets. It stays, also if the owner has not unlocked it.
+        boolean granted = StallStaff.mayHire(player), has = stall.owner() != null && SkinUnlocks.has(player.server, stall.owner(), request.skin());
+        if (!has && !granted) return text("skin_locked");
+        stall.chooseSkin(Optional.of(request.skin()), !has);
         return null;
     }
 

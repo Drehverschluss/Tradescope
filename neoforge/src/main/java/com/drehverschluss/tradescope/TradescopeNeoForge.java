@@ -5,8 +5,9 @@ import com.drehverschluss.tradescope.config.ServerConfig;
 import com.drehverschluss.tradescope.limit.PriceRules;
 import com.drehverschluss.tradescope.limit.TradeDay;
 import com.drehverschluss.tradescope.limit.Villages;
-import com.drehverschluss.tradescope.look.LookUnlocks;
-import com.drehverschluss.tradescope.look.Looks;
+import com.drehverschluss.tradescope.skin.Helpers;
+import com.drehverschluss.tradescope.skin.SkinUnlocks;
+import com.drehverschluss.tradescope.skin.Skins;
 import com.drehverschluss.tradescope.market.MarketWatch;
 import com.drehverschluss.tradescope.network.NeoForgeNetwork;
 import com.drehverschluss.tradescope.network.TradeNetwork;
@@ -23,6 +24,8 @@ import com.drehverschluss.tradescope.stall.NeoForgeStalls;
 import com.drehverschluss.tradescope.stall.StallNews;
 import com.drehverschluss.tradescope.stall.StallRelease;
 import com.drehverschluss.tradescope.stall.StallStaff;
+import com.drehverschluss.tradescope.stall.StallStatistics;
+import com.drehverschluss.tradescope.stall.StallTotals;
 import com.drehverschluss.tradescope.swap.Swaps;
 import com.drehverschluss.tradescope.trader.OfferLocks;
 import com.drehverschluss.tradescope.trader.RollOrders;
@@ -34,7 +37,12 @@ import com.drehverschluss.tradescope.wanted.PropertyFiles;
 import com.drehverschluss.tradescope.wanted.TemplateFiles;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.StatFormatter;
+import net.minecraft.stats.Stats;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.inventory.MerchantMenu;
@@ -49,8 +57,11 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.StatAwardEvent;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingConversionEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.AdvancementEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -71,6 +82,7 @@ public class TradescopeNeoForge {
         modEventBus.addListener(NeoForgeNetwork::register);
         NeoForgeStalls.register(modEventBus);
         modEventBus.addListener(FMLCommonSetupEvent.class, event -> event.enqueueWork(() -> {
+            for (ResourceLocation what : StallStatistics.ALL) Stats.CUSTOM.get(what, StatFormatter.DEFAULT); // only those somebody has asked for are in the list of the game
             if (Services.PLATFORM.isModLoaded("create")) CreateCannon.leaveOutStalls();
         }));
         NeoForge.EVENT_BUS.addListener(TradescopeNeoForge::onMenuOpened);
@@ -82,7 +94,7 @@ public class TradescopeNeoForge {
             PropertyFiles.apply(event.getServer());
             TemplateFiles.apply();
             TraderFiles.apply(event.getServer());
-            Looks.apply(event.getServer());
+            Skins.apply(event.getServer());
         });
         NeoForge.EVENT_BUS.addListener(LevelEvent.Load.class, event -> { if (event.getLevel() instanceof ServerLevel level && level.dimension() == Level.OVERWORLD) RollOrders.ready(level.getServer()); });
         NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> {
@@ -102,7 +114,9 @@ public class TradescopeNeoForge {
             MarketWatch.clear();
             Clearing.stopped();
             StallRelease.stopped();
-            LookUnlocks.clear();
+            SkinUnlocks.clear();
+            Skins.stopped();
+            StallTotals.stopped();
             Values.clear();
         });
         NeoForge.EVENT_BUS.addListener(OnDatapackSyncEvent.class, event -> {
@@ -111,8 +125,8 @@ public class TradescopeNeoForge {
             PropertyFiles.tell(server, PropertyFiles.apply(server));
             TemplateFiles.apply();
             TraderFiles.tell(server, TraderFiles.apply(server));
-            Looks.apply(server);
-            LookUnlocks.applied(server);
+            Skins.apply(server);
+            SkinUnlocks.applied(server);
             Values.reload(server);
             Resale.clear();
         });
@@ -133,18 +147,34 @@ public class TradescopeNeoForge {
             StallNews.tick(event.getServer());
             StallRelease.tick();
             MarketWatch.tick(event.getServer());
-            LookUnlocks.tick(event.getServer());
+            Skins.tick(event.getServer());
+            SkinUnlocks.tick(event.getServer());
+            StallTotals.tick(event.getServer());
             SaleWatch.tick(event.getServer());
         });
         NeoForge.EVENT_BUS.addListener(LivingConversionEvent.Post.class, event -> {
             if (event.getEntity().level().isClientSide) return;
             RollOrders.converted(event.getEntity(), event.getOutcome());
             Villages.converted(event.getEntity(), event.getOutcome());
+            Helpers.converted(event.getEntity(), event.getOutcome());
         });
+        addHelpers();
         NeoForge.EVENT_BUS.addListener(AdvancementEvent.AdvancementProgressEvent.class, event -> {
             if (!(event.getEntity() instanceof ServerPlayer player)) return;
             OfferLocks.advancementChanged(player);
-            LookUnlocks.advancementChanged(player);
+            SkinUnlocks.advancementChanged(player);
+        });
+    }
+
+    /** Who has helped to defeat something, for skins. Last of all: another mod may still say that nothing has died. */
+    private static void addHelpers() {
+        NeoForge.EVENT_BUS.addListener(LivingDamageEvent.Post.class, event -> { if (event.getNewDamage() > 0 && !event.getEntity().level().isClientSide) Helpers.hurt(event.getEntity(), event.getSource()); });
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, LivingDeathEvent.class, event -> { if (!event.getEntity().level().isClientSide) Helpers.died(event.getEntity()); });
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, StatAwardEvent.class, event -> { if (event.getEntity() instanceof ServerPlayer player) Helpers.counted(player, event.getStat(), event.getValue()); });
+        NeoForge.EVENT_BUS.addListener(EntityLeaveLevelEvent.class, event -> {
+            Entity entity = event.getEntity();
+            if (event.getLevel().isClientSide || entity.getRemovalReason() == null || !entity.getRemovalReason().shouldDestroy()) return;
+            Helpers.gone(entity, entity.getRemovalReason() == Entity.RemovalReason.KILLED || entity instanceof LivingEntity living && living.isDeadOrDying());
         });
     }
 

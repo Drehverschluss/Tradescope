@@ -19,9 +19,9 @@ import net.minecraft.world.item.ItemStack;
  * @param reason   answer to the last trade
  * @param mayKeep  the player may look after this stall, once in creative mode
  * @param update   not the answer to a trade, that one may still come
- * @param look     what its owner has chosen, as long as it is there
+ * @param skin     what its owner has chosen, as long as it is there
  */
-public record StallGoods(int containerId, int revision, TradeReason reason, List<Shown> rows, boolean mayKeep, boolean update, Optional<ResourceLocation> look) implements CustomPacketPayload {
+public record StallGoods(int containerId, int revision, TradeReason reason, List<Shown> rows, boolean mayKeep, boolean update, Optional<ResourceLocation> skin) implements CustomPacketPayload {
     private static final StreamCodec<RegistryFriendlyByteBuf, Optional<WantedInfo>> WANTED = ByteBufCodecs.optional(WantedInfo.STREAM_CODEC);
 
     /** The item came with {@link StallItem}. {@code closed}: why nobody can trade here right now, or OK. {@code wanted}: the row is for everything with certain properties. */
@@ -42,7 +42,7 @@ public record StallGoods(int containerId, int revision, TradeReason reason, List
         TradeReason.STREAM_CODEC.encode(buffer, goods.reason);
         ROWS.encode(buffer, goods.rows);
         buffer.writeBoolean(goods.mayKeep).writeBoolean(goods.update);
-        buffer.writeOptional(goods.look, ResourceLocation.STREAM_CODEC);
+        buffer.writeOptional(goods.skin, ResourceLocation.STREAM_CODEC);
     }, buffer -> new StallGoods(buffer.readVarInt(), buffer.readVarInt(), TradeReason.STREAM_CODEC.decode(buffer), ROWS.decode(buffer), buffer.readBoolean(), buffer.readBoolean(), buffer.readOptional(ResourceLocation.STREAM_CODEC)));
 
     @Override

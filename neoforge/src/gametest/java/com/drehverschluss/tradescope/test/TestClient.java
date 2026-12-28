@@ -74,6 +74,7 @@ public final class TestClient {
             } else if (MODE.equals("swapwire")) SwapWire.script(SCRIPT);
             else if (MODE.equals("stallwire")) StallWire.script(SCRIPT);
             else if (MODE.equals("marketwire")) MarketWire.script(SCRIPT);
+            else if (MODE.equals("skinwire")) SkinWire.script(SCRIPT);
             else ClientWire.script(SCRIPT);
         }
         SCRIPT.run();
@@ -106,7 +107,7 @@ public final class TestClient {
         GLFW.glfwSetWindowPos(window, 8 + Integer.getInteger("tradescope.window", 0) % 2 * 955, 31 + Integer.getInteger("tradescope.window", 0) / 2 * 512);
     }
 
-    private static void world() {
+    static void world() {
         SCRIPT.step("world", 120_000, () -> {
             try {
                 FileUtils.deleteDirectory(MC.gameDirectory.toPath().resolve("saves/tests").toFile());

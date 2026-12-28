@@ -2,7 +2,7 @@ package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.config.ServerConfig;
-import com.drehverschluss.tradescope.look.LookUnlocks;
+import com.drehverschluss.tradescope.skin.SkinUnlocks;
 import com.drehverschluss.tradescope.market.MarketWatch;
 import com.drehverschluss.tradescope.market.Marking;
 import java.util.UUID;
@@ -90,6 +90,7 @@ public final class NeoForgeStalls {
             event.register(Registries.BLOCK_ENTITY_TYPE, id, () -> Stalls.entityType = BlockEntityType.Builder.of(StallEntity::new, Stalls.block).build(null));
             event.register(Registries.DATA_COMPONENT_TYPE, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall"), () -> StallData.COMPONENT);
             event.register(Registries.DATA_COMPONENT_TYPE, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall_progress"), () -> StallProgress.COMPONENT);
+            for (ResourceLocation what : StallStatistics.ALL) event.register(Registries.CUSTOM_STAT, what, () -> what);
             event.register(Registries.MENU, id, () -> StallMenu.type = new MenuType<>(StallMenu::new, FeatureFlags.VANILLA_SET));
             event.register(Registries.MENU, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "own_stall"), () -> OwnStallMenu.type = new MenuType<>(OwnStallMenu::new, FeatureFlags.VANILLA_SET));
         });
@@ -139,7 +140,8 @@ public final class NeoForgeStalls {
         });
         NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedInEvent.class, event -> {
             if (!(event.getEntity() instanceof ServerPlayer player)) return;
-            LookUnlocks.joined(player);
+            StallTotals.joined(player); // a skin may need it
+            SkinUnlocks.joined(player);
             MarketWatch.joined(player);
             Clearing.joined(player);
             StallNews.joined(player);

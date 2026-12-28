@@ -1,7 +1,7 @@
 package com.drehverschluss.tradescope.wanted;
 
 import com.drehverschluss.tradescope.Constants;
-import com.drehverschluss.tradescope.look.Requires;
+import com.drehverschluss.tradescope.skin.Requires;
 import com.drehverschluss.tradescope.platform.SafeFiles;
 import com.drehverschluss.tradescope.platform.Services;
 import com.google.gson.GsonBuilder;

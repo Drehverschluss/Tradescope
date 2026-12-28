@@ -17,7 +17,7 @@ import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 
 /**
- * The picture of a market stall in messages: always the market on level 3 with somebody behind the counter, whatever the own stall looks like, because looks can be of any size. Drawn from the
+ * The picture of a market stall in messages: always the market on level 3 with somebody behind the counter, whatever the own stall looks like, because skins can be of any size. Drawn from the
  * real model as soon as somebody sees it, and then kept: no picture of the game is in this mod. Render thread only.
  */
 public final class StallIcon {

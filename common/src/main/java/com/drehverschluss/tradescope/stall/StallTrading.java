@@ -48,7 +48,7 @@ public final class StallTrading {
             TradeReason closed = halted ? TradeReason.STALL_HALTED : isLocked(row) ? TradeReason.STALL_BOX_LOCKED : uses == 0 && row.uses() > 0 ? TradeReason.STALL_FULL : TradeReason.OK;
             rows.add(new StallGoods.Shown(row.mark(), row.buys(), row.amount(), row.price().stream().map(ItemStack::copy).toList(), uses, closed, row.wish() == null ? Optional.empty() : Optional.ofNullable(row.wish().info(row.item(), uses))));
         }
-        return new StallGoods(menu.containerId, menu.revision(), reason, rows, Stalls.isOperator(player), update, data.showsLook() ? data.look() : Optional.empty());
+        return new StallGoods(menu.containerId, menu.revision(), reason, rows, Stalls.isOperator(player), update, data.showsSkin() ? data.skin() : Optional.empty());
     }
 
     /** It asks for something that is not there or not allowed at the moment. Nobody sells anything here until that is over. */
@@ -138,6 +138,7 @@ public final class StallTrading {
         // From here on nothing can be refused any more. If another mod fails while the inventory changes, neither side has traded.
         if (!Moves.write(player, plan.slots())) return TradeReason.STALL_FAILED;
         shop.settle(after);
+        StallStatistics.traded(menu.stall(), player, sales);
         menu.stall().traded(player);
         menu.advance();
         menu.slotsChanged(inventory);

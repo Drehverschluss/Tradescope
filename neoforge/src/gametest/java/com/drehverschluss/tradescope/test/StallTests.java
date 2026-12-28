@@ -203,12 +203,12 @@ final class StallTests {
         for (ResourceLocation id : own) {
             String name = id.toLanguageKey("stall_form");
             boolean look = id.getNamespace().equals(Constants.MOD_ID) && !StallForm.all(scene.level.registryAccess()).contains(id);
-            if (look) name = "tradescope.look." + id.getPath();
+            if (look) name = "tradescope.skin." + id.getPath();
             check(english.has(name) && german.has(name), "no name for " + id);
             same(forms.get(id).tiers().size(), StallData.TIERS, "levels of " + id);
             for (int tier = 1; tier <= StallData.TIERS; tier++) {
                 String what = id + " " + tier;
-                StallData data = (look ? StallData.NEW.withLook(java.util.Optional.of(id)) : StallData.NEW.withForm(id)).withTier(tier).withLight(StallData.Light.ON);
+                StallData data = (look ? StallData.NEW.withSkin(java.util.Optional.of(id)) : StallData.NEW.withForm(id)).withTier(tier).withLight(StallData.Light.ON);
                 boolean there = StallForm.known(scene.level.registryAccess(), id).equals(id); // otherwise its mod is missing, and it cannot be placed
                 StallForm.Tier size = forms.get(id).tiers().get(tier - 1);
                 if (there) check(size == StallForm.tier(scene.level.registryAccess(), data), what + " shows something else");
@@ -252,7 +252,7 @@ final class StallTests {
         // Whoever clicks somebody behind the counter means the stall, but they stop nobody.
         if (size.keeper().isEmpty()) return;
         Vec3 head = size.keeper().get().add(0, 26, 0);
-        for (StallData.Keeper keeper : data.look().isPresent() ? new StallData.Keeper[] {StallData.Keeper.OWNER} : new StallData.Keeper[] {StallData.Keeper.VILLAGER, StallData.Keeper.OWNER}) for (Direction facing : Direction.Plane.HORIZONTAL) {
+        for (StallData.Keeper keeper : data.skin().isPresent() ? new StallData.Keeper[] {StallData.Keeper.OWNER} : new StallData.Keeper[] {StallData.Keeper.VILLAGER, StallData.Keeper.OWNER}) for (Direction facing : Direction.Plane.HORIZONTAL) {
             StallData with = data.withKeeper(keeper);
             Vec3 at = com.drehverschluss.tradescope.stall.StallSpace.toWorld(facing, head.x, head.y, head.z);
             boolean aimed = false;

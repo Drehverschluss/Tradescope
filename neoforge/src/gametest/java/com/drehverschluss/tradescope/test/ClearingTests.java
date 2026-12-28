@@ -605,6 +605,7 @@ final class ClearingTests {
         long first = Long.getLong("tradescope.seed", System.nanoTime());
         int cleared = 0, collected = 0, partly = 0;
         Bot owner = stand.owner;
+        AwayTests.around(stand.level, stand.main); // a villager that comes out may stand in the next chunk, and nobody finds it before that one is ready
         for (int i = 0; i < sequences; i++) {
             Random random = new Random(first + i);
             List<String> log = new ArrayList<>();

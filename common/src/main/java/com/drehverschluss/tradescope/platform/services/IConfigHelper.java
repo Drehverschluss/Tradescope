@@ -157,8 +157,11 @@ public interface IConfigHelper {
     /** Do members of the owner's party (FTB Teams) bring experience like everybody else? */
     boolean partiesBringExperience();
 
-    /** Does a player read in the chat that there is a new look for the own stalls? */
-    boolean tellsAboutLooks();
+    /** Skins nobody can choose, by their names. Stalls that have one look like market stalls as long as it stands here. */
+    List<? extends String> disabledSkins();
+
+    /** Does a player read in the chat that there is a new skin for the own stalls? */
+    boolean tellsAboutSkins();
 
     /** Does every trade at a market stall go into the log of the server? */
     boolean logsStalls();

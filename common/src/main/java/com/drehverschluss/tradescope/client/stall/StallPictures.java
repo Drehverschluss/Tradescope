@@ -2,8 +2,8 @@ package com.drehverschluss.tradescope.client.stall;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.client.ClientServices;
-import com.drehverschluss.tradescope.look.motion.Motion;
-import com.drehverschluss.tradescope.look.motion.Places;
+import com.drehverschluss.tradescope.skin.motion.Motion;
+import com.drehverschluss.tradescope.skin.motion.Places;
 import com.drehverschluss.tradescope.stall.Shine;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallForm;
@@ -70,14 +70,20 @@ public final class StallPictures implements AutoCloseable {
     private final OwnerFigure owner = new OwnerFigure(Minecraft.getInstance().getEntityModels());
 
     /**
-     * Stands at the bottom of this place, seen from the front. Without a model the place stays empty.
+     * Stands at the bottom of this place, seen from the front. Without a model it is the market stall, like in the world.
      *
-     * @param data       with the owner behind the counter
+     * @param wanted     with the owner behind the counter
      * @param turned     degrees around itself
      * @param brightness 1 for the real colors
      * @param seconds    so long it has been moving, less than 0 if it stands still
      */
-    public void draw(GuiGraphics graphics, StallData data, int x, int y, int width, int height, float turned, float brightness, double seconds) {
+    public void draw(GuiGraphics graphics, StallData wanted, int x, int y, int width, int height, float turned, float brightness, double seconds) {
+        boolean missing = StallGeometry.isMissing(wanted);
+        if (missing) {
+            ResourceLocation form = wanted.visible().form();
+            if (REPORTED.add(form.toString())) Constants.LOG.warn("The pictures of the skin {} are missing or cannot be read, there is no assets/{}/tradescope/stalls/{}_{}.json and no assets/{}/tradescope/stall_skins/{}.json. Its stalls look like market stalls", form, form.getNamespace(), form.getPath(), wanted.tier(), form.getNamespace(), form.getPath());
+        }
+        StallData data = missing ? wanted.shownAs(StallData.MARKET) : wanted;
         Mesh mesh = mesh(data);
         if (mesh == null) return;
         MovingPictures.keepMoving(mesh.moving);

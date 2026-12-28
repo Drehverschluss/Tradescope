@@ -52,7 +52,8 @@ final class StallClientTests {
         parts.put("owner", () -> { selling(); buying(); leaving(); });
         parts.put("setup", StallClientTests::settingUp);
         parts.put("key", StallClientTests::turningKey);
-        parts.put("look", StallClientTests::looks);
+        parts.put("skin", StallClientTests::skins);
+        parts.put("names", StallClientTests::skinNames);
         parts.put("customer", () -> { customer(); halves(); });
         parts.put("level", () -> { levelUp(); limit(); });
         parts.put("staff", () -> StallStaffClientTests.script(script));
@@ -477,12 +478,12 @@ final class StallClientTests {
         noGhosts("taking down");
     }
 
-    /** Only with the look of Create: the looks for tests are not there in tests with a window. */
+    /** Only with the skin of Create: the skins for tests are not there in tests with a window. */
     private static void partsToClick(Supplier<Object> button) {
         for (String name : new String[] {"create", null}) {
-            onServer("another look", player -> {
-                if (name != null) com.drehverschluss.tradescope.look.LookUnlocks.unlock(player.server, player.getUUID(), LookTests.own(name), com.drehverschluss.tradescope.look.Unlock.Way.COMMAND);
-                stall(player).setData(stall(player).look().data().withLook(java.util.Optional.ofNullable(name).map(LookTests::own)));
+            onServer("another skin", player -> {
+                if (name != null) com.drehverschluss.tradescope.skin.SkinUnlocks.unlock(player.server, player.getUUID(), SkinTests.own(name), com.drehverschluss.tradescope.skin.Unlock.Way.COMMAND);
+                stall(player).setData(stall(player).look().data().withSkin(java.util.Optional.ofNullable(name).map(SkinTests::own)));
             });
             s.step("the window again", () -> MC.player.closeContainer(), () -> MC.screen == null); // it does not hear of what is changed past it
             s.pause(20);
@@ -498,7 +499,7 @@ final class StallClientTests {
 
     // ---------------------------------------------------------------- how it looks
 
-    private static String shownLook() {
+    private static String shownSkin() {
         return MC.level.getBlockEntity(stallHere()) instanceof StallEntity stall ? stall.look().data().visible().form().getPath() : "none";
     }
 
@@ -514,13 +515,82 @@ final class StallClientTests {
         return parts + " " + com.drehverschluss.tradescope.client.stall.StallLooks.size();
     }
 
-    /** With the mouse: a look that is locked stays locked, one that is not is there at once, and nothing else changes. */
-    private static void looks() {
-        Supplier<int[]> look = () -> new int[] {238, 75}, end = () -> new int[] {121, 64}, wither = () -> new int[] {165, 64}, take = () -> new int[] {238, 176}, back = () -> new int[] {238, 194}, levelTwo = () -> new int[] {131, 190};
+    private static final List<List<String>> NAMES = List.of(
+        List.of("Market", "Dragon Hoard", "Golden Hoard", "Nether", "End", "Wither", "Frozen Palace", "Create"), List.of("Markt", "Drachenhort", "Goldschatz", "Nether", "Ende", "Wither", "Verlassene Mine", "Create"),
+        List.of("Eis", "Drachenhort", "Eis", "Markt", "Ende", "Goldschatz", "Ende", "Eis"), List.of("Tiefseeschatzkammer", "The Very Old Frozen Palace", "Donaudampfschiff Kapit\u00e4nskaj\u00fcte", "i", "Ein Stand", "WWWWWWWW WWWWWWWW", "Ice", "Ice and Fire", "Fire", "Mine"));
+
+    /** Below the small stalls: no name touches another one, and only what fits nowhere is cut. */
+    private static void skinNames() {
         place(3, null);
-        onServer("looks", player -> {
-            for (String one : new String[] {"end", "nether", "wither"}) com.drehverschluss.tradescope.look.LookUnlocks.lock(player.server, player.getUUID(), LookTests.own(one));
-            com.drehverschluss.tradescope.look.LookUnlocks.unlock(player.server, player.getUUID(), LookTests.own("end"), com.drehverschluss.tradescope.look.Unlock.Way.COMMAND);
+        onServer("a keeper", player -> stall(player).setData(stall(player).look().data().withKeeper(StallData.Keeper.OWNER)));
+        s.step("the client sees the keeper", () -> {}, () -> MC.level.getBlockEntity(main) instanceof StallEntity now && now.look().data().keeper() == StallData.Keeper.OWNER);
+        s.pause(20);
+        open();
+        s.act("the page", () -> Mods.call(MC.screen, "showSkins"));
+        for (boolean small : new boolean[] {false, true}) for (boolean hotbar : new boolean[] {true, false}) {
+            ClientTests.showHotbar(hotbar);
+            s.act("the page", () -> Mods.call(MC.screen, "showSkins"));
+            s.act("size", () -> org.lwjgl.glfw.GLFW.glfwSetWindowSize(MC.getWindow().getWindow(), small ? 640 : 940, 480));
+            s.pause(20);
+            for (String style : List.of("vanilla", "ashen", "hudscope")) {
+                ClientTests.style(style);
+                for (int set = 0; set < NAMES.size(); set++) {
+                    List<String> names = NAMES.get(set);
+                    String what = (small ? "320 x 240, " : "") + (hotbar ? "" : "no hotbar, ") + style + ", names " + set;
+                    s.act("names", () -> {
+                        List<com.drehverschluss.tradescope.skin.Skin> all = new java.util.ArrayList<>();
+                        for (int i = 0; i < names.size(); i++) all.add(new com.drehverschluss.tradescope.skin.Skin(i == 0 ? StallData.MARKET : SkinTests.own("name_" + i), net.minecraft.network.chat.Component.literal(names.get(i)), net.minecraft.network.chat.Component.empty(), net.minecraft.network.chat.Component.empty(), i, false, true));
+                        com.drehverschluss.tradescope.client.ClientSkins.receive(new com.drehverschluss.tradescope.network.stall.SkinList(all, java.util.Set.of()));
+                    });
+                    s.act(what, () -> placed(what, names));
+                    ClientTests.at(() -> new int[] {names.size() > 8 ? 30 : 150, 100 + (names.size() > 8 ? 0 : 110)});
+                    ClientTests.shot("names_" + (small ? "small_" : "") + (hotbar ? "" : "low_") + style + "_" + set);
+                }
+                ClientTests.at(() -> new int[] {30, 90});
+                see(style + ": the whole name at the mouse", () -> ((net.minecraft.network.chat.Component) ((List<?>) Mods.call(Mods.get(MC.screen, "skin"), "hint", 30, 90)).getFirst()).getString(), "Tiefseeschatzkammer");
+            }
+        }
+        ClientTests.style("vanilla");
+        ClientTests.showHotbar(true);
+        s.act("size", () -> org.lwjgl.glfw.GLFW.glfwSetWindowSize(MC.getWindow().getWindow(), 940, 480));
+        onServer("the real ones", com.drehverschluss.tradescope.skin.SkinUnlocks::joined);
+        s.act("close", () -> MC.player.closeContainer());
+    }
+
+    /** Measured with the real font, as the page does it. */
+    private static void placed(String what, List<String> names) {
+        java.util.function.ToIntFunction<String> measure = MC.font::width;
+        List<String> cut = new java.util.ArrayList<>();
+        for (int first = 0; first < names.size(); first += 4) {
+            List<String> row = names.subList(first, Math.min(first + 4, names.size()));
+            int[] ends = {0, 0};
+            List<?> all = (List<?>) Mods.call(Mods.type("com.drehverschluss.tradescope.client.screen.SkinNames"), "row", row, 11, 44, 10, 194, measure);
+            for (int i = 0; i < row.size(); i++) {
+                List<?> lines = (List<?>) Mods.get(all.get(i), "lines");
+                StringBuilder text = new StringBuilder();
+                for (int line = 0; line < lines.size(); line++) {
+                    int x = (int) Mods.get(lines.get(line), "x"), width = (int) Mods.get(lines.get(line), "width");
+                    text.append(line == 0 ? "" : " ").append(Mods.get(lines.get(line), "text"));
+                    if (x < 10 || x + width > 194 || x < ends[line] + 1) s.check(what + ": \"" + row.get(i) + "\" touches something at " + x, false);
+                    ends[line] = x + width;
+                }
+                if (lines.size() > 2) s.check(what + ": more than two lines", false);
+                boolean shortened = (boolean) Mods.get(all.get(i), "cut");
+                if (shortened) cut.add(row.get(i));
+                if (!shortened && !text.toString().equals(row.get(i))) s.check(what + ": \"" + row.get(i) + "\" became \"" + text + "\"", false);
+            }
+        }
+        // Only a single word that is wider than its place, between two others that leave no room for it
+        s.check(what + ": cut are " + cut, names.size() > 8 || names.contains("Verlassene Mine") && cut.stream().allMatch(name -> java.util.Arrays.stream(name.split(" ")).anyMatch(word -> MC.font.width(word) > 44)) || cut.isEmpty());
+    }
+
+    /** With the mouse: a skin that is locked stays locked, one that is not is there at once, and nothing else changes. */
+    private static void skins() {
+        Supplier<int[]> skin = () -> new int[] {238, 75}, end = () -> new int[] {121, 64}, wither = () -> new int[] {165, 64}, take = () -> new int[] {238, 176}, back = () -> new int[] {238, 194}, levelTwo = () -> new int[] {131, 190};
+        place(3, null);
+        onServer("skins", player -> {
+            for (String one : new String[] {"end", "nether", "wither"}) com.drehverschluss.tradescope.skin.SkinUnlocks.lock(player.server, player.getUUID(), SkinTests.own(one));
+            com.drehverschluss.tradescope.skin.SkinUnlocks.unlock(player.server, player.getUUID(), SkinTests.own("end"), com.drehverschluss.tradescope.skin.Unlock.Way.COMMAND);
             stall(player).setData(stall(player).look().data().withKeeper(StallData.Keeper.OWNER));
             goods(player);
         });
@@ -531,27 +601,27 @@ final class StallClientTests {
         String[] before = new String[1];
         s.act("count", () -> before[0] = everything());
         press(SET_UP);
-        press(look);
-        see("the page of the looks", () -> Mods.get(MC.screen, "page") == Mods.get(MC.screen, "look"), true);
+        press(skin);
+        see("the page of the skins", () -> Mods.get(MC.screen, "page") == Mods.get(MC.screen, "skin"), true);
         press(take);
-        see("the market stall is in use already", StallClientTests::shownLook, "market");
+        see("the market stall is in use already", StallClientTests::shownSkin, "market");
         press(wither);
         press(take);
         s.pause(20);
-        see("a locked look", StallClientTests::shownLook, "market");
+        see("a locked skin", StallClientTests::shownSkin, "market");
         press(end);
-        Supplier<Object> turned = () -> net.minecraft.Util.getMillis() - (long) Mods.get(Mods.get(MC.screen, "look"), "turning") > 1000;
+        Supplier<Object> turned = () -> net.minecraft.Util.getMillis() - (long) Mods.get(Mods.get(MC.screen, "skin"), "turning") > 1000;
         s.step("the large picture turns", () -> {}, () -> (boolean) turned.get());
         press(levelTwo);
         see("another level turns on", turned, true);
         press(end);
-        see("the same look turns on", turned, true);
+        see("the same skin turns on", turned, true);
         press(wither);
-        see("another look starts from the front", turned, false);
+        see("another skin starts from the front", turned, false);
         press(end);
         see("the pictures only", () -> server(player -> stall(player).look().data().tier()), 3);
         press(take);
-        s.step("taken, and everybody sees it", () -> {}, () -> shownLook().equals("end"));
+        s.step("taken, and everybody sees it", () -> {}, () -> shownSkin().equals("end"));
         see("its level", () -> server(player -> stall(player).look().data().tier()), 3);
         press(back);
         see("back on the page before", () -> Mods.get(MC.screen, "page") == Mods.get(MC.screen, "setup"), true);
@@ -559,18 +629,18 @@ final class StallClientTests {
             press(TURN);
             see("one stall for the client after turning " + (i + 1) + " times", StallClientTests::known, "1 1");
         }
-        see("still the same look", StallClientTests::shownLook, "end");
+        see("still the same skin", StallClientTests::shownSkin, "end");
         s.act("goods", () -> s.same("everything in the stall and the inventory", everything(), before[0]));
         // Somebody else reads what the owner has done
         place(3, "Alex");
-        onServer("the look of Alex", player -> {
-            com.drehverschluss.tradescope.look.LookUnlocks.unlock(player.server, stall(player).owner(), LookTests.own("end"), com.drehverschluss.tradescope.look.Unlock.Way.ADVANCEMENT);
-            stall(player).setData(stall(player).look().data().withLook(java.util.Optional.of(LookTests.own("end"))));
+        onServer("the skin of Alex", player -> {
+            com.drehverschluss.tradescope.skin.SkinUnlocks.unlock(player.server, stall(player).owner(), SkinTests.own("end"), com.drehverschluss.tradescope.skin.Unlock.Way.ADVANCEMENT);
+            stall(player).setData(stall(player).look().data().withSkin(java.util.Optional.of(SkinTests.own("end"))));
             goods(player);
         });
         open();
-        see("the hint at the name", () -> ((List<?>) Mods.call(MC.screen, "fieldHint", 20, 11, 0, 0)).stream().map(line -> ((net.minecraft.network.chat.Component) line).getString()).toList().toString(), "[Alex's Market Stall, Look: End (Dragon defeated)]");
-        noGhosts("looks");
+        see("the hint at the name", () -> ((List<?>) Mods.call(MC.screen, "fieldHint", 20, 11, 0, 0)).stream().map(line -> ((net.minecraft.network.chat.Component) line).getString()).toList().toString(), "[Alex's Market Stall, Skin: End (Dragon defeated)]");
+        noGhosts("skins");
         // The market stall made of other things. What the file does not name, and what is not there, stays
         String[] counters = {"diamond_block", "gold_block", "diamond_block", "diamond_block", "emerald_block"};
         for (int tier = 1; tier <= StallData.TIERS; tier++) {
@@ -579,15 +649,15 @@ final class StallClientTests {
             see("the rest on level " + tier, () -> materials(data).containsAll(materials(market).stream().filter(one -> !one.endsWith("_planks")).toList()), true);
             see("lanterns on level " + tier, () -> lanterns(data).equals(lanterns(market).replace("lantern", "soul_lantern")), true);
         }
-        for (StallData.Light light : StallData.Light.values()) see("lamps of a look with light " + light, () -> materials(StallData.NEW.withForm(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(TestMod.ID, "lamps")).withTier(5).withLight(light)).stream().filter(one -> one.startsWith("redstone_lamp")).toList().toString(),
+        for (StallData.Light light : StallData.Light.values()) see("lamps of a skin with light " + light, () -> materials(StallData.NEW.withForm(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(TestMod.ID, "lamps")).withTier(5).withLight(light)).stream().filter(one -> one.startsWith("redstone_lamp")).toList().toString(),
             light == StallData.Light.OFF ? "[redstone_lamp]" : "[redstone_lamp_on]");
-        see("a picture that only the list of a look brings", () -> sprite("tradescope_tests:stall/bat"), "tradescope_tests:stall/bat");
-        see("the star of the game, whatever the resource packs say", () -> pictures(StallData.NEW.withForm(LookTests.own("wither")).withTier(5)).stream().filter(name -> name.contains("nether_star")).toList().toString(), "[tradescope:stall/item/nether_star]");
-        see("what moves at the dragon", () -> com.drehverschluss.tradescope.client.stall.StallGeometry.of(StallData.NEW.withForm(LookTests.own("end")).withTier(5)).moving().motion.animations().keySet().toString(), "[idle, sometimes]");
+        see("a picture that only the list of a skin brings", () -> sprite("tradescope_tests:stall/bat"), "tradescope_tests:stall/bat");
+        see("the star of the game, whatever the resource packs say", () -> pictures(StallData.NEW.withForm(SkinTests.own("wither")).withTier(5)).stream().filter(name -> name.contains("nether_star")).toList().toString(), "[tradescope:stall/item/nether_star]");
+        see("what moves at the dragon", () -> com.drehverschluss.tradescope.client.stall.StallGeometry.of(StallData.NEW.withForm(SkinTests.own("end")).withTier(5)).moving().motion.animations().keySet().toString(), "[idle, sometimes]");
         see("nothing moves at a market stall", () -> String.valueOf(com.drehverschluss.tradescope.client.stall.StallGeometry.of(StallData.NEW.withTier(5)).moving()), "null");
         // Every face is there while it stands still, for the item and the preview: two bones and two skins a wing, three cubes a crystal
         see("faces of the dragon standing still", () -> java.util.stream.IntStream.range(0, com.drehverschluss.tradescope.stall.StallSpace.PARTS).map(part -> {
-            StallData dragon = StallData.NEW.withForm(LookTests.own("end")).withTier(5);
+            StallData dragon = StallData.NEW.withForm(SkinTests.own("end")).withTier(5);
             return com.drehverschluss.tradescope.client.stall.StallGeometry.of(dragon).still(dragon, Direction.NORTH, part).size();
         }).sum(), 2 * (2 * 6 + 2 * 2) + 2 * 3 * 6);
     }

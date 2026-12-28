@@ -46,7 +46,7 @@ public record Style(ResourceLocation id, Component name, @Nullable Component des
     }
 
     /** Keys in a style file: every page without and with the hotbar. */
-    public static final List<String> STALL_PAGES = List.of("stall_empty", "stall_empty_hotbar", "stall_sell", "stall_sell_hotbar", "stall_setup", "stall_setup_hotbar", "stall_look", "stall_look_hotbar");
+    public static final List<String> STALL_PAGES = List.of("stall_empty", "stall_empty_hotbar", "stall_sell", "stall_sell_hotbar", "stall_setup", "stall_setup_hotbar", "stall_skin", "stall_skin_hotbar");
 
     /** Down is positive. The headings are those above the list, the table and the inventory. */
     public record Offsets(int headings, int search) {

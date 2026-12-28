@@ -1,7 +1,7 @@
 package com.drehverschluss.tradescope.client.stall;
 
 import com.drehverschluss.tradescope.client.ClientServices;
-import com.drehverschluss.tradescope.look.rebuild.Construction;
+import com.drehverschluss.tradescope.skin.rebuild.Construction;
 import com.drehverschluss.tradescope.stall.StallEntity;
 import com.drehverschluss.tradescope.stall.StallSpace;
 import com.drehverschluss.tradescope.stall.Stalls;

@@ -103,7 +103,9 @@ public final class TestList {
         LandTests.register();
         MarketTests.register();
         ClearingTests.register();
-        LookTests.register();
+        SkinTests.register();
+        SkinRuleTests.register();
+        StatisticTests.register();
         ClickTests.register();
         ControlTests.register();
         ImportTests.register();

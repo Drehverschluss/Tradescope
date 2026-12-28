@@ -72,7 +72,7 @@ public final class ClientConfig {
                 "Less is faster with many stalls.")
             .defineInRange("stallMotionDistance", 32, 0, 64);
         STALL_BUILD_ANIMATION = builder
-            .comment("A stall that gets another level or look builds itself up from the bottom to the top, also when it is placed, turned or taken down. Off: it changes at once.")
+            .comment("A stall that gets another level or skin builds itself up from the bottom to the top, also when it is placed, turned or taken down. Off: it changes at once.")
             .define("stallBuildAnimation", true);
         STALL_VILLAGERS_LOOK = builder
             .comment("Villagers behind the counter turn their heads to whoever comes near.")

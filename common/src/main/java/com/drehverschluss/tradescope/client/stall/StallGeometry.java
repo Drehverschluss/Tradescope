@@ -1,6 +1,6 @@
 package com.drehverschluss.tradescope.client.stall;
 
-import com.drehverschluss.tradescope.look.rebuild.Construction;
+import com.drehverschluss.tradescope.skin.rebuild.Construction;
 import com.drehverschluss.tradescope.stall.Shine;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallEntity;
@@ -103,6 +103,11 @@ public final class StallGeometry {
     @Nullable
     public static StallGeometry exactly(StallData data) {
         return own(all, data);
+    }
+
+    /** The server has a skin whose pictures this client does not have, or cannot read. It sees a market stall then. */
+    public static boolean isMissing(StallData data) {
+        return !data.visible().form().equals(StallData.MARKET) && exactly(data) == null;
     }
 
     /** Throws if the file is wrong, the caller says so in the log. */

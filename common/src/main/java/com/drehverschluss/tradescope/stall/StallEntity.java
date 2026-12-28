@@ -1,8 +1,8 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
-import com.drehverschluss.tradescope.look.LookUnlocks;
-import com.drehverschluss.tradescope.look.Looks;
+import com.drehverschluss.tradescope.skin.SkinUnlocks;
+import com.drehverschluss.tradescope.skin.Skins;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.wanted.StallFilters;
 import com.drehverschluss.tradescope.server.FtbTeams;
@@ -66,13 +66,18 @@ public class StallEntity extends BlockEntity {
     /** Stays the same as long as it stands, wherever it is turned or moved to. Null: it was built before there were numbers, see {@link #id}. */
     @Nullable
     private UUID id;
+    /** Server only: what it has sold, null as long as it is nothing. */
+    @Nullable
+    private StallTally tally;
+    /** Sold since the chunk was saved. */
+    private boolean soldMore;
     /** Looked up once: a stall that was cleared away does not stand in the world any more. */
     @Nullable
     private Boolean stale;
-    /** An operator has given it a look that its owner has not unlocked. */
-    private boolean lookGranted;
-    /** {@link Looks#version} this stall was shown with the last time, 0 before that. */
-    private int looks;
+    /** An operator has given it a skin that its owner has not unlocked. */
+    private boolean skinGranted;
+    /** {@link Skins#version} this stall was shown with the last time, 0 before that. */
+    private int skins;
     /** The parts somebody can click. */
     private final ControlLog controls = new ControlLog();
     /** All parts are away, only the villager is still to be set free. */
@@ -188,7 +193,9 @@ public class StallEntity extends BlockEntity {
     void moveFrom(StallEntity old) {
         id = old.id();
         progress = old.progress;
-        lookGranted = old.lookGranted;
+        skinGranted = old.skinGranted;
+        tally = old.tally;
+        soldMore = old.soldMore;
         controls.moveFrom(old.controls);
         shop.adopt(old.shop);
         movedAt = old.movedAt;
@@ -259,6 +266,19 @@ public class StallEntity extends BlockEntity {
     }
 
     /** Somebody has traded here. The owner and the own party never bring experience, and one customer only some of it each day. */
+    @Nullable
+    StallTally tally() {
+        return tally;
+    }
+
+    /** For the statistics of the owner. */
+    void countSale(UUID owner, int bundles, long emeralds) {
+        if (tally == null || !tally.owner().equals(owner)) tally = new StallTally(UUID.randomUUID(), owner, 0, 0);
+        tally = tally.with(bundles, emeralds);
+        soldMore = true;
+        setChanged();
+    }
+
     void traded(ServerPlayer customer) {
         UUID seller = seller();
         if (seller == null || seller.equals(customer.getUUID()) || !Services.CONFIG.partiesBringExperience() && FtbTeams.areTogether(seller, customer.getUUID())) return;
@@ -280,29 +300,29 @@ public class StallEntity extends BlockEntity {
     // ---------------------------------------------------------------- how it looks
 
     /** Everything else stays as it is, also what lies in it. @param granted by an operator, for an owner who has not unlocked it */
-    void chooseLook(Optional<ResourceLocation> look, boolean granted) {
-        lookGranted = granted;
-        StallData data = look().data().withLook(look);
+    void chooseSkin(Optional<ResourceLocation> look, boolean granted) {
+        skinGranted = granted;
+        StallData data = look().data().withSkin(look);
         if (!data.equals(look().data())) setData(data);
         else setChanged();
     }
 
-    /** Its owner does not have this look any more, or somebody else owns it now: a market stall. A look whose files are missing is kept, it may come back. */
-    public void checkLook() {
+    /** Its owner does not have this skin any more, or somebody else owns it now: a market stall. A skin whose files are missing is kept, it may come back. */
+    public void checkSkin() {
         UUID owner = owner();
-        ResourceLocation id = look.data.look().orElse(null);
-        if (id != null && owner != null && !lookGranted && Looks.isThere(id) && !LookUnlocks.has(level.getServer(), owner, id)) chooseLook(Optional.empty(), false);
+        ResourceLocation id = look.data.skin().orElse(null);
+        if (id != null && owner != null && !skinGranted && Skins.isThere(id) && !SkinUnlocks.has(level.getServer(), owner, id)) chooseSkin(Optional.empty(), false);
     }
 
-    /** The files of the looks were read again, or this stall was not loaded while they changed. */
-    private void refreshLook() {
-        boolean known = looks != 0;
-        looks = Looks.version();
+    /** The files of the skins were read again, or this stall was not loaded while they changed. */
+    private void refreshSkin() {
+        boolean known = skins != 0;
+        skins = Skins.version();
         if (!known) findOwnForm();
-        if (look.data.look().isEmpty() && !known) return;
+        if (look.data.skin().isEmpty() && !known) return;
         shine();
         level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
-        if (look.data.look().isPresent()) StallSpace.free(this);
+        if (look.data.skin().isPresent()) StallSpace.free(this);
     }
 
     /** After loading: a merchant at a market stall whose profession has a stall of its own by now gets it. Never the other way round, so nothing is lost while a mod is missing. */
@@ -311,7 +331,7 @@ public class StallEntity extends BlockEntity {
         if (!StallForm.of(level.registryAccess(), worker.villager().getVillagerData().getProfession()).equals(StallData.MARKET)) showWorker();
     }
 
-    /** Can somebody be seen behind the counter? Not if there is nobody, or if what is known about the merchant cannot be read, or if this look has no place for one. */
+    /** Can somebody be seen behind the counter? Not if there is nobody, or if what is known about the merchant cannot be read, or if this skin has no place for one. */
     public boolean isSomebodyThere() {
         return switch (look.data.keeper()) {
             case NOBODY -> false;
@@ -383,7 +403,7 @@ public class StallEntity extends BlockEntity {
             stall.told = stall.version;
             StallNews.look(stall);
         }
-        if (stall.looks != Looks.version() && stall.isWhole()) stall.refreshLook();
+        if (stall.skins != Skins.version() && stall.isWhole()) stall.refreshSkin();
         if (stall.worker != null) stall.worker.tick((ServerLevel) level);
         if (time % 20 == 0 && candlesWanted(level) != stall.look.candles && stall.isWhole()) {
             stall.look = new Look(stall.look.data, candlesWanted(level), stall.look.worker);
@@ -391,8 +411,9 @@ public class StallEntity extends BlockEntity {
         }
         if (time % 100 != 0) return;
         stall.recognizeOwner();
-        stall.checkLook();
+        stall.checkSkin();
         StallList.note(stall);
+        if (stall.tally != null) StallTotals.of(level.getServer()).note(level.getServer(), stall);
         Clearing.look(stall);
     }
 
@@ -457,7 +478,10 @@ public class StallEntity extends BlockEntity {
         tag.put("shop", shop.save(registries));
         if (id != null) tag.putUUID("number", id); // "id" is the kind of block for the game
         if (worker != null) tag.put("worker", worker.save());
-        if (lookGranted) tag.putBoolean("look_granted", true);
+        if (skinGranted) tag.putBoolean("look_granted", true);
+        if (tally != null) StallTally.CODEC.encodeStart(NbtOps.INSTANCE, tally).resultOrPartial(Constants.LOG::error).ifPresent(saved -> tag.put("tally", saved));
+        if (soldMore) StallTotals.stallSaved();
+        soldMore = false;
     }
 
     /** All that somebody without an open window ever gets to know. */
@@ -496,7 +520,8 @@ public class StallEntity extends BlockEntity {
         progress = tag.contains("progress") ? StallProgress.CODEC.parse(NbtOps.INSTANCE, tag.get("progress")).resultOrPartial(Constants.LOG::error).orElse(null) : null;
         shop.load(tag.getCompound("shop"), registries);
         id = tag.hasUUID("number") ? tag.getUUID("number") : null;
-        lookGranted = tag.getBoolean("look_granted");
+        skinGranted = tag.getBoolean("look_granted");
+        tally = tag.contains("tally") ? StallTally.CODEC.parse(NbtOps.INSTANCE, tag.get("tally")).resultOrPartial(Constants.LOG::error).orElse(null) : null;
         version++;
         if (level != null && level.isClientSide) Stalls.onShown.accept(this);
     }
@@ -505,7 +530,7 @@ public class StallEntity extends BlockEntity {
     public CompoundTag saveForClone(boolean moves, HolderLookup.Provider registries) {
         CompoundTag tag = new CompoundTag();
         if (moves) saveForWorld(tag, registries);
-        else saveLook(tag, StallData.NEW.withForm(look.data.form()).withTier(look.data.tier()).withLight(look.data.light()).withLook(look.data.look()), registries);
+        else saveLook(tag, StallData.NEW.withForm(look.data.form()).withTier(look.data.tier()).withLight(look.data.light()).withSkin(look.data.skin()), registries);
         return tag;
     }
 

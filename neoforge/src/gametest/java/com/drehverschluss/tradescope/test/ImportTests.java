@@ -2,7 +2,7 @@ package com.drehverschluss.tradescope.test;
 
 import static com.drehverschluss.tradescope.test.Scene.check;
 
-import com.drehverschluss.tradescope.look.model.LookImport;
+import com.drehverschluss.tradescope.skin.model.SkinImport;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -32,7 +32,7 @@ import net.minecraft.resources.ResourceLocation;
 
 /** L: models from Blockbench. What comes out is the same as in the mod itself, and whatever is wrong is said at once and in words. */
 final class ImportTests {
-    private static final String MODEL = "com.drehverschluss.tradescope.look.model.";
+    private static final String MODEL = "com.drehverschluss.tradescope.skin.model.";
 
     private ImportTests() {}
 
@@ -53,7 +53,7 @@ final class ImportTests {
         TestList.add("l3_never_out_of_the_folder", clean(scene -> outside()));
         TestList.add("l3_never_replaced_without_asking", clean(scene -> replaced()));
         TestList.add("l4_only_own_pictures_in_the_pack", clean(scene -> pictures()));
-        TestList.add("l6_two_looks_in_one_folder", clean(scene -> together()));
+        TestList.add("l6_two_skins_in_one_folder", clean(scene -> together()));
         TestList.add("l4_missing_levels", clean(scene -> levels()));
         TestList.add("l5_lamps_glow_and_english_names", clean(scene -> english()));
         TestList.add("l5_only_at_night_and_another_picture", clean(scene -> evening()));
@@ -71,22 +71,22 @@ final class ImportTests {
 
     static Consumer<Scene> clean(Consumer<Scene> test) {
         return scene -> {
-            var before = LookImport.pictures;
-            var original = LookImport.original;
-            var mods = LookImport.mods;
+            var before = SkinImport.pictures;
+            var original = SkinImport.original;
+            var mods = SkinImport.mods;
             try {
-                delete(LookImport.folder());
-                delete(LookImport.packs());
-                Files.createDirectories(LookImport.folder());
+                delete(SkinImport.folder());
+                delete(SkinImport.packs());
+                Files.createDirectories(SkinImport.folder());
                 test.accept(scene);
-                delete(LookImport.folder());
-                delete(LookImport.packs());
+                delete(SkinImport.folder());
+                delete(SkinImport.packs());
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             } finally {
-                LookImport.pictures = before;
-                LookImport.original = original;
-                LookImport.mods = mods;
+                SkinImport.pictures = before;
+                SkinImport.original = original;
+                SkinImport.mods = mods;
             }
         };
     }
@@ -135,8 +135,8 @@ final class ImportTests {
         Map<String, Object> cloths = name.equals("market") ? Map.of("emblem_market", Map.entry("red_wool", cloth)) : Map.of();
         String path = name.replace("mv_", ""), there = profession ? "morevillagers" : "tradescope";
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath("tradescope", path);
-        LookImport.mods = mod -> mod.equals("create"); // whether it is there or not
-        Object contents = Mods.call(LookImport.class, "contents", id, models, List.of(1, 2, 3, 4, 5), who, "block/stall/", cloths);
+        SkinImport.mods = mod -> mod.equals("create"); // whether it is there or not
+        Object contents = Mods.call(SkinImport.class, "contents", id, models, List.of(1, 2, 3, 4, 5), who, "block/stall/", cloths);
         @SuppressWarnings("unchecked") Map<String, String> files = (Map<String, String>) Mods.call(contents, "files");
         @SuppressWarnings("unchecked") Map<String, BufferedImage> pictures = (Map<String, BufferedImage>) Mods.call(contents, "pictures");
         for (int level = 1; level <= 5; level++) sameFile(files, "assets/tradescope/tradescope/stalls/" + path + "_" + level + ".json", "assets/" + there + "/tradescope/stalls/" + path + "_" + level + ".json");
@@ -200,7 +200,7 @@ final class ImportTests {
     }
 
     private static byte[] resource(String path) {
-        try (InputStream in = LookImport.class.getResourceAsStream("/" + path)) {
+        try (InputStream in = SkinImport.class.getResourceAsStream("/" + path)) {
             check(in != null, path + " is not in the mod");
             return in.readAllBytes();
         } catch (IOException e) {
@@ -346,7 +346,7 @@ final class ImportTests {
 
     private static void write(String name, String text) {
         try {
-            Path path = LookImport.folder().resolve(name + ".bbmodel");
+            Path path = SkinImport.folder().resolve(name + ".bbmodel");
             Files.createDirectories(path.getParent());
             Files.writeString(path, text);
         } catch (IOException e) {
@@ -354,8 +354,8 @@ final class ImportTests {
         }
     }
 
-    static LookImport.Result run(String name, boolean replace) {
-        return LookImport.run(name, ResourceLocation.fromNamespaceAndPath("my_pack", "look"), replace);
+    static SkinImport.Result run(String name, boolean replace) {
+        return SkinImport.run(name, ResourceLocation.fromNamespaceAndPath("my_pack", "look"), replace);
     }
 
     /** The keys of the messages, without the name of the file around them. */
@@ -363,14 +363,14 @@ final class ImportTests {
         return messages.stream().map(message -> {
             TranslatableContents text = (TranslatableContents) message.getContents();
             if (text.getKey().endsWith(".in_file")) text = (TranslatableContents) ((Component) text.getArgs()[1]).getContents();
-            return text.getKey().substring("tradescope.look.import.".length());
+            return text.getKey().substring("tradescope.skin.import.".length());
         }).sorted().toList();
     }
 
     // ---------------------------------------------------------------- what is wrong
 
     private static void wrong() {
-        LookImport.pictures = picture -> picture.getPath().equals("block/oak_planks");
+        SkinImport.pictures = picture -> picture.getPath().equals("block/oak_planks");
         Model model = new Model();
         model.cube("roof", "beam", 0, 10, 60, -8, 29, 62, 8); // 5 too far to the left, seen from the front
         model.cube("roof", "beam", 0, -29, 60, -8, -10, 62, 8);
@@ -399,12 +399,12 @@ final class ImportTests {
         animations.add(animation);
         model.file.add("animations", animations);
         model.save("wrong");
-        LookImport.Result result = run("wrong", false);
+        SkinImport.Result result = run("wrong", false);
         same("problems", List.of("angle", "animation_name", "beyond.above", "beyond.back", "beyond.below", "beyond.front", "beyond.left", "beyond.right", "click_alone", "group_turned", "mesh", "moving_picture", "no_lamp", "no_picture", "not_embedded", "old_format", "scaled", "two_axes",
             "unknown_picture"), keys(result.problems()));
         String all = String.join("\n", result.problems().stream().map(Component::getString).toList());
         for (String part : List.of("Part \"beam\" (at 19.5, 61, 0 in the group \"roof\") is 5 pixels too far to the left (seen from the front, +X)", "is turned by 30 degrees", "minecraft:block/nothing", "\"click_bell\"")) check(all.contains(part), "\"" + part + "\" is not in\n" + all);
-        check(!Files.exists(LookImport.packs()), "nothing is written if something is wrong");
+        check(!Files.exists(SkinImport.packs()), "nothing is written if something is wrong");
 
         Model nobody = new Model();
         nobody.groups.remove("figure");
@@ -415,11 +415,11 @@ final class ImportTests {
         full.save("full");
         same("full", List.of("no_room_for_figure"), keys(run("full", false).problems()));
         // A server without pictures of the game says so, and goes on
-        LookImport.pictures = picture -> null;
+        SkinImport.pictures = picture -> null;
         Model fine = new Model();
         fine.cube("roof", "planks", 1, -20, 60, -10, 20, 62, 10);
         fine.save("fine");
-        LookImport.Result unknown = run("fine", false);
+        SkinImport.Result unknown = run("fine", false);
         same("fine", List.of(), keys(unknown.problems()));
         same("fine", List.of("not_checked"), keys(unknown.notes()));
     }
@@ -427,26 +427,26 @@ final class ImportTests {
     private static void broken() {
         for (String text : List.of("", "no json", "[]", "{}", "{\"meta\":{},\"elements\":[],\"outliner\":[\"nobody\"]}", "{\"meta\":{\"format_version\":\"6.0\"},\"elements\":[],\"outliner\":[{\"uuid\":\"a\",\"children\":[]}]}", "{\"meta\":3,\"elements\":7}")) {
             write("broken", text);
-            LookImport.Result result = run("broken", false);
+            SkinImport.Result result = run("broken", false);
             same(text, List.of("no_model"), keys(result.problems()));
         }
-        check(!Files.exists(LookImport.packs()), "nothing is written");
+        check(!Files.exists(SkinImport.packs()), "nothing is written");
     }
 
     // ---------------------------------------------------------------- files
 
     private static void outside() {
         new Model().save("../outside");
-        for (String name : List.of("../outside", "..\\outside", "..", ".", "", "/", "C:", LookImport.folder().resolve("../outside").toString())) same(name, List.of("no_file"), keys(run(name, false).problems()));
+        for (String name : List.of("../outside", "..\\outside", "..", ".", "", "/", "C:", SkinImport.folder().resolve("../outside").toString())) same(name, List.of("no_file"), keys(run(name, false).problems()));
         new Model().save("inside");
-        for (String id : List.of("my_pack:../look", "my_pack:a/b", "..:look", "my_pack:.look", "my_pack:look.")) same(id, List.of("bad_name"), keys(LookImport.run("inside", ResourceLocation.parse(id), false).problems()));
-        check(!Files.exists(LookImport.packs()), "nothing is written");
+        for (String id : List.of("my_pack:../look", "my_pack:a/b", "..:look", "my_pack:.look", "my_pack:look.")) same(id, List.of("bad_name"), keys(SkinImport.run("inside", ResourceLocation.parse(id), false).problems()));
+        check(!Files.exists(SkinImport.packs()), "nothing is written");
         try {
-            Files.delete(LookImport.folder().resolve("../outside.bbmodel"));
+            Files.delete(SkinImport.folder().resolve("../outside.bbmodel"));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        same("sources", List.of("inside"), LookImport.sources());
+        same("sources", List.of("inside"), SkinImport.sources());
     }
 
     private static String read(Path path) {
@@ -459,10 +459,10 @@ final class ImportTests {
 
     private static void replaced() {
         new Model().save("stall");
-        LookImport.Result first = run("stall", false);
+        SkinImport.Result first = run("stall", false);
         same("problems", List.of(), keys(first.problems()));
         check(!first.exists(), "it is new");
-        Path look = first.pack().resolve("data/my_pack/tradescope/stall_looks/look.json"), form = first.pack().resolve("data/my_pack/tradescope/stall_form/look.json");
+        Path look = first.pack().resolve("data/my_pack/tradescope/stall_skins/look.json"), form = first.pack().resolve("data/my_pack/tradescope/stall_form/look.json");
         String before = read(form);
         try {
             Files.writeString(look, "{\"name\":\"Mine\"}");
@@ -472,10 +472,10 @@ final class ImportTests {
         Model larger = new Model();
         larger.cube("posts", "post", 0, -22, 0, -12, -20, 60, -10);
         larger.save("stall");
-        LookImport.Result second = run("stall", false);
+        SkinImport.Result second = run("stall", false);
         check(second.exists(), "it asks first");
         same("form", before, read(form));
-        LookImport.Result third = run("stall", true);
+        SkinImport.Result third = run("stall", true);
         check(!third.exists() && third.problems().isEmpty(), "replaced");
         check(!before.equals(read(form)), "the new model is there");
         same("written by hand", "{\"name\":\"Mine\"}", read(look));
@@ -490,7 +490,7 @@ final class ImportTests {
     }
 
     private static void pictures() {
-        LookImport.pictures = picture -> true;
+        SkinImport.pictures = picture -> true;
         Model model = new Model();
         model.cube("roof", "planks", 1, -20, 60, -10, 20, 62, 10);
         model.picture("pig", "D:/game/assets/minecraft/textures/entity/pig/pig.png", 64, 64);
@@ -499,11 +499,11 @@ final class ImportTests {
         create.addProperty("namespace", "create");
         create.addProperty("folder", "block");
         model.cube("counter", "casing", 3, 6, 14, -10, 10, 18, -6);
-        LookImport.original = (picture, image) -> picture.toString().equals("minecraft:block/stone");
+        SkinImport.original = (picture, image) -> picture.toString().equals("minecraft:block/stone");
         model.picture("stone", "C:/Users/me/Desktop/stone.png", 16, 16); // copied out of the game first
         model.cube("counter", "stone", 4, 6, 18, -10, 10, 20, -6);
         model.save("pictures");
-        LookImport.Result result = run("pictures", false);
+        SkinImport.Result result = run("pictures", false);
         same("problems", List.of(), keys(result.problems()));
         same("pictures", List.of("assets/my_pack/textures/block/stall/look/my_wood.png"), files(result.pack()).stream().filter(path -> path.endsWith(".png")).toList());
         JsonObject textures = json(result.pack().resolve("assets/my_pack/tradescope/stalls/look_1.json")).getAsJsonObject("textures");
@@ -521,8 +521,8 @@ final class ImportTests {
 
     /** KubeJS has one folder "assets" for everything. Two looks out of the same template have pictures with the same names, and both need one the atlas for blocks does not have. */
     private static void together() {
-        LookImport.pictures = picture -> true;
-        Path all = LookImport.packs().resolve("kubejs");
+        SkinImport.pictures = picture -> true;
+        Path all = SkinImport.packs().resolve("kubejs");
         Map<String, Integer> colors = new LinkedHashMap<>();
         String mine = "{\"sources\": []}"; // somebody has a file of their own there already
         try {
@@ -536,7 +536,7 @@ final class ImportTests {
                 model.picture(name.equals("red") ? "dragon" : "wither", "D:/game/assets/minecraft/textures/entity/" + (name.equals("red") ? "enderdragon/dragon" : "wither/wither") + ".png", 64, 64);
                 model.cube("roof", "head", 3, -4, 62, -4, 4, 70, 4);
                 model.save(name);
-                LookImport.Result result = LookImport.run(name, ResourceLocation.fromNamespaceAndPath("my_pack", name), false);
+                SkinImport.Result result = SkinImport.run(name, ResourceLocation.fromNamespaceAndPath("my_pack", name), false);
                 same("problems", List.of(), keys(result.problems()));
                 colors.put(name, 0xFF000000 | name.hashCode() & 0xFFFFFF);
                 for (String file : files(result.pack())) {
@@ -566,20 +566,20 @@ final class ImportTests {
         high.cube("posts", "post", 0, -22, 0, -12, -20, 60, -10);
         low.save("tower/tower_2");
         high.save("tower/tower_4");
-        LookImport.Result result = run("tower", false);
+        SkinImport.Result result = run("tower", false);
         same("problems", List.of(), keys(result.problems()));
         same("levels", List.of(2, 2, 2, 4, 4), result.levels());
         JsonArray tiers = json(result.pack().resolve("data/my_pack/tradescope/stall_form/look.json")).getAsJsonArray("tiers");
         for (int i = 0; i < 5; i++) same("level " + (i + 1), tiers.get(i < 3 ? 0 : 3), tiers.get(i));
         check(!tiers.get(0).equals(tiers.get(3)), "two models");
         new Model().save("alone");
-        same("a single file", List.of(1, 1, 1, 1, 1), LookImport.run("alone", ResourceLocation.fromNamespaceAndPath("my_pack", "alone"), false).levels());
-        same("sources", List.of("alone", "tower"), LookImport.sources());
+        same("a single file", List.of(1, 1, 1, 1, 1), SkinImport.run("alone", ResourceLocation.fromNamespaceAndPath("my_pack", "alone"), false).levels());
+        same("sources", List.of("alone", "tower"), SkinImport.sources());
     }
 
     /** _glow and _night with and without a number, and what is shown while it does not shine. */
     private static void evening() {
-        LookImport.pictures = picture -> true;
+        SkinImport.pictures = picture -> true;
         Model model = new Model();
         model.picture("window", "", 16, 16); // 2
         model.picture("window_off", "", 16, 16); // 3
@@ -590,7 +590,7 @@ final class ImportTests {
         model.cube("deco", "bulb", 4, 10, 60, 0, 14, 64, 4);
         model.cube("deco", "plain", 2, 0, 60, 0, 4, 64, 4);
         model.save("evening");
-        LookImport.Result result = run("evening", false);
+        SkinImport.Result result = run("evening", false);
         same("problems", List.of(), keys(result.problems()));
         JsonObject look = json(result.pack().resolve("assets/my_pack/tradescope/stalls/look_1.json"));
         same("other pictures", "{\"redstone_lamp_on\":\"redstone_lamp\",\"window\":\"window_off\"}", look.get("dark").toString());
@@ -609,7 +609,7 @@ final class ImportTests {
     }
 
     private static void english() {
-        LookImport.pictures = picture -> true;
+        SkinImport.pictures = picture -> true;
         Model model = new Model();
         model.picture("lantern", "x/assets/minecraft/textures/block/lantern.png", 16, 16); // 2
         model.picture("red_candle_lit", "x/assets/minecraft/textures/block/red_candle_lit.png", 16, 16); // 3
@@ -623,7 +623,7 @@ final class ImportTests {
         model.cube("smoke", "smoke", 0, 14, 40, 8, 16, 60, 10);
         model.cube("fire", "fire", 4, -20, 0, 6, -12, 10, 14);
         model.save("lamps");
-        LookImport.Result result = run("lamps", false);
+        SkinImport.Result result = run("lamps", false);
         same("problems", List.of(), keys(result.problems()));
         JsonObject form = json(result.pack().resolve("data/my_pack/tradescope/stall_form/look.json")).getAsJsonArray("tiers").get(0).getAsJsonObject();
         JsonArray lamps = form.getAsJsonArray("lamps");

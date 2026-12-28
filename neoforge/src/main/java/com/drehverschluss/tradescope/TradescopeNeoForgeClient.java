@@ -1,6 +1,6 @@
 package com.drehverschluss.tradescope;
 
-import com.drehverschluss.tradescope.client.ClientLooks;
+import com.drehverschluss.tradescope.client.ClientSkins;
 import com.drehverschluss.tradescope.client.ClientMarkets;
 import com.drehverschluss.tradescope.client.ClientPackets;
 import com.drehverschluss.tradescope.client.ClientSales;
@@ -19,7 +19,7 @@ import com.drehverschluss.tradescope.client.screen.SwapScreen;
 import com.drehverschluss.tradescope.client.screen.TradeScreen;
 import com.drehverschluss.tradescope.client.screen.Veil;
 import com.drehverschluss.tradescope.client.stall.GamePicture;
-import com.drehverschluss.tradescope.client.stall.LookPictures;
+import com.drehverschluss.tradescope.client.stall.SkinPictures;
 import com.drehverschluss.tradescope.client.stall.MovingLayers;
 import com.drehverschluss.tradescope.client.stall.SaleSign;
 import com.drehverschluss.tradescope.client.stall.StallBuilding;
@@ -35,7 +35,7 @@ import com.drehverschluss.tradescope.client.stall.StallVillagers;
 import com.drehverschluss.tradescope.client.stall.VillagerFigures;
 import com.drehverschluss.tradescope.client.style.StyleLoader;
 import com.drehverschluss.tradescope.config.ClientConfig;
-import com.drehverschluss.tradescope.look.model.LookImport;
+import com.drehverschluss.tradescope.skin.model.SkinImport;
 import com.drehverschluss.tradescope.market.MarketRules;
 import com.drehverschluss.tradescope.network.NeoForgeNetwork;
 import com.drehverschluss.tradescope.stall.NeoForgeStalls;
@@ -94,6 +94,7 @@ public class TradescopeNeoForgeClient {
             event.registerReloadListener((ResourceManagerReloadListener) manager -> {
                 Veil.clear();
                 StallIcon.clear();
+                StallLooks.refresh(); // somebody may have the pictures of a skin now
             });
         });
         // Low priority: another mod may swap or cancel the window first.
@@ -169,8 +170,8 @@ public class TradescopeNeoForgeClient {
 
     private static void stalls(IEventBus modEventBus) {
         Stalls.onShown = StallLooks::changed;
-        LookImport.pictures = picture -> Minecraft.getInstance().getResourceManager().getResource(picture.withPath(path -> "textures/" + path + ".png")).isPresent();
-        LookImport.original = GamePicture::isOriginal;
+        SkinImport.pictures = picture -> Minecraft.getInstance().getResourceManager().getResource(picture.withPath(path -> "textures/" + path + ".png")).isPresent();
+        SkinImport.original = GamePicture::isOriginal;
         Stalls.onGone = StallLooks::gone;
         Stalls.burningLamp = StallLooks::burningLamp;
         Stalls.isBeingBuilt = StallLooks::isHidden;
@@ -183,7 +184,7 @@ public class TradescopeNeoForgeClient {
             StallLooks.clear();
             VillagerFigures.clear();
             ClientMarkets.forget();
-            ClientLooks.forget();
+            ClientSkins.forget();
             ClientSales.clear();
             ClientProperties.clear();
         });
@@ -191,7 +192,7 @@ public class TradescopeNeoForgeClient {
         modEventBus.addListener(StallModel::bake);
         modEventBus.addListener(RegisterSpriteSourceTypesEvent.class, event -> {
             event.register(GamePicture.ID, GamePicture.TYPE);
-            event.register(LookPictures.ID, LookPictures.TYPE);
+            event.register(SkinPictures.ID, SkinPictures.TYPE);
         });
         modEventBus.addListener(EntityRenderersEvent.RegisterRenderers.class, event -> event.registerBlockEntityRenderer(Stalls.entityType, StallRenderer::new));
         modEventBus.addListener(RegisterKeyMappingsEvent.class, event -> event.register(StallPreview.TURN));

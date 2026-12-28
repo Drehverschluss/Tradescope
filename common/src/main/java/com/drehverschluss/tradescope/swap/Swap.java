@@ -11,6 +11,7 @@ import com.drehverschluss.tradescope.network.swap.SwapTalk;
 import com.drehverschluss.tradescope.network.swap.SwapTalk.Kind;
 import com.drehverschluss.tradescope.network.swap.SwapView;
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.stall.StallStatistics;
 import com.drehverschluss.tradescope.trade.SlotUse;
 import java.util.List;
 import java.util.Map;
@@ -244,6 +245,7 @@ public final class Swap {
             side.follow(); // from here on it is another inventory
             side.outdated = true;
             side.player.inventoryMenu.broadcastChanges();
+            StallStatistics.swapped(side.player);
             send(side, new SwapTalk(id, Kind.DONE, true, "", ItemStack.EMPTY, 0, -1));
         }
         state++;

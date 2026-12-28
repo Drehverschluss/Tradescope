@@ -188,7 +188,7 @@ final class TextFitTests {
             .flatMap(start -> ((com.drehverschluss.tradescope.mixin.client.ClientLanguageAccessor) Language.getInstance()).tradescope$texts().keySet().stream().filter(key -> key.startsWith(start) && !key.endsWith(".hint")).sorted()).map(key -> Component.translatable(key, "12", "12", "12"));
         for (Component message : Stream.concat(Stream.of(everybody(true), everybody(false)), plain).toList()) {
             Mods.call(MC.screen, "showNotice", message, net.minecraft.ChatFormatting.GREEN);
-            List<FormattedCharSequence> lines = (List<FormattedCharSequence>) Mods.call(MC.screen, "noticeLines");
+            List<FormattedCharSequence> lines = (List<FormattedCharSequence>) Mods.call(MC.screen, "noticeLines", Mods.get(MC.screen, "notice"));
             looked++;
             if (lines.size() > 1) two++;
             if (lines.size() > 2 || lines.stream().anyMatch(line -> MC.font.width(line) > MC.screen.width - 8)) s.check(where + ": too wide: " + message.getString(), false);

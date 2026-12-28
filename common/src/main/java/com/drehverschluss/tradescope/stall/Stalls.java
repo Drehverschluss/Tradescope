@@ -1,7 +1,7 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
-import com.drehverschluss.tradescope.look.LookUnlocks;
+import com.drehverschluss.tradescope.skin.SkinUnlocks;
 import com.drehverschluss.tradescope.market.Area;
 import com.drehverschluss.tradescope.market.MarketRules;
 import com.drehverschluss.tradescope.platform.Services;
@@ -206,7 +206,7 @@ public final class Stalls {
     }
 
     static void openOwn(ServerPlayer player, StallEntity stall) {
-        LookUnlocks.showProgress(player);
+        SkinUnlocks.showProgress(player);
         open(player, new SimpleMenuProvider((id, inventory, who) -> new OwnStallMenu(id, inventory, stall), Component.translatable("block.tradescope.market_stall")));
     }
 

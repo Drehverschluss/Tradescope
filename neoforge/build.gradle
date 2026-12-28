@@ -96,7 +96,7 @@ neoForge {
             server()
             gameDirectory = rootProject.file('run/tests/' + (project.findProperty('tradescope.folder') ?: 'saves'))
             systemProperty 'tradescope.test', 'saves'
-            if (project.hasProperty('tradescope.only')) systemProperty 'tradescope.only', project.property('tradescope.only') // staff: villagers going in and out, release: /tradescope stalls release all
+            if (project.hasProperty('tradescope.only')) systemProperty 'tradescope.only', project.property('tradescope.only') // statistics: sales while the owner is away, staff: villagers going in and out, release: /tradescope stalls release all
             programArgument '--nogui'
         }
 
@@ -152,6 +152,23 @@ neoForge {
                 programArguments.addAll('--username', "Dev${number}", '--width', '940', '--height', '480')
             }
         }
+        // Skins a server hands out with a resource pack: the first start makes it, the second one has it, and a real client without any of its files joins. See skinWire below.
+        ['testSkinServer', 'testSkinServerAgain'].each { name ->
+            create(name) {
+                server()
+                gameDirectory = rootProject.file('run/tests/skinserver')
+                systemProperty 'tradescope.test', 'skinserver'
+                programArgument '--nogui'
+            }
+        }
+        testSkinClient {
+            client()
+            gameDirectory = rootProject.file('run/tests/' + (project.findProperty('tradescope.folder') ?: 'skinclient'))
+            systemProperty 'tradescope.test', 'skinwire'
+            systemProperty 'tradescope.window', project.findProperty('tradescope.window') ?: '2'
+            programArguments.addAll('--username', 'Dev1', '--width', '940', '--height', '480')
+        }
+        [testSkinServer, testSkinServerAgain, testSkinClient].each { it.systemProperty 'tradescope.notes', rootProject.file('run/tests/skinnotes').absolutePath }
         [testMarketServer, testMarketClient1, testMarketClient2].each { it.systemProperty 'tradescope.notes', rootProject.file('run/tests/marketnotes').absolutePath }
         [testSwapServer, testSwapClient1, testSwapClient2].each { it.systemProperty 'tradescope.notes', rootProject.file('run/tests/swapnotes').absolutePath }
 
@@ -248,8 +265,8 @@ version = "${mod_version}+${minecraft_version}"
 def prepareTestServer = tasks.register('prepareTestServer') {
     def folder = rootProject.file('run/tests'), eula = rootProject.file('run/eula.txt')
     doLast {
-        ['notes', 'swapnotes', 'stallnotes', 'marketnotes'].each { new File(folder, it).deleteDir() }
-        [server: 25599, swapserver: 25598, stallserver: 25597, marketserver: 25596].each { name, port ->
+        ['notes', 'swapnotes', 'stallnotes', 'marketnotes', 'skinnotes', 'skinserver/config/tradescope'].each { new File(folder, it).deleteDir() }
+        [server: 25599, swapserver: 25598, stallserver: 25597, marketserver: 25596, skinserver: 25595].each { name, port ->
             def home = new File(folder, name)
             new File(home, 'world').deleteDir()
             home.mkdirs()
@@ -293,7 +310,15 @@ tasks.register('marketWire') {
     description = 'Two real clients place stalls on a server with a protected spawn, with or without FTB Chunks.'
     dependsOn 'runTestMarketServer', 'runTestMarketClient1', 'runTestMarketClient2'
 }
+// ./gradlew :neoforge:skinWire --parallel               a real client gets the pictures of skins from a server, says no and yes, leaves and comes back
+tasks.register('skinWire') {
+    group = 'verification'
+    description = 'A real client without any files of its own gets skins through the resource pack of a server.'
+    dependsOn 'runTestSkinServerAgain', 'runTestSkinClient'
+}
 afterEvaluate {
+    ['runTestSkinServer', 'runTestSkinClient'].each { name -> tasks.named(name) { dependsOn prepareTestServer } }
+    tasks.named('runTestSkinServerAgain') { dependsOn 'runTestSkinServer' }
     ['runTestMarketServer', 'runTestMarketClient1', 'runTestMarketClient2'].each { name -> tasks.named(name) { dependsOn prepareTestServer } }
     ['runTestStallServer', 'runTestStallClient1', 'runTestStallClient2'].each { name -> tasks.named(name) { dependsOn prepareTestServer } }
     tasks.named('runTestStallServerAgain') { dependsOn 'runTestStallServer' }

@@ -2,7 +2,7 @@ package com.drehverschluss.tradescope.client.stall;
 
 import com.drehverschluss.tradescope.client.ClientSales;
 import com.drehverschluss.tradescope.client.ClientServices;
-import com.drehverschluss.tradescope.look.SignPlace;
+import com.drehverschluss.tradescope.skin.SignPlace;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallEntity;
 import com.drehverschluss.tradescope.stall.StallSpace;

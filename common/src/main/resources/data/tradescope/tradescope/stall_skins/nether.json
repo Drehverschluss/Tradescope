@@ -1,0 +1,7 @@
+{
+  "name": "tradescope.skin.nether",
+  "hint": "tradescope.skin.nether.hint",
+  "done": "tradescope.skin.nether.done",
+  "order": 10,
+  "unlock": { "advancement": "minecraft:story/enter_the_nether" }
+}

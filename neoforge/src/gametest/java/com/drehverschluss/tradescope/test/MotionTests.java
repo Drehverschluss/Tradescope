@@ -8,10 +8,10 @@ import static com.drehverschluss.tradescope.test.ImportTests.run;
 import static com.drehverschluss.tradescope.test.ImportTests.same;
 import static com.drehverschluss.tradescope.test.Scene.check;
 
-import com.drehverschluss.tradescope.look.model.LookImport;
-import com.drehverschluss.tradescope.look.motion.Motion;
-import com.drehverschluss.tradescope.look.motion.MotionClock;
-import com.drehverschluss.tradescope.look.motion.Pose;
+import com.drehverschluss.tradescope.skin.model.SkinImport;
+import com.drehverschluss.tradescope.skin.motion.Motion;
+import com.drehverschluss.tradescope.skin.motion.MotionClock;
+import com.drehverschluss.tradescope.skin.motion.Pose;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
@@ -39,7 +39,7 @@ import net.minecraft.network.chat.Component;
 
 /** L as well: parts that move. They are where Blockbench shows them, whatever it cannot be is said in words, and nothing that is broken ever stops the game. */
 final class MotionTests {
-    private static final String MODEL = "com.drehverschluss.tradescope.look.model.";
+    private static final String MODEL = "com.drehverschluss.tradescope.skin.model.";
 
     private MotionTests() {}
 
@@ -78,7 +78,7 @@ final class MotionTests {
     }
 
     private static Motion stall(String name) {
-        return motion(resource(LookImport.class, "/assets/tradescope/tradescope/stalls/" + name + ".json"));
+        return motion(resource(SkinImport.class, "/assets/tradescope/tradescope/stalls/" + name + ".json"));
     }
 
     /** How far away the point beside the pivot is from where it should be, at most. */
@@ -216,7 +216,7 @@ final class MotionTests {
         double far = 0;
         double[] pivot = new Pose(motion).pivot(part);
         for (double[] point : new double[][] {{pivot[0] + 2, pivot[1], pivot[2]}, {pivot[0], pivot[1] + 2, pivot[2]}}) {
-            double[] one = com.drehverschluss.tradescope.look.motion.Places.of(a, part * 12, point[0], point[1], point[2]), other = com.drehverschluss.tradescope.look.motion.Places.of(b, part * 12, point[0], point[1], point[2]);
+            double[] one = com.drehverschluss.tradescope.skin.motion.Places.of(a, part * 12, point[0], point[1], point[2]), other = com.drehverschluss.tradescope.skin.motion.Places.of(b, part * 12, point[0], point[1], point[2]);
             for (int axis = 0; axis < 3; axis++) far = Math.max(far, Math.abs(one[axis] - other[axis]));
         }
         return far;
@@ -356,9 +356,9 @@ final class MotionTests {
     }
 
     private static void moves() {
-        LookImport.pictures = picture -> true;
+        SkinImport.pictures = picture -> true;
         crystal(null).save("crystal");
-        LookImport.Result result = run("crystal", false);
+        SkinImport.Result result = run("crystal", false);
         same("problems", List.of(), keys(result.problems()));
         same("notes", List.of(), keys(result.notes()));
         JsonObject look = json(result.pack().resolve("assets/my_pack/tradescope/stalls/look_1.json")), form = json(result.pack().resolve("data/my_pack/tradescope/stall_form/look.json")).getAsJsonArray("tiers").get(0).getAsJsonObject();
@@ -375,7 +375,7 @@ final class MotionTests {
         // A group in another one, and without any animation: it stands there, and nothing is missing
         ImportTests.Model still = crystal(file -> file.remove("animations"));
         still.save("still");
-        LookImport.Result second = LookImport.run("still", net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("my_pack", "still"), false);
+        SkinImport.Result second = SkinImport.run("still", net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("my_pack", "still"), false);
         same("problems", List.of(), keys(second.problems()));
         JsonObject file = json(second.pack().resolve("assets/my_pack/tradescope/stalls/still_1.json"));
         check(file.has("moving") && !file.has("animations"), "stands still in its own group");
@@ -468,7 +468,7 @@ final class MotionTests {
 
     /** As the guide says it: what comes out is what the game needs, and it can be played. */
     private static void clicks() {
-        LookImport.pictures = picture -> true;
+        SkinImport.pictures = picture -> true;
         crystal(file -> {
             clickable(file, -4, 38, -4, 4, 46, 4);
             for (JsonObject texture : List.of(new ImportTests.Model().picture("pond", "", 10, 40), new ImportTests.Model().picture("fall", "", 32, 64))) { // four frames of 10 x 10 and two of 32 x 32
@@ -478,7 +478,7 @@ final class MotionTests {
             file.getAsJsonArray("elements").get(0).getAsJsonObject().getAsJsonObject("faces").getAsJsonObject("up").addProperty("texture", 2);
             file.getAsJsonArray("elements").get(0).getAsJsonObject().getAsJsonObject("faces").getAsJsonObject("north").addProperty("texture", 3);
         }).save("clicks");
-        LookImport.Result result = run("clicks", false);
+        SkinImport.Result result = run("clicks", false);
         same("problems", List.of(), keys(result.problems()));
         same("notes", List.of(), keys(result.notes()));
         JsonObject look = json(result.pack().resolve("assets/my_pack/tradescope/stalls/look_1.json")), form = json(result.pack().resolve("data/my_pack/tradescope/stall_form/look.json"));
@@ -500,22 +500,22 @@ final class MotionTests {
                 throw new UncheckedIOException(e);
             }
         }
-        // A picture of a mod: the look needs it
-        LookImport.mods = mod -> mod.equals("gears");
+        // A picture of a mod: the skin needs it
+        SkinImport.mods = mod -> mod.equals("gears");
         crystal(file -> file.getAsJsonArray("textures").add(new ImportTests.Model().picture("cog", "C:/x/assets/gears/textures/block/cog.png", 16, 16))).save("mod");
         ImportTests.Model model = crystal(null);
         model.picture("cog", "C:/x/assets/gears/textures/block/cog.png", 16, 16);
         model.cube("roof", "cog", 2, -4, 60, -4, 4, 62, 4);
         model.save("mod");
-        LookImport.Result mod = LookImport.run("mod", net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("my_pack", "mod"), false);
+        SkinImport.Result mod = SkinImport.run("mod", net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("my_pack", "mod"), false);
         same("problems", List.of(), keys(mod.problems()));
-        for (String path : new String[] {"assets/my_pack/tradescope/stalls/mod_1.json", "data/my_pack/tradescope/stall_form/mod.json", "data/my_pack/tradescope/stall_looks/mod.json"}) same(path, "[\"gears\"]", "" + json(mod.pack().resolve(path)).get("requires"));
+        for (String path : new String[] {"assets/my_pack/tradescope/stalls/mod_1.json", "data/my_pack/tradescope/stall_form/mod.json", "data/my_pack/tradescope/stall_skins/mod.json"}) same(path, "[\"gears\"]", "" + json(mod.pack().resolve(path)).get("requires"));
         check(!Files.exists(mod.pack().resolve("assets/my_pack/textures/block/stall/mod/cog.png")), "the picture of the mod is in the pack");
     }
 
     /** One mistake each, and only this one is named. */
     private static void messages() {
-        LookImport.pictures = picture -> true;
+        SkinImport.pictures = picture -> true;
         Map<String, Consumer<JsonObject>> wrong = new java.util.LinkedHashMap<>();
         wrong.put("old_format", file -> file.getAsJsonObject("meta").addProperty("format_version", "4.10"));
         wrong.put("animation_name", file -> first(file).addProperty("name", "spin"));
@@ -563,11 +563,11 @@ final class MotionTests {
         Set<String> said = new HashSet<>();
         wrong.forEach((name, change) -> {
             crystal(change).save("wrong");
-            LookImport.Result result = run("wrong", false);
+            SkinImport.Result result = run("wrong", false);
             same(name, List.of(name.split(" ")[0]), keys(result.problems()).stream().distinct().toList());
             said.add(name.split(" ")[0]);
             String text = result.problems().getFirst().getString();
-            check(!text.contains("tradescope.look") && !text.contains("%"), "there is no text for " + name + ": " + text);
+            check(!text.contains("tradescope.skin") && !text.contains("%"), "there is no text for " + name + ": " + text);
         });
         // In a group where everything comes from the game
         ImportTests.Model inside = crystal(null);
@@ -585,21 +585,21 @@ final class MotionTests {
             wrong.get("animation_override").accept(file);
             wrong.get("animation_part").accept(file);
         }).save("wrong");
-        LookImport.Result all = run("wrong", false);
+        SkinImport.Result all = run("wrong", false);
         same("all at once", List.of("animation_override", "animation_part", "key_formula"), keys(all.problems()));
         check(all.problems().stream().map(Component::getString).anyMatch(text -> text.contains("\"idle\"") && text.contains("\"animated_crystal\"") && text.contains("second 4") && text.contains("math.sin(90)")), "the names are in it");
-        check(!Files.exists(LookImport.packs()), "nothing is written");
+        check(!Files.exists(SkinImport.packs()), "nothing is written");
         // An animation of a group that was deleted does no harm
         crystal(file -> first(file).getAsJsonObject("animators").add("gone", track(file).deepCopy())).save("fine");
         same("a group that is gone", List.of(), keys(run("fine", false).problems()));
-        for (String key : said) check(Language.getInstance().has("tradescope.look.import." + key), "a text for " + key);
+        for (String key : said) check(Language.getInstance().has("tradescope.skin.import." + key), "a text for " + key);
     }
 
     private static void reach() {
-        LookImport.pictures = picture -> true;
+        SkinImport.pictures = picture -> true;
         // 27 pixels to the left at second 2, while its corners turn around it
         crystal(file -> track(file).getAsJsonArray("keyframes").set(3, key("position", 2, "catmullrom", 27, 0, 0))).save("far");
-        LookImport.Result far = run("far", false);
+        SkinImport.Result far = run("far", false);
         same("too far", List.of("moves_beyond"), keys(far.problems()));
         String text = far.problems().getFirst().getString();
         check(text.contains("\"animated_crystal\"") && text.contains("+X") && text.matches(".*sticks out \\d(\\.\\d)? pixels .* at second [12](\\.\\d+)? of .*") && text.contains("\"idle\""), text);
@@ -612,14 +612,14 @@ final class MotionTests {
         check(keys(run("rest", false).problems()).contains("beyond.left"), "too far at rest");
         // Only notes: it still works
         crystal(file -> track(file).getAsJsonArray("keyframes").set(1, key("rotation", 4, "linear", 0, 350, 0))).save("jumps");
-        LookImport.Result jumps = LookImport.run("jumps", net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("my_pack", "jumps"), false);
+        SkinImport.Result jumps = SkinImport.run("jumps", net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("my_pack", "jumps"), false);
         same("jumps", List.of(), keys(jumps.problems()));
         same("jumps", List.of("jumps_loop"), keys(jumps.notes()));
         crystal(file -> {
             first(file).addProperty("name", "sometimes");
             track(file).getAsJsonArray("keyframes").set(4, key("position", 4, "catmullrom", 0, 1, 0));
         }).save("once");
-        same("jumps", List.of("jumps_once"), keys(LookImport.run("once", net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("my_pack", "once"), false).notes()));
+        same("jumps", List.of("jumps_once"), keys(SkinImport.run("once", net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("my_pack", "once"), false).notes()));
     }
 
     // ---------------------------------------------------------------- broken ones
@@ -676,7 +676,7 @@ final class MotionTests {
     }
 
     private static void brokenModels() {
-        LookImport.pictures = picture -> true;
+        SkinImport.pictures = picture -> true;
         SplittableRandom random = new SplittableRandom(Long.getLong("tradescope.seed", System.nanoTime()));
         int fine = 0, refused = 0;
         for (int i = 0; i < 600; i++) {
@@ -684,7 +684,7 @@ final class MotionTests {
             for (int times = random.nextInt(1, 4); times > 0; times--) damage(random.nextInt(4) == 0 ? model.file.getAsJsonArray("groups") : model.file.getAsJsonArray("animations"), random);
             String text = model.file.toString();
             model.save("broken");
-            LookImport.Result result;
+            SkinImport.Result result;
             try {
                 result = run("broken", true);
             } catch (RuntimeException e) {
@@ -704,7 +704,7 @@ final class MotionTests {
 
     private static void brokenFiles() {
         SplittableRandom random = new SplittableRandom(Long.getLong("tradescope.seed", System.nanoTime()));
-        JsonObject[] files = {resource(LookImport.class, "/assets/tradescope/tradescope/stalls/end_5.json"), resource(LookImport.class, "/assets/tradescope/tradescope/stalls/create_3.json")};
+        JsonObject[] files = {resource(SkinImport.class, "/assets/tradescope/tradescope/stalls/end_5.json"), resource(SkinImport.class, "/assets/tradescope/tradescope/stalls/create_3.json")};
         int fine = 0;
         for (int i = 0; i < 2000; i++) {
             JsonObject file = files[i % 2];
@@ -794,7 +794,7 @@ final class MotionTests {
         }
         // Without one of the two, and without both
         for (String gone : new String[] {Motion.IDLE, Motion.SOMETIMES, ""}) {
-            JsonObject file = resource(LookImport.class, "/assets/tradescope/tradescope/stalls/end_5.json");
+            JsonObject file = resource(SkinImport.class, "/assets/tradescope/tradescope/stalls/end_5.json");
             JsonArray left = new JsonArray();
             for (JsonElement one : file.getAsJsonArray("animations")) if (!gone.isEmpty() && !one.getAsJsonObject().get("name").getAsString().equals(gone)) left.add(one);
             Motion motion = Motion.parts(file.getAsJsonArray("moving")).with(left);
@@ -812,12 +812,12 @@ final class MotionTests {
         for (int i = 0; i < 500; i++) {
             double[] m = new double[12], eye = new double[3], normals = new double[9];
             for (int k = 0; k < 12; k++) m[k] = random.nextDouble(-2, 2) * (k % 4 == 3 ? 10 : 1);
-            double volume = com.drehverschluss.tradescope.look.motion.Places.volume(m, 0);
+            double volume = com.drehverschluss.tradescope.skin.motion.Places.volume(m, 0);
             if (Math.abs(volume) < 0.05) continue;
-            double size = com.drehverschluss.tradescope.look.motion.Places.origin(m, 0, eye);
+            double size = com.drehverschluss.tradescope.skin.motion.Places.origin(m, 0, eye);
             check(Math.abs(size - Math.cbrt(Math.abs(volume))) < 1e-9, "how large it is");
-            for (double at : com.drehverschluss.tradescope.look.motion.Places.of(m, 0, eye[0], eye[1], eye[2])) check(Math.abs(at) < 1e-6, "the eye is at " + at);
-            com.drehverschluss.tradescope.look.motion.Places.normals(m, 0, normals);
+            for (double at : com.drehverschluss.tradescope.skin.motion.Places.of(m, 0, eye[0], eye[1], eye[2])) check(Math.abs(at) < 1e-6, "the eye is at " + at);
+            com.drehverschluss.tradescope.skin.motion.Places.normals(m, 0, normals);
             for (int axis = 0; axis < 3; axis++) for (int other = 0; other < 3; other++) {
                 double along = 0;
                 for (int row = 0; row < 3; row++) along += normals[row * 3 + axis] * m[row * 4 + other];
@@ -831,8 +831,8 @@ final class MotionTests {
             + "\"animations\":[{\"name\":\"idle\",\"loop\":true,\"length\":2,\"parts\":{\"a\":{\"scale\":[{\"time\":0,\"value\":[1,1,1],\"curve\":\"step\"},{\"time\":1,\"value\":[0,0,0],\"curve\":\"step\"}]}}}]}").getAsJsonObject();
         Motion motion = motion(file);
         for (int part = 0; part < 2; part++) {
-            check(Math.abs(com.drehverschluss.tradescope.look.motion.Places.volume(new Pose(motion).rest().add(motion.animation(Motion.IDLE), 0.5).finish().places, part * 12) - 1) < 1e-9, "there at first");
-            same("then as large as nothing, also what is in it", 0.0, Math.abs(com.drehverschluss.tradescope.look.motion.Places.volume(new Pose(motion).rest().add(motion.animation(Motion.IDLE), 1.5).finish().places, part * 12)));
+            check(Math.abs(com.drehverschluss.tradescope.skin.motion.Places.volume(new Pose(motion).rest().add(motion.animation(Motion.IDLE), 0.5).finish().places, part * 12) - 1) < 1e-9, "there at first");
+            same("then as large as nothing, also what is in it", 0.0, Math.abs(com.drehverschluss.tradescope.skin.motion.Places.volume(new Pose(motion).rest().add(motion.animation(Motion.IDLE), 1.5).finish().places, part * 12)));
         }
         finite(motion, "nothing");
     }
@@ -841,11 +841,11 @@ final class MotionTests {
     private static void onlyThere() {
         Map<String, Integer> found = new HashMap<>();
         for (String form : List.of("market", "gambler", "fisher", "farmer", "librarian", "butcher", "leatherworker", "cartographer", "cleric", "mason", "fletcher", "armorer", "shepherd", "weaponsmith", "toolsmith", "end", "nether", "wither")) for (int tier = 1; tier <= 5; tier++) {
-            JsonObject file = resource(LookImport.class, "/assets/tradescope/tradescope/stalls/" + form + "_" + tier + ".json");
+            JsonObject file = resource(SkinImport.class, "/assets/tradescope/tradescope/stalls/" + form + "_" + tier + ".json");
             if (file.has("moving") || file.has("animations")) found.put(form + "_" + tier, motion(file).animations().size());
         }
         for (String profession : MoreVillagersTests.LIGHTS.keySet()) for (int tier = 1; tier <= 5; tier++) {
-            JsonObject file = resource(LookImport.class, "/assets/morevillagers/tradescope/stalls/" + profession + "_" + tier + ".json");
+            JsonObject file = resource(SkinImport.class, "/assets/morevillagers/tradescope/stalls/" + profession + "_" + tier + ".json");
             if (file.has("moving") || file.has("animations")) found.put(profession + "_" + tier, 1);
         }
         same("stalls that move", new java.util.TreeMap<>(Map.of("end_3", 1, "end_4", 1, "end_5", 2, "nether_3", 2, "nether_4", 2, "nether_5", 2, "wither_5", 2)), new java.util.TreeMap<>(found));

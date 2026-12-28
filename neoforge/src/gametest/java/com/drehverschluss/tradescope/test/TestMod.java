@@ -35,16 +35,18 @@ public final class TestMod {
     public TestMod(IEventBus modBus) {
         BoxTests.registerCapability(modBus);
         TestValues.register(modBus);
+        TestStatistics.register(modBus);
         modBus.addListener(RegisterGameTestsEvent.class, event -> event.register(TestList.class));
         // Looks of every kind, also wrong ones. Only without a window, in the pictures they would be in the way.
         if (System.getProperty("neoforge.enabledGameTestNamespaces") != null || System.getProperty("tradescope.test", "").equals("stallserver")) modBus.addListener(AddPackFindersEvent.class, event -> {
-            if (event.getPackType() == PackType.SERVER_DATA) event.addPackFinders(ResourceLocation.fromNamespaceAndPath(ID, "look_pack"), PackType.SERVER_DATA, Component.literal("Looks for tests"), PackSource.BUILT_IN, true, Pack.Position.TOP);
+            if (event.getPackType() == PackType.SERVER_DATA) event.addPackFinders(ResourceLocation.fromNamespaceAndPath(ID, "skin_pack"), PackType.SERVER_DATA, Component.literal("Skins for tests"), PackSource.BUILT_IN, true, Pack.Position.TOP);
         });
         NeoForge.EVENT_BUS.addListener(TradeWithVillagerEvent.class, event -> onTrade.accept(event));
         if (System.getProperty("tradescope.test", "").equals("server")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> WireServer.tick(event.getServer()));
         if (System.getProperty("tradescope.test", "").equals("stallserver")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> StallWireServer.tick(event.getServer()));
-        if (System.getProperty("tradescope.test", "").equals("saves")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> { if (List.of("staff", "release").contains(System.getProperty("tradescope.only", ""))) StaffSaves.tick(event.getServer()); else if (System.getProperty("tradescope.only", "").equals("clearing")) ClearingSaves.tick(event.getServer()); else StallSaves.tick(event.getServer()); });
+        if (System.getProperty("tradescope.test", "").equals("saves")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> { if (List.of("staff", "release").contains(System.getProperty("tradescope.only", ""))) StaffSaves.tick(event.getServer()); else if (System.getProperty("tradescope.only", "").equals("statistics")) StatisticSaves.tick(event.getServer()); else if (System.getProperty("tradescope.only", "").equals("clearing")) ClearingSaves.tick(event.getServer()); else StallSaves.tick(event.getServer()); });
         if (System.getProperty("tradescope.test", "").equals("marketserver")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> MarketWireServer.tick(event.getServer()));
+        if (System.getProperty("tradescope.test", "").equals("skinserver")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> SkinWireServer.tick(event.getServer()));
         if (System.getProperty("tradescope.test", "").equals("swapserver")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> SwapWireServer.tick(event.getServer()));
     }
 }

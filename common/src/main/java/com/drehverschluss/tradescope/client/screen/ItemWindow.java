@@ -99,9 +99,15 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
         return notice != null;
     }
 
+    /** Stands above the window as long as nothing else does. Null: nothing. */
+    @Nullable
+    Component standingNotice() {
+        return null;
+    }
+
     public final void showNotice(Component text, ChatFormatting color) {
         notice = text.copy().withStyle(color);
-        noticeTicks = width > 0 && noticeLines().size() > 1 ? 2 * NOTICE_TICKS : NOTICE_TICKS; // twice as much to read
+        noticeTicks = width > 0 && noticeLines(notice).size() > 1 ? 2 * NOTICE_TICKS : NOTICE_TICKS; // twice as much to read
     }
 
     @Override
@@ -111,17 +117,23 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
     }
 
     /** As wide as the screen, two at most. */
-    private List<FormattedCharSequence> noticeLines() {
+    private List<FormattedCharSequence> noticeLines(Component notice) {
         List<FormattedText> lines = font.getSplitter().splitLines(notice, width - 8, net.minecraft.network.chat.Style.EMPTY);
         if (lines.size() > 2) lines = List.of(lines.get(0), FormattedText.composite(font.substrByWidth(lines.get(1), width - 8 - font.width("...")), FormattedText.of("...", notice.getStyle())));
         return net.minecraft.locale.Language.getInstance().getVisualOrder(lines);
     }
 
     final void notice(GuiGraphics graphics) {
-        if (notice == null) return;
-        List<FormattedCharSequence> lines = noticeLines();
+        Component shown = notice != null ? notice : standingNotice();
+        if (shown == null) return;
+        List<FormattedCharSequence> lines = noticeLines(shown);
+        if (lines.size() == 2 && notice == null) { // what stays is easier to read sentence by sentence
+            String text = shown.getString();
+            int end = text.indexOf(". ") + 1;
+            if (end > 0) lines = List.of(Component.literal(text.substring(0, end)).withStyle(shown.getStyle()).getVisualOrderText(), Component.literal(text.substring(end + 1)).withStyle(shown.getStyle()).getVisualOrderText());
+        }
         // On a small screen there is only room for one line above the window: then one after the other.
-        if (lines.size() == 2 && topPos < 2 * NOTICE_LINE + 1) lines = List.of(lines.get(noticeTicks > NOTICE_TICKS ? 0 : 1));
+        if (lines.size() == 2 && topPos < 2 * NOTICE_LINE + 1) lines = List.of(lines.get(notice == null ? (int) (net.minecraft.Util.getMillis() / 50 / NOTICE_TICKS % 2) : noticeTicks > NOTICE_TICKS ? 0 : 1));
         for (int i = 0; i < lines.size(); i++) graphics.drawCenteredString(font, lines.get(i), width / 2, Math.max(1, topPos - 2 - (lines.size() - i) * NOTICE_LINE), 0xFFFFFFFF);
     }
 

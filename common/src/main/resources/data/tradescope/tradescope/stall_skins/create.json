@@ -1,0 +1,9 @@
+{
+  "name": "tradescope.skin.create",
+  "hint": "tradescope.skin.create.hint",
+  "done": "tradescope.skin.create.done",
+  "order": 40,
+  "requires": "create",
+  "unlock": { "advancement": "create:*" },
+  "sale": "pfeife"
+}

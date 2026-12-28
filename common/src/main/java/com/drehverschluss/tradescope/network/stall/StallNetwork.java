@@ -51,8 +51,8 @@ public final class StallNetwork {
         Services.NETWORK.sendToPlayer(player, new TemplateList(StallTemplates.all(player.server, player.getUUID())));
     }
 
-    public static void onLook(ServerPlayer player, LookChoice request) {
-        answer(player, request.containerId(), request.number(), StallKeeping.chooseLook(player, request));
+    public static void onLook(ServerPlayer player, SkinChoice request) {
+        answer(player, request.containerId(), request.number(), StallKeeping.chooseSkin(player, request));
     }
 
     /** The text filter of the server may take a while. */

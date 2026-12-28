@@ -1,7 +1,7 @@
 package com.drehverschluss.tradescope.client.stall;
 
 import com.drehverschluss.tradescope.Constants;
-import com.drehverschluss.tradescope.look.Requires;
+import com.drehverschluss.tradescope.skin.Requires;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.stall.StallBlock;
 import com.drehverschluss.tradescope.stall.StallData;
@@ -83,7 +83,7 @@ public final class StallModel extends BakedModelWrapper<BakedModel> {
                 JsonObject json = GsonHelper.parse(reader);
                 if (Requires.areThere(json)) stalls.put(FILES.fileToId(file.getKey()), new StallGeometry(FILES.fileToId(file.getKey()), json, sprites));
             } catch (Exception e) { // whatever is wrong with the file: only this stall is missing
-                Constants.LOG.error("The look of a stall could not be read: {}", file.getKey(), e);
+                Constants.LOG.error("The model of a stall could not be read: {}", file.getKey(), e);
             }
         });
         StallMaterials.bake(Minecraft.getInstance().getResourceManager(), sprites, stalls);

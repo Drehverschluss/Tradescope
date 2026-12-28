@@ -67,7 +67,7 @@ public interface IClientHelper {
     /** The faces of one real lamp in a stall, seen from the corner of its part. */
     List<BakedQuad> lampQuads(StallForm.Lamp lamp, boolean burns, Direction facing);
 
-    /** Does a stall that gets another look build itself up from the bottom to the top? */
+    /** Does a stall that gets another skin build itself up from the bottom to the top? */
     boolean stallBuildAnimation();
 
     /** Which messages about the own stalls somebody wants to read. */

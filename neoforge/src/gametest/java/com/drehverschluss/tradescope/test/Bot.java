@@ -108,6 +108,7 @@ final class Bot {
         try {
             Path players = level.getServer().getWorldPath(LevelResource.PLAYER_DATA_DIR);
             for (String end : new String[] {".dat", ".dat_old"}) Files.deleteIfExists(players.resolve(profile.getId() + end));
+            Files.deleteIfExists(level.getServer().getWorldPath(LevelResource.PLAYER_STATS_DIR).resolve(profile.getId() + ".json"));
             Files.deleteIfExists(level.getServer().getWorldPath(LevelResource.PLAYER_ADVANCEMENTS_DIR).resolve(profile.getId() + ".json"));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -203,8 +204,8 @@ final class Bot {
             case StallGoods goods -> encoded(StallGoods.STREAM_CODEC, goods);
             case StallView view -> encoded(StallView.STREAM_CODEC, view);
             case MarketView view -> encoded(MarketView.STREAM_CODEC, view);
-            case com.drehverschluss.tradescope.network.stall.LookList looks -> encoded(com.drehverschluss.tradescope.network.stall.LookList.STREAM_CODEC, looks);
-            case com.drehverschluss.tradescope.network.stall.LookProgress progress -> encoded(com.drehverschluss.tradescope.network.stall.LookProgress.STREAM_CODEC.cast(), progress);
+            case com.drehverschluss.tradescope.network.stall.SkinList skins -> encoded(com.drehverschluss.tradescope.network.stall.SkinList.STREAM_CODEC, skins);
+            case com.drehverschluss.tradescope.network.stall.SkinProgress progress -> encoded(com.drehverschluss.tradescope.network.stall.SkinProgress.STREAM_CODEC.cast(), progress);
             case com.drehverschluss.tradescope.network.stall.ControlMoved moved -> encoded(com.drehverschluss.tradescope.network.stall.ControlMoved.STREAM_CODEC.cast(), moved);
             case PlaceAnswer answer -> encoded(PlaceAnswer.STREAM_CODEC, answer);
             case com.drehverschluss.tradescope.network.WantedItems items -> encoded(com.drehverschluss.tradescope.network.WantedItems.STREAM_CODEC, items);
@@ -547,9 +548,9 @@ final class Bot {
         read();
     }
 
-    /** What the window for the looks asks for. Returns why it was refused. */
-    Component chooseLook(int containerId, ResourceLocation look) {
-        packet(com.drehverschluss.tradescope.network.stall.LookChoice.STREAM_CODEC, new com.drehverschluss.tradescope.network.stall.LookChoice(containerId, ++stallRequests, look));
+    /** What the window for the skins asks for. Returns why it was refused. */
+    Component chooseSkin(int containerId, ResourceLocation skin) {
+        packet(com.drehverschluss.tradescope.network.stall.SkinChoice.STREAM_CODEC, new com.drehverschluss.tradescope.network.stall.SkinChoice(containerId, ++stallRequests, skin));
         return stallAnswer(stallRequests);
     }
 

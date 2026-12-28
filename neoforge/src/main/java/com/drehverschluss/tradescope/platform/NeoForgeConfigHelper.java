@@ -262,8 +262,13 @@ public class NeoForgeConfigHelper implements IConfigHelper {
     }
 
     @Override
-    public boolean tellsAboutLooks() {
-        return ServerConfig.LOOK_MESSAGE.get();
+    public List<? extends String> disabledSkins() {
+        return ServerConfig.DISABLED_SKINS.get();
+    }
+
+    @Override
+    public boolean tellsAboutSkins() {
+        return ServerConfig.SKIN_MESSAGE.get();
     }
 
     @Override

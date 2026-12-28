@@ -1,8 +1,8 @@
 package com.drehverschluss.tradescope.client.stall;
 
 import com.drehverschluss.tradescope.client.ClientServices;
-import com.drehverschluss.tradescope.look.motion.Motion;
-import com.drehverschluss.tradescope.look.motion.MotionClock;
+import com.drehverschluss.tradescope.skin.motion.Motion;
+import com.drehverschluss.tradescope.skin.motion.MotionClock;
 import com.drehverschluss.tradescope.network.stall.ControlMoved;
 import com.drehverschluss.tradescope.stall.ControlLog;
 import com.drehverschluss.tradescope.stall.StallData;
@@ -29,7 +29,7 @@ import org.joml.Matrix4f;
  * together, so many stalls cost little.
  */
 public final class StallMotions {
-    /** What is known about one stall. With another look or level, or after a reload, it begins anew. */
+    /** What is known about one stall. With another skin or level, or after a reload, it begins anew. */
     static final class State {
         private final MovingParts parts;
         private final MotionClock clock;

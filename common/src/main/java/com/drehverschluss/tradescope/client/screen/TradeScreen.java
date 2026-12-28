@@ -24,8 +24,8 @@ import com.drehverschluss.tradescope.network.FoundValues.Worth;
 import com.drehverschluss.tradescope.network.TraderState;
 import com.drehverschluss.tradescope.network.WantedItems.Fitting;
 import com.drehverschluss.tradescope.server.Boxes;
-import com.drehverschluss.tradescope.look.Look;
-import com.drehverschluss.tradescope.look.Looks;
+import com.drehverschluss.tradescope.skin.Skin;
+import com.drehverschluss.tradescope.skin.Skins;
 import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.sale.SaleState;
 import com.drehverschluss.tradescope.trade.Fraction;
@@ -894,10 +894,10 @@ public class TradeScreen extends MerchantWindow {
             Component experience = text("hint.experience", menu.getTraderXp() - from, VillagerData.getMaxXpPerLevel(menu.getTraderLevel()) - from);
             return table.experience() > 0 ? List.of(experience, muted(text("hint.experience_gain", table.experience()))) : List.of(experience);
         }
-        Look look = ClientStall.look(menu).map(Looks::get).orElse(null);
-        if (look != null && inside(x, y, 8, 7, Math.min(font.width(name()), headerEnd() - 9), 10)) {
-            boolean everybody = look.done().equals(text("look.hint.always"));
-            return List.of(name(), muted(everybody ? text("look.item", look.name()) : text("look.of_stall", look.name(), look.done())));
+        Skin skin = ClientStall.skin(menu).map(Skins::get).orElse(null);
+        if (skin != null && inside(x, y, 8, 7, Math.min(font.width(name()), headerEnd() - 9), 10)) {
+            boolean everybody = skin.done().equals(text("skin.hint.always"));
+            return List.of(name(), muted(everybody ? text("skin.item", skin.name()) : text("skin.of_stall", skin.name(), skin.done())));
         }
         if (search.isMouseOver(mouseX, mouseY) && list.rows().isEmpty() && !search.getValue().isBlank()) return List.of(bad(text("hint.nothing_found")));
         return shortenedAt(x, y);

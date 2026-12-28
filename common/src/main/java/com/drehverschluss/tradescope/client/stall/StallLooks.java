@@ -28,7 +28,7 @@ import net.minecraft.world.phys.Vec3;
  * always on the main thread.
  */
 public final class StallLooks {
-    /** @param source who has told this, only to compare on the main thread, @param lamps those of the form, @param market those of the market stall that is shown if the look of the form is missing, @param smoke where the chimney is, @param sparks where fire burns, @param hidden it is just being built and draws itself, see {@link StallBuilding} */
+    /** @param source who has told this, only to compare on the main thread, @param lamps those of the form, @param market those of the market stall that is shown if the model of the form is missing, @param smoke where the chimney is, @param sparks where fire burns, @param hidden it is just being built and draws itself, see {@link StallBuilding} */
     public record Shown(StallEntity source, Direction facing, StallEntity.Look look, List<StallForm.Lamp> lamps, List<StallForm.Lamp> market, Optional<Vec3> smoke, List<StallForm.Spark> sparks, boolean hidden) {
         private Shown with(boolean hidden) {
             return new Shown(source, facing, look, lamps, market, smoke, sparks, hidden);
@@ -75,7 +75,8 @@ public final class StallLooks {
         RegistryAccess registries = world.registryAccess();
         StallData known = StallForm.shown(registries, stall.look().data());
         StallForm.Tier tier = StallForm.tier(registries, known);
-        return new Shown(stall, stall.facing(), new StallEntity.Look(known, stall.look().candles()), StallMaterials.lamps(known, tier.lamps()), StallForm.tier(registries, known.shownAs(StallData.MARKET)).lamps(), tier.smoke(), tier.sparks(), false);
+        StallForm.Tier market = StallForm.tier(registries, known.shownAs(StallData.MARKET)), seen = StallGeometry.isMissing(known) ? market : tier; // no fire in the air
+        return new Shown(stall, stall.facing(), new StallEntity.Look(known, stall.look().candles()), StallMaterials.lamps(known, tier.lamps()), market.lamps(), seen.smoke(), seen.sparks(), false);
     }
 
     private static void put(Shown now) {
@@ -106,7 +107,7 @@ public final class StallLooks {
         StallBuilding.gone(shown, now != null && !(now.is(Stalls.block) && now.getValue(StallBlock.PART) == StallSpace.MAIN && now.getValue(StallBlock.FACING) == shown.facing));
     }
 
-    /** Other looks are there than before. Nobody has changed the stalls, so nothing is built. */
+    /** Other skins are there than before. Nobody has changed the stalls, so nothing is built. */
     public static void refresh() {
         StallBuilding.clear();
         for (Shown shown : List.copyOf(SHOWN.values())) {

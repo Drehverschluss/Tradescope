@@ -1,8 +1,9 @@
 package com.drehverschluss.tradescope.client.stall;
 
 import com.drehverschluss.tradescope.Constants;
-import com.drehverschluss.tradescope.look.Requires;
-import com.drehverschluss.tradescope.look.motion.MotionClock;
+import com.drehverschluss.tradescope.skin.Requires;
+import com.drehverschluss.tradescope.skin.Skins;
+import com.drehverschluss.tradescope.skin.motion.MotionClock;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallForm;
 import com.google.gson.JsonArray;
@@ -30,11 +31,11 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 /**
- * The simple way to a look: the market stall made of other things, assets/&lt;namespace&gt;/tradescope/stall_looks/&lt;name&gt;.json. Every material is a picture for blocks, of the game
+ * The simple way to a skin: the market stall made of other things, assets/&lt;namespace&gt;/tradescope/stall_skins/&lt;name&gt;.json. Every material is a picture for blocks, of the game
  * or of any mod or pack. What the file does not name stays like at the market stall. Levels with a model of their own are left alone.
  */
 public final class StallMaterials {
-    private static final FileToIdConverter FILES = FileToIdConverter.json("tradescope/stall_looks");
+    private static final FileToIdConverter FILES = FileToIdConverter.json("tradescope/stall_skins");
     private static final ResourceLocation PARTS = own("tradescope/stall_materials/market.json");
     /** "counter_master" is the counter on the last level. */
     private static final String LANTERN = "lantern", MASTER = "counter_master", LEVELS = "levels", PAUSE = "pause";
@@ -44,7 +45,7 @@ public final class StallMaterials {
         "block/shroomlight", "block/sea_lantern", "block/redstone_lamp_on");
     /** Not what shines but what it looks like as long as the light of the stall is off. */
     private static final Map<String, String> DARK = Map.of("block/redstone_lamp_on", "minecraft:block/redstone_lamp");
-    /** Lanterns that hang in the stall instead of the usual ones, by look and level. */
+    /** Lanterns that hang in the stall instead of the usual ones, by skin and level. */
     private static volatile Map<ResourceLocation, BlockState> lanterns = Map.of();
 
     private StallMaterials() {}
@@ -56,43 +57,44 @@ public final class StallMaterials {
     /** With every reload of the resource packs. Whatever is wrong is in the log, and the stall looks like a market stall there. */
     public static void bake(ResourceManager packs, Function<ResourceLocation, TextureAtlasSprite> sprites, Map<ResourceLocation, StallGeometry> stalls) {
         Map<ResourceLocation, BlockState> hanging = new HashMap<>();
+        if (!Skins.OLD_FILES.listMatchingResources(packs).isEmpty()) Constants.LOG.warn("There are files in assets/.../tradescope/stall_looks. This folder is called stall_skins now, nothing is read from the old one");
         for (Map.Entry<ResourceLocation, Resource> found : FILES.listMatchingResources(packs).entrySet()) {
-            ResourceLocation look = FILES.fileToId(found.getKey());
+            ResourceLocation skin = FILES.fileToId(found.getKey());
             try {
                 JsonObject file = read(found.getValue());
                 if (!Requires.areThere(file)) continue;
                 JsonObject parts = read(packs.getResourceOrThrow(PARTS));
-                pause(look, file, stalls);
+                pause(skin, file, stalls);
                 for (int tier = 1; tier <= StallData.TIERS; tier++) {
-                    ResourceLocation id = look.withSuffix("_" + tier);
-                    Map<String, String> materials = materials(look, file, tier);
-                    BlockState lantern = lantern(look, materials.remove(LANTERN));
+                    ResourceLocation id = skin.withSuffix("_" + tier);
+                    Map<String, String> materials = materials(skin, file, tier);
+                    BlockState lantern = lantern(skin, materials.remove(LANTERN));
                     if (lantern != null) hanging.put(id, lantern);
                     if (stalls.containsKey(id)) continue;
                     JsonObject market = read(packs.getResourceOrThrow(own("tradescope/stalls/market_" + tier + ".json")));
-                    exchange(look, market, GsonHelper.getAsJsonArray(parts, "tiers").get(tier - 1).getAsJsonObject(), materials, sprites);
+                    exchange(skin, market, GsonHelper.getAsJsonArray(parts, "tiers").get(tier - 1).getAsJsonObject(), materials, sprites);
                     stalls.put(id, new StallGeometry(id, market, sprites));
                 }
             } catch (Exception e) { // a word is enough for a mistake in the file
-                Constants.LOG.error("The materials of the look {} from {} are left out: {}", look, found.getValue().sourcePackId(), e.getMessage() == null ? e.toString() : e.getMessage());
+                Constants.LOG.error("The materials of the skin {} from {} are left out: {}", skin, found.getValue().sourcePackId(), e.getMessage() == null ? e.toString() : e.getMessage());
             }
         }
         lanterns = Map.copyOf(hanging);
     }
 
     /** "pause": [8, 20] is how long a stall waits before "sometimes" comes again, in seconds. Of all levels with a model that moves. */
-    private static void pause(ResourceLocation look, JsonObject file, Map<ResourceLocation, StallGeometry> stalls) {
+    private static void pause(ResourceLocation skin, JsonObject file, Map<ResourceLocation, StallGeometry> stalls) {
         if (!file.has(PAUSE)) return;
         try {
             JsonArray numbers = GsonHelper.getAsJsonArray(file, PAUSE);
             if (numbers.size() != 2) throw new IllegalArgumentException("two numbers are needed");
             MotionClock.Pause pause = new MotionClock.Pause(numbers.get(0).getAsDouble(), numbers.get(1).getAsDouble());
             for (int tier = 1; tier <= StallData.TIERS; tier++) {
-                StallGeometry stall = stalls.get(look.withSuffix("_" + tier));
+                StallGeometry stall = stalls.get(skin.withSuffix("_" + tier));
                 if (stall != null && stall.moving() != null) stall.moving().setPause(pause);
             }
         } catch (RuntimeException e) { // the usual pause is as good
-            Constants.LOG.warn("The look {}: \"pause\" is left out: {}", look, e.getMessage() == null ? e.toString() : e.getMessage());
+            Constants.LOG.warn("The skin {}: \"pause\" is left out: {}", skin, e.getMessage() == null ? e.toString() : e.getMessage());
         }
     }
 
@@ -103,28 +105,28 @@ public final class StallMaterials {
     }
 
     /** What the file says for this level. The part for single levels wins. */
-    private static Map<String, String> materials(ResourceLocation look, JsonObject file, int tier) {
+    private static Map<String, String> materials(ResourceLocation skin, JsonObject file, int tier) {
         Map<String, String> materials = new HashMap<>();
-        add(look, file, materials, tier);
+        add(skin, file, materials, tier);
         if (file.has(LEVELS)) {
             JsonObject levels = GsonHelper.getAsJsonObject(file, LEVELS);
-            if (levels.has("" + tier)) add(look, GsonHelper.getAsJsonObject(levels, "" + tier), materials, tier);
+            if (levels.has("" + tier)) add(skin, GsonHelper.getAsJsonObject(levels, "" + tier), materials, tier);
         }
         return materials;
     }
 
-    private static void add(ResourceLocation look, JsonObject json, Map<String, String> materials, int tier) {
+    private static void add(ResourceLocation skin, JsonObject json, Map<String, String> materials, int tier) {
         for (Map.Entry<String, JsonElement> one : json.entrySet()) {
             String name = one.getKey();
             if (name.equals(LEVELS) || name.equals(MASTER) || name.equals(PAUSE) || name.equals(Requires.WORD) || name.startsWith("_")) continue;
             if (MATERIALS.contains(name) || name.equals(LANTERN)) materials.put(name, GsonHelper.convertToString(one.getValue(), name));
-            else if (tier == 1) Constants.LOG.warn("The materials of the look {}: \"{}\" is unknown and does nothing", look, name);
+            else if (tier == 1) Constants.LOG.warn("The materials of the skin {}: \"{}\" is unknown and does nothing", skin, name);
         }
         if (json.has(MASTER) && tier == StallData.TIERS) materials.put("counter", GsonHelper.getAsString(json, MASTER));
     }
 
     @Nullable
-    private static BlockState lantern(ResourceLocation look, @Nullable String name) {
+    private static BlockState lantern(ResourceLocation skin, @Nullable String name) {
         if (name == null) return null;
         ResourceLocation id = ResourceLocation.tryParse(name);
         if (id == null || !BuiltInRegistries.BLOCK.containsKey(id)) throw new JsonSyntaxException("lantern: there is no block \"" + name + "\"");
@@ -133,7 +135,7 @@ public final class StallMaterials {
         return state.setValue(BlockStateProperties.HANGING, true);
     }
 
-    private static void exchange(ResourceLocation look, JsonObject model, JsonObject parts, Map<String, String> materials, Function<ResourceLocation, TextureAtlasSprite> sprites) {
+    private static void exchange(ResourceLocation skin, JsonObject model, JsonObject parts, Map<String, String> materials, Function<ResourceLocation, TextureAtlasSprite> sprites) {
         JsonObject textures = GsonHelper.getAsJsonObject(model, "textures");
         JsonArray elements = GsonHelper.getAsJsonArray(model, "elements");
         for (Map.Entry<String, String> one : materials.entrySet()) {
@@ -141,7 +143,7 @@ public final class StallMaterials {
             if (picture == null) throw new JsonSyntaxException(one.getKey() + ": \"" + one.getValue() + "\" is no name of a picture");
             SpriteContents contents = sprites.apply(picture).contents();
             if (contents.name().equals(MissingTextureAtlasSprite.getLocation())) {
-                Constants.LOG.warn("The materials of the look {}: {}: there is no picture {} for blocks, the one of the market stall stays", look, one.getKey(), picture);
+                Constants.LOG.warn("The materials of the skin {}: {}: there is no picture {} for blocks, the one of the market stall stays", skin, one.getKey(), picture);
                 continue;
             }
             String key = "material_" + one.getKey();
@@ -180,7 +182,7 @@ public final class StallMaterials {
         return false;
     }
 
-    /** The lanterns this look has, as bright as the usual ones. */
+    /** The lanterns this skin has, as bright as the usual ones. */
     public static List<StallForm.Lamp> lamps(StallData shown, List<StallForm.Lamp> lamps) {
         BlockState lantern = lanterns.get(shown.visible().form().withSuffix("_" + shown.tier()));
         return lantern == null ? lamps : lamps.stream().map(lamp -> lamp.block().hasProperty(BlockStateProperties.HANGING) ? new StallForm.Lamp(lantern, lamp.at()) : lamp).toList();

@@ -1,7 +1,7 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
-import com.drehverschluss.tradescope.look.Looks;
+import com.drehverschluss.tradescope.skin.Skins;
 import com.drehverschluss.tradescope.network.stall.ControlMoved;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.stall.StallForm.Control;
@@ -33,14 +33,14 @@ public final class StallControls {
     }
 
     /**
-     * Somebody has bought or sold something here. A look can say which of its parts moves then, for everybody and whoever may click it. While it still moves nothing happens, so
+     * Somebody has bought or sold something here. A skin can say which of its parts moves then, for everybody and whoever may click it. While it still moves nothing happens, so
      * twenty quick trades are not twenty whistles. A switch would stay as it is then, so only what goes back by itself counts. The trade is done already: whatever goes wrong here
      * must not touch it.
      */
     static void sold(StallEntity stall) {
         try {
             StallData data = stall.look().data();
-            String name = data.showsLook() ? Looks.sale(data.look().get()) : null;
+            String name = data.showsSkin() ? Skins.sale(data.skin().get()) : null;
             Control control = name == null ? null : stall.tier().controls().get(name);
             if (control != null && !control.isSwitch()) move((ServerLevel) stall.getLevel(), stall, name, control);
         } catch (RuntimeException e) {

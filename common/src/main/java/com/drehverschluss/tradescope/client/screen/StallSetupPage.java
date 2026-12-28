@@ -29,7 +29,7 @@ import org.lwjgl.glfw.GLFW;
 final class StallSetupPage extends StallPage {
     private static final int FIELD_X = 8, FIELD_Y = 31, FIELD_WIDTH = 100, FIELD_HEIGHT = 16, STEP = 18, COLOR_X = 111, COLOR_SIZE = 16;
     private static final int PALETTE_X = 134, PALETTE_Y = 32, PALETTE_STEP = 14, PALETTE_SIZE = 11, COLUMNS = 4;
-    private static final int BOLD_Y = 88, BOLD_SIZE = 20, ITALIC_X = PALETTE_X + 28, LOOK_Y = 67, RESET_Y = 85, SAVE_Y = 138, BACK_Y = 159;
+    private static final int BOLD_Y = 88, BOLD_SIZE = 20, ITALIC_X = PALETTE_X + 28, SKIN_Y = 67, RESET_Y = 85, SAVE_Y = 138, BACK_Y = 159;
     private static final int PREVIEW_X = 8, PREVIEW_Y = 128, PREVIEW_WIDTH = 188, PREVIEW_HEIGHT = 51, PREVIEW_HEADING = 118, USE_X = 108, USE_Y = 111, USE_WIDTH = 88, USE_HEIGHT = 14;
     private static final DyeColor[] PALETTE = {DyeColor.WHITE, DyeColor.LIGHT_GRAY, DyeColor.GRAY, DyeColor.BLACK, DyeColor.RED, DyeColor.ORANGE, DyeColor.YELLOW, DyeColor.LIME,
         DyeColor.GREEN, DyeColor.CYAN, DyeColor.LIGHT_BLUE, DyeColor.BLUE, DyeColor.PURPLE, DyeColor.MAGENTA, DyeColor.PINK, DyeColor.BROWN};
@@ -93,7 +93,7 @@ final class StallSetupPage extends StallPage {
         if (written().isEmpty()) fields[0].hint = text("stall.name", window.view.data().ownerName());
         bold = window.button(PALETTE_X, BOLD_Y, BOLD_SIZE, BOLD_SIZE, text("stall.window.bold"), () -> style(new Line(line(selected).text(), line(selected).color(), !line(selected).bold(), line(selected).italic())));
         italic = window.button(ITALIC_X, BOLD_Y, BOLD_SIZE, BOLD_SIZE, text("stall.window.italic"), () -> style(new Line(line(selected).text(), line(selected).color(), line(selected).bold(), !line(selected).italic())));
-        window.button(StallScreen.SIDE_X, LOOK_Y, StallScreen.SIDE_WIDTH, FIELD_HEIGHT, text("look.window"), window::showLooks);
+        window.button(StallScreen.SIDE_X, SKIN_Y, StallScreen.SIDE_WIDTH, FIELD_HEIGHT, text("skin.window"), window::showSkins);
         reset = window.button(StallScreen.SIDE_X, RESET_Y, StallScreen.SIDE_WIDTH, FIELD_HEIGHT, text("stall.window.text_reset"), () -> {
             draft = new ArrayList<>(Collections.nCopies(StallText.LINES, Line.EMPTY));
             for (StallTextField field : fields) field.setValue("");
@@ -131,7 +131,7 @@ final class StallSetupPage extends StallPage {
         save.setMessage(text(changed ? "editor.save" : "editor.saved"));
     }
 
-    /** Only then there is something to set: right now, with this look on this level. */
+    /** Only then there is something to set: right now, with this skin on this level. */
     private boolean hasControls() {
         return !StallForm.tier(Minecraft.getInstance().level.registryAccess(), window.view.data()).controls().isEmpty();
     }
@@ -242,7 +242,7 @@ final class StallSetupPage extends StallPage {
         if (ItemWindow.inside(x, y, COLOR_X, FIELD_Y, COLOR_SIZE, STEP * StallText.LINES - 2) || colorAt(x, y) >= 0) return List.of(text("stall.window.hint.color", selected + 1));
         if (ItemWindow.inside(x, y, PALETTE_X, BOLD_Y, BOLD_SIZE, BOLD_SIZE)) return List.of(text("stall.window.hint.bold"));
         if (ItemWindow.inside(x, y, ITALIC_X, BOLD_Y, BOLD_SIZE, BOLD_SIZE)) return List.of(text("stall.window.hint.italic"));
-        if (ItemWindow.inside(x, y, StallScreen.SIDE_X, LOOK_Y, StallScreen.SIDE_WIDTH, FIELD_HEIGHT)) return List.of(text("look.window.hint.open"));
+        if (ItemWindow.inside(x, y, StallScreen.SIDE_X, SKIN_Y, StallScreen.SIDE_WIDTH, FIELD_HEIGHT)) return List.of(text("skin.window.hint.open"));
         if (ItemWindow.inside(x, y, StallScreen.SIDE_X, RESET_Y, StallScreen.SIDE_WIDTH, FIELD_HEIGHT)) return List.of(text("stall.window.hint.text_reset", window.view.data().ownerName()));
         if (ItemWindow.inside(x, y, FIELD_X, FIELD_Y - 12, FIELD_WIDTH, 11)) return List.of(text("stall.window.hint.text"), muted(text("stall.window.hint.text_name")));
         if (use.visible && ItemWindow.inside(x, y, USE_X, USE_Y, USE_WIDTH, USE_HEIGHT)) return List.of(text("stall.window.hint.use." + window.view.data().use().getSerializedName()), muted(text("stall.window.hint.light")));

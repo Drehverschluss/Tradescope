@@ -52,11 +52,11 @@ final class StallWire {
             StallClientTests.press(StallClientTests.SELL_MYSELF);
             goods();
             // Only one of them is unlocked, by a command of the server
-            for (String look : new String[] {"wither", "end"}) s.step("choose " + look, 30_000, () -> ClientStall.chooseLook(((StallScreen) MC.screen).getMenu(), LookTests.own(look)), StallClientTests::idle);
+            for (String look : new String[] {"wither", "end"}) s.step("choose " + look, 30_000, () -> ClientStall.chooseSkin(((StallScreen) MC.screen).getMenu(), SkinTests.own(look)), StallClientTests::idle);
             s.act("goods", () -> Wire.write("goods_Dev1", ""));
         }
         note("goods_Dev1");
-        seesLook("everybody sees the look");
+        seesSkin("everybody sees the skin");
         for (int delay : StallWireServer.DELAYS) round(delay);
         s.act("no delay", () -> Delay.set(MC.getConnection().getConnection(), 0));
         s.pause(60);
@@ -82,8 +82,8 @@ final class StallWire {
         note("again");
         lever(false);
         s.act("not seen", () -> s.check("after the crash it is off, and nobody sees or hears it happen", controls().moved().isEmpty()));
-        seesLook("the look after the crash");
-        if (!owner) s.act("unlocked while offline", () -> s.check("Dev2 has the Nether, unlocked while the player was offline", com.drehverschluss.tradescope.client.ClientLooks.has(LookTests.own("nether")) && !com.drehverschluss.tradescope.client.ClientLooks.has(LookTests.own("end"))));
+        seesSkin("the skin after the crash");
+        if (!owner) s.act("unlocked while offline", () -> s.check("Dev2 has the Nether, unlocked while the player was offline", com.drehverschluss.tradescope.client.ClientSkins.has(SkinTests.own("nether")) && !com.drehverschluss.tradescope.client.ClientSkins.has(SkinTests.own("end"))));
         if (!owner) {
             s.pause(40);
             open();
@@ -117,10 +117,10 @@ final class StallWire {
     }
 
     /** The main part may be anywhere around: the stall was turned. */
-    private static void seesLook(String what) {
+    private static void seesSkin(String what) {
         s.step(what, 30_000, () -> {}, () -> {
             for (BlockPos pos : BlockPos.betweenClosed(StallWireServer.MAIN.offset(-3, 0, -3), StallWireServer.MAIN.offset(3, 0, 3)))
-                if (MC.level.getBlockEntity(pos) instanceof com.drehverschluss.tradescope.stall.StallEntity stall) return stall.look().data().visible().form().equals(LookTests.own("end"));
+                if (MC.level.getBlockEntity(pos) instanceof com.drehverschluss.tradescope.stall.StallEntity stall) return stall.look().data().visible().form().equals(SkinTests.own("end"));
             return false;
         });
     }

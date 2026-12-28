@@ -1,8 +1,8 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
-import com.drehverschluss.tradescope.look.Looks;
-import com.drehverschluss.tradescope.look.Requires;
+import com.drehverschluss.tradescope.skin.Skins;
+import com.drehverschluss.tradescope.skin.Requires;
 import com.drehverschluss.tradescope.trader.Traders;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -53,7 +53,7 @@ public record StallForm(List<String> requires, List<Tier> tiers) {
     /** What a stall shows, with everything that is missing replaced. The look of an owner may have no form of its own: then it stands like a market stall and only has other colors. */
     public static StallData shown(RegistryAccess registries, StallData data) {
         StallData visible = data.visible();
-        return data.showsLook() ? visible : visible.shownAs(known(registries, visible.form()));
+        return data.showsSkin() ? visible : visible.shownAs(known(registries, visible.form()));
     }
 
     /**
@@ -77,9 +77,9 @@ public record StallForm(List<String> requires, List<Tier> tiers) {
         return registries.registryOrThrow(REGISTRY).keySet().stream().filter(form -> isThere(registries, form) && isForMerchants(registries, form)).sorted(Comparator.comparing((ResourceLocation form) -> !form.equals(StallData.MARKET)).thenComparing(Comparator.naturalOrder())).toList();
     }
 
-    /** A pack may give a look the name of a profession: then it is both. */
+    /** A pack may give a skin the name of a profession: then it is both. */
     private static boolean isForMerchants(RegistryAccess registries, ResourceLocation form) {
-        return form.equals(StallData.MARKET) || Looks.get(form) == null || get(registries, form).hasFigure() || !professions(registries, form).isEmpty();
+        return form.equals(StallData.MARKET) || Skins.get(form) == null || get(registries, form).hasFigure() || !professions(registries, form).isEmpty();
     }
 
     /** The model has a figure of its own, so no villager stands there. */

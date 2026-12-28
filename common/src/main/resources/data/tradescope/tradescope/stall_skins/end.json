@@ -1,0 +1,7 @@
+{
+  "name": "tradescope.skin.end",
+  "hint": "tradescope.skin.end.hint",
+  "done": "tradescope.skin.end.done",
+  "order": 20,
+  "unlock": { "advancement": "minecraft:end/kill_dragon" }
+}

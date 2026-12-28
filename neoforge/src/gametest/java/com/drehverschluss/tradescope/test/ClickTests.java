@@ -3,7 +3,7 @@ package com.drehverschluss.tradescope.test;
 import static com.drehverschluss.tradescope.test.Scene.check;
 import static com.drehverschluss.tradescope.test.Scene.same;
 
-import com.drehverschluss.tradescope.look.Looks;
+import com.drehverschluss.tradescope.skin.Skins;
 import com.drehverschluss.tradescope.stall.OwnStallMenu;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallEntity;
@@ -53,7 +53,7 @@ final class ClickTests {
             boolean figure = StallForm.get(scene.level.registryAccess(), form).hasFigure();
             all.add(StallData.NEW.withForm(form).withKeeper(figure ? StallData.Keeper.MERCHANT : StallData.Keeper.VILLAGER));
         }
-        for (var look : Looks.all()) if (look.id().getNamespace().equals("tradescope")) all.add(StallData.NEW.withLook(Optional.of(look.id())).withOwner(new com.mojang.authlib.GameProfile(new java.util.UUID(1, 2), "Alex")).withKeeper(StallData.Keeper.OWNER));
+        for (var look : Skins.all()) if (look.id().getNamespace().equals("tradescope")) all.add(StallData.NEW.withSkin(Optional.of(look.id())).withOwner(new com.mojang.authlib.GameProfile(new java.util.UUID(1, 2), "Alex")).withKeeper(StallData.Keeper.OWNER));
         double worst = 1;
         String where = "";
         try {

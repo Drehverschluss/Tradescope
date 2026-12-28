@@ -3,7 +3,7 @@ package com.drehverschluss.tradescope.test;
 import static com.drehverschluss.tradescope.test.Scene.check;
 import static com.drehverschluss.tradescope.test.Scene.same;
 
-import com.drehverschluss.tradescope.look.Looks;
+import com.drehverschluss.tradescope.skin.Skins;
 import com.drehverschluss.tradescope.network.stall.ControlMoved;
 import com.drehverschluss.tradescope.network.stall.StallRequest.Action;
 import com.drehverschluss.tradescope.stall.OwnStallMenu;
@@ -90,7 +90,7 @@ final class ControlTests {
         }
 
         void look(int tier) {
-            stall().setData(stall().look().data().withTier(tier).withLook(Optional.of(LEVERS)));
+            stall().setData(stall().look().data().withTier(tier).withSkin(Optional.of(LEVERS)));
         }
     }
 
@@ -102,7 +102,7 @@ final class ControlTests {
                 Bot customer = scene.bot();
                 market.owner.close();
                 for (Bot bot : List.of(market.owner, customer)) stand(bot, market.main);
-                Mods.set(market.stall(), StallEntity.class, "lookGranted", true); // as an operator gives it
+                Mods.set(market.stall(), StallEntity.class, "skinGranted", true); // as an operator gives it
                 Place place = new Place(scene, market, customer);
                 place.look(1);
                 check(market.stall().tier().controls().size() == 2, "the stall for tests is not there");
@@ -141,8 +141,8 @@ final class ControlTests {
         BlockPos main = StallTests.floor(scene.level, scene.origin);
         int found = 0;
         try {
-            for (ResourceLocation look : Looks.all().stream().map(one -> one.id()).toList()) for (int tier = 1; tier <= StallData.TIERS; tier++) for (Direction facing : Direction.Plane.HORIZONTAL) for (StallData.Keeper keeper : new StallData.Keeper[] {StallData.Keeper.NOBODY, StallData.Keeper.OWNER}) {
-                StallData data = StallData.NEW.withTier(tier).withLook(Optional.of(look)).withKeeper(keeper).withOwner(new com.mojang.authlib.GameProfile(new java.util.UUID(1, 2), "Alex"));
+            for (ResourceLocation look : Skins.all().stream().map(one -> one.id()).toList()) for (int tier = 1; tier <= StallData.TIERS; tier++) for (Direction facing : Direction.Plane.HORIZONTAL) for (StallData.Keeper keeper : new StallData.Keeper[] {StallData.Keeper.NOBODY, StallData.Keeper.OWNER}) {
+                StallData data = StallData.NEW.withTier(tier).withSkin(Optional.of(look)).withKeeper(keeper).withOwner(new com.mojang.authlib.GameProfile(new java.util.UUID(1, 2), "Alex"));
                 StallForm.Tier size = StallForm.tier(scene.level.registryAccess(), data);
                 if (size.controls().isEmpty()) continue;
                 StallEntity stall = Stalls.place(scene.level, main, facing, data);
@@ -354,18 +354,18 @@ final class ControlTests {
         check(!place.stall().controls().isOn("lever"), "after it was turned");
         same(place.stall().controlAt(hit(place.stall(), "lever").getLocation()), "lever", "where the lever is now");
         // Its mod is gone: a market stall without a lever. When it comes back everything is as it was
-        List<com.drehverschluss.tradescope.look.Look> all = Looks.all();
+        List<com.drehverschluss.tradescope.skin.Skin> all = Skins.all();
         try {
-            Looks.receive(all.stream().filter(look -> !look.id().equals(LEVERS)).toList());
+            Skins.receive(all.stream().filter(look -> !look.id().equals(LEVERS)).toList());
             check(place.stall().tier().controls().isEmpty(), "a market stall has no lever");
             CompoundTag tag = CopyTests.saved(place.stall());
             check(!CopyTests.loaded(place.stall(), tag).controls().isOn("lever"), "saved without its mod");
         } finally {
-            Looks.apply(place.scene.level.getServer());
+            Skins.apply(place.scene.level.getServer());
         }
         check(place.stall().tier().controls().containsKey("lever") && !place.stall().controls().isOn("lever"), "it is back, and still off");
-        // Another look: a new beginning
-        place.stall().setData(place.stall().look().data().withLook(Optional.empty()));
+        // Another skin: a new beginning
+        place.stall().setData(place.stall().look().data().withSkin(Optional.empty()));
         check(place.stall().controlAt(hit(place).getLocation()) == null, "nothing to click at a market stall");
         place.look(2);
         check(place.stall().controls().isOn("lever"), "chosen again");
@@ -422,7 +422,7 @@ final class ControlTests {
         // Nobody owns it: then nobody could ever change it, so everybody may
         place.stall().setData(place.stall().look().data().withUse(StallData.Use.OWNER));
         StallData data = place.stall().look().data();
-        Mods.set(place.stall(), StallEntity.class, "look", new StallEntity.Look(new StallData(data.form(), data.tier(), Optional.empty(), data.light(), StallData.Keeper.NOBODY, data.text(), data.look(), data.use()), false));
+        Mods.set(place.stall(), StallEntity.class, "look", new StallEntity.Look(new StallData(data.form(), data.tier(), Optional.empty(), data.light(), StallData.Keeper.NOBODY, data.text(), data.skin(), data.use()), false));
         place.later(100);
         check(place.click(stranger, "lever"), "at a stall without an owner");
     }
@@ -445,21 +445,21 @@ final class ControlTests {
         place.later(100);
         same(bought(place, bot, 1, 0), 0, "a trade that was refused");
         // A switch would stay as it is then
-        Object sales = Mods.get(Looks.class, "sales");
+        Object sales = Mods.get(Skins.class, "sales");
         try {
-            Mods.set(null, Looks.class, "sales", Map.of(LEVERS, "lever"));
+            Mods.set(null, Skins.class, "sales", Map.of(LEVERS, "lever"));
             same(bought(place, bot, 1, 5), 0, "a switch");
             check(place.stall().controls().isOn("lever"), "a trade has switched it off");
-            Mods.set(null, Looks.class, "sales", Map.of(LEVERS, "nobody_has_this"));
+            Mods.set(null, Skins.class, "sales", Map.of(LEVERS, "nobody_has_this"));
             same(bought(place, bot, 1, 5), 0, "a part that is not there");
-            Mods.set(null, Looks.class, "sales", null); // whatever goes wrong: the trade is done
+            Mods.set(null, Skins.class, "sales", null); // whatever goes wrong: the trade is done
             same(bought(place, bot, 1, 5), 0, "something is broken");
         } finally {
-            Mods.set(null, Looks.class, "sales", sales);
+            Mods.set(null, Skins.class, "sales", sales);
         }
         same(bought(place, bot, 1, 5), 1, "and again");
         // Its look is not shown: a market stall has no bell
-        place.stall().setData(place.stall().look().data().withLook(Optional.empty()));
+        place.stall().setData(place.stall().look().data().withSkin(Optional.empty()));
         place.later(100);
         same(bought(place, bot, 1, 5), 0, "at a market stall");
     }
@@ -490,7 +490,7 @@ final class ControlTests {
                 points[k + 1] = top - random.nextDouble(3);
                 points[k + 2] = z + random.nextDouble(-1, 1);
             }
-            double bottom = top + 0.1, way = com.drehverschluss.tradescope.look.SignPlace.way(points, x, bottom, z, toX, toZ), deep = far * way;
+            double bottom = top + 0.1, way = com.drehverschluss.tradescope.skin.SignPlace.way(points, x, bottom, z, toX, toZ), deep = far * way;
             check(way > 0 && way <= 1, "it goes away from the eye: " + way);
             if (way < 1) moved++;
             boolean touches = false;
@@ -503,9 +503,9 @@ final class ControlTests {
             check(way == 1 || touches || deep <= 1.001, "it comes nearer than needed");
         }
         check(moved > 500, "it was never moved, this proves nothing");
-        same(com.drehverschluss.tradescope.look.SignPlace.way(new double[] {0, 3, 9}, 0, 3.1, 10, 0, 1) < 1, true, "something high in front");
-        same(com.drehverschluss.tradescope.look.SignPlace.way(new double[] {0, 3, 11}, 0, 3.1, 10, 0, 1), 1.0, "something high behind it");
-        same(com.drehverschluss.tradescope.look.SignPlace.way(new double[] {0, -1, 9}, 0, -0.5, 10, 0, 1), 1.0, "from above");
+        same(com.drehverschluss.tradescope.skin.SignPlace.way(new double[] {0, 3, 9}, 0, 3.1, 10, 0, 1) < 1, true, "something high in front");
+        same(com.drehverschluss.tradescope.skin.SignPlace.way(new double[] {0, 3, 11}, 0, 3.1, 10, 0, 1), 1.0, "something high behind it");
+        same(com.drehverschluss.tradescope.skin.SignPlace.way(new double[] {0, -1, 9}, 0, -0.5, 10, 0, 1), 1.0, "from above");
     }
 
     private static void takenDown(Place place) {

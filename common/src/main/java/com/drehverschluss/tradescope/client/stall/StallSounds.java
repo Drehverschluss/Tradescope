@@ -1,6 +1,6 @@
 package com.drehverschluss.tradescope.client.stall;
 
-import com.drehverschluss.tradescope.look.motion.Motion;
+import com.drehverschluss.tradescope.skin.motion.Motion;
 import com.drehverschluss.tradescope.stall.StallEntity;
 import com.drehverschluss.tradescope.stall.StallForm;
 import com.drehverschluss.tradescope.stall.StallSpace;

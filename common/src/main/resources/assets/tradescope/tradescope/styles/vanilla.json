@@ -16,8 +16,8 @@
     "stall_sell_hotbar": "tradescope:textures/gui/styles/vanilla/stall_sell_hotbar.png",
     "stall_setup": "tradescope:textures/gui/styles/vanilla/stall_setup.png",
     "stall_setup_hotbar": "tradescope:textures/gui/styles/vanilla/stall_setup_hotbar.png",
-    "stall_look": "tradescope:textures/gui/styles/vanilla/stall_look.png",
-    "stall_look_hotbar": "tradescope:textures/gui/styles/vanilla/stall_look_hotbar.png",
+    "stall_skin": "tradescope:textures/gui/styles/vanilla/stall_skin.png",
+    "stall_skin_hotbar": "tradescope:textures/gui/styles/vanilla/stall_skin_hotbar.png",
     "filter": "nearest"
   },
   "sprites": {

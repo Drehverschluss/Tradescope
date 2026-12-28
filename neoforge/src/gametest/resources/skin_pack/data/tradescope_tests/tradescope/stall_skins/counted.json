@@ -1,0 +1,1 @@
+{ "name": "Counted", "order": 220, "unlock": { "killed": { "minecraft:stray": 10000, "minecraft:bogged": 5000 } } }

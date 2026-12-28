@@ -9,6 +9,7 @@ import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.items.ItemTarget;
 import com.drehverschluss.tradescope.client.items.ItemTargetScreen;
 import com.drehverschluss.tradescope.client.screen.EditorDialog.Choice;
+import com.drehverschluss.tradescope.client.stall.StallGeometry;
 import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
@@ -20,6 +21,7 @@ import com.drehverschluss.tradescope.stall.StallData;
 import java.util.List;
 import java.util.Optional;
 import javax.annotation.Nullable;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.network.chat.Component;
@@ -43,13 +45,13 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
     final StallSellPage sell = new StallSellPage(this);
     final StallSetupPage setup = new StallSetupPage(this);
     final StallWorkerPage worker = new StallWorkerPage(this);
-    final StallLookPage look = new StallLookPage(this);
+    final StallSkinPage skin = new StallSkinPage(this);
     /** Null until the first answer of the server. */
     @Nullable
     StallView view;
     private StallPage page = empty;
     /** What the owner sees while selling: the goods, or one of the two pages behind them. */
-    private boolean settingUp, choosingLook;
+    private boolean settingUp, choosingSkin;
     @Nullable
     private EditorDialog dialog;
     /** Close the window as soon as everything is saved. */
@@ -84,7 +86,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
         ItemLists.opened(this);
         for (Slot slot : menu.slots) slot.x = slot.y = HIDDEN;
         light = turn = takeDown = null;
-        page = view != null && view.worker().isPresent() ? worker : view == null || view.data().keeper() != StallData.Keeper.OWNER ? empty : choosingLook ? look : settingUp ? setup : sell;
+        page = view != null && view.worker().isPresent() ? worker : view == null || view.data().keeper() != StallData.Keeper.OWNER ? empty : choosingSkin ? skin : settingUp ? setup : sell;
         if (view != null) page.init();
         if (dialog != null) dialog.layout(font, width, height, this::style);
         update();
@@ -93,7 +95,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
     /** Another page, or the same one from the beginning. */
     void show(boolean settingUp) {
         this.settingUp = settingUp;
-        choosingLook = false;
+        choosingSkin = false;
         rebuildWidgets();
     }
 
@@ -102,9 +104,9 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
     }
 
     /** What is not saved on the page before stays there. */
-    void showLooks() {
-        choosingLook = true;
-        look.open();
+    void showSkins() {
+        choosingSkin = true;
+        skin.open();
         rebuildWidgets();
     }
 
@@ -112,7 +114,14 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
     @Override
     public void removed() {
         super.removed();
-        look.close();
+        skin.close();
+    }
+
+    /** Nobody else would say why the own stall looks like a market stall. */
+    @Nullable
+    @Override
+    Component standingNotice() {
+        return page == setup && view != null && StallGeometry.isMissing(view.data()) ? text("skin.window.no_pictures").copy().withStyle(ChatFormatting.RED) : null;
     }
 
     // ---------------------------------------------------------------- widgets for the pages

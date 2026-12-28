@@ -63,7 +63,7 @@ NeoForge 1.21.1 · client & server
 
 **Your own market stall**
 
-- Place a market stall with a preview that shows where it fits and what is in the way, and turn it with R. Your own skin stands behind the counter.
+- Place a market stall with a preview that shows where it fits and what is in the way, and turn it with R. You stand behind the counter yourself.
 - Sell your own goods and set the price yourself, in one or two different items. Your stall can also buy things for you with what you have paid in. Others can trade there even while you are offline, and your earnings wait in the stall.
 - Your stall can buy everything with certain properties instead of one exact item, for example "all bows with full durability for 20 emeralds" or "three epic rings for a gem". Choose an example, say what it stands for and tick what matters. What you can ask for grows with the level of your stall: durability and potions from the start, then enchantments, groups and rarities, several enchantments at once and values like attack damage, and in the end all items and single affixes.
 - See what you have sold: a small message slides in with the item, the price and the buyer, and several sales in a row become one. After your next login you read once what happened while you were away.
@@ -73,16 +73,20 @@ NeoForge 1.21.1 · client & server
 - The stall gains experience with your customers and grows from level 1 to 5, with a new look and more places on every level.
 - Write up to four lines above your stall, with colors, bold and italic.
 - Lanterns and candles give real light and shine with shaders. Candles go on in the evening and when it rains.
-- Stalls build themselves up from the bottom to the top when you place them or when they get another level or look. You can turn this off.
+- Stalls build themselves up from the bottom to the top when you place them or when they get another level or skin. You can turn this off.
 - Nobody breaks a stall by accident: hitting it does nothing, and explosions, pistons and machines cannot move or break it. Only the owner can take it down, and operators in creative mode.
 - Each player can sell their own goods at three stalls, stalls with a villager do not count. Servers can change that.
 
-**Looks for your stall**
+**Skins for your stall**
 
-- Unlock three looks by playing: Nether when you enter the Nether, End when you defeat the Ender Dragon and Wither when you defeat the Wither. They burn and glow, and parts of them move: the dragon beats its wings, crystals float and skulls look around.
+- Unlock three skins by playing: Nether when you enter the Nether, End when you defeat the Ender Dragon and Wither when you defeat the Wither. They burn and glow, and parts of them move: the dragon beats its wings, crystals float and skulls look around.
 - With Create installed there is a fourth one, from a hand crank to a steam engine. You unlock it by completing every advancement of Create, the hidden ones are not needed.
 - Click the cranks, brakes, sluices and the steam whistle of the Create stall. Everybody nearby sees and hears the same. You decide whether everybody can use them at your stall or only you.
-- Looks are only for stalls where players sell their own goods. Make your own ones: change the colors with one small file, or build a model in Blockbench, with moving parts and parts to click. See [docs/stall-looks.md](docs/stall-looks.md).
+- Skins are only for stalls where players sell their own goods. Make your own ones: change the colors with one small file, or build a model in Blockbench, with moving parts and parts to click. See [docs/stall-skins.md](docs/stall-skins.md).
+- Skins can be unlocked by everything the statistics of the game count: defeat 10,000 zombies, mine 1,000 diamond ores, ride 5 km or play for 10 hours. What you did before counts too, and the window shows how far you are. When several players defeat a boss together, it counts for everybody who has hurt it.
+- The statistics of the game show your sales at your own market stalls, the emeralds earned with them, your purchases at stalls of others and your trades with other players. Sales count while you are offline too.
+- Operators change how players get a skin with one command, `/tradescope skin condition`, without a file and without `/reload`. Skins can be turned off in the server config, stalls with one show the market stall until it is allowed again.
+- `/tradescope skin pack` makes one resource pack out of all your own skins, for servers without a modpack. Whoever does not have the pictures of a skin sees a market stall, and the window says why.
 
 **Villagers at market stalls**
 

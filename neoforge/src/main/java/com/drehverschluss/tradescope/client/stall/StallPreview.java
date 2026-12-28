@@ -1,6 +1,6 @@
 package com.drehverschluss.tradescope.client.stall;
 
-import com.drehverschluss.tradescope.client.ClientLooks;
+import com.drehverschluss.tradescope.client.ClientSkins;
 import com.drehverschluss.tradescope.client.ClientMarkets;
 import com.drehverschluss.tradescope.client.ClientServices;
 import com.drehverschluss.tradescope.market.Area;
@@ -137,7 +137,7 @@ public final class StallPreview {
             return;
         }
         ItemStack stack = minecraft.player.getItemInHand(hand);
-        StallData data = ClientLooks.placed(StallItem.data(stack));
+        StallData data = ClientSkins.placed(StallItem.data(stack));
         Stalls.Spot spot = Stalls.spot(new BlockPlaceContext(minecraft.player, hand, stack, hit), turns);
         StallTrouble trouble = Stalls.check(minecraft.level, spot, data, minecraft.player, null);
         boolean same = last != null && last.spot.facing() == spot.facing() && last.data.equals(data);

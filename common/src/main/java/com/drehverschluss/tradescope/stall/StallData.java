@@ -1,7 +1,7 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
-import com.drehverschluss.tradescope.look.Looks;
+import com.drehverschluss.tradescope.skin.Skins;
 import com.mojang.authlib.GameProfile;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -22,9 +22,9 @@ import net.minecraft.world.item.component.ResolvableProfile;
  *
  * @param tier the level it shows
  * @param use  who may click levers and cranks
- * @param look what the owner has chosen instead of the market stall. It stays in here while something else is shown, see {@link #visible}
+ * @param skin what the owner has chosen instead of the market stall. It stays in here while something else is shown, see {@link #visible}
  */
-public record StallData(ResourceLocation form, int tier, Optional<ResolvableProfile> owner, Light light, Keeper keeper, StallText text, Optional<ResourceLocation> look, Use use) {
+public record StallData(ResourceLocation form, int tier, Optional<ResolvableProfile> owner, Light light, Keeper keeper, StallText text, Optional<ResourceLocation> skin, Use use) {
     public static final int TIERS = 5;
     public static final ResourceLocation MARKET = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "market");
     public static final StallData NEW = new StallData(MARKET, 1, Optional.empty(), Light.AUTO, Keeper.NOBODY, StallText.EMPTY, Optional.empty(), Use.EVERYBODY);
@@ -36,7 +36,7 @@ public record StallData(ResourceLocation form, int tier, Optional<ResolvableProf
         Light.CODEC.optionalFieldOf("light", Light.AUTO).forGetter(StallData::light),
         Keeper.CODEC.optionalFieldOf("keeper", Keeper.OWNER).forGetter(StallData::keeper), // not written before there were empty ones
         StallText.CODEC.lenientOptionalFieldOf("text", StallText.EMPTY).forGetter(StallData::text),
-        ResourceLocation.CODEC.lenientOptionalFieldOf("look").forGetter(StallData::look),
+        ResourceLocation.CODEC.lenientOptionalFieldOf("look").forGetter(StallData::skin),
         Use.CODEC.lenientOptionalFieldOf("use", Use.EVERYBODY).forGetter(StallData::use)).apply(data, StallData::new));
     private static final StreamCodec<ByteBuf, Optional<ResolvableProfile>> OWNER = ByteBufCodecs.optional(ResolvableProfile.STREAM_CODEC);
     private static final StreamCodec<ByteBuf, Optional<ResourceLocation>> LOOK = ByteBufCodecs.optional(ResourceLocation.STREAM_CODEC);
@@ -47,7 +47,7 @@ public record StallData(ResourceLocation form, int tier, Optional<ResolvableProf
         Light.STREAM_CODEC.encode(buffer, data.light);
         Keeper.STREAM_CODEC.encode(buffer, data.keeper);
         StallText.STREAM_CODEC.encode(buffer, data.text);
-        LOOK.encode(buffer, data.look);
+        LOOK.encode(buffer, data.skin);
         Use.STREAM_CODEC.encode(buffer, data.use);
     }, buffer -> new StallData(ResourceLocation.STREAM_CODEC.decode(buffer), ByteBufCodecs.VAR_INT.decode(buffer), OWNER.decode(buffer), Light.STREAM_CODEC.decode(buffer),
         Keeper.STREAM_CODEC.decode(buffer), StallText.STREAM_CODEC.decode(buffer), LOOK.decode(buffer), Use.STREAM_CODEC.decode(buffer)));
@@ -63,11 +63,11 @@ public record StallData(ResourceLocation form, int tier, Optional<ResolvableProf
     }
 
     public StallData withOwner(GameProfile owner) {
-        return new StallData(form, tier, Optional.of(new ResolvableProfile(owner)), light, keeper, text, look, use);
+        return new StallData(form, tier, Optional.of(new ResolvableProfile(owner)), light, keeper, text, skin, use);
     }
 
     public StallData withTier(int tier) {
-        return new StallData(form, tier, owner, light, keeper, text, look, use);
+        return new StallData(form, tier, owner, light, keeper, text, skin, use);
     }
 
     /** The same stall with the look of another form, for forms that are missing. */
@@ -76,42 +76,42 @@ public record StallData(ResourceLocation form, int tier, Optional<ResolvableProf
     }
 
     /**
-     * What there is to see: the chosen look counts as a form of its own. Only while the owner sells there, or nobody. With a merchant the stall is the one of its profession, and
-     * without the files of the look it is a market stall. In both cases the choice is kept and comes back by itself. The only place that decides this, the same on both sides.
+     * What there is to see: the chosen skin counts as a form of its own. Only while the owner sells there, or nobody. With a merchant the stall is the one of its profession, and
+     * without the files of the skin it is a market stall. In both cases the choice is kept and comes back by itself. The only place that decides this, the same on both sides.
      */
     public StallData visible() {
-        return look.isEmpty() ? this : shownAs(showsLook() ? look.get() : form);
+        return skin.isEmpty() ? this : shownAs(showsSkin() ? skin.get() : form);
     }
 
     /** Does it look like what its owner has chosen right now? */
-    public boolean showsLook() {
-        return look.isPresent() && form.equals(MARKET) && (keeper == Keeper.OWNER || keeper == Keeper.NOBODY) && Looks.isThere(look.get());
+    public boolean showsSkin() {
+        return skin.isPresent() && form.equals(MARKET) && (keeper == Keeper.OWNER || keeper == Keeper.NOBODY) && Skins.isThere(skin.get());
     }
 
-    /** {@link #MARKET} is no look but what is there without one. */
-    public StallData withLook(Optional<ResourceLocation> look) {
-        return new StallData(form, tier, owner, light, keeper, text, look.filter(one -> !one.equals(MARKET)), use);
+    /** {@link #MARKET} is no skin but what is there without one. */
+    public StallData withSkin(Optional<ResourceLocation> skin) {
+        return new StallData(form, tier, owner, light, keeper, text, skin.filter(one -> !one.equals(MARKET)), use);
     }
 
     public StallData withKeeper(Keeper keeper) {
-        return new StallData(form, tier, owner, light, keeper, text, look, use);
+        return new StallData(form, tier, owner, light, keeper, text, skin, use);
     }
 
     /** Another kind of stall, it is empty until somebody moves in. */
     public StallData withForm(ResourceLocation form) {
-        return new StallData(form, tier, owner, light, Keeper.NOBODY, text, look, use);
+        return new StallData(form, tier, owner, light, Keeper.NOBODY, text, skin, use);
     }
 
     public StallData withLight(Light light) {
-        return new StallData(form, tier, owner, light, keeper, text, look, use);
+        return new StallData(form, tier, owner, light, keeper, text, skin, use);
     }
 
     public StallData withText(StallText text) {
-        return new StallData(form, tier, owner, light, keeper, text, look, use);
+        return new StallData(form, tier, owner, light, keeper, text, skin, use);
     }
 
     public StallData withUse(Use use) {
-        return new StallData(form, tier, owner, light, keeper, text, look, use);
+        return new StallData(form, tier, owner, light, keeper, text, skin, use);
     }
 
     /** Who may click the parts of a stall that move by hand. It counts only for them, never for the trade. */

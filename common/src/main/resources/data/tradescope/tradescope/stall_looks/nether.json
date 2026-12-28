@@ -1,7 +1,0 @@
-{
-  "name": "tradescope.look.nether",
-  "hint": "tradescope.look.nether.hint",
-  "done": "tradescope.look.nether.done",
-  "order": 10,
-  "unlock": { "advancement": "minecraft:story/enter_the_nether" }
-}

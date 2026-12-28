@@ -4,7 +4,7 @@ import com.drehverschluss.tradescope.client.editor.TemplateStore;
 import com.drehverschluss.tradescope.client.screen.StallScreen;
 import com.drehverschluss.tradescope.network.StallAccess;
 import com.drehverschluss.tradescope.network.TraderState;
-import com.drehverschluss.tradescope.network.stall.LookChoice;
+import com.drehverschluss.tradescope.network.stall.SkinChoice;
 import com.drehverschluss.tradescope.network.stall.StallGoods;
 import com.drehverschluss.tradescope.network.stall.StallItem;
 import com.drehverschluss.tradescope.network.stall.StallRequest;
@@ -47,7 +47,7 @@ public final class ClientStall {
     private static WeakReference<OwnStallMenu> menu = new WeakReference<>(null);
     private static StallView view;
     private static WeakReference<StallMenu> boughtAt = new WeakReference<>(null);
-    private static Optional<ResourceLocation> look = Optional.empty();
+    private static Optional<ResourceLocation> skin = Optional.empty();
     /** Number of the last request of this window. */
     private static int asked;
     /** Recipes may be in front of it when an answer comes. */
@@ -85,13 +85,13 @@ public final class ClientStall {
         }
         stall.known.keySet().retainAll(marks);
         boughtAt = new WeakReference<>(stall);
-        look = goods.look();
+        skin = goods.skin();
         ClientTrading.receive(new TraderState(goods.containerId(), goods.revision(), goods.reason(), offers, 0, 0, TradeReason.REROLL_NOT_VILLAGER, Set.of(), infos, false, goods.mayKeep() ? StallAccess.IN_CREATIVE : StallAccess.NONE, goods.update()));
     }
 
-    /** The look its owner has chosen, for the window of a customer. */
-    public static Optional<ResourceLocation> look(MerchantMenu of) {
-        return boughtAt.get() == of ? look : Optional.empty();
+    /** The skin its owner has chosen, for the window of a customer. */
+    public static Optional<ResourceLocation> skin(MerchantMenu of) {
+        return boughtAt.get() == of ? skin : Optional.empty();
     }
 
     static StallTrade trade(MerchantMenu with, int revision, List<TradeLine> lines) {
@@ -190,8 +190,8 @@ public final class ClientStall {
         };
     }
 
-    public static void chooseLook(OwnStallMenu with, ResourceLocation look) {
-        Services.NETWORK.sendToServer(new LookChoice(with.containerId, ++asked, look));
+    public static void chooseSkin(OwnStallMenu with, ResourceLocation skin) {
+        Services.NETWORK.sendToServer(new SkinChoice(with.containerId, ++asked, skin));
     }
 
     public static int write(OwnStallMenu with, StallText text) {
