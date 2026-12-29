@@ -118,7 +118,7 @@ public final class LimitCommand {
             // Only found items were sold: that is a trade as well.
             boolean traded = different > 0 || !lines.isEmpty();
             all += different;
-            say(context, !traded ? text("nothing", "%s has not traded anything today.", player.getName()) : text("player", "%s has traded today, in pieces:", player.getName()));
+            say(context, !traded ? text("nothing", "%s hasn't traded anything today.", player.getName()) : text("player", "%s has traded today, in pieces:", player.getName()));
             villages(bought, server, lines);
             for (Component line : lines.subList(0, Math.min(LINES, lines.size()))) say(context, line);
             if (lines.size() > LINES) say(context, text("more", "%s more lines", lines.size() - LINES).withStyle(ChatFormatting.GRAY));

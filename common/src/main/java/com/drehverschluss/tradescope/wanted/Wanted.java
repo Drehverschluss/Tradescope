@@ -102,7 +102,7 @@ public final class Wanted {
         if (set.missing().containsKey(key)) throw WantedException.missing(set.missing().get(key));
         ResourceLocation id = key.contains(":") ? ResourceLocation.tryParse(key) : null;
         if (id != null && isMissing(id)) throw WantedException.missing(id.getNamespace());
-        throw WantedException.wrong("with_unknown", "\"with\": there is no property and no data component \"%s\", properties are %s", key, String.join(", ", new TreeSet<>(set.keys())));
+        throw WantedException.wrong("with_unknown", "\"with\": property or data component \"%s\" doesn't exist, properties are %s", key, String.join(", ", new TreeSet<>(set.keys())));
     }
 
     private static List<Group> groups(@Nullable JsonElement match) throws WantedException {
@@ -119,7 +119,7 @@ public final class Wanted {
             if (there) groups.add(tag ? new Group(null, TagKey.create(Registries.ITEM, id)) : new Group(BuiltInRegistries.ITEM.get(id), null));
             else if (empty) nothing = "#" + id;
             else if (isMissing(id) && !(tag && id.getNamespace().equals("c"))) missing = id.getNamespace();
-            else throw tag ? WantedException.wrong("match_no_tag", "\"match\": there is no item tag %s", id) : WantedException.wrong("match_no_item", "\"match\": there is no item %s", id);
+            else throw tag ? WantedException.wrong("match_no_tag", "\"match\": item tag %s doesn't exist", id) : WantedException.wrong("match_no_item", "\"match\": item %s doesn't exist", id);
         }
         // Whatever is there of a list still counts.
         if (groups.isEmpty() && nothing != null) throw WantedException.empty(nothing);

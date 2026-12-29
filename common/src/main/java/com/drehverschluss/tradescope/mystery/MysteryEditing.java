@@ -23,12 +23,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.BooleanSupplier;
 import javax.annotation.Nullable;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -36,6 +38,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -48,6 +51,8 @@ public final class MysteryEditing {
 
     /** What each player has got, by {@link MysteryFiles#version}. */
     private static final Map<ServerPlayer, Integer> TOLD = new WeakHashMap<>();
+    /** Who has opened the window with the item in the hand. It has no menu of its own, so nothing else says that it is there. */
+    private static final Set<ServerPlayer> BY_HAND = Collections.newSetFromMap(new WeakHashMap<>());
     private static final int NOTHING = -1;
 
     private MysteryEditing() {}
@@ -95,9 +100,32 @@ public final class MysteryEditing {
         if (!player.isCreative()) return false;
         Component refusal = refusal(player);
         MysteryAnswer answer = refusal != null ? MysteryAnswer.refused(refusal) : open(player, Optional.ofNullable(stack.get(Mystery.DATA)).map(MysteryData::goods).orElse(""), true);
-        if (answer.kind() != Kind.REFUSED) Services.NETWORK.sendToPlayer(player, answer);
-        else ChatNotes.tell(player, "mystery", answer.message().orElseThrow());
+        if (answer.kind() != Kind.REFUSED) {
+            BY_HAND.add(player);
+            Services.NETWORK.sendToPlayer(player, answer);
+        } else ChatNotes.tell(player, "mystery", answer.message().orElseThrow());
         return true;
+    }
+
+    /** Whatever window it was, nothing is open any more. */
+    public static void closed(ServerPlayer player) {
+        BY_HAND.remove(player);
+    }
+
+    /** Another window takes the place of this one. What hangs at the mouse goes back like when a chest is closed, the game only does that for menus of their own. */
+    public static void menuOpened(ServerPlayer player) {
+        if (!BY_HAND.remove(player)) return;
+        ItemStack held = player.inventoryMenu.getCarried();
+        player.inventoryMenu.setCarried(ItemStack.EMPTY);
+        if (!held.isEmpty()) player.getInventory().placeItemBackInInventory(held);
+    }
+
+    /** Whether the client shows the window. */
+    public static BooleanSupplier onClient = () -> false;
+
+    /** Clicks in the inventory belong to the window for mystery goods. Whatever opened another window then would throw away what is not saved. The same on both sides: the client is first. */
+    public static boolean isInWindow(Player player) {
+        return player instanceof ServerPlayer one ? BY_HAND.contains(one) && one.containerMenu == one.inventoryMenu : onClient.getAsBoolean();
     }
 
     public static void onRequest(ServerPlayer player, MysteryRequest request) {
@@ -296,12 +324,15 @@ public final class MysteryEditing {
     public static void refreshLooks(MinecraftServer server) {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             Inventory inventory = player.getInventory();
-            for (int i = 0; i < inventory.getContainerSize(); i++) {
-                MysteryData data = inventory.getItem(i).get(Mystery.DATA);
-                MysteryGoods goods = data == null ? null : MysteryFiles.find(data.goods());
-                if (goods != null && !goods.isEmpty()) inventory.getItem(i).set(Mystery.DATA, goods.closed(data.goods(), data.price()).get(Mystery.DATA));
-            }
+            for (int i = 0; i < inventory.getContainerSize(); i++) refreshLook(inventory.getItem(i));
+            refreshLook(player.containerMenu.getCarried());
         }
+    }
+
+    private static void refreshLook(ItemStack stack) {
+        MysteryData data = stack.get(Mystery.DATA);
+        MysteryGoods goods = data == null ? null : MysteryFiles.find(data.goods());
+        if (goods != null && !goods.isEmpty()) stack.set(Mystery.DATA, goods.closed(data.goods(), data.price()).get(Mystery.DATA));
     }
 
     private static void replaceInHand(ServerPlayer player, ResourceLocation id) {

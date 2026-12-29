@@ -95,7 +95,7 @@ public final class OwnTraders {
         String like = text(root, "profession", file, problems);
         ResourceLocation profession = like == null ? Look.NONE : ResourceLocation.tryParse(like);
         if (profession == null || !BuiltInRegistries.VILLAGER_PROFESSION.containsKey(profession)) {
-            problems.add(file + ", profession: there is no profession \"" + like + "\"");
+            problems.add(file + ", profession: there's no profession \"" + like + "\"");
             profession = Look.NONE;
         }
         ResourceLocation shop = gambler ? Gambler.ID : shop(server, text(root, "shop", file, problems), file, problems);
@@ -114,7 +114,7 @@ public final class OwnTraders {
     private static ResourceLocation shop(MinecraftServer server, @Nullable String written, String file, List<String> problems) {
         if (written == null) return StallData.MARKET;
         ResourceLocation form = ResourceLocation.tryParse(written);
-        if (form == null || !StallForm.all(server.registryAccess()).contains(form) || Skins.get(form) != null && !form.equals(StallData.MARKET)) problems.add(file + ", shop: there is no shop \"" + written + "\", the market is used");
+        if (form == null || !StallForm.all(server.registryAccess()).contains(form) || Skins.get(form) != null && !form.equals(StallData.MARKET)) problems.add(file + ", shop: there's no shop \"" + written + "\", the market is used");
         else return form;
         return StallData.MARKET;
     }

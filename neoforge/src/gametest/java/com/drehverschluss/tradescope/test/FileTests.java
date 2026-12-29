@@ -294,8 +294,8 @@ final class FileTests {
             {"{ 'item': 'minecraft:bread', 'price': -3 }", "from 1 to"}, {"{ 'item': 'minecraft:bread', 'price': 'one' }", "whole number"},
             {"{ 'item': 'minecraft:bread', 'price': 129 }", "from 1 to 128"}, {"{ 'item': 'minecraft:bread', 'price': 65, 'extra': 'minecraft:egg' }", "from 1 to 64"},
             {"{ 'item': 'minecraft:bread', 'price': 1, 'extra': [ 'minecraft:egg', 'minecraft:apple' ] }", "room for two"}, {"{ 'item': 'minecraft:bread', 'extra': [ 'minecraft:egg', 'minecraft:apple', 'minecraft:stick' ] }", "room for two"},
-            {"{ 'item': 'minecraft:bread', 'count': 65, 'price': 1 }", "from 1 to 64"}, {"{ 'item': 'minecraft:diamond_sword', 'count': 2, 'price': 1 }", "do not fit"}, {"{ 'item': 'minecraft:air', 'price': 1 }", "air"},
-            {"{ 'tag': 'minecraft:nothing_like_this', 'price': 1 }", "no item tag"}, {"{ 'item': 'minecraft:potion', 'components': { 'minecraft:nonsense': 1 }, 'price': 1 }", "components"},
+            {"{ 'item': 'minecraft:bread', 'count': 65, 'price': 1 }", "from 1 to 64"}, {"{ 'item': 'minecraft:diamond_sword', 'count': 2, 'price': 1 }", "a slot can't hold more"}, {"{ 'item': 'minecraft:air', 'price': 1 }", "air"},
+            {"{ 'tag': 'minecraft:nothing_like_this', 'price': 1 }", "item tag minecraft:nothing_like_this"}, {"{ 'item': 'minecraft:potion', 'components': { 'minecraft:nonsense': 1 }, 'price': 1 }", "components"},
             {"{ 'item': 'minecraft:potion[potion_contents=', 'price': 1 }", "item"}, {"{ 'item': 'minecraft:bread', 'price': 1, 'limit': 0 }", "limit"}, {"{ 'item': 'minecraft:bread', 'price': 1, 'xp': -1 }", "xp"},
             {"{ 'item': 'minecraft:bread', 'price': 1, 'extra': { 'tag': 'c:crops' } }", "extra"}, {"17", "expected {"}, {"null", "expected {"}, {"{ 'item': 5, 'price': 1 }", "text in quotes"},
             {"{ 'item': 'minecraft:bread', 'price': 1, 'requires': 'Not An Id' }", "requires"}, {"{ 'item': 'minecraft:bread', 'price': 9999999999999999999999 }", "whole number"}
@@ -310,7 +310,7 @@ final class FileTests {
         String[][] small = { // a mistake that does not cost the entry
             {"'sells': [ { 'item': 'minecraft:bread', 'price': 1, 'chance': 'sometimes' } ]", "chance"}, {"'sells': [ { 'item': 'minecraft:bread', 'price': 1, 'chance': 'rare' } ]", "no effect"},
             {"'pick_sells': 'two', 'sells': [ " + fine + " ]", "pick_sells"}, {"'pick': 1, 'pick_sells': 1, 'sells': [ " + fine + " ]", "pick"}, {"'pcik_sells': 1, 'sells': [ " + fine + " ]", "unknown setting"},
-            {"'sells': [ { 'item': 'minecraft:bread', 'price': 1, 'requires': 'minecraft:nether/roof' } ]", "no advancement"}, {"'sells': [ { 'item': 'minecraft:bread', 'price': 1, 'requires_text': 'x' } ]", "no effect"},
+            {"'sells': [ { 'item': 'minecraft:bread', 'price': 1, 'requires': 'minecraft:nether/roof' } ]", "advancement minecraft:nether/roof doesn't exist"}, {"'sells': [ { 'item': 'minecraft:bread', 'price': 1, 'requires_text': 'x' } ]", "no effect"},
             {"'buys': 5, 'sells': [ " + fine + " ]", "buys"}, {"'group_chance': 2, 'sells': [ " + fine + " ]", "from 0 to 1"},
             {"'sells': [ { 'item': 'minecraft:bread', 'price': 1.5 } ]", "whole emeralds without coins, 1.5 counts as 2"}, {"'buys': [ { 'item': 'minecraft:apple', 'price': 0.5 } ], 'sells': [ " + fine + " ]", "only works with coins"}
         };

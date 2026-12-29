@@ -88,7 +88,7 @@ final class EditorTests {
     // ---------------------------------------------------------------- helpers
 
     /** A player in creative mode in front of a farmer. */
-    private static Bot editor(Scene scene, String... files) {
+    static Bot editor(Scene scene, String... files) {
         if (files.length > 0) FileTests.good(scene, files);
         else Files.use(scene);
         Bot bot = scene.bot();
@@ -104,16 +104,23 @@ final class EditorTests {
         return result.file().orElseThrow();
     }
 
-    private static Draft draft(Scene scene, Bot bot) {
+    static Draft draft(Scene scene, Bot bot) {
         return new Draft(open(bot), scene.level.registryAccess());
     }
 
-    private static Result save(Bot bot, Draft draft) {
+    static Result save(Bot bot, Draft draft) {
         check(draft.unfinished() == null, "unfinished");
         return bot.save(draft.base(), false, draft.write().toString());
     }
 
-    private static EditorFile saved(Bot bot, Draft draft) {
+    /** One more loaf for the farmer, without a scene. */
+    static void saveAnything(net.minecraft.server.level.ServerLevel level, Bot bot) {
+        Draft draft = new Draft(open(bot), level.registryAccess());
+        draft.pools().getFirst().add(false, new ItemStack(Items.BREAD)).setPrice(1);
+        save(bot, draft);
+    }
+
+    static EditorFile saved(Bot bot, Draft draft) {
         Result result = save(bot, draft);
         same(result.kind(), Kind.SAVED, "saved: " + result.message().map(Component::getString).orElse(""));
         return result.file().orElseThrow();
@@ -579,7 +586,7 @@ final class EditorTests {
         for (int i = 0; i < 12; i++) {
             EditorFile file = EditorFiles.open(bot.player(), ResourceLocation.parse("minecraft:librarian")).file().orElseThrow();
             Draft draft = new Draft(file, scene.level.registryAccess());
-            List<String> books = draft.pools().stream().flatMap(pool -> pool.entries(false).stream()).filter(entry -> entry.kind() == DraftEntry.Kind.ORIGINAL).map(entry -> entry.priceText() + " " + entry.limit() + " " + entry.stack().getComponentsPatch()).toList();
+            List<String> books = draft.pools().stream().flatMap(pool -> pool.entries(false).stream()).filter(entry -> entry.kind() == DraftEntry.Kind.ORIGINAL && entry.stack().is(Items.ENCHANTED_BOOK)).map(entry -> entry.priceText() + " " + entry.limit() + " " + entry.stack().getComponentsPatch()).toList();
             check(books.size() >= 4 && books.stream().allMatch(book -> book.startsWith("5-64 12 ")), "books: " + books);
             if (first == null) first = books.toString();
             same(books.toString(), first, "opened again");

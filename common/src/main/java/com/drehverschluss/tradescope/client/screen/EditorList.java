@@ -110,7 +110,7 @@ final class EditorList {
         for (Row row : rows) {
             if (row.y() - scroll > Y + visible || row.y() - scroll + ROW_HEIGHT < Y) continue;
             if (row.entry() != null && row.entry() == selected) graphics.fill(ROW_X + 18, row.y(), ROW_X + ROW_WIDTH, row.y() + ROW_HEIGHT, style.color(StyleColor.ROW_POINTED));
-            TradeScreen.slots(graphics, style, StyleSprite.SLOT_LIST, ROW_X, row.y(), 1, 1);
+            ItemWindow.tag(graphics, style, ROW_X, row.y(), row.entry() != null);
             if (row.entry() == null) empty(graphics, style, row);
             else entry(window, graphics, style, pool, row, row.equals(hovered) && isOnPencil(row, mouseX));
             if (row.equals(hovered)) TradeScreen.highlight(graphics, ROW_X + 1, row.y() + 1);

@@ -96,7 +96,15 @@ final class WireServer {
                 SCRIPT.act("file", () -> SCRIPT.check("a draft in several parts has arrived: " + size(), size() > 60_000 && file().contains("\"price\": 7")));
                 SCRIPT.step("the connection ends", 60_000, () -> {}, () -> player() == null);
                 joined();
+                // The game throws down what hangs at the mouse when the connection ends, also out of a chest.
+                SCRIPT.act("pick it up", () -> player().serverLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new AABB(player().blockPosition()).inflate(20)).forEach(item -> { item.setNoPickUpDelay(); item.setPos(player().position()); }));
+                SCRIPT.pause(20);
                 SCRIPT.act("inventory", () -> SCRIPT.check("nothing made or lost with a draft and an item in the hand", Ledger.compare(before, Ledger.of(player()), List.of(), null) == null));
+                SCRIPT.act("back into its slot", () -> { // it was picked up into the first free one
+                    for (int i = 0; i < 36; i++) if (i != 11 && player().getInventory().getItem(i).is(Items.DIAMOND)) player().getInventory().setItem(11, player().getInventory().removeItemNoUpdate(i));
+                    SCRIPT.same("the diamonds", player().getInventory().getItem(11).getCount(), 5);
+                });
+                SCRIPT.pause(5);
             } else {
                 SCRIPT.step("the kept draft", 120_000, () -> {}, () -> Wire.has("editor_again"));
                 SCRIPT.act("file", () -> SCRIPT.check("the draft was saved after coming back", file().contains("\"price\": 8") && file().contains("minecraft:diamond\"")));
@@ -168,12 +176,13 @@ final class WireServer {
             TestMod.LOG.info("[INFO] the server dies in the tick of the trade");
             TestMod.LOG.info("[RESULT] server before the crash: {} checks, {} failures", SCRIPT.checks, SCRIPT.failures);
             Wire.remove("up");
-            Runtime.getRuntime().halt(SCRIPT.failures == 0 ? 0 : 1);
+            Runtime.getRuntime().halt(0); // the second run reports what went wrong here: without it the client would wait for a server that never comes back
             return true;
         });
     }
 
     private static void afterTheCrash() {
+        SCRIPT.failures += Integer.parseInt(Wire.read(CRASHED).split(" ")[1]);
         joined();
         SCRIPT.act("count", () -> {
             var villagers = player().serverLevel().getEntitiesOfClass(Villager.class, new AABB(player().blockPosition()).inflate(20));

@@ -78,26 +78,6 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
 
     private record Row(FormattedCharSequence text, SwapTalk line) {}
 
-    /** The own inventory with other places for its slots. Every click goes to the menu of the player, so the item at the mouse is the one there. */
-    private static final class View extends InventoryMenu {
-        private final Player player;
-
-        private View(Player player) {
-            super(player.getInventory(), false, player);
-            this.player = player;
-        }
-
-        @Override
-        public ItemStack getCarried() {
-            return player == null ? ItemStack.EMPTY : player.inventoryMenu.getCarried(); // the menu asks while it is still being made
-        }
-
-        @Override
-        public void setCarried(ItemStack stack) {
-            player.inventoryMenu.setCarried(stack);
-        }
-    }
-
     private final ClientSwap swap;
     private List<Row> rows = List.of();
     private int rowsVersion = -1;
@@ -121,7 +101,7 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
     private boolean coins;
 
     public SwapScreen(ClientSwap swap, Player player) {
-        super(new View(player), player.getInventory(), text("swap.title", swap.partner));
+        super(new PlayerMenu(player), player.getInventory(), text("swap.title", swap.partner));
         this.swap = swap;
     }
 
@@ -462,7 +442,7 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
 
     /** The whole stack. Coins go into the purse, like in every window. */
     @Override
-    void offerStack(Slot slot) {
+    void offerStack(Slot slot, int button) {
         int i = slot.getContainerSlot();
         if (i >= SLOTS || left(i) <= 0) return;
         ItemStack stack = slot.getItem();

@@ -50,6 +50,8 @@ final class EditorClientTests {
     private static Script s;
     static Villager villager; // on the server
     static String before;
+    /** Everything the player has, wherever it lies. */
+    private static String whole;
 
     private EditorClientTests() {}
 
@@ -80,7 +82,11 @@ final class EditorClientTests {
         parts.put("mystery_modssmall", () -> MysteryWindowTests.mods(s, true));
         for (int scale : new int[] {1, 2, 3}) parts.put("mystery_power" + (scale == 1 ? "small" : scale), () -> MysteryWindowTests.power(s, scale));
         parts.put("per_day", () -> { LimitClientTests.editor(s); LimitClientTests.editorPictures(s); });
-        for (String hand : List.of("empty", "full")) parts.put("clicks_" + hand, () -> everythingAnywhere(hand.equals("full")));
+        for (String window : List.of("editor", "conditions", "mystery", "goods")) parts.put("plain_" + window, () -> PlainInventoryTests.script(s, window));
+        for (String window : List.of("editor", "conditions", "mystery", "goods")) for (String hand : List.of("empty", "full")) parts.put("clicks_" + window + "_" + hand, () -> NoteClientTests.everyPlace(s, window, hand.equals("full")));
+        NoteClientTests.parts(s).forEach((name, part) -> parts.put("hand_" + name, part));
+        for (String window : List.of("editor", "mystery", "goods")) parts.put("compare_" + window, () -> ModCompareTests.script(s, window));
+        for (String style : List.of("vanilla", "ashen", "hudscope")) parts.put("notes_" + style, () -> NoteClientTests.pictures(s, style));
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
         parts.forEach((name, part) -> { if (only.stream().anyMatch(name::startsWith)) part.run(); });
     }
@@ -99,6 +105,7 @@ final class EditorClientTests {
         inventory.setItem(20, InventoryTests.named("A"));
         inventory.setItem(23, new ItemStack(Items.COBBLESTONE, 64));
         inventory.setItem(35, Deals.box(new ItemStack(Items.DIAMOND, 3)));
+        player.inventoryMenu.sendAllDataToRemote(); // the menu of a trader says nothing about the other hand
     }
 
     /** A farmer whose offers come from this file (none if it is empty), and the open trade window in creative mode. */
@@ -129,7 +136,21 @@ final class EditorClientTests {
         waitFor("trade window", ClientTests::ready);
         waitFor("inventory has arrived", () -> ghosts() == null);
         s.pause(3);
-        s.act("remember", () -> { before = owned() + slots(); watch(); });
+        remember();
+    }
+
+    static void remember() {
+        s.act("remember", () -> { before = owned() + slots(); whole = server(PlainInventoryTests::total); watch(); });
+    }
+
+    /** Takes the item out of its slot, puts it on a place of the window, and back again: it never leaves the hand for that. */
+    static void note(int slot, Supplier<int[]> place) {
+        clickAt(() -> slot(slot), 0);
+        String[] hand = new String[1];
+        s.act("in the hand", () -> hand[0] = "" + MC.player.containerMenu.getCarried());
+        clickAt(place, 0);
+        s.act("still in the hand", () -> s.same("still in the hand", "" + MC.player.containerMenu.getCarried(), hand[0]));
+        clickAt(() -> slot(slot), 0);
     }
 
     static final Supplier<int[]> PENCIL = () -> header("edit"), DELETE = () -> new int[] {239, 65}, SAVE = () -> new int[] {239, 84}, BACK = () -> new int[] {239, 105}, GOODS = () -> new int[] {122, 43}, EXTRA = () -> new int[] {168, 43},
@@ -184,8 +205,10 @@ final class EditorClientTests {
         return pool().entries(buys).stream().map(entry -> entry.stack() + " " + entry.priceText() + " " + entry.limit() + (entry.extras().isEmpty() ? "" : " " + entry.extras())).toList().toString();
     }
 
+    /** What is at the mouse, out of a list or the real item. */
     static ItemStack held() {
-        return (ItemStack) Mods.get(MC.screen, "held");
+        ItemStack pattern = (ItemStack) Mods.get(Mods.get(MC.screen, "pointer"), "pattern");
+        return pattern.isEmpty() ? MC.player.containerMenu.getCarried() : pattern;
     }
 
     static ArrayDeque<?> dialogs() {
@@ -222,15 +245,24 @@ final class EditorClientTests {
         s.act(what, () -> s.same(what, actual.get(), expected));
     }
 
-    /** Nothing in the inventory has changed, and no packet could have changed it. */
+    /** Every place outside of the inventory is only a note: as soon as the hand is empty again, everything lies where it was. Only the editor and the clicks of the game have sent anything. */
     static void untouched(String what) {
+        s.act("the hand is empty again", () -> { if (MC.screen instanceof com.drehverschluss.tradescope.client.screen.ItemWindow<?> window) window.putBackHand(); });
+        waitFor(what + ": both sides agree", () -> ghosts() == null && PlainInventoryTests.sameCursor());
         s.pause(3);
         s.act(what, () -> {
             s.same(what + ": inventory", owned() + slots(), before);
-            s.check(what + ": only packets of the editor, " + sent(), sent().stream().allMatch(packet -> packet.startsWith("tradescope:editor") || packet.equals("tradescope:template") || packet.equals("tradescope:property")));
+            s.check(what + ": only packets of the editor, " + sent(), sent().stream().allMatch(packet -> packet.equals("ServerboundContainerClickPacket") || packet.startsWith("tradescope:editor") || packet.equals("tradescope:template") || packet.equals("tradescope:property")));
             s.check(what + ": client and server agree", ghosts() == null);
             s.check(what + ": nothing at the real cursor", MC.player.containerMenu.getCarried().isEmpty() && server(player -> player.containerMenu.getCarried().isEmpty()));
         });
+    }
+
+    /** After something was moved on purpose: nothing is lost and nothing is there twice. */
+    static void complete(String what) {
+        waitFor(what + ": both sides agree", () -> ghosts() == null && PlainInventoryTests.sameCursor());
+        s.act(what, () -> s.same(what + ": everything is still there", server(PlainInventoryTests::total), whole));
+        remember();
     }
 
     static String file(String name) {
@@ -276,60 +308,71 @@ final class EditorClientTests {
         trade(1, "farmer", FARMER);
         edit();
         clickAt(() -> slot(9), 0);
-        see("in the hand", () -> held() + " " + Mods.call(MC.screen, "inventory", 9), "5 minecraft:diamond 0 minecraft:air");
+        see("in the hand", () -> held() + " " + MC.player.getInventory().getItem(9), "5 minecraft:diamond 0 minecraft:air");
         s.act("targets", () -> s.same("places that light up", ((EditorScreen) MC.screen).itemTargets().size(), 3 + 2 + 2)); // three entries, two empty places, the item and the extra in the middle
         at(row(2));
         shot("editor_hold");
         clickAt(row(2), 0);
         see("new goods", () -> entries(false), "[6 minecraft:bread 1 12, 1 minecraft:cake 3 12, 5 minecraft:diamond ? 12]");
-        see("back in the inventory", () -> held() + " " + Mods.call(MC.screen, "inventory", 9), "0 minecraft:air 5 minecraft:diamond");
+        see("the item is still in the hand", () -> held() + " " + MC.player.getInventory().getItem(9), "5 minecraft:diamond 0 minecraft:air");
         see("a price is missing", EditorClientTests::saveButton, GREY);
         clickAt(level(3), 0);
-        see("another level", () -> pool().name(), "3");
+        see("another level, with the item in the hand", () -> pool().name() + " " + held(), "3 5 minecraft:diamond");
         clickAt(SAVE, 0);
         see("a click on the grey button jumps there", () -> pool().name() + " " + ((DraftEntry) Mods.get(MC.screen, "selected")).stack(), "1 5 minecraft:diamond");
         see("and saves nothing", () -> file("farmer"), FARMER);
+        clickAt(() -> slot(9), 0);
+        see("back in the inventory", () -> held() + " " + MC.player.getInventory().getItem(9), "0 minecraft:air 5 minecraft:diamond");
         // on existing goods, on something extra, on what is wanted
-        clickAt(() -> slot(20), 0);
-        clickAt(row(0), 0);
+        note(20, row(0));
         see("replaced, price and stock stay", () -> entries(false), "[1 minecraft:diamond_sword 1 12, 1 minecraft:cake 3 12, 5 minecraft:diamond ? 12]");
         s.act("name", () -> s.same("with its data", pool().entries(false).getFirst().stack().getHoverName().getString(), "A"));
-        clickAt(() -> slot(10), 0);
-        clickAt(EXTRA, 0);
+        note(10, EXTRA);
         see("something extra", () -> entries(false).split(", 1 ")[0], "[1 minecraft:diamond_sword 1 12 [3 minecraft:iron_ingot]");
         at(EXTRA);
         s.act("wheel", () -> wheel(1));
         s.pause(1);
         see("mouse wheel", () -> "" + pool().entries(false).getFirst().extras(), "[4 minecraft:iron_ingot]");
         clickAt(EXTRA, 0);
-        see("taken out", () -> "" + pool().entries(false).getFirst().extras(), "[]");
-        clickAt(() -> slot(12), 0);
-        clickAt(row(5), 0);
+        see("taken out, and nothing is in the hand", () -> pool().entries(false).getFirst().extras() + " " + held().isEmpty(), "[] true");
+        note(12, row(5));
         see("wanted", () -> entries(true), "[20 minecraft:wheat 1 16, 40 minecraft:rotten_flesh ? 16]");
-        clickAt(() -> slot(35), 0);
-        clickAt(GOODS, 0);
+        note(35, GOODS);
         s.act("box", () -> s.check("a box with its content", ItemStack.matches(pool().entries(true).get(1).stack(), Deals.box(new ItemStack(Items.DIAMOND, 3)))));
         s.act("hold shift", () -> hold(SHIFT));
         clickAt(() -> slot(23), 0);
         s.act("release", () -> hold());
-        see("shift and click", () -> entries(false).replaceAll(".*, ", ""), "64 minecraft:cobblestone ? 12]");
+        see("shift and click", () -> entries(false).replaceAll(".*, ", "") + " " + held().isEmpty(), "64 minecraft:cobblestone ? 12] true");
         clickAt(DELETE, 0);
         see("deleted", () -> pool().entries(false).size(), 3);
+        s.act("hold shift", () -> hold(SHIFT));
+        clickAt(() -> slot(23), 1);
+        see("shift and a right click: one", () -> entries(false).replaceAll(".*, ", ""), "1 minecraft:cobblestone ? 12]");
+        clickAt(DELETE, 0);
+        at(() -> slot(23));
+        s.act("double click", () -> { click(0); click(0); });
+        s.act("release", () -> hold());
+        see("one row for each click, never one for every stack", () -> pool().entries(false).size(), 5);
+        clickAt(DELETE, 0);
+        clickAt(DELETE, 0);
         // letting go of it
         clickAt(() -> slot(9), 0);
-        s.act("escape", () -> key(ESCAPE));
-        see("escape puts it back and stays", () -> held().isEmpty() + " " + (MC.screen instanceof EditorScreen) + " " + dialog(), "true true none");
-        clickAt(() -> slot(9), 0);
+        s.act("no double click", () -> Mods.set(MC.screen, net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class, "lastClickTime", 0L));
         clickAt(() -> slot(9), 0);
         see("a second click puts it back", () -> held().isEmpty(), true);
         clickAt(() -> slot(9), 0);
-        clickAt(() -> slot(23), 0);
-        see("another item instead", () -> "" + held(), "64 minecraft:cobblestone");
         clickAt(level(2), 0);
-        see("it stays in the hand on another level", () -> held() + " " + pool().name(), "64 minecraft:cobblestone 2");
-        clickAt(() -> new int[] {-15, 60}, 0);
-        see("a click outside puts it back", () -> held().isEmpty() + " " + (MC.screen instanceof EditorScreen), "true true");
+        see("it stays in the hand on another level", () -> held() + " " + pool().name(), "5 minecraft:diamond 2");
+        clickAt(() -> new int[] {60, 118 + 60}, 0);
+        see("a click on nothing changes nothing", () -> held() + " " + (MC.screen instanceof EditorScreen), "5 minecraft:diamond true");
         untouched("putting items in");
+        // like in a chest: another item is exchanged, and a click outside throws it away
+        clickAt(() -> slot(9), 0);
+        clickAt(() -> slot(23), 0);
+        see("another item instead", () -> held() + " " + MC.player.getInventory().getItem(23), "64 minecraft:cobblestone 5 minecraft:diamond");
+        clickAt(() -> new int[] {-15, 60}, 1);
+        see("one of them thrown away", () -> "" + held(), "63 minecraft:cobblestone");
+        complete("moved around");
     }
 
     private static void rightClicks() {
@@ -337,17 +380,20 @@ final class EditorClientTests {
         edit();
         clickAt(() -> slot(9), 0);
         clickAt(row(2), 1);
-        see("one", () -> entries(false).replaceAll(".*, ", "") + " " + held(), "1 minecraft:diamond ? 12] 4 minecraft:diamond");
+        see("one", () -> entries(false).replaceAll(".*, ", "") + " " + held(), "1 minecraft:diamond ? 12] 5 minecraft:diamond");
         clickAt(row(2), 1);
         clickAt(row(2), 1);
-        see("one more each time", () -> entries(false).replaceAll(".*, ", "") + " " + held(), "3 minecraft:diamond ? 12] 2 minecraft:diamond");
-        clickAt(EXTRA, 1);
-        clickAt(EXTRA, 1);
-        see("also at the extra", () -> pool().entries(false).get(2).extras() + " " + held(), "[2 minecraft:diamond] 0 minecraft:air");
+        see("one more each time, and all of it stays in the hand", () -> entries(false).replaceAll(".*, ", "") + " " + held(), "3 minecraft:diamond ? 12] 5 minecraft:diamond");
+        for (int i = 0; i < 7; i++) clickAt(EXTRA, 1);
+        see("more than there is in the hand", () -> pool().entries(false).get(2).extras() + " " + held(), "[7 minecraft:diamond] 5 minecraft:diamond");
+        clickAt(row(2), 0);
+        see("the whole stack instead", () -> entries(false).replaceAll(".*, 5", "5"), "5 minecraft:diamond ? 12 [7 minecraft:diamond]]");
+        clickAt(() -> slot(9), 0);
         clickAt(() -> slot(23), 1);
-        see("a right click takes half", () -> held() + " " + Mods.call(MC.screen, "inventory", 23), "32 minecraft:cobblestone 32 minecraft:cobblestone");
+        see("a right click takes half", () -> held() + " " + MC.player.getInventory().getItem(23), "32 minecraft:cobblestone 32 minecraft:cobblestone");
         clickAt(row(0), 1);
         see("one of another item replaces it", () -> "" + pool().entries(false).getFirst().stack(), "1 minecraft:cobblestone");
+        clickAt(() -> slot(23), 0);
         clickAt(() -> slot(20), 0);
         clickAt(GOODS, 1);
         see("an item that does not stack", () -> pool().entries(false).getFirst().count() + " " + pool().entries(false).getFirst().maxCount(), "1 1");
@@ -364,53 +410,55 @@ final class EditorClientTests {
         s.pause(1);
     }
 
+    /** Like in a chest: the press takes the item, letting go somewhere else does nothing. */
     private static void dragging() {
         trade(1, "farmer", FARMER);
         edit();
         drag(() -> slot(9), row(2), 0);
-        see("dragged", () -> entries(false).replaceAll(".*, ", "") + " " + held(), "5 minecraft:diamond ? 12] 0 minecraft:air");
-        drag(() -> slot(10), EXTRA, 0);
-        see("dragged to the extra", () -> "" + pool().entries(false).get(2).extras(), "[3 minecraft:iron_ingot]");
-        drag(() -> slot(23), () -> slot(14), 0);
-        see("dragged to another slot: nothing", () -> held().isEmpty(), true);
-        drag(() -> slot(23), () -> new int[] {-20, 50}, 0);
-        see("dragged outside: nothing", () -> held().isEmpty() + " " + pool().entries(false).size(), "true 3");
-        drag(() -> slot(23), row(0), 1);
-        see("half a stack with the right button", () -> "" + pool().entries(false).getFirst().stack(), "32 minecraft:cobblestone");
-        untouched("dragging");
+        see("still in the hand", () -> pool().entries(false).size() + " " + held(), "2 5 minecraft:diamond");
+        at(() -> slot(13));
+        s.act("press", () -> button(0, true));
+        for (int slot : new int[] {13, 15}) at(() -> slot(slot));
+        s.act("let go", () -> button(0, false));
+        s.pause(1);
+        see("spread over three slots", () -> held() + " " + MC.player.getInventory().getItem(13) + " " + MC.player.getInventory().getItem(15), "1 minecraft:diamond 2 minecraft:diamond 2 minecraft:diamond");
+        complete("dragging");
     }
 
     private static void hotbar() {
         trade(1, "farmer", FARMER);
         edit();
         clickAt(() -> slot(2), 0);
-        see("from the hotbar below the inventory", () -> held() + " " + Mods.call(MC.screen, "inventory", 2), "3 minecraft:golden_apple 0 minecraft:air");
+        see("from the hotbar below the inventory", () -> held() + " " + MC.player.getInventory().getItem(2), "3 minecraft:golden_apple 0 minecraft:air");
         clickAt(row(2), 0);
         see("new goods from there", () -> entries(false).replaceAll(".*, ", ""), "3 minecraft:golden_apple ? 12]");
         clickAt(() -> new int[] {111 + MC.font.width("Inventory") + 15, 120}, 0);
-        see("no second page", () -> Mods.get(MC.screen, "hotbar"), false);
+        see("no second page", () -> Mods.get(Mods.get(MC.screen, "pointer"), "hotbar"), false);
         see("the same height as the trade window", () -> ((MerchantWindow) MC.screen).getYSize(), 208);
         untouched("hotbar below the inventory");
         showHotbar(false);
         trade(1, "farmer", FARMER);
         see("lower without it", () -> ((MerchantWindow) MC.screen).getYSize(), 186);
         edit();
+        at(() -> slot(9));
         s.act("key", () -> key(GLFW.GLFW_KEY_3));
-        see("key 3 takes the third item of the hotbar", () -> "" + held(), "3 minecraft:golden_apple");
-        clickAt(row(2), 0);
-        see("new goods", () -> entries(false).replaceAll(".*, ", ""), "3 minecraft:golden_apple ? 12]");
+        s.pause(1);
+        see("key 3 exchanges it with the third slot of the hotbar", () -> MC.player.getInventory().getItem(9) + " " + MC.player.getInventory().getItem(2), "3 minecraft:golden_apple 5 minecraft:diamond");
+        s.act("key", () -> key(GLFW.GLFW_KEY_3));
+        s.pause(1);
         clickAt(() -> new int[] {111 + MC.font.width("Inventory") + 15, 120}, 0);
-        see("the hotbar is shown", () -> Mods.get(MC.screen, "hotbar"), true);
+        see("the hotbar is shown", () -> Mods.get(Mods.get(MC.screen, "pointer"), "hotbar"), true);
         at(AWAY);
         shot("editor_hotbar");
         clickAt(() -> slot(9), 0);
         see("its first slot", () -> "" + held(), "11 minecraft:stick");
-        clickAt(row(5), 0);
+        clickAt(row(4), 0);
         see("wanted", () -> entries(true).replaceAll(".*, ", ""), "11 minecraft:stick ? 16]");
         clickAt(() -> slot(20), 0);
-        see("there is nothing below it", () -> held().isEmpty(), true);
+        see("there is nothing below it", () -> "" + held(), "11 minecraft:stick");
         clickAt(() -> new int[] {116, 120}, 0);
-        see("the inventory again", () -> Mods.get(MC.screen, "hotbar"), false);
+        see("the inventory again", () -> Mods.get(Mods.get(MC.screen, "pointer"), "hotbar") + " " + held(), "false 11 minecraft:stick");
+        clickAt(() -> new int[] {111 + MC.font.width("Inventory") + 15, 120}, 0);
         untouched("hotbar");
         showHotbar(true);
     }
@@ -467,11 +515,9 @@ final class EditorClientTests {
         // a swap without emeralds
         type(1, "0", GLFW.GLFW_KEY_ENTER);
         see("price 0 without anything to give", EditorClientTests::saveButton, GREY);
-        clickAt(() -> slot(10), 0);
-        clickAt(EXTRA, 0);
+        note(10, EXTRA);
         see("a swap", EditorClientTests::saveButton, RED);
-        clickAt(() -> slot(9), 0);
-        clickAt(() -> new int[] {186, 43}, 0);
+        note(9, () -> new int[] {186, 43});
         see("room for a second item", () -> "" + pool().entries(false).getFirst().extras(), "[3 minecraft:iron_ingot, 5 minecraft:diamond]");
         clickAt(plus(1), 0);
         see("no room for emeralds then", selected(), "64 0 250 normal");
@@ -596,7 +642,7 @@ final class EditorClientTests {
         clickAt(() -> slot(9), 0);
         onServer("the merchant is gone", player -> player.closeContainer());
         waitFor("closed", () -> MC.screen == null);
-        untouched("closed with an item in the hand");
+        complete("closed with an item in the hand"); // like out of a chest: into the first free slot
         talk();
         edit();
         answer("ask.kept", 1);
@@ -637,6 +683,9 @@ final class EditorClientTests {
         waitFor("survival", () -> !MC.player.isCreative());
         clickAt(row(2), 0);
         clickAt(DELETE, 0);
+        see("still in the hand", () -> "" + held(), "5 minecraft:diamond");
+        clickAt(() -> slot(9), 0);
+        see("and back in its slot", () -> held().isEmpty() + " " + MC.player.getInventory().getItem(9), "true 5 minecraft:diamond");
         clickAt(SAVE, 0);
         answer("answer.not_creative", 0);
         s.act("refused", () -> s.check("nothing was saved, the draft stays", draft().isChanged() && file("farmer").equals(FARMER) && saveButton().equals(RED)));
@@ -715,102 +764,9 @@ final class EditorClientTests {
         untouched("restoring");
     }
 
-    // ---------------------------------------------------------------- any click, any key, anywhere
+    // ---------------------------------------------------------------- how it looks
 
-    private static Map<String, Supplier<int[]>> places() {
-        Map<String, Supplier<int[]>> places = new LinkedHashMap<>();
-        places.put("diamonds", () -> slot(9));
-        places.put("sword", () -> slot(20));
-        places.put("hotbar", () -> slot(2));
-        places.put("empty slot", () -> slot(14));
-        places.put("box", () -> slot(35));
-        places.put("goods", row(0));
-        places.put("text of a row", () -> new int[] {60, row(0).get()[1]});
-        places.put("empty place", row(2));
-        places.put("item in the middle", GOODS);
-        places.put("extra", EXTRA);
-        places.put("number", number(1));
-        places.put("plus", plus(0));
-        places.put("chance", CHANCE);
-        places.put("level", level(2));
-        places.put("delete", DELETE);
-        places.put("save", SAVE);
-        places.put("back", BACK);
-        places.put("border", () -> new int[] {3, 100});
-        places.put("outside", () -> new int[] {-15, 60});
-        return places;
-    }
-
-    private static int tried;
-
-    private static void combination(String place, Supplier<int[]> at, String what, int[] held, boolean inHand, Runnable action) {
-        s.act("prepare", () -> {
-            if (MC.screen instanceof TradeScreen screen) { // left by a click on "back" or a key
-                hold();
-                Mods.call(Mods.type("com.drehverschluss.tradescope.client.ClientEditing"), "open", screen.getMenu());
-            }
-        });
-        waitFor("editor", () -> MC.screen instanceof EditorScreen);
-        s.act("prepare", () -> {
-            dialogs().clear();
-            Mods.set(MC.screen, EditorScreen.class, "number", null);
-            Mods.call(MC.screen, "choose", draft().pools().getFirst());
-            Mods.set(MC.screen, EditorScreen.class, "selected", pool().entries(false).isEmpty() ? null : pool().entries(false).getFirst());
-            Mods.call(MC.screen, "putBack");
-            if (inHand) Mods.call(MC.screen, "take", 23, false);
-            hold(held);
-            int[] p = at.get();
-            move(p[0], p[1]);
-        });
-        s.pause(1);
-        s.act(what, action);
-        s.pause(1);
-        s.act("check", () -> {
-            tried++;
-            String name = what + " on " + place + " with " + java.util.Arrays.toString(held) + (inHand ? " and an item in the hand" : "");
-            if (!(MC.screen instanceof MerchantWindow)) s.check(name + ": the window is still open, now " + MC.screen, false);
-            if (!MC.player.containerMenu.getCarried().isEmpty()) s.check(name + ": nothing at the real cursor", false);
-            if (!before.endsWith(slots())) s.check(name + ": nothing moved, but " + slots(), false);
-            if (sent().stream().anyMatch(packet -> !packet.startsWith("tradescope:editor") && !packet.contains(":"))) {
-                s.check(name + ": no click reaches the server, but " + sent(), false);
-                watch();
-            }
-        });
-    }
-
-    /** Also with the mods that sort, delete, drop and open things. */
-    private static void everythingAnywhere(boolean inHand) {
-        trade(1, "farmer", FARMER);
-        edit();
-        s.act("count", () -> tried = 0);
-        places().forEach((place, at) -> {
-            for (int[] held : new int[][] {{}, {SHIFT}, {GLFW.GLFW_KEY_LEFT_CONTROL}, {SHIFT, GLFW.GLFW_KEY_LEFT_ALT}}) {
-                for (int button = 0; button < 5; button++) {
-                    if (button == 3 && Mods.loaded("quark")) continue; // the back key of Quark closes every window
-                    int b = button;
-                    combination(place, at, "click " + b, held, inHand, () -> click(b));
-                    if (b < 3) combination(place, at, "double click " + b, held, inHand, () -> { click(b); click(b); });
-                    if (b < 3) combination(place, at, "drag " + b, held, inHand, () -> {
-                        button(b, true);
-                        for (int slot = 9; slot < 15; slot++) move(slot(slot)[0], slot(slot)[1]);
-                        move(-15, 60);
-                        button(b, false);
-                    });
-                }
-                combination(place, at, "wheel", held, inHand, () -> { wheel(1); wheel(-1); });
-                combination(place, at, "keys", held, inHand, () -> {
-                    for (int key : new int[] {GLFW.GLFW_KEY_1, GLFW.GLFW_KEY_9, GLFW.GLFW_KEY_Q, GLFW.GLFW_KEY_F, GLFW.GLFW_KEY_DELETE, GLFW.GLFW_KEY_SPACE, GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_TAB, GLFW.GLFW_KEY_UP}) key(key);
-                });
-            }
-        });
-        s.act("release", () -> { hold(); if (MC.screen instanceof EditorScreen) dialogs().clear(); });
-        quiet(20);
-        s.act("count", () -> s.check(tried + " combinations tried", tried > 700));
-        agree("after all clicks in the editor");
-        s.act("count", () -> s.same("items after all clicks in the editor", owned() + slots(), before));
-    }
-
-    /** No point of the screen leads to a slot of the menu, so no other mod finds one to sort or to empty. */
+    /** Only the slots of the inventory can be reached, and every place is where its picture is. */
     private static void hiddenSlots(String style) {
         style(style);
         trade(1, "farmer", FARMER);
@@ -822,11 +778,10 @@ final class EditorClientTests {
                 Slot slot = (Slot) Mods.call(screen, "findSlot", x, y);
                 if (slot != null) found.add(slot.index);
             }
-            s.same(style + ": slots that can be reached", found, List.of());
+            s.same(style + ": slots that can be reached", found.stream().distinct().sorted().toList(), java.util.stream.IntStream.range(3, Styles.showsHotbar() ? 39 : 30).boxed().toList()); // never the payment and the result
             s.same(style + ": size", screen.getXSize() + "x" + screen.getYSize(), 280 + 2 * Styles.active().background().margin() + "x" + (height() + 2 * Styles.active().background().margin()));
         });
-        clickAt(() -> slot(9), 0);
-        clickAt(row(2), 0);
+        note(9, row(2));
         clickAt(plus(1), 0);
         see(style + ": clicks hit their places", () -> entries(false).replaceAll(".*, ", ""), "5 minecraft:diamond 1 12]");
         shot("editor_" + style);
@@ -924,7 +879,7 @@ final class EditorClientTests {
         });
         waitFor("trade window", ClientTests::ready);
         s.pause(5);
-        s.act("remember", () -> { before = owned() + slots(); watch(); });
+        remember();
         edit();
     }
 
@@ -952,8 +907,7 @@ final class EditorClientTests {
         see("last page", EditorClientTests::shownGroups, "9 10 11 + >");
         clickAt(level(3), 0);
         see("group 11", () -> shownGroups() + " " + pool().name(), "9 10 [11] + > g11");
-        clickAt(() -> slot(9), 0);
-        clickAt(row(1), 0);
+        note(9, row(1));
         see("new goods in the last group", () -> entries(false), "[11 minecraft:stick 1 12, 5 minecraft:diamond ? 12]");
         clickAt(level(5), 0);
         see("round again", EditorClientTests::shownGroups, "1 2 3 4 >");
@@ -1038,8 +992,7 @@ final class EditorClientTests {
         clickAt(SAVE, 0);
         answer("answer.saved", -1); // the first file of this merchant
         see("still there", () -> shownGroups() + " " + pool().title().getString(), "1 2 [3] + Even 1e");
-        clickAt(() -> slot(9), 0);
-        clickAt(row(0), 0);
+        note(9, row(0));
         clickAt(plus(1), 0);
         clickAt(level(3), 0);
         clickAt(DELETE, 0);
@@ -1087,8 +1040,7 @@ final class EditorClientTests {
         editorFor("morevillagers:hunter");
         see("levels", EditorClientTests::shownGroups, "[1] 2 3 4 5");
         see("its name", () -> draft().trader().getString(), "Hunter");
-        clickAt(() -> slot(9), 0);
-        clickAt(() -> row(pool().entries(false).size()).get(), 0);
+        note(9, () -> row(pool().entries(false).size()).get());
         clickAt(plus(1), 0);
         shot("editor_hunter");
         clickAt(SAVE, 0);
@@ -1117,10 +1069,9 @@ final class EditorClientTests {
         onServer("open", player -> player.gameMode.useItemOn(player, player.level(), ItemStack.EMPTY, InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos[0]), net.minecraft.core.Direction.NORTH, pos[0], false)));
         waitFor("trade window", ClientTests::ready);
         s.pause(5);
-        s.act("remember", () -> { before = owned() + slots(); watch(); });
+        remember();
         edit();
-        clickAt(() -> slot(9), 0);
-        clickAt(() -> row(pool().entries(false).size()).get(), 0);
+        note(9, () -> row(pool().entries(false).size()).get());
         clickAt(plus(1), 0);
         clickAt(SAVE, 0);
         answer("answer.saved", 0);
@@ -1200,21 +1151,21 @@ final class EditorClientTests {
         trade(1, "farmer", FARMER);
         edit();
         clickAt(plus(1), 0);
-        clickAt(() -> slot(20), 0);
-        clickAt(row(1), 0);
+        note(20, row(1));
         clickAt(() -> slot(9), 0);
         see("in the hand", () -> "" + held(), "5 minecraft:diamond");
         leave();
         comeBack();
-        s.act("items", () -> s.same("items after coming back", owned() + slots(), before));
+        // The game throws down what hangs at the mouse when somebody leaves, also out of a chest.
+        s.act("nothing is lost", () -> s.same("everything after coming back, with what lies on the ground", server(PlainInventoryTests::total), whole));
+        onServer("the same items again", player -> { player.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new AABB(player.blockPosition()).inflate(24)).forEach(net.minecraft.world.entity.Entity::discard); stock(player); });
         onServer("the villager again", player -> meet(player, 1));
         s.pause(3);
         talk();
         edit();
         answer("ask.kept", 1);
         see("the draft is back", () -> entries(false), "[6 minecraft:bread 2 12, 1 minecraft:diamond_sword 3 12]");
-        clickAt(() -> slot(9), 0);
-        clickAt(row(2), 0);
+        note(9, row(2));
         clickAt(plus(1), 0);
         clickAt(SAVE, 0);
         waitFor("saved", () -> dialog().equals("answer.saved"));

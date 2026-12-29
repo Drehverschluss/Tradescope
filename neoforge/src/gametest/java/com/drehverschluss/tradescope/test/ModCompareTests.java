@@ -50,7 +50,7 @@ final class ModCompareTests {
             if (Mods.loaded("inventorysorter")) sorter(one);
             if (Mods.loaded("quark")) quark(one);
             if (Mods.loaded("immersiveui")) immersive(one);
-            if (Mods.loaded("highlighter")) highlighter(one);
+            if (Mods.loaded("highlighter") && !here.equals("goods")) highlighter(one); // the item in the hand would be in its way, and the class is the same as out of the editor
             looks(one);
             if (Mods.loaded("sophisticatedbackpacks")) backpack(one);
             if (Mods.loaded("jei")) jei(one);
@@ -164,7 +164,7 @@ final class ModCompareTests {
         s.act("no shift", () -> hold());
         s.pause(4);
         if (!one.equals("chest")) ClientTests.quiet(60);
-        note("Mouse Tweaks | drag with Shift takes every stack on its way", () -> one.equals("chest") || one.equals("own")
+        note("Mouse Tweaks | drag with Shift takes every stack on its way", () -> NoteClientTests.isNotes(one) ? NoteClientTests.areNoted(4) : one.equals("chest") || one.equals("own")
             ? List.of(9, 10, 20).stream().allMatch(slot -> MC.player.getInventory().getItem(slot).isEmpty())
             : List.of(9, 14).stream().allMatch(slot -> offered(slot) > 0)); // 13 wheat are no bundle, and for cobblestone there are several goods
         if (!one.equals("chest") && here.equals("players")) note("Mouse Tweaks | drag with Shift takes every stack on its way", () -> List.of(9, 10, 20).stream().allMatch(slot -> offered(slot) == MC.player.getInventory().getItem(slot).getCount()));
@@ -293,9 +293,9 @@ final class ModCompareTests {
     }
 
     private static void highlighter(String one) {
-        s.step("nothing open", () -> { hold(); if (MC.screen != null) MC.screen.onClose(); }, () -> MC.screen == null && server(player -> player.containerMenu == player.inventoryMenu));
+        s.step("nothing open", () -> { hold(); PlainInventoryTests.closeAll(); }, () -> MC.screen == null && server(player -> player.containerMenu == player.inventoryMenu));
         open(one);
-        s.step("nothing open", () -> MC.screen.onClose(), () -> MC.screen == null);
+        s.step("nothing open", PlainInventoryTests::closeAll, () -> MC.screen == null);
         onServer("something on the ground", player -> {
             for (int i = 9; i < 36; i++) if (i != MARKED && player.getInventory().getItem(i).isEmpty()) player.getInventory().setItem(i, new ItemStack(Items.STICK, 64));
             for (int i = 0; i < 9; i++) if (player.getInventory().getItem(i).isEmpty()) player.getInventory().setItem(i, new ItemStack(Items.STICK, 64));
@@ -338,6 +338,7 @@ final class ModCompareTests {
         clicks(33, 0);
         s.act("count hints", () -> ClientInput.hints = 0);
         s.pause(10);
+        s.act("which", () -> { if (ClientInput.hints > 0) TestMod.LOG.info("[INFO] {} hints in {} with {} in the hand: {}", ClientInput.hints, window, MC.player.containerMenu.getCarried(), ClientInput.lastHint.stream().map(part -> part.getClass().getSimpleName() + (part instanceof net.minecraft.client.gui.screens.inventory.tooltip.ClientTextTooltip ? " " + Mods.text(part) : "")).toList()); });
         note("Statscope and Tooltip Overhaul | none while something hangs at the mouse", () -> ClientInput.hints == 0);
         clicks(33, 0);
     }

@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.client.screen;
 
 import com.drehverschluss.tradescope.client.ClientBoxes;
+import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
@@ -45,6 +46,8 @@ import net.minecraft.world.item.Items;
 public abstract class ItemWindow<M extends AbstractContainerMenu> extends AbstractContainerScreen<M> {
     static final int WIDTH = 280;
     private static final int LOCK_WIDTH = 8, LOCK_HEIGHT = 9;
+    /** Half of the item at the mouse. */
+    private static final int HALF = 8;
     static final int HIDDEN = -10000;
     /** The same color as in the game. */
     private static final int HIGHLIGHT = 0x80FFFFFF, PALE = 0xCC000000;
@@ -81,6 +84,9 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
     private final Map<Long, DisplaySlot> drawn = new HashMap<>();
     /** What is at the mouse pointer, only used where {@link #hasInventory}. */
     final Hand hand;
+    /** Stands for an item in no real slot while its tooltip is drawn, see {@link #showTooltip}. */
+    @Nullable
+    private DisplaySlot standIn;
     /** The button that went down on something of this window. The game does not get to see it going up either: it would put down the item at the mouse. */
     private int pressed = -1;
 
@@ -99,7 +105,7 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
     }
 
     /** Shift and a click on an item of the own inventory, or whatever other mods make of it: the player offers this stack. */
-    void offerStack(Slot slot) {}
+    void offerStack(Slot slot, int button) {}
 
     /** The player has moved something in the inventory. */
     void inventoryMoved() {}
@@ -195,12 +201,20 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
         if (type != ClickType.QUICK_MOVE) {
             hand.click(slot, () -> super.slotClicked(slot, slotId, mouseButton, type));
             inventoryMoved();
-        } else if (slot != null && slot.container == minecraft.player.getInventory() && slot.hasItem()) offerStack(slot);
+        } else if (slot != null && slot.container == minecraft.player.getInventory() && slot.hasItem()) offerStack(slot, mouseButton);
     }
 
     /** A click of the game on a slot, as if the player had made it. */
     final void clickSlot(Slot slot, int button) {
         super.slotClicked(slot, slot.index, button, ClickType.PICKUP);
+    }
+
+    /**
+     * Before another window takes the place of this one, or a page without the inventory: what is at the mouse goes back like when a chest is closed. If there is no room for it, it stays there, and
+     * whoever comes next has it at the mouse.
+     */
+    public final void putBackHand() {
+        if (!hand.isEmpty()) hand.put(hand.places(hand.held().getCount()), this::clickSlot);
     }
 
     /** Remembers that this click was for the window alone. The next one on a slot is no second half of a double click then. */
@@ -290,6 +304,11 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
         ResourceLocation sprite = style.sprite(part);
         if (sprite == null) return;
         for (int i = 0; i < columns * rows; i++) graphics.blitSprite(sprite, x + i % columns * 18, y + i / columns * 18, 18, 18);
+    }
+
+    /** A place that is only a note, nothing real lies in it: a price, what somebody wants to buy, and everything in the editor. */
+    static void tag(GuiGraphics graphics, Style style, int x, int y, boolean filled) {
+        slots(graphics, style, filled ? StyleSprite.TAG : StyleSprite.TAG_EMPTY, x, y, 1, 1);
     }
 
     /** Text that is shortened if it does not fit; the whole text is in the hint then. */
@@ -442,6 +461,41 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
         } finally {
             hoveredSlot = null;
         }
+    }
+
+    /** For a window whose places outside of the inventory are in no real slot: the tooltip of the game for a slot, the same for what {@link #shownItemAt} finds, and otherwise a hint. */
+    final void showTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
+        if (ItemLists.isDragging()) { // no text over what is on its way
+            standIn = null;
+            return;
+        }
+        if (hoveredSlot != null && hoveredSlot.hasItem()) {
+            standIn = null;
+            renderTooltip(graphics, mouseX, mouseY); // the one of the game
+            return;
+        }
+        ShownItem shown = shownItemAt(mouseX, mouseY).orElse(null);
+        if (shown == null) {
+            standIn = null;
+            if (hand.isEmpty()) hint(graphics, hintAt(mouseX - left, mouseY - top), mouseX, mouseY);
+            else hint(graphics, hintInHand(mouseX - left, mouseY - top), mouseX + HALF, mouseY); // only what helps to put it down, and not under the item
+            return;
+        }
+        // The same slot as long as the mouse stays on the same item: other mods measure the time with it.
+        if (standIn == null || standIn.x != shown.x() || standIn.y != shown.y() || !ItemStack.matches(standIn.getItem(), shown.stack())) standIn = new DisplaySlot(shown.stack(), shown.x(), shown.y());
+        itemTooltip(graphics, standIn, shown, mouseX, mouseY);
+    }
+
+    /** What a place is for, null if there is nothing to say. */
+    @Nullable
+    List<Component> hintAt(int x, int y) {
+        return null;
+    }
+
+    /** The same with an item at the mouse. */
+    @Nullable
+    List<Component> hintInHand(int x, int y) {
+        return null;
     }
 
     /** Plain text without an item. */

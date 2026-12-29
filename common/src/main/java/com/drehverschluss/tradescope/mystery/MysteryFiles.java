@@ -369,7 +369,7 @@ public final class MysteryFiles {
             if (e.mod == null) problems.add(names.get(id) + ": " + e.getMessage());
         } catch (RuntimeException e) { // nothing known does this, but a file must never stop the server
             Constants.LOG.error("Cannot read {}", names.get(id), e);
-            problems.add(names.get(id) + ": cannot be read: " + e);
+            problems.add(names.get(id) + ": can't be read: " + e);
         }
         open.remove(id);
         return all.get(id);
@@ -388,7 +388,7 @@ public final class MysteryFiles {
         try (Stream<Path> files = Files.walk(folder())) {
             return files.filter(file -> file.toString().endsWith(".json")).sorted().toList();
         } catch (IOException e) {
-            problems.add("config/" + FOLDER + ": cannot be read: " + e);
+            problems.add("config/" + FOLDER + ": can't be read: " + e);
             return List.of();
         }
     }
@@ -490,7 +490,7 @@ public final class MysteryFiles {
     @Nullable
     public static String whyNot(ResourceKey<LootTable> table) {
         var there = tables;
-        return there != null && !there.test(table) ? "there is no loot table " + table.location() : badTables.get(table);
+        return there != null && !there.test(table) ? "there's no loot table " + table.location() : badTables.get(table);
     }
 
     /** Every tick. A loot table needs a world, so it is only tried out as soon as there is one. Returns true if something has turned out to be of no use. */
@@ -526,7 +526,7 @@ public final class MysteryFiles {
     /** Tries a table out right now, for somebody who wants to use it. Null if it can be used. */
     @Nullable
     static String check(MinecraftServer server, ResourceKey<LootTable> table) {
-        return server.reloadableRegistries().getLootTable(table) == LootTable.EMPTY ? "there is no loot table " + table.location() : tryOut(server, table, new HashMap<>());
+        return server.reloadableRegistries().getLootTable(table) == LootTable.EMPTY ? "there's no loot table " + table.location() : tryOut(server, table, new HashMap<>());
     }
 
     /** What came out of this table when it was tried out, the most frequent things first. Empty if nobody has tried it out. */

@@ -61,6 +61,9 @@ final class ClientWire {
             s.check("a purchase of an item with data opens the page", Mods.get(MC.screen, "page") != null);
             Mods.call(MC.screen, "openPage");
         });
+        ClientTests.clickAt(() -> ClientInput.slot(10), 0); // it was only a note
+        s.step("back in its slot", () -> {}, () -> MC.player.containerMenu.getCarried().isEmpty() && !MC.player.getInventory().getItem(10).isEmpty());
+        s.act("page", () -> Mods.call(MC.screen, "openPage"));
         ClientTests.clickAt(() -> new int[] {190, 109}, 0);
         price(2);
         ClientTests.clickAt(EditorClientTests.SAVE, 0);

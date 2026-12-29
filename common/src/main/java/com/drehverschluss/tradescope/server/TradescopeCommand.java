@@ -70,7 +70,7 @@ public final class TradescopeCommand {
             }
             case HAS_FILE -> context.getSource().sendFailure(text("has_file", "%s has a file already: %s. Nothing was changed.", trader.toString(), result.file()));
             case UNKNOWN -> context.getSource().sendFailure(text("unknown", "Nothing is known about the offers of %s.", trader.toString()));
-            case FAILED -> context.getSource().sendFailure(text("failed", "%s could not be written, see the log.", result.file()));
+            case FAILED -> context.getSource().sendFailure(text("failed", "%s couldn't be written. Check the log.", result.file()));
         }
         return 0;
     }
@@ -81,7 +81,7 @@ public final class TradescopeCommand {
         long written = results.stream().filter(result -> result.outcome() == Outcome.WRITTEN).count(), kept = results.stream().filter(result -> result.outcome() == Outcome.HAS_FILE).count();
         context.getSource().sendSuccess(() -> text("all", "%s files written to %s, %s traders had one already.", written, "config/tradescope/traders", kept), true);
         results.stream().filter(result -> result.outcome() == Outcome.FAILED || result.outcome() == Outcome.UNKNOWN)
-            .forEach(result -> context.getSource().sendFailure(text("failed", "%s could not be written, see the log.", result.trader().toString())));
+            .forEach(result -> context.getSource().sendFailure(text("failed", "%s couldn't be written. Check the log.", result.trader().toString())));
         results.forEach(result -> warn(context, result));
         return (int) written;
     }

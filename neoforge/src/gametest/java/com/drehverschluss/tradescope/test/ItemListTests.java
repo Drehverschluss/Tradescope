@@ -53,6 +53,7 @@ final class ItemListTests {
         Map<String, Runnable> parts = new LinkedHashMap<>();
         parts.put("items", () -> { ready(false); dragging(); amounts(); withData(); bookmarks(); noItem(); nowhere(); notNow(); });
         parts.put("cheat", () -> { ready(true); cheating(); cheatedPattern(); cheatKeys(); unknownVersion(); });
+        for (String window : List.of("editor", "mystery", "goods")) parts.put("hand_" + window, () -> withAnItemInTheHand(window));
         parts.put("between", () -> { ready(true); keysBetween(); s.act("off", () -> cheat(false)); });
         parts.put("keys", () -> { ready(false); typing(); recipes(); recipesInTheTradeWindow(); answerBehindRecipes(); });
         parts.put("leaving", () -> { ready(false); interrupted(); });
@@ -74,7 +75,7 @@ final class ItemListTests {
         Supplier<int[]> plus = EditorClientTests.row(2);
         at(plus);
         s.act("the hint", () -> {
-            List<net.minecraft.network.chat.Component> lines = (List<net.minecraft.network.chat.Component>) Mods.call(MC.screen, "fieldHint", plus.get()[0], plus.get()[1]);
+            List<net.minecraft.network.chat.Component> lines = (List<net.minecraft.network.chat.Component>) Mods.call(MC.screen, "hintAt", plus.get()[0], plus.get()[1]);
             s.check("in the editor: " + lines, lines.stream().filter(one -> one.getString().contains("drag")).map(net.minecraft.network.chat.Component::getString).toList().equals(List.of(line)));
         });
         shot("list_name_" + mod);
@@ -529,8 +530,7 @@ final class ItemListTests {
         search("diamond");
         drag(inList(Items.DIAMOND), row(0));
         see("the count stays", () -> entries(false), "[6 minecraft:diamond 1 12, 1 minecraft:cake 3 12]");
-        clickAt(() -> slot(10), 0);
-        clickAt(EXTRA, 0);
+        EditorClientTests.note(10, EXTRA);
         drag(inList(Items.DIAMOND), EXTRA);
         see("also at the extra", () -> "" + pool().entries(false).getFirst().extras(), "[3 minecraft:diamond]");
         search("diamond sword");
@@ -694,9 +694,9 @@ final class ItemListTests {
             s.pause(1);
             s.act("let go", () -> { hold(up); button(b, false); });
             s.pause(1);
-            s.act("check", () -> {
+            s.act("check", () -> { // REI lets a click with Ctrl through: beside the window and with an empty hand that is nothing, like in a chest
                 hold();
-                if (!sent().stream().allMatch(packet -> packet.startsWith("tradescope:editor"))) { s.check(what + ": " + sent(), false); watch(); }
+                if (!sent().stream().allMatch(packet -> packet.startsWith("tradescope:editor") || packet.equals("ServerboundContainerClickPacket"))) { s.check(what + ": " + sent(), false); watch(); }
                 double x = MC.mouseHandler.xpos();
                 if (x < 0) s.check(what + ": the mouse is still away", false);
             });
@@ -751,8 +751,18 @@ final class ItemListTests {
         see("escape as well", () -> held().isEmpty() + " " + (MC.screen instanceof EditorScreen), "true true");
         one.run();
         clickAt(() -> slot(23), 0);
-        see("an item of the inventory instead", () -> "" + held(), "64 minecraft:cobblestone");
-        clickAt(() -> slot(23), 0);
+        see("a click on a slot only puts it away", () -> held().isEmpty() + " " + MC.player.getInventory().getItem(23), "true 64 minecraft:cobblestone");
+        // A click in the list never throws away or deletes what is really in the hand, and never makes more of it
+        for (int[] keys : new int[][] {{}, {SHIFT}, {CTRL}, {ALT}}) for (int button = 0; button < 3; button++) {
+            int b = button;
+            clickAt(() -> slot(23), 0);
+            at(inList(Items.DIAMOND));
+            s.act("cheat with something in the hand", () -> { hold(keys); click(b); hold(); });
+            quiet(20);
+            backToTheEditor();
+            see("still in the hand after button " + button + " with " + keys.length + " keys", () -> server(player -> player.containerMenu.getCarried().toString()), "64 minecraft:cobblestone");
+            clickAt(() -> slot(23), 0);
+        }
         // pressed on the list and let go over a place
         s.act("hold", () -> { if (mod.equals("emi")) hold(CTRL); });
         at(inList(Items.DIAMOND));
@@ -774,12 +784,57 @@ final class ItemListTests {
             s.act("key", () -> key(key));
             s.pause(2);
         }
-        s.act("key", () -> key(GLFW.GLFW_KEY_3));
-        see("a number key takes from the hotbar, also over the list", () -> "" + held(), "3 minecraft:golden_apple");
-        s.act("escape", () -> key(GLFW.GLFW_KEY_ESCAPE));
+        see("a number key over the list does nothing", () -> held().isEmpty(), true);
         quiet(20);
         untouched("number keys in cheat mode");
         s.act("off", () -> cheat(false));
+    }
+
+    /**
+     * In cheat mode these mods delete what hangs at the mouse when somebody clicks into their list, or make more of it. Neither may happen while one of these windows is open, also not with recipes
+     * in front of it, and a click beside the window that belongs to the list never throws the item away.
+     */
+    private static void withAnItemInTheHand(String name) {
+        PlainInventoryTests.use(s);
+        EditorClientTests.use(s);
+        PlainInventoryTests.open(name);
+        PlainInventoryTests.reset(s, EditorClientTests::stock);
+        waitFor("the list is loaded", ItemListTests::loaded);
+        s.pause(60);
+        search("diamond");
+        String[] whole = new String[1];
+        s.act("count", () -> { whole[0] = server(PlainInventoryTests::total); window = MC.screen; });
+        for (boolean cheats : new boolean[] {true, false}) for (boolean inHand : new boolean[] {false, true}) for (boolean recipes : new boolean[] {false, true}) for (int[] keys : new int[][] {{}, {SHIFT}, {CTRL}, {ALT}}) for (int button = 0; button < 3; button++) {
+            if (recipes && keys.length > 0 && button == 2 || !cheats && (recipes || !inHand)) continue;
+            int b = button;
+            String what = name + ", button " + b + " with " + java.util.Arrays.toString(keys) + (inHand ? ", with an item in the hand" : "") + (recipes ? ", behind recipes" : "") + (cheats ? "" : ", without cheat mode");
+            if (inHand) clickAt(() -> slot(23), 0);
+            if (recipes) {
+                s.act("no cheat mode", () -> cheat(false));
+                at(inList(Items.DIAMOND));
+                s.act("recipes", () -> key(GLFW.GLFW_KEY_U));
+                waitFor("recipes", () -> MC.screen != window && MC.screen != null);
+                s.pause(4);
+            }
+            s.act("cheat mode", () -> cheat(cheats));
+            at(inList(Items.DIAMOND));
+            s.act(what, () -> { hold(keys); click(b); hold(); });
+            quiet(20);
+            int[] calls = {0};
+            waitFor("back", () -> { if (MC.screen == window) return true; if (MC.screen != null && calls[0]++ % 15 == 5) key(GLFW.GLFW_KEY_ESCAPE); return false; });
+            s.act("no pattern", () -> { if (((ItemTargetScreen) MC.screen).isHolding()) key(GLFW.GLFW_KEY_ESCAPE); });
+            s.pause(1);
+            s.act(what, () -> {
+                String hand = server(player -> player.containerMenu.getCarried().toString());
+                if (!hand.equals(inHand ? "64 minecraft:cobblestone" : "0 minecraft:air")) s.check(what + ": in the hand " + hand, false);
+                String now = server(PlainInventoryTests::total);
+                if (!now.equals(whole[0])) s.check(what + ": " + whole[0] + " became " + now, false);
+            });
+            if (inHand) clickAt(() -> slot(23), 0);
+        }
+        s.act("off", () -> { cheat(false); s.check(name + ": nothing deleted, thrown away or made", server(PlainInventoryTests::total).equals(whole[0])); });
+        search("");
+        PlainInventoryTests.close();
     }
 
     /** A version of the mod in which nothing can be read from inside: every click gives a pattern, and still no real item. */
@@ -847,7 +902,7 @@ final class ItemListTests {
 
     private static String state() {
         if (!(MC.screen instanceof EditorScreen)) return "trade";
-        return draft().write() + " " + pool().name() + " " + Mods.get(MC.screen, "selected") + " " + Mods.call(Mods.get(MC.screen, "list"), "scroll") + " " + Mods.get(MC.screen, "hotbar") + " " + held() + " " + dialog();
+        return draft().write() + " " + pool().name() + " " + Mods.get(MC.screen, "selected") + " " + Mods.call(Mods.get(MC.screen, "list"), "scroll") + " " + Mods.get(Mods.get(MC.screen, "pointer"), "hotbar") + " " + held() + " " + dialog();
     }
 
     private static void recipes() {

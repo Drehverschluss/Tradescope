@@ -48,14 +48,13 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 
 /**
  * What mystery goods look like, what can come out of them and how likely that is. It opens with a right click in creative mode, or out of the editor for traders. Everything is a {@link MysteryDraft} until the
- * server has saved it. Items are only patterns: the inventory never changes, and no slot of the menu is reachable.
+ * server has saved it. The inventory is the one of the game, see {@link ItemWindow#slotClicked}. Every other place is only a note: whatever is put on it stays in the hand.
  */
 public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> implements ItemTargetScreen {
     /** The list on the left: items next to each other, or the enchantments of books below each other. */
@@ -88,7 +87,7 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
     private final EditorScreen parent;
     /** Is told what the goods are called now, if others were made of them. */
     private final Consumer<String> becomes;
-    private final boolean hand;
+    private final boolean fromHand;
     private final PatternHand pointer = new PatternHand(this);
     private MysteryDraft draft;
     private Page page = Page.MAIN;
@@ -117,15 +116,13 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
     private Power fixed = new Power(Mode.FIXED, 1, 5), world = Power.LIKE_THE_WORLD;
     @Nullable
     private MysteryAnswer missed;
-    @Nullable
-    private Slot displaySlot;
 
     /** @param parent the editor it was opened from, null for the item in the hand */
     public MysteryScreen(@Nullable EditorScreen parent, MysteryView view, Consumer<String> becomes) {
-        super(parent != null ? parent.getMenu() : new InventoryMenu(Minecraft.getInstance().player.getInventory(), false, Minecraft.getInstance().player), Minecraft.getInstance().player.getInventory(), text("mystery.window.title"));
+        super(parent != null ? parent.getMenu() : new PlayerMenu(Minecraft.getInstance().player), Minecraft.getInstance().player.getInventory(), text("mystery.window.title"));
         this.parent = parent;
         this.becomes = becomes;
-        hand = parent == null;
+        fromHand = parent == null;
         load(view);
     }
 
@@ -145,6 +142,11 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         return MerchantWindow.HEIGHT + MerchantWindow.extraHeight();
     }
 
+    @Override
+    public boolean hasInventory() {
+        return true;
+    }
+
     /** For tests. */
     MysteryDraft draft() {
         return draft;
@@ -157,7 +159,6 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         super.init();
         last = new WeakReference<>(this);
         ItemLists.opened(this);
-        for (Slot slot : menu.slots) slot.x = slot.y = HIDDEN;
         pointer.init();
         number = null;
         oddsPage = button(VALUES_X, ODDS_Y, WIDE, LINE, text("mystery.window.odds"), () -> show(Page.ODDS));
@@ -241,7 +242,7 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
             refuse(text("mystery.window.too_large"));
             return false;
         }
-        if (!Services.NETWORK.sendToServer(new MysteryRequest(action, draft.view.id(), hand, name, json, odds, draft.base()))) return false;
+        if (!Services.NETWORK.sendToServer(new MysteryRequest(action, draft.view.id(), fromHand, name, json, odds, draft.base()))) return false;
         waiting = action;
         return true;
     }
@@ -375,13 +376,24 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
 
     private void close() {
         leaving = true;
+        putBackHand();
         if (parent != null) minecraft.setScreen(parent);
-        else super.onClose();
+        else {
+            super.onClose();
+            menu.setCarried(ItemStack.EMPTY); // there was no room for it: the server drops it, and the next window must not show it any more
+        }
     }
 
     @Override
     public void onClose() {
         if (dialog == null) back();
+    }
+
+    /** The server has opened another window: it puts back what was at the mouse. */
+    @Override
+    public void removed() {
+        super.removed();
+        if (parent == null && minecraft.player != null && minecraft.player.containerMenu != minecraft.player.inventoryMenu) menu.setCarried(ItemStack.EMPTY);
     }
 
     @Override
@@ -575,10 +587,18 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         }
     }
 
-    /** A click with Shift: first the picture, then the content. */
-    private void quick(ItemStack stack) {
-        if (page == Page.MAIN && draft.way() == Way.NOTHING) picture(stack);
-        else add(stack);
+    /** A click with Shift in the inventory: first the picture, then the content. */
+    @Override
+    void offerStack(Slot slot, int button) {
+        if (isBusy() || dialog != null || naming != null) return;
+        if (page == Page.MAIN && draft.way() == Way.NOTHING) picture(slot.getItem().copy());
+        else add(slot.getItem().copy());
+    }
+
+    /** What lies on the table of the trade window behind the editor follows. */
+    @Override
+    void inventoryMoved() {
+        if (parent != null) parent.inventoryMoved();
     }
 
     @Override
@@ -587,10 +607,16 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
     }
 
     @Override
+    public boolean hasItemInHand() {
+        return !hand.isEmpty();
+    }
+
+    @Override
     public void hold(ItemStack stack, double mouseX, double mouseY, int button) {
+        ownClick(button); // or letting go of it beside the window would throw away what is in the hand
         if (isBusy() || dialog != null || naming != null) return;
         open = null;
-        pointer.hold(stack, mouseX - left, mouseY - top, button);
+        pointer.hold(stack, mouseX, mouseY, button);
     }
 
     // ---------------------------------------------------------------- odds
@@ -870,34 +896,44 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         double x = mouseX - left, y = mouseY - top;
         if (dialog != null) {
             dialog.click(mouseX, mouseY, button);
-            return true;
+            return ownClick(button);
         }
         if (naming != null) {
             NameBox before = naming;
             if (!before.click(x, y) && naming == before) naming = null;
-            return true;
+            return ownClick(button);
         }
         if (open != null) {
             Dropdown before = open;
             boolean stays = before.click(x, y, hasShiftDown());
             if (!stays && open == before) open = null;
-            if (stays || before.contains(x, y) || before.isOnAnchor(x, y)) return true;
+            if (stays || before.contains(x, y) || before.isOnAnchor(x, y)) return ownClick(button);
         }
         update();
         if (number != null) {
-            if (number.isMouseOver(mouseX, mouseY)) return super.mouseClicked(mouseX, mouseY, button);
+            if (number.isMouseOver(mouseX, mouseY)) {
+                super.mouseClicked(mouseX, mouseY, button);
+                return ownClick(button);
+            }
             closeNumber(true);
         }
         GuiEventListener widget = children().stream().filter(child -> child.isMouseOver(mouseX, mouseY)).findFirst().orElse(null);
         if (getFocused() == table && widget != table) useTable();
-        if (widget != null && pointer.isEmpty()) super.mouseClicked(mouseX, mouseY, button);
-        else if (!isBusy() && (button == 0 || button == 1)) clickPlace(x, y, mouseX, mouseY, button);
+        if (widget == null && pointer.leavesToGame(x, y)) {
+            boolean notes = hasShiftDown() && hand.isEmpty();
+            super.mouseClicked(mouseX, mouseY, button);
+            if (notes) ownClick(button); // in a chest a double click with Shift takes all of a kind, here it would note all of them down
+        } else {
+            if (widget != null && pointer.isEmpty()) super.mouseClicked(mouseX, mouseY, button);
+            else if (!isBusy() && (button == 0 || button == 1)) clickPlace(x, y, mouseX, mouseY, button);
+            ownClick(button);
+        }
         if (!(getFocused() instanceof SearchBox box) || !box.isMouseOver(mouseX, mouseY) && box != number) setFocused(null); // or Enter would press the button again
         return true;
     }
 
     private void clickPlace(double x, double y, double mouseX, double mouseY, int button) {
-        if (pointer.click(mouseX, mouseY, button, itemTargets(), this::quick)) return;
+        if (pointer.clickTab(x, y) || pointer.click(mouseX, mouseY, button, itemTargets())) return;
         if (button == 0 && mostScroll() > 0 && inside(x, y, TradeScreen.SCROLLER_X, TradeScreen.SCROLLER_Y, TradeScreen.SCROLLER_WIDTH, scrollTrack())) {
             scrolling = true;
             dragScroller(y);
@@ -935,9 +971,11 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (dialog != null || naming != null) return true;
         if (open != null) open.drag(mouseY - top);
         else if (scrolling) dragScroller(mouseY - top);
         else if (getFocused() instanceof SearchBox box) box.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        else super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
         return true;
     }
 
@@ -946,7 +984,7 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         scrolling = false;
         if (open != null) open.release();
         pointer.release(mouseX, mouseY, button, itemTargets());
-        return true;
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
@@ -1013,10 +1051,6 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
             pointer.putBack();
             return true;
         }
-        for (int i = 0; i < 9 && !isBusy(); i++) if (minecraft.options.keyHotbarSlots[i].matches(keyCode, scanCode)) {
-            pointer.takeHotbar(i);
-            return true;
-        }
         if (keyCode == GLFW.GLFW_KEY_TAB || keyCode >= GLFW.GLFW_KEY_RIGHT && keyCode <= GLFW.GLFW_KEY_UP) return true; // no button has the focus here
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
@@ -1048,9 +1082,8 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         notice(graphics);
         if (dialog != null) dialog.render(graphics, font, style(), mouseX, mouseY, partialTick);
         else if (naming != null) hint(graphics, naming.hint(mouseX - left, mouseY - top), mouseX, mouseY);
-        else if (ItemLists.isDragging()) displaySlot = null; // no text over what is on its way
-        else if (pointer.isEmpty()) tooltip(graphics, mouseX, mouseY);
-        else pointer.drawHeld(graphics, mouseX, mouseY);
+        else if (!pointer.isEmpty()) pointer.drawPattern(graphics, mouseX, mouseY);
+        else if (!scrolling) showTooltip(graphics, mouseX, mouseY);
     }
 
     @Override
@@ -1089,8 +1122,9 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
     private void main(GuiGraphics graphics, Style style, int headings, int x, int y) {
         label(graphics, style, text("mystery.window.picture"), FIELD_X + 1, headings, KIND_X - FIELD_X - 1);
         label(graphics, style, text("mystery.window.content"), KIND_X + 1, headings, FIELD_X + FIELD_WIDTH - KIND_X);
-        slots(graphics, style, StyleSprite.SLOT_LIST, VALUES_X, PICTURE_Y, 1, 1);
-        if ((draft.way() == Way.NOTHING || draft.way() == Way.FILTER && draft.items().isEmpty()) && !draft.hasPicture()) EditorList.plus(graphics, style, VALUES_X, PICTURE_Y);
+        boolean nothing = (draft.way() == Way.NOTHING || draft.way() == Way.FILTER && draft.items().isEmpty()) && !draft.hasPicture();
+        tag(graphics, style, VALUES_X, PICTURE_Y, !nothing);
+        if (nothing) EditorList.plus(graphics, style, VALUES_X, PICTURE_Y);
         else item(graphics, draft.closed(), 1, null, VALUES_X + 1, PICTURE_Y + 1);
         if (inside(x, y, VALUES_X, PICTURE_Y, 18, 18)) highlight(graphics, VALUES_X + 1, PICTURE_Y + 1);
         int width = VALUES_X + WIDE - KIND_X;
@@ -1207,9 +1241,13 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         else for (int cell = 0; cell < cells(); cell++) {
             int cellX = FIRST + cell % COLUMNS * 18, cellY = LIST_Y + cell / COLUMNS * 18 - scroll;
             if (cellY + 18 <= LIST_Y || cellY >= LIST_Y + listHeight()) continue;
-            slots(graphics, style, StyleSprite.SLOT_LIST, cellX, cellY, 1, 1);
-            if (isPlus(cell)) EditorList.plus(graphics, style, cellX, cellY);
-            else cell(graphics, style, cell, cellX + 1, cellY + 1);
+            if (isPlus(cell)) {
+                tag(graphics, style, cellX, cellY, false);
+                EditorList.plus(graphics, style, cellX, cellY);
+            } else {
+                slots(graphics, style, StyleSprite.SLOT_LIST, cellX, cellY, 1, 1);
+                cell(graphics, style, cell, cellX + 1, cellY + 1);
+            }
             if (cell == hovered) highlight(graphics, cellX + 1, cellY + 1);
         }
         graphics.disableScissor();
@@ -1271,11 +1309,7 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
     /** The places the item at the pointer fits into. */
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
-        if (pointer.isEmpty() && !ItemLists.isDragging()) return;
-        graphics.pose().pushPose();
-        graphics.pose().translate(-leftPos, -topPos, 300);
-        ItemTarget.glow(graphics, itemTargets(), mouseX, mouseY);
-        graphics.pose().popPose();
+        pointer.glow(graphics, itemTargets(), mouseX, mouseY);
     }
 
     @Override
@@ -1285,32 +1319,26 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
 
     // ---------------------------------------------------------------- tooltips
 
+    /** Nothing outside of the inventory has the tooltip of an item, the hints say more. */
     @Override
     public Optional<ShownItem> shownItemAt(double mouseX, double mouseY) {
-        double x = mouseX - left, y = mouseY - top;
-        return dialog != null || naming != null || scrolling || open != null && open.contains(x, y) ? Optional.empty() : Optional.ofNullable(pointer.itemAt(x, y));
-    }
-
-    private void tooltip(GuiGraphics graphics, int mouseX, int mouseY) {
-        if (scrolling) return;
-        ShownItem shown = shownItemAt(mouseX, mouseY).orElse(null);
-        if (shown == null) {
-            displaySlot = null;
-            hint(graphics, fieldHint(mouseX - left, mouseY - top), mouseX, mouseY);
-            return;
-        }
-        // The same slot as long as the mouse stays on the same item: other mods measure the time with it.
-        if (displaySlot == null || displaySlot.x != shown.x() || displaySlot.y != shown.y() || !ItemStack.matches(displaySlot.getItem(), shown.stack())) displaySlot = new DisplaySlot(shown.stack(), shown.x(), shown.y());
-        itemTooltip(graphics, displaySlot, shown, mouseX, mouseY);
+        return Optional.empty();
     }
 
     private static boolean isOver(StyledButton button, int x, int y, ItemWindow<?> window) {
         return button.visible && inside(x, y, button.getX() - window.left, button.getY() - window.top, button.getWidth(), button.getHeight());
     }
 
-    /** What a place is for, null if there is nothing to say. */
+    /** What becomes of the item at the mouse. */
     @Nullable
-    private List<Component> fieldHint(int x, int y) {
+    @Override
+    List<Component> hintInHand(int x, int y) {
+        return itemTargets().stream().anyMatch(target -> target.contains(x + left, y + top)) ? List.of(text("editor.hint.keep")) : null;
+    }
+
+    @Nullable
+    @Override
+    List<Component> hintAt(int x, int y) {
         if (open != null) return open.contains(x, y) ? open.hint(x, y) : null;
         int cell = cellAt(x, y), row = rowAt(x, y);
         if (cell >= 0) return cellHint(cell);

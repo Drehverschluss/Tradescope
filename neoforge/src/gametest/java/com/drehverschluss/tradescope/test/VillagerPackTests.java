@@ -452,7 +452,7 @@ final class VillagerPackTests {
         String[][] cases = {
             {"'pick': 1, 'sells': [ { 'item': 'minecraft:bread', 'price': 1, 'chance': 0 } ]", "chance: expected"}, {"'pick': 1, 'sells': [ { 'item': 'minecraft:bread', 'price': 1, 'chance': 2.5 } ]", "chance: expected"},
             {"'pick': 1, 'sells': [ { 'item': 'minecraft:bread', 'price': 1, 'chance': 'always' } ]", "chance: expected"}, {"'pick': 1, 'sells': [ { 'item': 'minecraft:bread', 'price': 1, 'chance': [ 3 ] } ]", "chance: expected"},
-            {"'sells': [ { 'item': 'minecraft:bread', 'price': 1, 'types': 'minecraft:moon' } ]", "no type of villager minecraft:moon"}, {"'sells': [ " + bread + ", { 'item': 'minecraft:cake', 'price': 1, 'types': 7 } ]", "expected text"},
+            {"'sells': [ { 'item': 'minecraft:bread', 'price': 1, 'types': 'minecraft:moon' } ]", "villager type minecraft:moon doesn't exist"}, {"'sells': [ " + bread + ", { 'item': 'minecraft:cake', 'price': 1, 'types': 7 } ]", "expected text"},
             {"'sells': [ " + bread + ", { 'item': 'minecraft:cake', 'price': 1, 'except_types': 'Not a name' } ]", "expected a type of villager"},
             {"'max_offers': 0, 'sells': [ " + bread + " ]", "max_offers: expected"}, {"'max_offers': 'two', 'sells': [ " + bread + " ]", "max_offers: expected"},
             {"'groups': [ 1 ], 'sells': [ " + bread + " ]", "groups: expected"}, {"'groups': { 'a': 3 }, 'sells': [ " + bread + " ]", "groups.a: expected"},

@@ -418,9 +418,9 @@ final class WantedTests {
     private static void mistakes(Scene scene) {
         String[][] wrong = {
             {"'match': '*'", "every item without any condition"}, {"'match': '*', 'with': {}", "every item without any condition"}, {"'match': '*', 'with': {'durability': '0+'}", "every item without any condition"},
-            {"'match': 'minecraft:nothing_like_that'", "there is no item minecraft:nothing_like_that"}, {"'match': '#minecraft:nothing_like_that'", "there is no item tag"}, {"'match': 5", "expected an item like"}, {"'match': []", "expected an item like"},
-            {"'match': 'minecraft:bow', 'with': 'epic'", "expected { \"property\": value }"}, {"'match': 'minecraft:bow', 'with': {'power': 4}", "there is no property and no data component \"power\""}, {"'match': 'minecraft:bow', 'with': {'minecraft:power': 4}", "\"minecraft:power\""},
-            {"'match': 'minecraft:bow', 'with': {'enchantments': 'sharpnes'}", "there is no \"sharpnes\""}, {"'match': 'minecraft:bow', 'with': {'enchantments': '4+'}", "there is no \"4+\""}, {"'match': 'minecraft:bow', 'with': {'enchantments': {'sharp': 4}}", "there is no \"sharp\""},
+            {"'match': 'minecraft:nothing_like_that'", "item minecraft:nothing_like_that doesn't exist"}, {"'match': '#minecraft:nothing_like_that'", "item tag minecraft:nothing_like_that doesn't exist"}, {"'match': 5", "expected an item like"}, {"'match': []", "expected an item like"},
+            {"'match': 'minecraft:bow', 'with': 'epic'", "expected { \"property\": value }"}, {"'match': 'minecraft:bow', 'with': {'power': 4}", "property or data component \"power\" doesn't exist"}, {"'match': 'minecraft:bow', 'with': {'minecraft:power': 4}", "\"minecraft:power\""},
+            {"'match': 'minecraft:bow', 'with': {'enchantments': 'sharpnes'}", "\"sharpnes\" doesn't exist"}, {"'match': 'minecraft:bow', 'with': {'enchantments': '4+'}", "\"4+\" doesn't exist"}, {"'match': 'minecraft:bow', 'with': {'enchantments': {'sharp': 4}}", "\"sharp\" doesn't exist"},
             {"'match': 'minecraft:bow', 'with': {'enchantments': {'any': []}}", "a list with something in it"}, {"'match': 'minecraft:bow', 'with': {'enchantments': {'any': 'power'}}", "a list with something in it"}, {"'match': 'minecraft:bow', 'with': {'enchantments': {'min': 3, 'of': ['power', 'flame']}}", "from 1 to 2"},
             {"'match': 'minecraft:bow', 'with': {'enchantments': {'min': 0}}", "from 1 to"}, {"'match': 'minecraft:bow', 'with': {'enchantments': {'min': 1.5}}", "from 1 to"}, {"'match': 'minecraft:bow', 'with': {'enchantments': {'any': ['power'], 'all': ['flame']}}", "expected only one of"},
             {"'match': 'minecraft:bow', 'with': {'enchantments': {'min': 2, 'any': ['power']}}", "expected only one of"}, {"'match': 'minecraft:bow', 'with': {'enchantments': {'all': ['power', 'minecraft:power']}}", "in the list twice"}, {"'match': 'minecraft:bow', 'with': {'enchantments': {'all': ['power', 'none']}}", "a list can only have"},
@@ -453,7 +453,7 @@ final class WantedTests {
     private static void propertyFiles(Scene scene) {
         List<String> problems = PropertyFiles.apply(scene.level.getServer());
         TestMod.LOG.info("[INFO] {}", problems);
-        for (String wrong : new String[] {"broken.json: cannot be read", "no_component.json, component: there is no data component minecraft:nothing", "no_list.json, list: there is nothing in the folder", "no_list.json, extra: unknown setting", "no_built_in.json, built_in: expected"}) check(problems.stream().anyMatch(problem -> problem.contains(wrong)), "no message " + wrong + " in " + problems);
+        for (String wrong : new String[] {"broken.json: can't be read", "no_component.json, component: there's no data component minecraft:nothing", "no_list.json, list: there's nothing in the folder", "no_list.json, extra: unknown setting", "no_built_in.json, built_in: expected"}) check(problems.stream().anyMatch(problem -> problem.contains(wrong)), "no message " + wrong + " in " + problems);
         check(problems.stream().noneMatch(problem -> problem.contains("not_there")), "noise about a mod that is not there: " + problems);
         ItemStack stack = data(Items.STICK, "{'some.mod': {'a.level': 6, tags: ['test:one', 'test:deep/two']}}");
         fits("{'test_level': '4-7'}", stack, true);

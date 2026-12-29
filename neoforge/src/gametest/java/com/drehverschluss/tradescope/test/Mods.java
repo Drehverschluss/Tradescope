@@ -145,4 +145,11 @@ final class Mods {
     static ItemStack trash(Bot bot) {
         return (ItemStack) call(type("net.blay09.mods.trashslot.TrashHelper"), "getTrashItem", bot.player());
     }
+
+    /** The words of a line in a hint. */
+    static String text(Object line) {
+        StringBuilder text = new StringBuilder();
+        ((net.minecraft.util.FormattedCharSequence) get(line, "text")).accept((index, style, letter) -> { text.appendCodePoint(letter); return true; });
+        return text.toString();
+    }
 }

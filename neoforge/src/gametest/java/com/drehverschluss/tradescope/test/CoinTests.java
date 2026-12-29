@@ -520,7 +520,7 @@ final class CoinTests {
         same(purse(bot.player()), 50L, "and it is still there");
         heard.clear();
         server(scene).getCommands().performPrefixedCommand(source, "tradescope purse get " + name);
-        check(heard.size() == 1 && heard.getFirst().contains("no coins"), "the command says so: " + heard);
+        check(heard.size() == 1 && heard.getFirst().contains("turned off"), "the command says so: " + heard);
     }
 
     // ---------------------------------------------------------------- the currency
@@ -559,7 +559,7 @@ final class CoinTests {
             // Every mistake is named, and nobody ever pays with half a currency.
             for (String[] wrong : new String[][] {{"[]", "expected {"}, {"{'emerald_value': 10}", "coins: expected a list"}, {"{'emerald_value': 10, 'coins': []}", "coins: expected a list"},
                 {"{'emerald_value': 0, 'coins': [{'item': 'minecraft:gold_nugget', 'value': 1}]}", "emerald_value: expected a whole number"}, {"{'emerald_value': 1.5, 'coins': [{'item': 'minecraft:gold_nugget', 'value': 1}]}", "emerald_value"},
-                {"{'emerald_value': 1, 'coins': [{'item': 'nomod:coin', 'value': 1}]}", "there is no item nomod:coin"}, {"{'emerald_value': 1, 'coins': [{'item': 'minecraft:gold_nugget', 'value': -1}]}", "coin 1, value"},
+                {"{'emerald_value': 1, 'coins': [{'item': 'nomod:coin', 'value': 1}]}", "there's no item nomod:coin"}, {"{'emerald_value': 1, 'coins': [{'item': 'minecraft:gold_nugget', 'value': -1}]}", "coin 1, value"},
                 {"{'emerald_value': 1, 'coins': [{'item': 'minecraft:gold_nugget', 'value': 2}, {'item': 'minecraft:gold_ingot', 'value': 5}]}", "5 is no multiple of 2"},
                 {"{'emerald_value': 1, 'coins': [{'item': 'minecraft:gold_nugget', 'value': 2}, {'item': 'minecraft:gold_ingot', 'value': 2}]}", "two of them are worth 2"},
                 {"{'emerald_value': 1, 'coins': [{'item': 'minecraft:gold_nugget', 'value': 2}, {'item': 'minecraft:gold_nugget', 'value': 4}]}", "is there twice"}, {"{'emerald_value': 1, 'coin': 3, 'coins': [{'item': 'minecraft:gold_nugget', 'value': 2}]}", "coin: unknown setting"},

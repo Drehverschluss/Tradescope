@@ -138,7 +138,7 @@ final class ConditionClientTests {
 
     @SuppressWarnings("unchecked")
     private static String hint(int[] at) {
-        List<Component> lines = (List<Component>) Mods.call(MC.screen, "fieldHint", at[0], at[1]);
+        List<Component> lines = (List<Component>) Mods.call(MC.screen, "hintAt", at[0], at[1]);
         return lines == null ? "" : String.join(" | ", lines.stream().map(Component::getString).toList());
     }
 
@@ -160,8 +160,7 @@ final class ConditionClientTests {
         trade(1, "farmer", FARMER);
         inventory(ConditionClientTests::swords);
         edit();
-        clickAt(() -> slot(9), 0);
-        clickAt(row(4), 0);
+        note(9, row(4));
         s.act("open", () -> s.check("an item with data opens the page", page() != null));
         see("nothing is ticked", ConditionClientTests::json, "{'match':'minecraft:diamond_sword'}");
         see("the same item fits, twice", ConditionClientTests::fitting, "[0, 9]");
@@ -206,10 +205,12 @@ final class ConditionClientTests {
         shot("match_picture_" + style);
         clickAt(SAMPLE, 0);
         clickAt(() -> slot(15), 0);
-        clickAt(() -> new int[] {250, 78}, 0); // beside the small window
+        clickAt(AWAY, 0); // beside the small window
         s.act("beside", () -> s.check("only a click on a place puts it in: " + json(), !json().contains("bread")));
         clickAt(() -> slot(15), 0);
-        clickAt(() -> new int[] {150, 70}, 0);
+        at(SAMPLE);
+        s.act("still open, or once more", () -> { if (!(boolean) Mods.get(page(), "picker")) click(0); });
+        note(15, () -> new int[] {150, 70});
         s.act("only the picture", () -> s.check("an item in there changes only the picture: " + json(), json().contains("'icon':{'item':'minecraft:bread'") && json().contains("found/weapons") && match().sample().is(Items.DIAMOND_SWORD)));
         clickAt(() -> new int[] {260, 26}, 0);
         clickAt(line("+", 160), 0);
@@ -229,8 +230,7 @@ final class ConditionClientTests {
         trade(1, "farmer", FARMER);
         inventory(ConditionClientTests::swords);
         edit();
-        clickAt(() -> slot(14), 0);
-        clickAt(row(4), 0);
+        note(14, row(4));
         clickAt(GROUP, 0);
         clickAt(option("*", 0), 0);
         s.act("everything", () -> s.check("everything needs a condition: " + match().problem(), match().problem() != null && match().isUnfinished()));
@@ -363,8 +363,7 @@ final class ConditionClientTests {
         trade(1, "farmer", FARMER);
         inventory(ConditionClientTests::swords);
         edit();
-        clickAt(() -> slot(9), 0);
-        clickAt(row(4), 0);
+        note(9, row(4));
         clickAt(TEMPLATES, 0);
         s.act("empty", () -> s.check("an empty list", open() != null && ((List<?>) Mods.call(open(), "options")).isEmpty()));
         hovered("nothing to keep", more(), "Tick at least one");
@@ -414,8 +413,7 @@ final class ConditionClientTests {
         s.act("escape", () -> key(GLFW.GLFW_KEY_ESCAPE));
         clickAt(DONE, 0);
         // Bread cannot be worn out.
-        clickAt(() -> slot(15), 0);
-        clickAt(row(5), 0);
+        note(15, row(5));
         s.act("page of the bread", () -> { if (page() == null) Mods.call(MC.screen, "openPage"); });
         s.pause(2);
         clickAt(TEMPLATES, 0);
@@ -581,8 +579,7 @@ final class ConditionClientTests {
     }
 
     private static void openPage(int slot) {
-        clickAt(() -> slot(slot), 0);
-        clickAt(row(4), 0);
+        note(slot, row(4));
         s.act("page", () -> { if (page() == null) Mods.call(MC.screen, "openPage"); });
         s.pause(2);
     }
@@ -742,28 +739,24 @@ final class ConditionClientTests {
             });
             edit();
             // As the example it moves into its own place.
-            clickAt(() -> slot(9), 0);
-            clickAt(row(4), 0);
+            note(9, row(4));
             s.act("moved", () -> s.check("a filter as the example: " + json(), page() != null && match().sample().isEmpty() && json().contains("'match':'*'") && json().contains("'ftb_filter':{'filter':'ftbfiltersystem:item_tag(minecraft:swords)','name':'Melee'}")));
             see("what fits", ConditionClientTests::fitting, "[11]");
             at(AWAY);
             shot("filter_" + style);
-            clickAt(() -> slot(10), 0);
-            clickAt(line("ftb_filter", 253), 0);
+            note(10, line("ftb_filter", 253));
             s.act("empty", () -> s.check("an empty filter is refused: " + json(), json().contains("minecraft:swords") && Mods.get(MC.screen, "notice") != null));
             hovered("content", line("ftb_filter", 118), "Item Tag minecraft:swords");
             shot("filter_hint_" + style);
             clickAt(line("ftb_filter", 253), 0);
             s.act("out", () -> s.check("taken out: " + json(), !match().rows().stream().filter(row -> row.where().equals("ftb_filter")).findFirst().orElseThrow().isOn()));
             // The usual way round: a picture, all items, the filter in its place.
-            clickAt(() -> slot(11), 0);
-            clickAt(SAMPLE, 0);
+            note(11, SAMPLE);
             s.act("empty", () -> s.check("an empty place for a filter comes last: " + order(), order().size() > 2 && order().getLast().equals("ftb_filter")));
             at(AWAY);
             shot("filter_empty_" + style);
             s.act("everything", () -> match().choose(match().groups().getLast()));
-            clickAt(() -> slot(9), 0);
-            clickAt(line("ftb_filter", 253), 0);
+            note(9, line("ftb_filter", 253));
             s.act("by hand", () -> s.check("all items, the filter and the picture: " + json(), json().contains("'match':'*'") && json().contains("'name':'Melee'") && json().contains("'icon':{'item':'minecraft:diamond_sword'}") && fitting().equals("[11]")));
             s.act("not under the mouse", () -> s.check("it stays there while the page is open: " + order(), order().getLast().equals("ftb_filter")));
             clickAt(DONE, 0);

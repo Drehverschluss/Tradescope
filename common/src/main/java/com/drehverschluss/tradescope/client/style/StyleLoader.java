@@ -166,7 +166,7 @@ public final class StyleLoader extends SimplePreparableReloadListener<Map<Resour
         private ResourceLocation picture(JsonElement element, String key, Function<ResourceLocation, ResourceLocation> toFile) {
             ResourceLocation id = element.isJsonPrimitive() ? ResourceLocation.tryParse(element.getAsString()) : null;
             if (id != null && resources.getResource(toFile.apply(id)).isPresent()) return id;
-            warn(key, id == null ? "expected an id such as \"mypack:trade/button\"" : "there is no " + toFile.apply(id));
+            warn(key, id == null ? "expected an id such as \"mypack:trade/button\"" : "there's no " + toFile.apply(id));
             return null;
         }
 

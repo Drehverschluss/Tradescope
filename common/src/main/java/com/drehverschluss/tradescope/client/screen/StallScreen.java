@@ -41,8 +41,6 @@ import org.lwjgl.glfw.GLFW;
 public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemTargetScreen {
     /** The column with the buttons of the stall itself, on two of the pages. */
     static final int SIDE_X = 200, SIDE_WIDTH = 76;
-    /** Half of the item at the mouse. */
-    private static final int HAND = 8;
     private static final int LIGHT_Y = 31, TURN_Y = 49, TAKE_DOWN_Y = 103, REASON_Y = 121, SIDE_HEIGHT = 16, RIGHT = 276;
 
     final StallEmptyPage empty = new StallEmptyPage(this);
@@ -61,8 +59,6 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
     /** Close the window as soon as everything is saved. */
     private boolean leaveWhenSaved, leaving;
     private StyledButton light, turn, takeDown;
-    @Nullable
-    private Slot displaySlot;
 
     public StallScreen(OwnStallMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -91,7 +87,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
         StallPage before = page;
         light = turn = takeDown = null;
         page = view != null && view.worker().isPresent() ? worker : view == null || view.data().keeper() != StallData.Keeper.OWNER ? empty : choosingSkin ? skin : settingUp ? setup : sell;
-        if (before == sell && page != sell && !hand.isEmpty()) hand.put(hand.places(hand.held().getCount()), this::clickSlot); // there is no place for it on the other pages
+        if (before == sell && page != sell) putBackHand(); // there is no place for it on the other pages
         if (view != null) page.init();
         placeSlots();
         if (dialog != null) dialog.layout(font, width, height, this::style);
@@ -114,7 +110,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
     }
 
     @Override
-    void offerStack(Slot slot) {
+    void offerStack(Slot slot, int button) {
         sell.send(slot.getContainerSlot());
     }
 
@@ -411,7 +407,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
         }
         notice(graphics);
         if (covered) dialog.render(graphics, font, style(), mouseX, mouseY, partialTick);
-        else if (view != null && !page.drawPointer(graphics, mouseX, mouseY)) tooltip(graphics, mouseX, mouseY);
+        else if (view != null && !page.drawPointer(graphics, mouseX, mouseY)) showTooltip(graphics, mouseX, mouseY);
     }
 
     @Override
@@ -484,11 +480,6 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
         slots(graphics, style, StyleSprite.SLOT_LIST, x, y, 1, 1);
     }
 
-    /** The place of a price or of a wanted item: only a note, nothing real lies in it. */
-    static void tag(GuiGraphics graphics, Style style, int x, int y, boolean filled) {
-        slots(graphics, style, filled ? StyleSprite.TAG : StyleSprite.TAG_EMPTY, x, y, 1, 1);
-    }
-
     @Override
     protected void renderSlot(GuiGraphics graphics, Slot slot) {
         if (slot.x == HIDDEN) return;
@@ -519,27 +510,16 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
         return item == null || item.stack().isEmpty() ? Optional.empty() : Optional.of(new ShownItem(item.stack(), margin + item.x() + 1, margin + item.y() + 1));
     }
 
-    private void tooltip(GuiGraphics graphics, int mouseX, int mouseY) {
-        if (ItemLists.isDragging()) return; // no text over what is on its way
-        if (hoveredSlot != null && hoveredSlot.hasItem()) {
-            displaySlot = null;
-            renderTooltip(graphics, mouseX, mouseY); // the one of the game
-            return;
-        }
-        ShownItem shown = shownItemAt(mouseX, mouseY).orElse(null);
-        if (shown == null) {
-            displaySlot = null;
-            int x = mouseX - left, y = mouseY - top;
-            if (!hand.isEmpty()) { // only what helps to put it down, and not under the item
-                hint(graphics, page.hintInHand(x, y), mouseX + HAND, mouseY);
-                return;
-            }
-            List<Component> hint = page.hint(x, y);
-            hint(graphics, hint != null ? hint : page.covers(x, y) ? null : shortenedAt(x, y), mouseX, mouseY);
-            return;
-        }
-        // The same slot as long as the mouse stays on the same item: other mods measure the time with it.
-        if (displaySlot == null || displaySlot.x != shown.x() || displaySlot.y != shown.y() || !ItemStack.matches(displaySlot.getItem(), shown.stack())) displaySlot = new DisplaySlot(shown.stack(), shown.x(), shown.y());
-        itemTooltip(graphics, displaySlot, shown, mouseX, mouseY);
+    @Nullable
+    @Override
+    List<Component> hintAt(int x, int y) {
+        List<Component> hint = page.hint(x, y);
+        return hint != null ? hint : page.covers(x, y) ? null : shortenedAt(x, y);
+    }
+
+    @Nullable
+    @Override
+    List<Component> hintInHand(int x, int y) {
+        return page.hintInHand(x, y);
     }
 }

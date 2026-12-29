@@ -53,10 +53,10 @@ import net.minecraft.world.phys.Vec3;
 /** For operators, the console and command blocks: sales for an event, what is on sale right now, and how often somebody has been here. */
 public final class SaleCommand {
     private static final int LINES = 30, MOST_PERCENT = 90, MOST_DAYS = 1000;
-    private static final SimpleCommandExceptionType OFF = new SimpleCommandExceptionType(text("off", "There are no sales on this server. Set preset = \"rpg\" or sales = \"on\" in tradescope-server.toml.")),
-        NO_REGULARS = new SimpleCommandExceptionType(text("no_regulars", "There are no sales for regular customers on this server. Set preset = \"rpg\" or regularSales = \"on\" in tradescope-server.toml.")),
+    private static final SimpleCommandExceptionType OFF = new SimpleCommandExceptionType(text("off", "Sales are turned off on this server. Set preset = \"rpg\" or sales = \"on\" in tradescope-server.toml.")),
+        NO_REGULARS = new SimpleCommandExceptionType(text("no_regulars", "Sales for regular customers are turned off on this server. Set preset = \"rpg\" or regularSales = \"on\" in tradescope-server.toml.")),
         NO_VILLAGE = new SimpleCommandExceptionType(text("no_village", "No village here. It begins with the first trade with a villager."));
-    private static final DynamicCommandExceptionType UNKNOWN = new DynamicCommandExceptionType(trader -> text("unknown", "There is no trader %s.", "" + trader));
+    private static final DynamicCommandExceptionType UNKNOWN = new DynamicCommandExceptionType(trader -> text("unknown", "There's no trader %s.", "" + trader));
 
     private SaleCommand() {}
 

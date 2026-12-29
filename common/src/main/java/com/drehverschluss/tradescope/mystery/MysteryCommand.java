@@ -54,10 +54,10 @@ public final class MysteryCommand {
     private static MysteryGoods find(CommandContext<CommandSourceStack> context) {
         ResourceLocation id = ResourceLocationArgument.getId(context, "goods");
         MysteryGoods goods = MysteryFiles.find(id.toString());
-        if (goods == null) context.getSource().sendFailure(text("unknown", "There are no mystery goods %s.", id.toString()));
+        if (goods == null) context.getSource().sendFailure(text("unknown", "There are no mystery goods called %s.", id.toString()));
         else if (goods.isEmpty()) {
             String why = goods.content() instanceof MysteryGoods.Content.Table table ? MysteryFiles.whyNot(table.table()) : null;
-            context.getSource().sendFailure(why == null ? text("empty", "There is nothing in the mystery goods %s.", id.toString()) : text("table", "The mystery goods %s cannot be used: %s", id.toString(), why));
+            context.getSource().sendFailure(why == null ? text("empty", "The mystery goods %s are empty.", id.toString()) : text("table", "The mystery goods %s can't be used: %s", id.toString(), why));
         } else return goods;
         return null;
     }

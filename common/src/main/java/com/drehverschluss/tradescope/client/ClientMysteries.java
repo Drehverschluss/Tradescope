@@ -116,6 +116,9 @@ public final class ClientMysteries {
         EditorScreen editor = minecraft.screen instanceof EditorScreen screen ? screen : null;
         if (answer.kind() == Kind.REFUSED) {
             if (editor != null) answer.message().ifPresent(editor::showNotice);
-        } else if (answer.hand() ? minecraft.screen == null : editor != null && becomes != null) answer.view().ifPresent(view -> minecraft.setScreen(new MysteryScreen(answer.hand() ? null : editor, view, answer.hand() ? name -> {} : becomes)));
+        } else if (answer.hand() ? minecraft.screen == null : editor != null && becomes != null) answer.view().ifPresent(view -> {
+            if (editor != null) editor.putBackHand();
+            minecraft.setScreen(new MysteryScreen(answer.hand() ? null : editor, view, answer.hand() ? name -> {} : becomes));
+        });
     }
 }

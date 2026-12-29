@@ -109,7 +109,7 @@ public final class TraderFileReader {
         private final Message message;
 
         MissingMod(String namespace) {
-            this(namespace, new Message("missing_mod", "belongs to the mod %s, which is not there", namespace));
+            this(namespace, new Message("missing_mod", "belongs to the mod %s, which isn't installed", namespace));
         }
 
         MissingMod(String what, Message message) {
@@ -175,7 +175,7 @@ public final class TraderFileReader {
             ResourceLocation trader = id(root, "trader", true);
             if (!Traders.exists(trader)) {
                 if (isMissingMod(trader)) throw new MissingMod(trader.getNamespace());
-                problem("trader", "unknown_trader", "expected a profession like \"minecraft:farmer\" or an entity like \"minecraft:wandering_trader\", there is no %s", trader);
+                problem("trader", "unknown_trader", "expected a profession like \"minecraft:farmer\" or an entity like \"minecraft:wandering_trader\", but %s doesn't exist", trader);
                 return null;
             }
             String mode = text(root, "mode");
@@ -274,7 +274,7 @@ public final class TraderFileReader {
         }
         Pick both = pick(json, "pick", prefix), sellsPick = pick(json, "pick_sells", prefix), buysPick = pick(json, "pick_buys", prefix);
         if (both != null && (sellsPick != null || buysPick != null)) {
-            problem(prefix + "pick", "pick_twice", "use either \"pick\" for both lists together or \"pick_sells\" and \"pick_buys\"; \"pick\" is not used");
+            problem(prefix + "pick", "pick_twice", "use either \"pick\" for both lists together or \"pick_sells\" and \"pick_buys\"; \"pick\" is ignored");
             both = null;
         }
         Integer most = level ? most(json, prefix) : null;
@@ -384,7 +384,7 @@ public final class TraderFileReader {
                 if (json.has("only_with")) {
                     if (!(json.get("only_with") instanceof JsonPrimitive word) || !word.getAsString().equals("coins")) throw new Wrong("only_with", "\"only_with\": expected \"coins\", found %s", json.get("only_with"));
                     if (!Currency.current().hasPurse()) {
-                        rejected.add(new Rejected(json, place, new Message("only_with_coins", "not there, because players do not pay with coins"))); // nothing is wrong with it
+                        rejected.add(new Rejected(json, place, new Message("only_with_coins", "ignored because players don't pay with coins"))); // nothing is wrong with it
                         continue;
                     }
                 }
@@ -396,7 +396,7 @@ public final class TraderFileReader {
                 skip(array.get(i), place, e);
                 damaged = true;
             } catch (RuntimeException e) { // data of a mod that does not check its values
-                reject(array.get(i), place, "cannot_read", "cannot be read: %s", e);
+                reject(array.get(i), place, "cannot_read", "can't be read: %s", e);
                 damaged = true;
             }
         }
@@ -506,14 +506,14 @@ public final class TraderFileReader {
         else if (json.has("tooltip")) lines.add(text(json, "tooltip"));
 
         ResourceLocation requires = id(json, "requires", false);
-        if (requires != null && !advancements.test(requires)) problem(place + ".requires", "no_advancement", "there is no advancement %s; the entry stays locked for everyone", requires);
+        if (requires != null && !advancements.test(requires)) problem(place + ".requires", "no_advancement", "advancement %s doesn't exist; the entry stays locked for everyone", requires);
         String requiresText = text(json, "requires_text");
         if (requiresText != null && requires == null) problem(place + ".requires_text", "requires_text", "has no effect without \"requires\"");
 
         if (buys && json.has("sale")) problem(place + ".sale", "sale_buys", "has no effect, only what a trader sells can be on sale");
 
         String id = text(json, "id");
-        if (id != null && id.isBlank()) throw new Wrong("empty_id", "\"id\" must not be empty");
+        if (id != null && id.isBlank()) throw new Wrong("empty_id", "\"id\" can't be empty");
         TraderEntry entry = new TraderEntry(id == null ? idBase + what : id, buys, goods, count, price, extra,
             json.has("limit") ? (Integer) whole(json, "limit", 1, MAX_NUMBER) : hidden ? (Integer) (mystery == null ? MysteryGoods.USUAL_LIMIT : mystery.limit()) : original ? null : (Integer) Defaults.limit(buys),
             json.has("xp") ? (Integer) whole(json, "xp", 0, MAX_NUMBER) : original ? null : (Integer) defaults.xp(buys),
@@ -539,14 +539,14 @@ public final class TraderFileReader {
         Fraction price = part(json.get("price"), most);
         if (price == null) price = Fraction.of(whole(json, "price", 1, most));
         boolean small = price.compareTo(Fraction.of(1)) < 0;
-        if (goods instanceof Goods.Single single && coins && Currency.current().isMoney(new ItemStack(single.item())) && !buys) throw new Wrong("price_money", "with coins emeralds cannot be sold, only bought");
+        if (goods instanceof Goods.Single single && coins && Currency.current().isMoney(new ItemStack(single.item())) && !buys) throw new Wrong("price_money", "with coins, emeralds can't be sold, only bought");
         if (price.denominator() == 1) {
             if (buys && goods instanceof Goods.Single single && !single.data().isEmpty() && coins && Currency.current().isMoney(new ItemStack(single.item()))) throw new Wrong("price_data", "a price below one emerald, and emeralds themselves, only work for items without own data; use \"match\" and \"with\"");
             return price;
         }
         if (hidden) throw new Wrong("price_mystery", "the price of mystery goods has to be whole emeralds, found %s", json.get("price"));
         if (buys && small) {
-            if (original) throw new Wrong("price_original", "a price below one emerald is not possible for an \"original\", write the item instead");
+            if (original) throw new Wrong("price_original", "a price below one emerald isn't possible for an \"original\", write the item instead");
             if (goods instanceof Goods.Single single && !single.data().isEmpty() || goods instanceof Goods.Tag tag && !tag.data().isEmpty()) throw new Wrong("price_data", "a price below one emerald, and emeralds themselves, only work for items without own data; use \"match\" and \"with\"");
             if (!coins) throw new Wrong("price_small", "a price below one emerald only works with coins, found %s", json.get("price"));
         }
@@ -584,7 +584,7 @@ public final class TraderFileReader {
         for (JsonElement one : written instanceof JsonArray several ? several.asList() : List.of(written)) {
             ResourceLocation type = ResourceLocation.tryParse(text(one, key));
             if (type == null) throw new Wrong("type_name", "\"%s\": expected a type of villager like \"minecraft:desert\", found %s", key, one);
-            if (!BuiltInRegistries.VILLAGER_TYPE.containsKey(type) && !isMissingMod(type)) problem(place + "." + key, "no_type", "there is no type of villager %s", type);
+            if (!BuiltInRegistries.VILLAGER_TYPE.containsKey(type) && !isMissingMod(type)) problem(place + "." + key, "no_type", "villager type %s doesn't exist", type);
             types.add(type);
         }
         return Collections.unmodifiableSet(types);
@@ -660,10 +660,10 @@ public final class TraderFileReader {
         if (id == null) throw new Wrong("item_name", "\"item\": expected a name like \"minecraft:bread\", found \"%s\"", name);
         if (!BuiltInRegistries.ITEM.containsKey(id)) {
             if (isMissingMod(id)) throw new MissingMod(id.getNamespace());
-            throw new Wrong("no_item", "\"item\": there is no item %s", id);
+            throw new Wrong("no_item", "\"item\": item %s doesn't exist", id);
         }
         Holder<Item> item = BuiltInRegistries.ITEM.getHolder(id).orElseThrow();
-        if (item.value() == Items.AIR) throw new Wrong("air", "\"item\": air cannot be traded");
+        if (item.value() == Items.AIR) throw new Wrong("air", "\"item\": air can't be traded");
         if (bracket < 0) return new Goods.Single(item, checked(item, components(json)));
         if (json.has("components")) throw new Wrong("components_twice", "use either \"components\" or [ ... ] behind the item, not both");
         try {
@@ -694,7 +694,7 @@ public final class TraderFileReader {
 
     private static void limitStack(Goods.Single single, int count, String key) throws Wrong {
         int most = new ItemStack(single.item(), 1, single.data()).getMaxStackSize();
-        if (count > most) throw new Wrong("stack", "\"%s\": expected a whole number from 1 to %s, more of %s do not fit into one slot", key, most, name(single.item()));
+        if (count > most) throw new Wrong("stack", "\"%s\": expected a whole number from 1 to %s, a slot can't hold more of %s", key, most, name(single.item()));
     }
 
     private TagKey<Item> tag(JsonObject json, String place, int count, boolean buys) throws Wrong, MissingMod {
@@ -705,14 +705,14 @@ public final class TraderFileReader {
         long all = BuiltInRegistries.ITEM.getTag(tag).map(items -> items.stream().count()).orElse(0L);
         if (all == 0) {
             if (!id.getNamespace().equals("c") && isMissingMod(id)) throw new MissingMod(id.getNamespace());
-            throw new Wrong("no_tag", "\"tag\": there is no item tag %s, or it is empty", id);
+            throw new Wrong("no_tag", "\"tag\": item tag %s doesn't exist or is empty", id);
         }
         int fitting = TraderEntry.items(tag, count).size();
         if (fitting == 0) throw new Wrong("tag_count", "\"count\": no item of the tag %s stacks up to %s", id, count);
         if (buys && fitting > TraderEntry.MAX_TAG_ITEMS) {
             problem(place + ".tag", "tag_large", "the tag %s has %s items, only the first %s are bought; use a smaller tag", id, fitting, TraderEntry.MAX_TAG_ITEMS);
         }
-        if (fitting < all) problem(place + ".count", "tag_left_out", "%s items of the tag %s are left out, they do not stack up to %s", all - fitting, id, count);
+        if (fitting < all) problem(place + ".count", "tag_left_out", "%s items of the tag %s are left out because they don't stack to %s", all - fitting, id, count);
         return tag;
     }
 

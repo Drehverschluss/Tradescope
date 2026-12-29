@@ -34,6 +34,7 @@ final class MysteryWire {
         s.step("window", 60_000, () -> {}, MysteryWire::isOpen);
         ClientTests.clickAt(() -> ClientInput.slot(9), 0);
         ClientTests.clickAt(() -> new int[] {122, 43}, 0);
+        s.act("only a note", () -> s.check("the sword is still in the hand", MC.player.containerMenu.getCarried().is(net.minecraft.world.item.Items.DIAMOND_SWORD)));
         ClientTests.clickAt(() -> new int[] {150, 62}, 0);
         s.act("name", () -> ClientInput.type("Klinge"));
         ClientTests.clickAt(() -> new int[] {157, 105}, 0);
@@ -42,7 +43,9 @@ final class MysteryWire {
         ClientTests.clickAt(() -> new int[] {239, 84}, 0);
         s.step("saved", 60_000, () -> {}, () -> isOpen() && ((com.drehverschluss.tradescope.client.editor.MysteryDraft) Mods.get(MC.screen, "draft")).view.id().equals("config:klinge"));
         shot("wire_saved");
-        s.act("close", () -> { ClientInput.key(GLFW.GLFW_KEY_ESCAPE); Wire.write("made", ""); });
+        s.act("close", () -> ClientInput.key(GLFW.GLFW_KEY_ESCAPE)); // with the sword in the hand
+        s.step("the sword is back in its slot", 60_000, () -> {}, () -> MC.screen == null && MC.player.getInventory().getItem(9).is(net.minecraft.world.item.Items.DIAMOND_SWORD) && MC.player.inventoryMenu.getCarried().isEmpty());
+        s.act("tell", () -> Wire.write("made", ""));
         // Bought with real clicks
         s.step("trade window", 60_000, () -> {}, () -> MC.screen instanceof TradeScreen screen && !ClientTrading.isWaiting(screen.getMenu()));
         s.pause(30);

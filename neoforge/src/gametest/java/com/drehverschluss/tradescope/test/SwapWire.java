@@ -34,6 +34,7 @@ final class SwapWire {
 
     static void script(Script script) {
         prepare(script);
+        editor();
         foundItems();
         for (int delay : Wire.DELAYS) round(delay);
         s.act("no delay", () -> Delay.set(MC.getConnection().getConnection(), 0));
@@ -69,6 +70,38 @@ final class SwapWire {
             return false;
         });
         s.pause(60);
+    }
+
+    /** Dev1 gives a farmer new goods, with the item in the hand all the time. Dev2 buys them from the same farmer. */
+    private static void editor() {
+        EditorClientTests.use(s);
+        if (first) {
+            s.step("the trader", 60_000, () -> {}, () -> Wire.has("edit") && ClientTests.ready());
+            s.pause(20);
+            EditorClientTests.edit();
+            click(() -> ClientInput.slot(9));
+            click(EditorClientTests.row(1));
+            s.act("still in the hand", () -> s.same("still in the hand", "" + MC.player.containerMenu.getCarried(), "5 minecraft:diamond"));
+            EditorClientTests.type(1, "2", GLFW.GLFW_KEY_ENTER);
+            click(EditorClientTests.SAVE);
+            EditorClientTests.answer("answer.saved", 0);
+            s.step("rolled", 20_000, () -> {}, () -> !com.drehverschluss.tradescope.client.ClientEditing.isWaiting(((com.drehverschluss.tradescope.client.screen.EditorScreen) MC.screen).getMenu()));
+            click(EditorClientTests.BACK);
+            s.step("the trade window", 20_000, () -> {}, ClientTests::ready);
+            s.act("back in its slot", () -> s.same("back in its slot", MC.player.containerMenu.getCarried() + " " + MC.player.getInventory().getItem(9), "0 minecraft:air 5 minecraft:diamond"));
+            s.pause(20);
+            s.act("tell", () -> Wire.write("edited", WireServer.inventory(MC.player)));
+        } else {
+            s.step("the same trader", 120_000, () -> {}, () -> Wire.has("edit_buy") && ClientTests.ready());
+            s.pause(20);
+            click(() -> ClientInput.offer(1));
+            s.pause(5);
+            click(() -> new int[] {229, 80});
+            s.step("bought", 20_000, () -> {}, () -> ClientTests.ready() && MC.player.getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) == 5);
+            s.pause(20);
+            s.act("tell", () -> Wire.write("edit_bought", WireServer.inventory(MC.player)));
+        }
+        s.step("closed by the server", 120_000, () -> {}, () -> MC.screen == null && Wire.has("edit_done"));
     }
 
     /** Each of them stands at a merchant of its own that buys found items: this client only gets to know what its own items are worth. */

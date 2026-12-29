@@ -194,7 +194,7 @@ public final class Values {
         version++;
         for (Known known : offers) note(known.offer(), false);
         generated.offered().forEach((goods, cost) -> { if (goods.surcharge().signum() > 0) state.surcharged.merge(goods, cost, Values::less); });
-        if (write && !save()) problems.add(shown(made) + ": cannot be written, see the log");
+        if (write && !save()) problems.add(shown(made) + ": can't be written, see the log");
         long end = System.nanoTime();
         problems.forEach(problem -> Constants.LOG.warn("Values: {}", problem));
         Constants.LOG.info("Values: {} items ({} own, {} from data packs), {} offers in {} ms, {} recipes and the rest in {} ms{}", generated.items().size(), custom.items().size() + custom.tags().size(),

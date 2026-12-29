@@ -210,7 +210,7 @@ public final class TraderExport {
         }
         if (offers == 0) return;
         if (unknown > UNKNOWN * offers) {
-            seen.warning = new Message("other_mod", "Another mod changes the offers of this trader when they are made. That cannot be read, so it is not shown. A file for this trader replaces it.");
+            seen.warning = new Message("other_mod", "Another mod changes the offers of this trader when they are made. That can't be read, so it isn't shown. A file for this trader replaces it.");
             return;
         }
         boolean same = measured.values().stream().distinct().count() == 1;

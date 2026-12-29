@@ -84,7 +84,7 @@ public final class ListFiles {
                 Set<String> off = entries.entrySet().stream().filter(entry -> !entry.getValue()).map(Map.Entry::getKey).collect(Collectors.toUnmodifiableSet());
                 if (!off.isEmpty()) hidden.put(property.key(), off);
             } catch (IOException | JsonParseException | IllegalStateException e) {
-                problems.add(shown(property) + ": cannot be read, everything is shown: " + reason(e));
+                problems.add(shown(property) + ": can't be read, everything is shown: " + reason(e));
             }
         }
         return hidden;
@@ -137,7 +137,7 @@ public final class ListFiles {
         for (Scan scan : scans) {
             if (scan.problem != null) {
                 Constants.LOG.warn("{}: {}", shown(scan.property), scan.problem);
-                context.getSource().sendFailure(text("broken", "%s cannot be read, it was not changed: %s", shown(scan.property), scan.problem));
+                context.getSource().sendFailure(text("broken", "%s can't be read and wasn't changed: %s", shown(scan.property), scan.problem));
             } else context.getSource().sendSystemMessage(text("scan", "%s: %s new, %s there, %s hidden, %s not in the game right now", scan.property.title(), scan.added, scan.there, scan.hidden, scan.gone).withStyle(ChatFormatting.GRAY));
         }
         context.getSource().sendSuccess(() -> text("done", "The lists are in %s. Write false behind what nobody should see, then /reload.", "config/" + FOLDER), true);

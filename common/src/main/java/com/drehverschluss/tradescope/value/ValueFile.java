@@ -85,7 +85,7 @@ record ValueFile(String name, Map<Item, Entry> items, Map<TagKey<Item>, Entry> t
             if (id == null) problems.accept(place, "is no valid name");
             else if (key.startsWith("#")) file.tags.put(TagKey.create(Registries.ITEM, id), entry);
             else if (BuiltInRegistries.ITEM.containsKey(id)) file.items.put(BuiltInRegistries.ITEM.get(id), entry);
-            else if (!isMissing.test(id.getNamespace())) problems.accept(place, "there is no such item");
+            else if (!isMissing.test(id.getNamespace())) problems.accept(place, "there's no such item");
         });
         section(root, "surcharges", problems).forEach((key, values) -> {
             String place = "surcharges, " + key;

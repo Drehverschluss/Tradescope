@@ -72,9 +72,21 @@ final class PlainInventoryTests {
         player.inventoryMenu.sendAllDataToRemote(); // no other menu says anything about the other hand
     }
 
-    private static void close() {
-        s.step("close", () -> { hold(); if (MC.screen != null) MC.screen.onClose(); }, () -> MC.screen == null && server(player -> player.containerMenu == player.inventoryMenu && player.inventoryMenu.getCarried().isEmpty() && !com.drehverschluss.tradescope.swap.Swaps.isTrading(player)));
+    static void close() {
+        s.step("close", () -> { hold(); closeAll(); }, () -> MC.screen == null && server(player -> player.containerMenu == player.inventoryMenu && player.inventoryMenu.getCarried().isEmpty() && !com.drehverschluss.tradescope.swap.Swaps.isTrading(player)));
         ClientTests.quiet(40); // trading with a player uses the menu of the inventory: the server would close the next window with the packet that ends the trade
+    }
+
+    /** Out of the editor there is the trade window behind it. */
+    static void closeAll() {
+        for (int i = 0; i < 8 && MC.screen != null; i++) {
+            boolean notes = MC.screen instanceof com.drehverschluss.tradescope.client.screen.EditorScreen || MC.screen instanceof com.drehverschluss.tradescope.client.screen.MysteryScreen;
+            if (notes && (boolean) Mods.call(Mods.get(MC.screen, "draft"), "isChanged")) { // it would ask what to do with the changes
+                Mods.call(MC.screen, "close");
+                continue;
+            }
+            MC.screen.onClose();
+        }
     }
 
     static void chest() {
@@ -123,9 +135,48 @@ final class PlainInventoryTests {
         settle();
     }
 
+    /** The editor of a trader, with the page of an entry in the middle. */
+    private static void editor() {
+        close();
+        EditorClientTests.use(s);
+        EditorClientTests.trade(1, "farmer", EditorClientTests.FARMER);
+        EditorClientTests.edit();
+        onServer("the same items", PlainInventoryTests::items);
+        settle();
+    }
+
+    /** The conditions of what the trader wants. */
+    private static void conditions() {
+        editor();
+        ClientTests.clickAt(EditorClientTests.row(3), 0);
+        ClientTests.clickAt(() -> new int[] {157, 110}, 0);
+        waitFor("the conditions", () -> Mods.get(MC.screen, "page") != null);
+        settle();
+    }
+
+    /** The window for mystery goods, out of the editor and with the menu of the trader. */
+    private static void mystery() {
+        editor();
+        s.act("mystery goods", () -> com.drehverschluss.tradescope.client.ClientMysteries.open("tradescope:weapon", name -> {}));
+        waitFor("window", () -> MC.screen instanceof com.drehverschluss.tradescope.client.screen.MysteryScreen);
+        settle();
+    }
+
+    /** The same window, opened with the item in the hand: only the menu of the inventory is behind it. */
+    private static void goods() {
+        close();
+        MysteryWindowTests.window(s, "tradescope:weapon");
+        onServer("the same items", PlainInventoryTests::items);
+        settle();
+    }
+
     /** One of the windows of Tradescope with the usual items. */
     static void open(String window) {
         if (window.equals("merchant")) merchant();
+        else if (window.equals("editor")) editor();
+        else if (window.equals("conditions")) conditions();
+        else if (window.equals("mystery")) mystery();
+        else if (window.equals("goods")) goods();
         else if (window.equals("shop")) shop();
         else if (window.equals("own")) own();
         else players();
@@ -135,6 +186,14 @@ final class PlainInventoryTests {
     static void again(String window) {
         if (window.equals("players")) SwapClientTests.again();
         else if (window.equals("own")) StallClientTests.open();
+        else if (window.equals("editor") || window.equals("mystery")) {
+            EditorClientTests.talk();
+            EditorClientTests.edit();
+            if (window.equals("mystery")) {
+                s.act("mystery goods", () -> com.drehverschluss.tradescope.client.ClientMysteries.open("tradescope:weapon", name -> {}));
+                waitFor("window", () -> MC.screen instanceof com.drehverschluss.tradescope.client.screen.MysteryScreen);
+            }
+        }
         else ClientTests.again();
     }
 
@@ -293,7 +352,7 @@ final class PlainInventoryTests {
         s = script;
     }
 
-    /** @param windows which of them, "merchant", "shop", "own" and "players" */
+    /** @param windows which of them, "merchant", "shop", "own", "players", "editor", "conditions", "mystery" and "goods" */
     static void script(Script script, String... windows) {
         use(script);
         ClientTests.use(s);
@@ -302,6 +361,8 @@ final class PlainInventoryTests {
         all.put("shop", PlainInventoryTests::shop);
         all.put("own", PlainInventoryTests::own);
         all.put("players", PlainInventoryTests::players);
+        for (String window : List.of("editor", "conditions", "mystery", "goods")) all.put(window, () -> open(window));
+        if (!all.keySet().stream().limit(4).toList().containsAll(List.of(windows))) onServer("creative mode", player -> player.setGameMode(net.minecraft.world.level.GameType.CREATIVE)); // the chest as well
         List<List<Act>> lists = new ArrayList<>(List.of(everything()));
         for (int seed = 0; seed < SEQUENCES; seed++) {
             Random random = new Random(20261229 + seed);

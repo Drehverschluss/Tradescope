@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.test;
 
 import static com.drehverschluss.tradescope.test.ClientInput.*;
 import static com.drehverschluss.tradescope.test.ClientTests.*;
+import static com.drehverschluss.tradescope.test.EditorClientTests.note;
 import static com.drehverschluss.tradescope.test.TestClient.MC;
 
 import com.drehverschluss.tradescope.client.ClientMysteries;
@@ -37,6 +38,7 @@ final class MysteryWindowTests {
 
     static void use(Script script) {
         s = script;
+        EditorClientTests.use(script);
         wholeWay();
         pages();
         refusals();
@@ -47,6 +49,7 @@ final class MysteryWindowTests {
 
     static void looks(Script script, boolean small) {
         s = script;
+        EditorClientTests.use(script);
         for (String style : List.of("ashen", "hudscope", "vanilla")) pictures(style, small);
         reset();
     }
@@ -157,6 +160,7 @@ final class MysteryWindowTests {
     /** With RarityCore, Apotheosis, the RPG Series and FTB Filter System: seven levels, affixes, the new kinds and a filter. Needs all of them. */
     static void mods(Script script, boolean small) {
         s = script;
+        EditorClientTests.use(script);
         for (String style : List.of("ashen", "hudscope", "vanilla")) {
             String name = "mods_" + style + (small ? "_small_" : "_");
             s.act("style", () -> { ClientConfig.STYLE.set("tradescope:" + style); GLFW.glfwSetWindowSize(MC.getWindow().getWindow(), small ? 640 : 940, 480); });
@@ -217,13 +221,11 @@ final class MysteryWindowTests {
                 player.getInventory().setItem(21, MysteryModsTests.smartFilter("not(item(minecraft:bread))"));
             });
             waitFor("they have arrived", () -> !MC.player.getInventory().getItem(21).isEmpty() && ghosts() == null);
-            clickAt(() -> slot(21), 0);
-            clickAt(() -> new int[] {50, 150}, 0);
+            note(21, () -> new int[] {50, 150});
             s.act("too wide", () -> s.check("refused", draft().items().isEmpty() && Mods.get(MC.screen, "notice") != null));
             s.pause(2);
             shot("goods_" + name + "filter_wide");
-            clickAt(() -> slot(20), 0);
-            clickAt(() -> new int[] {50, 150}, 0);
+            note(20, () -> new int[] {50, 150});
             s.act("a list", () -> s.check("claymores and a trident: " + draft().items().size(), draft().items().size() > 5 && indexOf(Items.TRIDENT) >= 0 && ghosts() == null));
             clickAt(() -> cell(indexOf(Items.TRIDENT)).get(), 0);
             s.act("one off", () -> s.check("the trident is off", !draft().items().get(indexOf(Items.TRIDENT)).on()));
@@ -253,7 +255,7 @@ final class MysteryWindowTests {
     }
 
     private static void reset() {
-        s.step("close", () -> { hold(); if (MC.screen instanceof MysteryScreen) Mods.call(MC.screen, "close"); else if (MC.screen != null) MC.screen.onClose(); }, () -> MC.screen == null && server(player -> player.containerMenu == player.inventoryMenu));
+        s.step("close", () -> { hold(); if (MC.screen instanceof MysteryScreen) Mods.call(MC.screen, "close"); else PlainInventoryTests.closeAll(); }, () -> MC.screen == null && server(player -> player.containerMenu == player.inventoryMenu));
         onServer("no files", player -> {
             for (String name : Files.all().keySet()) if (name.startsWith("mystery")) Files.folder().resolve(name).toFile().delete();
             Files.delete();
@@ -275,6 +277,12 @@ final class MysteryWindowTests {
     /** With the item in the hand, by the real key of the game. */
     private static void open(String goods) {
         reset();
+        openAgain(goods);
+    }
+
+    static void window(Script script, String goods) {
+        s = script;
+        EditorClientTests.use(script);
         openAgain(goods);
     }
 
@@ -376,8 +384,8 @@ final class MysteryWindowTests {
         s.act("right click", () -> { MC.player.setXRot(-80); MC.gameMode.useItem(MC.player, InteractionHand.MAIN_HAND); clicks++; });
         waitFor("window", MysteryWindowTests::isOpen);
         picture("way_1_empty");
-        click(() -> slot(9));
-        click(PICTURE);
+        note(9, PICTURE);
+        s.act("count", () -> clicks += 2);
         s.act("weapons", () -> s.same("a sword means weapons", draft().kindName().getString(), Component.translatable("tradescope.mystery.kind.weapon").getString()));
         click(NAME);
         s.act("type", () -> type("Klinge"));
@@ -399,9 +407,9 @@ final class MysteryWindowTests {
         click(EditorClientTests.PENCIL);
         waitFor("editor", () -> MC.screen instanceof EditorScreen);
         s.pause(3);
-        s.act("the item is in the hotbar", () -> key(GLFW.GLFW_KEY_1));
-        s.act("count", () -> clicks++);
+        click(() -> slot(0));
         click(() -> plusRow(false));
+        clickAt(() -> slot(0), 0);
         s.act("entry", () -> s.check("mystery goods in the list", selected() != null && selected().mystery().equals("config:klinge") && selected().price() == null));
         s.act("wheel", () -> { move(178, 74); });
         s.act("price", () -> { for (int i = 0; i < 9; i++) wheel(1); clicks++; });
@@ -506,10 +514,7 @@ final class MysteryWindowTests {
         s.act("wheel", () -> { hold(SHIFT); wheel(-1); hold(); });
         s.act("back", () -> s.check("not changed", !draft().isChanged()));
         // Something put in by dragging it into the list
-        at(() -> slot(12));
-        s.act("press", () -> button(0, true));
-        at(() -> new int[] {50, 120});
-        s.act("let go", () -> button(0, false));
+        note(12, () -> new int[] {50, 120});
         s.act("shears", () -> s.check("shears are in it", indexOf(Items.SHEARS) >= 0 && ghosts() == null));
         // Odds: for all, typed, only here
         clickAt(ODDS, 0);
@@ -621,8 +626,7 @@ final class MysteryWindowTests {
     private static void refusals() {
         open("tradescope:weapon");
         for (int[] wrong : new int[][] {{11, 0}, {15, 1}, {13, 2}}) {
-            clickAt(() -> slot(wrong[0]), 0);
-            clickAt(() -> new int[] {50, 150}, 0);
+            note(wrong[0], () -> new int[] {50, 150});
             s.act("refused", () -> s.check("why slot " + wrong[0] + " does not fit", Mods.get(MC.screen, "notice") != null && !draft().isChanged()));
             if (wrong[1] == 0) shot("goods_refused");
         }
@@ -632,8 +636,7 @@ final class MysteryWindowTests {
         s.act("own list", () -> s.check("empty", draft().problem() != null));
         clickAt(SAVE, 0);
         s.act("not saved", () -> s.check("waiting", isOpen() && draft().isChanged()));
-        clickAt(() -> slot(11), 0);
-        clickAt(() -> new int[] {50, 150}, 0);
+        note(11, () -> new int[] {50, 150});
         s.act("bread", () -> s.check("bread is in it", draft().problem() == null && indexOf(Items.BREAD) == 0));
         chooseKind("book");
         clickAt(() -> new int[] {60, 35 + 5}, 0);

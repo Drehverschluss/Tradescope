@@ -110,10 +110,10 @@ public final class ServerConfig {
             .defineEnum("preset", Preset.VANILLA);
         BUY_FOUND_ITEMS = builder
             .comment("Weaponsmiths, armorers, toolsmiths, fletchers and clerics buy gear the players have found, also things nobody asks for in the game.",
-                "What an item is worth depends on its material, its rarity and its wear, see config/tradescope/values. \"automatic\" follows the preset, \"on\" and \"off\" do not.")
+                "What an item is worth depends on its material, its rarity and its wear, see config/tradescope/values. \"automatic\" follows the preset, \"on\" and \"off\" don't.")
             .defineEnum("buyFoundItems", Extra.AUTOMATIC);
         STEADY_PRICES = builder
-            .comment("Prices do not rise when players buy a lot, so nobody pays more because of somebody else. \"automatic\" follows the preset.")
+            .comment("Prices don't rise when players buy a lot, so nobody pays more because of someone else. \"automatic\" follows the preset.")
             .defineEnum("steadyPrices", Extra.AUTOMATIC);
         builder.pop();
         builder.comment("What players pay with").push("money");
@@ -122,7 +122,7 @@ public final class ServerConfig {
                 "other coins, see docs/coins.md. \"automatic\": emeralds, with the preset \"rpg\" coins.")
             .defineEnum("currency", Money.AUTOMATIC);
         PURSE_LIMIT = builder
-            .comment("How many of the largest coin fit into a purse, with all smaller ones on top. If it is less than somebody has, nothing is lost, there is only no room for more.")
+            .comment("How many of the largest coin fit into a purse, with all smaller ones on top. If it is less than someone has, nothing is lost, there's only no room for more.")
             .defineInRange("purseLimit", 99_999, 1, 1_000_000_000);
         PURSE_LOSS = builder
             .comment("How much of the purse falls to the ground as coins when a player dies, in percent. 0: the purse is safe. With keepInventory nothing falls.")
@@ -131,7 +131,7 @@ public final class ServerConfig {
         builder.comment("How much of each thing a player can trade in a day").push("dailyLimit");
         DAILY_LIMIT = builder
             .comment("Every player has an own amount of everything for each day, and nobody can buy it away. All villagers with the same profession in a village count together. Wandering traders and",
-                "goblins have one amount for each player for as long as they stay. The stock of the traders does not matter then. \"automatic\" follows the preset, \"on\" and \"off\" do not.")
+                "goblins have one amount for each player for as long as they stay. The stock of the traders doesn't matter then. \"automatic\" follows the preset, \"on\" and \"off\" don't.")
             .defineEnum("dailyLimit", Extra.AUTOMATIC);
         BUY_PER_DAY = builder
             .comment("How often a player can buy or swap something in a day, as a multiple of the usual stock of the offer. \"per_day\" in a trader file sets it for a single entry.")
@@ -140,18 +140,18 @@ public final class ServerConfig {
             .comment("The same for what the traders pay for. This is where money comes from, so it is less.")
             .defineInRange("sellPerDay", 1.0, 0.01, 1000.0);
         AWAKE_TICKS = builder
-            .comment("Everything is new at sunrise if the sun has moved at least this far since the last time, in ticks out of 24000. Time that is skipped does not count: a night in bed does no harm,",
+            .comment("Everything is new at sunrise if the sun has moved at least this far since the last time, in ticks out of 24000. Time that is skipped doesn't count: a night in bed does no harm,",
                 "but sleeping again and again brings nothing. Fits every length of a day by itself. If the sun stands still, a day is 24000 ticks long.")
             .defineInRange("awakeTicks", 10_000, 0, 24_000);
         VILLAGE_RADIUS = builder
-            .comment("How far a village reaches, in blocks. Its middle is where the first trader stood somebody has traded with, so trading posts of players are villages as well.")
+            .comment("How far a village reaches, in blocks. Its middle is where the first trader stood someone has traded with, so trading posts of players are villages as well.")
             .defineInRange("villageRadius", 128, 16, 10_000);
         builder.pop();
         builder.comment("How much money the traders have. The days and villages are those of the section dailyLimit.").push("funds");
         FUNDS = builder
             .comment("Traders only pay a player so much money in a day. After that the things of the player still count against goods, there is just no money for them any more.",
                 "All villagers with the same profession in a village share their funds, and every player has own ones there. Wandering traders and goblins have some for each player for as long as they stay.",
-                "\"automatic\" follows the preset, \"on\" and \"off\" do not.")
+                "\"automatic\" follows the preset, \"on\" and \"off\" don't.")
             .defineEnum("funds", Extra.AUTOMATIC);
         FUNDS_BY_LEVEL = builder
             .comment("Emeralds a day at villagers of the levels 1 to 5. What the player got today at others of the same village and profession is taken off. \"funds\" in a trader file sets it for one kind.")
@@ -165,7 +165,7 @@ public final class ServerConfig {
         builder.pop();
         builder.comment("An end to discounts, whatever they come from: reputation, healed zombies, Hero of the Village and other mods").push("discounts");
         DISCOUNT_LIMIT = builder
-            .comment("\"automatic\" follows the preset, \"on\" and \"off\" do not. Surcharges for a bad reputation stay as they are.")
+            .comment("\"automatic\" follows the preset, \"on\" and \"off\" don't. Surcharges for a bad reputation stay as they are.")
             .defineEnum("discountLimit", Extra.AUTOMATIC);
         MOST_DISCOUNT = builder
             .comment("How much less players pay at most, in percent. The price is rounded up. 100: no limit.")
@@ -176,8 +176,8 @@ public final class ServerConfig {
         builder.pop();
         builder.comment("Days on which some things are cheaper or worth more. The days and villages are those of the section dailyLimit.").push("sales");
         SALES = builder
-            .comment("On some days traders sell one or two of their goods for less. That is drawn once for each village and profession, and everybody sees the same sale until the next restock. Wandering",
-                "traders and goblins draw once for as long as they stay. Never below what another trader pays for the same thing. \"automatic\" follows the preset, \"on\" and \"off\" do not.",
+            .comment("On some days traders sell one or two of their goods for less. That is drawn once for each village and profession, and everyone sees the same sale until the next restock. Wandering",
+                "traders and goblins draw once for as long as they stay. Never below what another trader pays for the same thing. \"automatic\" follows the preset, \"on\" and \"off\" don't.",
                 "\"sale\": false in a trader file leaves out a trader or a single entry. Operators can start one with /tradescope sale start.")
             .defineEnum("sales", Extra.AUTOMATIC);
         SALE_CHANCE = builder
@@ -215,20 +215,20 @@ public final class ServerConfig {
         // How likely anything is does not stand here: these settings are sent to every player. See config/tradescope/mystery.json.
         builder.comment("Mystery goods: things nobody knows before they have bought them. Only traders with such goods in their file sell them.").push("mystery");
         MYSTERY_NEWS = builder
-            .comment("Everybody online reads in the chat when somebody finds something very rare in them. Every player can turn it off for themselves.")
+            .comment("Everyone online reads in the chat when someone finds something very rare in them. Every player can turn it off for themselves.")
             .define("announceFinds", true);
         builder.pop();
         builder.comment("The gambler, a trader who walks through the overworld and sells mystery goods").push("gamblers");
         GAMBLER = builder
-            .comment("He turns up near a player now and then. After the pause there is one attempt every 20 minutes in which somebody is in the overworld, however long a day is.",
+            .comment("He turns up near a player now and then. After the pause there is one attempt every 20 minutes in which someone is in the overworld, however long a day is.",
                 "Off: he never comes by himself, and nobody can craft his shop.",
-                "Whoever is in the world already stays as usual. \"automatic\" follows the preset, \"on\" and \"off\" do not.")
+                "Whoever is in the world already stays as usual. \"automatic\" follows the preset, \"on\" and \"off\" don't.")
             .defineEnum("gambler", Extra.AUTOMATIC);
         GAMBLER_PAUSE = builder
             .comment("For so many minutes nobody comes at the beginning of a world, and again after one has turned up. The first attempt is at the end of them. 0: no pause.")
             .defineInRange("gamblerPause", 120, 0, 100_000);
         GAMBLER_DISTANCE = builder
-            .comment("So many blocks around a shop with a gambler, and around one who is on his way, no other one turns up. Attempts where that is the case for every player do not count.",
+            .comment("So many blocks around a shop with a gambler, and around one who is on his way, no other one turns up. Attempts where that is the case for every player don't count.",
                 "Spawn eggs and commands always work. 0: they turn up everywhere.")
             .defineInRange("gamblerDistance", 256, 0, 100_000);
         GAMBLER_CHANCE = builder
@@ -241,18 +241,18 @@ public final class ServerConfig {
             .comment("The chance never gets higher than this, in percent.")
             .defineInRange("gamblerMostChance", 50, 0, 100);
         GAMBLER_STAY = builder
-            .comment("After so many minutes he moves on. The time stands still while somebody trades with him, where nobody is near, and in a boat, see below. In a shop of his own he stays",
+            .comment("After so many minutes he moves on. The time stands still while someone trades with him, where nobody is near, and in a boat, see below. In a shop of his own he stays",
                 "for good. When he leaves it, the time begins again.")
             .defineInRange("gamblerStay", 40, 1, 100_000);
         GAMBLER_BOAT = builder
             .comment("While he sits in a boat, a cart or on any other seat his time stands still, however long the journey takes. Only after so many minutes at the same place, within 64 blocks, it goes on:",
-                "otherwise somebody could keep him for ever without a shop, and nobody else would come. As soon as the journey goes on he waits again. 0: he always waits.")
+                "otherwise someone could keep him for ever without a shop, and nobody else would come. As soon as the journey goes on he waits again. 0: he always waits.")
             .defineInRange("gamblerBoat", 180, 0, 50_000);
         builder.pop();
         builder.comment("All trade windows: traders, shops and trading between players").push("windows");
         LEAVE_ITEMS_ON_GROUND = builder
             .comment("While such a window is open, the player picks up no items, arrows or tridents. They stay on the ground and come once the window is closed,",
-                "so nobody can fill the inventory of somebody who is trading. Experience comes as usual.")
+                "so nobody can fill the inventory of someone who is trading. Experience comes as usual.")
             .define("leaveItemsOnGround", true);
         TRADE_FULL_BOXES = builder
             .comment("Shulker boxes and bundles can be traded between players and at shops while something is in them. Off: only empty ones, because nobody sees everything",
@@ -260,10 +260,10 @@ public final class ServerConfig {
                 "The item tag tradescope:never_between_players locks items for good.")
             .define("tradeFullBoxes", false);
         USUAL_CUSTOM_DATA = builder
-            .comment("Items with something special on them are never taken by themselves, the player has to click them. Some mods write their own data into every item somebody carries,",
+            .comment("Items with something special on them are never taken by themselves, the player has to click them. Some mods write their own data into every item someone carries,",
                 "which would make all of them special. List such data here: \"some.key=1\" ignores the key in the custom_data of an item only if it has exactly this value,",
                 "\"some.key\" ignores it with any value, so use that only for markers that say nothing about the item. Everything else on the item still counts.",
-                "At shops the same data does not count when an item is compared with what the owner is looking for. For whole data components there is the tag tradescope:usual_data.")
+                "At shops the same data doesn't count when an item is compared with what the owner is looking for. For whole data components there is the tag tradescope:usual_data.")
             .defineListAllowEmpty("usualCustomData", List.of(), () -> "some.key=1", o -> o instanceof String text && !text.isBlank() && text.trim().indexOf('=') != 0);
         builder.pop();
         builder.comment("Rolling new offers for a villager nobody has traded with yet").push("reroll");
@@ -279,12 +279,12 @@ public final class ServerConfig {
             .comment("Only operators can use the editor. Off: everyone in creative mode.")
             .define("editorOperatorsOnly", false);
         builder.pop();
-        builder.comment("Messages when somebody else is trading with a trader already").push("busy");
+        builder.comment("Messages when someone else is trading with a trader already").push("busy");
         BUSY_MESSAGE = builder
             .comment("Whoever clicks a busy trader reads in the chat who is trading there.")
             .define("busyMessage", true);
         WAITING_MESSAGE = builder
-            .comment("Whoever is trading sees in the trade window that somebody is waiting, at most once a minute for each waiting player.")
+            .comment("Whoever is trading sees in the trade window that someone is waiting, at most once a minute for each waiting player.")
             .define("waitingMessage", true);
         builder.pop();
         builder.comment("Trading between players").push("players");
@@ -292,10 +292,10 @@ public final class ServerConfig {
             .comment("Players can trade with each other: sneak and right-click another player.")
             .define("playerTrading", true);
         TRADE_DISTANCE = builder
-            .comment("How far apart two players may be, in blocks. A request also needs a free line of sight, a trade that is open does not.")
+            .comment("How far apart two players may be, in blocks. A request also needs a free line of sight, a trade that is open doesn't.")
             .defineInRange("tradeDistance", 8, 2, 64);
         DECLINE_PAUSE = builder
-            .comment("Seconds until a player can ask somebody again who has declined. Joining again does not shorten it.")
+            .comment("Seconds until a player can ask someone again who has declined. Joining again doesn't shorten it.")
             .defineInRange("declinePause", 30, 0, 3600);
         QUIET_SECONDS = builder
             .comment("Protection against fraud: after every change of an offer nobody can confirm for this many seconds. Every further change starts them again.")
@@ -305,7 +305,7 @@ public final class ServerConfig {
             .define("damageEndsTrade", true);
         TRADE_CHAT = builder
             .comment("Both players can write to each other in the window. Only the two of them see it, and it is never",
-                "stored or logged. A server with a text filter does not have this chat.")
+                "stored or logged. A server with a text filter doesn't have this chat.")
             .define("tradeChat", true);
         LOG_TRADES = builder
             .comment("Write finished trades between players into the log of the server: who has given which items. What they wrote to each other is never logged.")
@@ -341,11 +341,11 @@ public final class ServerConfig {
             .comment("How many templates for conditions a player can have, by the level of the shop in front of the player. They count for all own shops together. Nobody loses one.")
             .defineList("shopTemplates", List.of(2, 4, 6, 8, 10), () -> 2, o -> o instanceof Integer templates && templates >= 0 && templates <= 100);
         STALL_MOST = builder
-            .comment("At how many shops one player can sell. Empty shops do not count. If the number goes down, all shops go on selling. -1: no limit.",
+            .comment("At how many shops one player can sell. Empty shops don't count. If the number goes down, all shops go on selling. -1: no limit.",
                 "The permission tradescope.shops.max (a number) replaces it for single players, /tradescope shops add gives more on top.")
             .defineInRange("shopLimit", 3, -1, 10_000);
         STALL_LIMIT_HINT = builder
-            .comment("Shown behind the reason why a player cannot sell at one more shop, for example \"More shops through quests.\". A text or a translation key.")
+            .comment("Shown behind the reason why a player can't sell at one more shop, for example \"More shops through quests.\". A text or a translation key.")
             .define("shopLimitHint", "");
         STALL_LOG = builder
             .comment("Write every trade at a shop into the log of the server: who has traded with whose shop, and which items.")
@@ -366,11 +366,11 @@ public final class ServerConfig {
             .comment("Only on the own claim and on marketplaces. Off: also where nobody has claimed anything, but still not on the claims of others.")
             .define("onlyOnOwnClaim", true);
         PARTY_CLAIMS = builder
-            .comment("Who can place shops on the claims of a party. OWN_CHUNKS: everybody on the chunks they have brought into the party, its owner on all of them.",
+            .comment("Who can place shops on the claims of a party. OWN_CHUNKS: everyone on the chunks they have brought into the party, its owner on all of them.",
                 "PARTY_OWNER: only its owner. EVERYONE: all members.")
             .defineEnum("partyClaims", ClaimRule.OWN_CHUNKS);
         builder.pop();
-        builder.comment("Marketplaces, where everybody can place a shop. Operators mark them with /tradescope market edit <name>.").push("marketplaces");
+        builder.comment("Marketplaces, where everyone can place a shop. Operators mark them with /tradescope market edit <name>.").push("marketplaces");
         STALLS_PER_MARKET = builder
             .comment("How many shops one player can have on the same marketplace. -1: no limit.")
             .defineInRange("shopsPerMarket", 1, -1, 10_000);
@@ -378,7 +378,7 @@ public final class ServerConfig {
             .comment("Blocks that stay free in front of every shop and beside it, so there are always ways. Not on plots of 3 x 3 blocks.")
             .defineInRange("freeBlocks", 1, 0, 3);
         CLEAR_AFTER_DAYS = builder
-            .comment("Clears a shop on a marketplace away when its owner was not online for this many days. The owner gets everything back. 0: never.",
+            .comment("Clears a shop on a marketplace away when its owner wasn't online for this many days. The owner gets everything back. 0: never.",
                 "Only days on which the server was running count. Shops of operators and hired traders stay.")
             .defineInRange("clearAfterDays", 0, 0, 3650);
         builder.pop();

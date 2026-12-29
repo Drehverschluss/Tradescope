@@ -28,6 +28,13 @@ public final class ClientInput {
     private static int pressed = -1;
     /** Hints drawn so far. */
     public static int hints;
+    /** "Press T to enable the trash slot for this screen!" comes once for a few seconds, whatever is under the mouse. */
+    public static boolean isTipOfTrashSlot(List<?> lines) {
+        return lines.getFirst() instanceof net.minecraft.client.gui.screens.inventory.tooltip.ClientTextTooltip text && Mods.text(text).contains("trash slot");
+    }
+
+    /** The parts of the last one. */
+    public static List<?> lastHint = List.of();
 
     private ClientInput() {}
 

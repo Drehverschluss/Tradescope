@@ -134,7 +134,7 @@ public final class TraderFiles {
         try (Stream<Path> files = Files.walk(folder())) {
             for (Path path : files.filter(file -> file.toString().endsWith(".json")).sorted().toList()) parse(shown(path), () -> Files.newBufferedReader(path), report, broken, sources);
         } catch (IOException e) {
-            report.problem("config/" + FOLDER, "", new Message("cannot_read", "cannot be read: %s", e));
+            report.problem("config/" + FOLDER, "", new Message("cannot_read", "can't be read: %s", e));
         }
         return sources;
     }
@@ -173,7 +173,7 @@ public final class TraderFiles {
                 file = new TraderFileReader(source.name(), server.registryAccess(), id -> server.getAdvancements().get(id) != null, to).read(source.json());
             } catch (RuntimeException e) { // nothing known does this, but a file must never stop the server
                 Constants.LOG.error("Cannot read {}", source.name(), e);
-                report.problem(source.name(), "", new Message("cannot_read", "cannot be read: %s", e));
+                report.problem(source.name(), "", new Message("cannot_read", "can't be read: %s", e));
             }
             if (file == null) continue;
             Active other = next.get(file.trader());
@@ -249,7 +249,7 @@ public final class TraderFiles {
         for (TraderEntry entry : used.entries().values()) {
             if (!(entry.goods() instanceof TraderEntry.Goods.Hidden hidden) || hidden.goods() == null) continue;
             if (hidden.template() == null) all.put(entry.mysteryId(used.file().trader()), hidden.goods());
-            if (hidden.goods().isEmpty()) report.problem(used.file().source(), entry.id(), new Message("mystery_empty", "there is nothing in these mystery goods, nobody sells them"));
+            if (hidden.goods().isEmpty()) report.problem(used.file().source(), entry.id(), new Message("mystery_empty", "these mystery goods are empty, no one sells them"));
         }
     }
 

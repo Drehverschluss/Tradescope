@@ -52,6 +52,7 @@ import com.drehverschluss.tradescope.config.ClientConfig;
 import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.inventory.Collecting;
 import com.drehverschluss.tradescope.mystery.Mystery;
+import com.drehverschluss.tradescope.mystery.MysteryEditing;
 import com.drehverschluss.tradescope.skin.model.SkinImport;
 import com.drehverschluss.tradescope.market.MarketRules;
 import com.drehverschluss.tradescope.network.NeoForgeNetwork;
@@ -114,8 +115,9 @@ public class TradescopeNeoForgeClient {
         modContainer.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         modContainer.registerExtensionPoint(IConfigScreenFactory.class, (container, parent) -> new SettingsScreen(parent));
         NeoForgeNetwork.setClientReceiver(ClientPackets::receive);
-        Collecting.inOwnWindow = menu -> Minecraft.getInstance().screen instanceof TradeScreen window && window.getMenu() == menu;
+        Collecting.inOwnWindow = menu -> Minecraft.getInstance().screen instanceof ItemWindow<?> window && window.hasInventory() && window.getMenu() == menu;
         Swaps.onClient = () -> Minecraft.getInstance().screen instanceof SwapScreen;
+        MysteryEditing.onClient = () -> Minecraft.getInstance().screen instanceof MysteryScreen;
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> ClientSwap.tick());
         stalls(modEventBus);
         toasts(modEventBus);

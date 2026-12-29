@@ -97,7 +97,10 @@ public final class ClientEditing {
         if (minecraft.screen instanceof EditorScreen editor) editor.receive(result);
         else if (behind != null && behind.isBehind()) behind.receiveLater(result);
         else if (minecraft.screen instanceof TradeScreen window) {
-            if (result.kind() == Kind.OPENED) result.file().ifPresent(file -> minecraft.setScreen(new EditorScreen(window, file)));
+            if (result.kind() == Kind.OPENED) result.file().ifPresent(file -> {
+                window.putBackHand();
+                minecraft.setScreen(new EditorScreen(window, file));
+            });
             else result.message().ifPresent(message -> window.showNotice(message, result.kind() == Kind.ROLLED ? ChatFormatting.GREEN : ChatFormatting.RED));
         }
     }

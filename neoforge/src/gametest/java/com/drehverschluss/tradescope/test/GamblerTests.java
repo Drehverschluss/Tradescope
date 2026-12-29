@@ -1441,9 +1441,9 @@ final class GamblerTests {
     private static void mistakes(Stand stand) {
         MinecraftServer server = stand.level.getServer();
         Map<String, String> files = Map.of(
-            "{\"shop\":\"tradescope:nowhere\"}", "there is no shop",
-            "{\"shop\":\"tradescope:wither\"}", "there is no shop",
-            "{\"profession\":\"minecraft:hunter\"}", "there is no profession",
+            "{\"shop\":\"tradescope:nowhere\"}", "there's no shop",
+            "{\"shop\":\"tradescope:wither\"}", "there's no shop",
+            "{\"profession\":\"minecraft:hunter\"}", "there's no profession",
             "{\"clothes\":\"A b\"}", "clothes: expected a name",
             "{\"stay\":0}", "stay: expected a whole number",
             "{\"appears\":true}", "he never comes by himself",

@@ -71,6 +71,48 @@ final class SwapWireServer {
 
     private static final java.util.Map<String, net.minecraft.world.entity.npc.Villager> SMITHS = new java.util.HashMap<>();
 
+    /** One of them changes a farmer, afterwards the other one buys the new goods from him. */
+    private static void editor() {
+        net.minecraft.world.entity.npc.Villager[] farmer = new net.minecraft.world.entity.npc.Villager[1];
+        SCRIPT.act("a farmer", () -> {
+            place();
+            Files.use(server, "farmer", "{'trader':'minecraft:farmer','levels':{'1':{'sells':[{'item':'minecraft:bread','count':6,'price':1}],'buys':[]}}}");
+            ServerPlayer one = player("Dev1"), two = player("Dev2");
+            one.setGameMode(GameType.CREATIVE);
+            for (ServerPlayer player : List.of(one, two)) player.getInventory().clearContent();
+            one.getInventory().setItem(9, new ItemStack(Items.DIAMOND, 5));
+            two.getInventory().setItem(9, new ItemStack(Items.EMERALD, 20));
+            farmer[0] = net.minecraft.world.entity.EntityType.VILLAGER.create(one.serverLevel());
+            farmer[0].setVillagerData(farmer[0].getVillagerData().setProfession(net.minecraft.world.entity.npc.VillagerProfession.FARMER));
+            farmer[0].setNoAi(true);
+            farmer[0].moveTo(2.5, -60, 1.5);
+            one.serverLevel().addFreshEntity(farmer[0]);
+        });
+        SCRIPT.pause(40);
+        SCRIPT.act("open", () -> { player("Dev1").interactOn(farmer[0], net.minecraft.world.InteractionHand.MAIN_HAND); Wire.write("edit", ""); });
+        SCRIPT.step("changed", 120_000, () -> {}, () -> Wire.has("edited"));
+        SCRIPT.act("the file and the inventory", () -> {
+            SCRIPT.check("the new goods are in the file: " + Files.all().get("traders/farmer.json"), Files.all().get("traders/farmer.json").contains("minecraft:diamond\""));
+            SCRIPT.same("Dev1 still has the item, once", player("Dev1").getInventory().countItem(Items.DIAMOND) + " " + player("Dev1").containerMenu.getCarried(), "5 0 minecraft:air");
+            SCRIPT.same("Dev1 shows what the server has", Wire.read("edited"), WireServer.inventory(player("Dev1")));
+            player("Dev1").closeContainer();
+        });
+        SCRIPT.pause(20);
+        SCRIPT.act("the other one", () -> { player("Dev2").interactOn(farmer[0], net.minecraft.world.InteractionHand.MAIN_HAND); Wire.write("edit_buy", ""); });
+        SCRIPT.step("bought", 120_000, () -> {}, () -> Wire.has("edit_bought"));
+        SCRIPT.act("paid", () -> {
+            SCRIPT.same("Dev2 has bought the new goods from the same trader", player("Dev2").getInventory().countItem(Items.DIAMOND) + " " + player("Dev2").getInventory().countItem(Items.EMERALD), "5 18");
+            SCRIPT.same("Dev2 shows what the server has", Wire.read("edit_bought"), WireServer.inventory(player("Dev2")));
+            SCRIPT.same("Dev1 has lost nothing", player("Dev1").getInventory().countItem(Items.DIAMOND), 5);
+            player("Dev2").closeContainer();
+            farmer[0].discard();
+            Files.use(server);
+            place();
+            Wire.write("edit_done", "");
+        });
+        SCRIPT.pause(20);
+    }
+
     /** Both have other things, and both deal with a weaponsmith at the same time. */
     private static void foundItems() {
         SCRIPT.act("found items", () -> {
@@ -107,6 +149,7 @@ final class SwapWireServer {
 
     private static void script() {
         SCRIPT.step("two clients", 240_000, () -> {}, SwapWireServer::both);
+        editor();
         foundItems();
         for (int delay : Wire.DELAYS) {
             SCRIPT.act("go", () -> { place(); items(); Wire.write("delay" + delay, ""); });

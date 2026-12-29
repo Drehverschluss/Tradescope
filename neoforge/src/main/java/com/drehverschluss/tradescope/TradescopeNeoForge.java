@@ -243,11 +243,15 @@ public class TradescopeNeoForge {
     }
 
     private static void onMenuOpened(PlayerContainerEvent.Open event) {
-        if (event.getEntity() instanceof ServerPlayer player) Swaps.menuOpened(player);
+        if (event.getEntity() instanceof ServerPlayer player) {
+            Swaps.menuOpened(player);
+            MysteryEditing.menuOpened(player);
+        }
         if (event.getEntity() instanceof ServerPlayer player && event.getContainer() instanceof MerchantMenu menu) TradeNetwork.onOpened(player, menu);
     }
 
     private static void onMenuClosed(PlayerContainerEvent.Close event) {
         if (event.getEntity() instanceof ServerPlayer player && event.getContainer() instanceof MerchantMenu menu) TradeNetwork.onClosed(player, menu);
+        if (event.getEntity() instanceof ServerPlayer player) MysteryEditing.closed(player);
     }
 }

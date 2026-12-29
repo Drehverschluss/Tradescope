@@ -156,7 +156,7 @@ final class OfferClientTests {
         onServer("full", player -> { ClientTests.fill(player); player.getInventory().setItem(0, new ItemStack(Items.DIRT, 64)); });
         waitFor("full", () -> ghosts() == null && !in(10).equals("-"));
         clickAt(GIVE, 1);
-        see("nowhere to go", () -> held() + " " + onTable() + " " + text("clickProblem"), "13 Wheat [] > [1 Cake] There is no free slot for it in your inventory.");
+        see("nowhere to go", () -> held() + " " + onTable() + " " + text("clickProblem"), "13 Wheat [] > [1 Cake] There's no free slot for it in your inventory.");
         s.act("close", () -> MC.screen.onClose());
         waitFor("closed", () -> MC.screen == null && server(player -> player.containerMenu == player.inventoryMenu));
         onServer("on the ground, like in a chest", player -> s.same("thrown", player.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, player.getBoundingBox().inflate(9)).stream().mapToInt(item -> item.getItem().getCount()).sum(), 13));
@@ -263,7 +263,7 @@ final class OfferClientTests {
         onServer("its slot is taken", player -> player.getInventory().setItem(14, new ItemStack(Items.DIRT, 64)));
         waitFor("taken", () -> in(14).equals("64 Dirt"));
         clickAt(GIVE, 0);
-        see("not into the hotbar nobody sees", () -> held() + " " + in(1) + " " + text("clickProblem"), "1 A - There is no free slot for it in your inventory.");
+        see("not into the hotbar nobody sees", () -> held() + " " + in(1) + " " + text("clickProblem"), "1 A - There's no free slot for it in your inventory.");
         clickAt(() -> slot(15), 0);
         clickAt(() -> slot(16), 0);
         s.act("close", () -> MC.screen.onClose());

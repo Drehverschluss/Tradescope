@@ -126,7 +126,7 @@ public final class CurrencyFile {
     private static Item item(JsonObject coin, String place, List<String> problems) {
         ResourceLocation id = coin.get("item") instanceof JsonPrimitive text && text.isString() ? ResourceLocation.tryParse(text.getAsString()) : null;
         if (id != null && BuiltInRegistries.ITEM.containsKey(id) && BuiltInRegistries.ITEM.get(id) != Items.AIR) return BuiltInRegistries.ITEM.get(id);
-        problems.add(place + ", item: " + (id == null ? "expected the name of an item, found " + coin.get("item") : "there is no item " + id));
+        problems.add(place + ", item: " + (id == null ? "expected the name of an item, found " + coin.get("item") : "there's no item " + id));
         return null;
     }
 

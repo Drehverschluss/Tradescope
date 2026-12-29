@@ -15,7 +15,10 @@ import org.spongepowered.asm.mixin.Mixin;
 abstract class HintsMixin {
     @WrapMethod(method = "renderTooltipInternal")
     private void count(Font font, List<ClientTooltipComponent> lines, int mouseX, int mouseY, ClientTooltipPositioner positioner, Operation<Void> draw) {
-        if (!lines.isEmpty()) ClientInput.hints++;
+        if (!lines.isEmpty() && !ClientInput.isTipOfTrashSlot(lines)) {
+            ClientInput.hints++;
+            ClientInput.lastHint = lines;
+        }
         draw.call(font, lines, mouseX, mouseY, positioner);
     }
 }

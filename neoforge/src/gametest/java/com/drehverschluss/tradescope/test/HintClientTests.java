@@ -40,7 +40,7 @@ final class HintClientTests {
     }
 
     private static List<Component> hint(Supplier<int[]> place) {
-        List<Component> lines = (List<Component>) Mods.call(MC.screen, "fieldHint", place.get()[0], place.get()[1]);
+        List<Component> lines = (List<Component>) Mods.call(MC.screen, "hintAt", place.get()[0], place.get()[1]);
         return lines == null ? List.of() : lines;
     }
 

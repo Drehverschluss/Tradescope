@@ -492,7 +492,7 @@ public class TradeScreen extends MerchantWindow {
 
     /** This stack, as much of it as the merchant takes. Coins go into the purse. */
     @Override
-    void offerStack(Slot slot) {
+    void offerStack(Slot slot, int button) {
         sync();
         int i = slot.getContainerSlot();
         ItemStack stack = i < demands.length && demands[i] != null ? table.left(i) : ItemStack.EMPTY;
@@ -571,10 +571,15 @@ public class TradeScreen extends MerchantWindow {
     /** What no longer lies where it was offered leaves the table at once. */
     @Override
     void inventoryMoved() {
-        ItemStack gone = table.release(minecraft.player.getInventory().items);
-        if (!gone.isEmpty()) showNotice(text("hint.gone", gone.getHoverName()));
+        releaseMoved();
         clickProblem = null;
         sync();
+    }
+
+    /** The same while the editor is in front of this window. The message is still there when this one is back. */
+    void releaseMoved() {
+        ItemStack gone = table.release(minecraft.player.getInventory().items);
+        if (!gone.isEmpty()) showNotice(text("hint.gone", gone.getHoverName()));
     }
 
     private void put(Attempt attempt) {

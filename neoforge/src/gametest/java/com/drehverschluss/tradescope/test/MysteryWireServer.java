@@ -63,6 +63,7 @@ final class MysteryWireServer {
         SCRIPT.act("the file", () -> {
             SCRIPT.check("the server has the new goods", MysteryFiles.find("config:klinge") != null && !MysteryFiles.find("config:klinge").isEmpty());
             SCRIPT.check("the item in the hand is the new one", Mystery.isMystery(player().getMainHandItem()) && player().getMainHandItem().get(Mystery.DATA).goods().equals("config:klinge"));
+            SCRIPT.check("the sword is there once", player().getInventory().countItem(Items.DIAMOND_SWORD) == 1 && player().inventoryMenu.getCarried().isEmpty());
         });
         SCRIPT.act("a trader", () -> {
             ServerPlayer player = player();

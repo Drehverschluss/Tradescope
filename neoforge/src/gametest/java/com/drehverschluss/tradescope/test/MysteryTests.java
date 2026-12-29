@@ -1141,8 +1141,8 @@ final class MysteryTests {
             same(goods("weapon").odds().share(5), MysteryFiles.mods().usual().share(5), "the usual chances");
         });
         // Templates
-        for (var one : Map.of("{'kind':'#a:b','loot_table':'c:d'}", "exactly one of", "{'template':'tradescope:nothing'}", "there is no template", "{'template':'config:mine'}", "there is no template", "{'kind':'#tradescope:random/tool','price':0}", "expected a whole number from 1",
-            "{'kind':'#tradescope:random/tool','add':'minecraft:nothing'}", "there is no item").entrySet()) {
+        for (var one : Map.of("{'kind':'#a:b','loot_table':'c:d'}", "exactly one of", "{'template':'tradescope:nothing'}", "there's no template", "{'template':'config:mine'}", "there's no template", "{'kind':'#tradescope:random/tool','price':0}", "expected a whole number from 1",
+            "{'kind':'#tradescope:random/tool','add':'minecraft:nothing'}", "there's no item").entrySet()) {
             List<String> problems = own(scene, Map.of("mystery/mine.json", one.getKey()));
             check(problems.size() == 1 && problems.getFirst().contains(one.getValue()), one.getKey() + ": " + problems);
         }
@@ -1153,8 +1153,8 @@ final class MysteryTests {
         check(pot.tiers().values().stream().flatMap(List::stream).anyMatch(one -> one.exact() && one.thing().stack().getDamageValue() == 7), "with its own data");
         // Entries of a trader file
         own(scene, Map.of());
-        for (var one : Map.of("'buys':[{'mystery':'tradescope:weapon','price':3}]", "only possible in \"sells\"", "'sells':[{'mystery':'tradescope:nothing'}]", "there is no template tradescope:nothing", "'sells':[{'mystery':'tradescope:weapon','item':'minecraft:bread'}]", "exactly one of",
-            "'sells':[{'mystery':'#tradescope:random/tool'}]", "\"price\"", "'sells':[{'mystery':'#tradescope:random/nothing','price':3}]", "there is nothing in these mystery goods", "'sells':[{'mystery':'tradescope:weapon','count':2}]", "not used").entrySet()) {
+        for (var one : Map.of("'buys':[{'mystery':'tradescope:weapon','price':3}]", "only possible in \"sells\"", "'sells':[{'mystery':'tradescope:nothing'}]", "there's no template tradescope:nothing", "'sells':[{'mystery':'tradescope:weapon','item':'minecraft:bread'}]", "exactly one of",
+            "'sells':[{'mystery':'#tradescope:random/tool'}]", "\"price\"", "'sells':[{'mystery':'#tradescope:random/nothing','price':3}]", "these mystery goods are empty", "'sells':[{'mystery':'tradescope:weapon','count':2}]", "not used").entrySet()) {
             var report = Files.use(scene, "cleric", "{'trader':'minecraft:cleric','levels':{'1':{" + one.getKey() + "}}}");
             check(report.problems().stream().anyMatch(problem -> problem.contains(one.getValue())), one.getKey() + ": " + report.problems());
         }

@@ -799,12 +799,6 @@ final class ConditionPage {
 
     // ---------------------------------------------------------------- drawing
 
-    /** In a shop it looks like every other place that only holds a note. */
-    private void slot(GuiGraphics graphics, Style style, int x, int y, boolean filled) {
-        if (draft.isAtStall()) StallScreen.tag(graphics, style, x, y, filled);
-        else ItemWindow.slots(graphics, style, StyleSprite.SLOT_LIST, x, y, 1, 1);
-    }
-
     void draw(GuiGraphics graphics, int mouseX, int mouseY) {
         Style style = this.style.get();
         boolean covered = open != null && open.contains(mouseX, mouseY) || picker && ItemWindow.inside(mouseX, mouseY, PICKER_X, PICKER_Y, PICKER_WIDTH, PICKER_HEIGHT);
@@ -813,7 +807,7 @@ final class ConditionPage {
         String keep = font().plainSubstrByWidth(text("editor.match.templates").getString(), FieldParts.room(TEMPLATES_WIDTH));
         FieldParts.closed(graphics, style, keep, X + WIDTH - TEMPLATES_WIDTH, templatesY(), TEMPLATES_WIDTH, isOnTemplates(x, y), true);
         WantedIcon shown = shownPicture();
-        slot(graphics, style, LEFT, SAMPLE_Y, !shown.now().isEmpty());
+        ItemWindow.tag(graphics, style, LEFT, SAMPLE_Y, !shown.now().isEmpty());
         if (shown.now().isEmpty()) EditorList.plus(graphics, style, LEFT, SAMPLE_Y);
         else window.icon(graphics, shown, 1, LEFT + 1, SAMPLE_Y + 1);
         if (picker) ItemWindow.frame(graphics, style, LEFT + 1, SAMPLE_Y + 1);
@@ -892,7 +886,7 @@ final class ConditionPage {
                 graphics.blitSprite(style.sprite(StyleSprite.TEXT_FIELD), right, y - 1, NAMES_WIDTH - 18, 14); // higher than the picture of a search
                 Component name = filter.text.isEmpty() ? text("editor.match.empty_filter") : filter.name == null ? text("wanted.filter") : Component.literal(filter.name);
                 graphics.drawString(font(), window.fit(name, right + 3, textY, NAMES_WIDTH - 24), right + 3, textY, style.color(filter.text.isEmpty() ? StyleColor.SEARCH_HINT : StyleColor.SEARCH_TEXT));
-                slot(graphics, style, end() - 18, y - 3, !filter.text.isEmpty());
+                ItemWindow.tag(graphics, style, end() - 18, y - 3, !filter.text.isEmpty());
                 if (filter.text.isEmpty()) EditorList.plus(graphics, style, end() - 18, y - 3);
                 else window.item(graphics, draft.filterItem(), 1, null, end() - 17, y - 2);
             }

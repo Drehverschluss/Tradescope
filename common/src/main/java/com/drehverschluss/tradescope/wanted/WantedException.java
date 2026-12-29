@@ -20,7 +20,7 @@ public final class WantedException extends Exception {
     }
 
     static WantedException missing(String mod) {
-        return new WantedException(mod, "missing_mod", "belongs to the mod %s, which is not there", mod);
+        return new WantedException(mod, "missing_mod", "belongs to the mod %s, which isn't installed", mod);
     }
 
     /** A group like "jewelry" that is empty because no mod with something for it is there. */

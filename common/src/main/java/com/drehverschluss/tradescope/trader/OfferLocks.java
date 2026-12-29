@@ -111,7 +111,7 @@ public final class OfferLocks {
             Component lock = lock(player, merchant, offers.get(i));
             WantedOffers.Data data = WantedOffers.data(offers.get(i));
             Wanted wanted = data == null ? null : WantedOffers.wanted(data);
-            if (data != null && wanted == null && lock == null) lock = TraderFiles.message("lock.unreadable", "Cannot be used at the moment, a mod or a setting is missing.");
+            if (data != null && wanted == null && lock == null) lock = TraderFiles.message("lock.unreadable", "Not available right now, a mod or a setting is missing.");
             OfferInfo info = new OfferInfo(Optional.ofNullable(lock), entry == null ? List.of() : lines(entry), wanted == null ? Optional.empty() : Optional.of(new WantedInfo(limit.isPresent() ? limit.get().left() : Math.max(0, data.limit() - offers.get(i).getUses()), wanted.group(), wanted.conditions(), wanted.icon(entry == null ? ItemStack.EMPTY : entry.icon().item(), entry == null ? null : entry.icon().style()), data.plain())), limit, wanted == null ? stopped : 0, sale).with(started, exact);
             if (!info.equals(OfferInfo.NONE)) infos.put(i, info);
         }

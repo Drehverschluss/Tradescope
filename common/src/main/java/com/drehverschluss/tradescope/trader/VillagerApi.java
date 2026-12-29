@@ -84,10 +84,10 @@ final class VillagerApi {
         if (!isThere()) return null;
         if (Traders.isProfession(trader)) {
             level(trader, 1); // maybe nobody has asked yet
-            return broken ? new Message("villager_api_unknown", "This version of Villager API is not known, so what its packs change cannot be read. A file for this trader only has the offers that are shown, and replaces those of the packs.") : null;
+            return broken ? new Message("villager_api_unknown", "This version of Villager API isn't known, so what its packs change can't be read. A file for this trader only has the offers that are shown, and replaces those of the packs.") : null;
         }
         return trader.equals(Traders.WANDERING_TRADER) && hasWanderingTrades()
-            ? new Message("villager_api_wandering", "A pack of Villager API changes the offers of this trader. They cannot be read, so they are not shown. A file for this trader replaces them.") : null;
+            ? new Message("villager_api_wandering", "A pack of Villager API changes the offers of this trader. They can't be read, so they aren't shown. A file for this trader replaces them.") : null;
     }
 
     /** What packs do with the wandering trader is known to Villager API alone, only whether there is something for him can be seen. */

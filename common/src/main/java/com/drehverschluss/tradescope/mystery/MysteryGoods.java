@@ -185,7 +185,7 @@ public record MysteryGoods(Content content, List<Layer> layers, Odds odds, @Null
         if (json.has("template")) {
             ResourceLocation name = id(json.get("template"), "template", "tradescope:weapon");
             base = source.template(name);
-            if (base == null) throw new Refused("there is no template " + name, isMissing(name) ? name.getNamespace() : source.missing(name));
+            if (base == null) throw new Refused("there's no template " + name, isMissing(name) ? name.getNamespace() : source.missing(name));
             usual = base.odds;
         }
         if (json.has("loot_table")) usual = usual.forTables();
@@ -283,7 +283,7 @@ public record MysteryGoods(Content content, List<Layer> layers, Odds odds, @Null
                     continue;
                 }
                 if (registries == null) item(id);
-                else if (registries.lookupOrThrow(Registries.ENCHANTMENT).get(ResourceKey.create(Registries.ENCHANTMENT, id)).isEmpty()) throw new Refused("there is no enchantment " + id, isMissing(id) ? id.getNamespace() : null);
+                else if (registries.lookupOrThrow(Registries.ENCHANTMENT).get(ResourceKey.create(Registries.ENCHANTMENT, id)).isEmpty()) throw new Refused("there's no enchantment " + id, isMissing(id) ? id.getNamespace() : null);
                 names.add(id);
             } catch (Refused e) {
                 if (e.mod == null) problems.accept(key, e.getMessage());
@@ -318,7 +318,7 @@ public record MysteryGoods(Content content, List<Layer> layers, Odds odds, @Null
 
     private static Holder<Item> item(ResourceLocation name) throws Refused {
         Optional<Holder.Reference<Item>> item = BuiltInRegistries.ITEM.getHolder(name).filter(one -> one.value() != net.minecraft.world.item.Items.AIR);
-        if (item.isEmpty()) throw new Refused("there is no item " + name, isMissing(name) ? name.getNamespace() : null);
+        if (item.isEmpty()) throw new Refused("there's no item " + name, isMissing(name) ? name.getNamespace() : null);
         return item.get();
     }
 

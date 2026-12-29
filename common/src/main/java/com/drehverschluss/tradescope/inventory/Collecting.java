@@ -6,7 +6,7 @@ import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.inventory.Slot;
 
 /**
- * A double click collects all items of a kind, in every window but that of a merchant: the game forbids it there for every slot, because of the result. In the window of Tradescope there is no such
+ * A double click collects all items of a kind, in every window but that of a merchant: the game forbids it there for every slot, because of the result. In the windows of Tradescope there is no such
  * slot, so it works with the inventory. In the window of the game nothing changes: its client never asks for it.
  */
 public final class Collecting {

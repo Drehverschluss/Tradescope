@@ -43,7 +43,7 @@ public final class ValueCommand {
 
     private static boolean isOff(CommandContext<CommandSourceStack> context) {
         if (Values.isReady()) return false;
-        context.getSource().sendFailure(text("off", "Traders do not buy found items on this server. Turn it on in tradescope-server.toml: preset or buyFoundItems."));
+        context.getSource().sendFailure(text("off", "Traders don't buy found items on this server. Turn it on in tradescope-server.toml: preset or buyFoundItems."));
         return true;
     }
 
@@ -85,7 +85,7 @@ public final class ValueCommand {
         }
         if (price != null) {
             Fraction limit = price.limit();
-            if (price.marked()) lines.add(text("marked", "- It came from a trader, so its rarity does not count."));
+            if (price.marked()) lines.add(text("marked", "- It came from a trader, so its rarity doesn't count."));
             if (limit != null) lines.add(text("limit", "- Counts with %s at most, because it can be bought or made for so little (%s).", money(limit), cheapest(stack)));
             if (price.surcharge().signum() > 0) lines.add(text("rarity", "- Rarity: +%s", money(price.surcharge())));
             if (stack.isDamaged()) lines.add(text("wear", "- Durability: %s of %s", stack.getMaxDamage() - stack.getDamageValue(), stack.getMaxDamage()));

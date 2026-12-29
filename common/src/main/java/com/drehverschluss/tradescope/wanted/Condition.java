@@ -221,6 +221,6 @@ public sealed interface Condition {
             String mod = name.substring(0, name.indexOf(':'));
             if (!mod.equals("minecraft") && !Services.PLATFORM.isModLoaded(mod) && known.stream().noneMatch(one -> one.startsWith(mod + ":"))) throw WantedException.missing(mod);
         }
-        throw WantedException.wrong("with_name", "\"%s\": there is no \"%s\", for example %s", property.key(), name, known.stream().limit(4).collect(Collectors.joining(", ")));
+        throw WantedException.wrong("with_name", "\"%s\": \"%s\" doesn't exist, try %s, for example", property.key(), name, known.stream().limit(4).collect(Collectors.joining(", ")));
     }
 }

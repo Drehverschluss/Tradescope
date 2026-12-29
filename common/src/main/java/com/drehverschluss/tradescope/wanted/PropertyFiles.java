@@ -106,7 +106,7 @@ public final class PropertyFiles {
             missing.remove(key);
             all.put(key, property);
         } catch (IOException | JsonParseException | IllegalStateException | UnsupportedOperationException e) {
-            problems.add(name + ": cannot be read, the file is left out: " + (e.getCause() == null ? e : e.getCause()).getMessage());
+            problems.add(name + ": can't be read, the file is left out: " + (e.getCause() == null ? e : e.getCause()).getMessage());
         }
     }
 
@@ -129,7 +129,7 @@ public final class PropertyFiles {
         try (Stream<Path> files = Files.list(folder())) {
             return files.filter(file -> file.toString().endsWith(".json")).sorted().toList();
         } catch (IOException e) {
-            problems.add("config/" + FOLDER + ": cannot be read: " + e);
+            problems.add("config/" + FOLDER + ": can't be read: " + e);
             return List.of();
         }
     }
@@ -214,7 +214,7 @@ public final class PropertyFiles {
             for (String name : texts(json.get("component"))) {
                 ResourceLocation id = ResourceLocation.tryParse(name);
                 if (id != null && BuiltInRegistries.DATA_COMPONENT_TYPE.containsKey(id)) components.add(id);
-                else if (id == null || id.getNamespace().equals("minecraft") || Services.PLATFORM.isModLoaded(id.getNamespace())) problems.accept("component", "there is no data component " + name);
+                else if (id == null || id.getNamespace().equals("minecraft") || Services.PLATFORM.isModLoaded(id.getNamespace())) problems.accept("component", "there's no data component " + name);
             }
             if (components.isEmpty()) {
                 problems.accept("component", "expected the name of a data component like \"minecraft:custom_data\" or a list of them, the file is left out");
@@ -257,12 +257,12 @@ public final class PropertyFiles {
         if (id == null) problems.accept("list", "expected a registry like \"minecraft:enchantment\" or a folder in data packs like \"affixes\"");
         else if (list.indexOf(':') >= 0) {
             ResourceKey<? extends Registry<Object>> registry = ResourceKey.createRegistryKey(id);
-            server.registryAccess().registry(registry).ifPresentOrElse(all -> all.keySet().forEach(name -> names.add(name.toString())), () -> problems.accept("list", "there is no registry " + list));
+            server.registryAccess().registry(registry).ifPresentOrElse(all -> all.keySet().forEach(name -> names.add(name.toString())), () -> problems.accept("list", "there's no registry " + list));
         } else {
             FileToIdConverter folder = FileToIdConverter.json(list);
             // Files for mods that are not there are in the packs as well, but the game does not load them: nobody will ever find such an entry on an item.
             folder.listMatchingResources(server.getResourceManager()).forEach((file, resource) -> { if (isLoaded(server, resource)) names.add(folder.fileToId(file).toString()); });
-            if (names.isEmpty()) problems.accept("list", "there is nothing in the folder " + list + " of any data pack");
+            if (names.isEmpty()) problems.accept("list", "there's nothing in the folder " + list + " of any data pack");
         }
         return List.copyOf(names);
     }

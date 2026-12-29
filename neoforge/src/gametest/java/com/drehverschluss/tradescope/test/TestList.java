@@ -77,6 +77,7 @@ public final class TestList {
         InventoryTests.register();
         MouseTests.register();
         ShopHandTests.register();
+        NoteTests.register();
         PickupTests.register();
         ForgeryTests.register();
         MerchantTests.register();

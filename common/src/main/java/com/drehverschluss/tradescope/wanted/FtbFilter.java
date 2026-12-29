@@ -70,10 +70,10 @@ public final class FtbFilter {
             @SuppressWarnings("unchecked") Predicate<ItemStack> test = (Predicate<ItemStack>) filter;
             return new Read(stack -> isFine(test, stack), List.copyOf(lines));
         } catch (InvocationTargetException e) { // the filter says itself what is wrong with it
-            throw WantedException.wrong("with_filter", "\"%s\": the filter cannot be read: %s", key, String.valueOf(e.getCause() == null ? e : e.getCause().getMessage()));
+            throw WantedException.wrong("with_filter", "\"%s\": the filter can't be read: %s", key, String.valueOf(e.getCause() == null ? e : e.getCause().getMessage()));
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             Constants.LOG.warn("This version of FTB Filter System is not known, its filters cannot be used: {}", e.toString());
-            throw WantedException.wrong("with_filter", "\"%s\": the filter cannot be read: %s", key, e.toString());
+            throw WantedException.wrong("with_filter", "\"%s\": the filter can't be read: %s", key, e.toString());
         }
     }
 

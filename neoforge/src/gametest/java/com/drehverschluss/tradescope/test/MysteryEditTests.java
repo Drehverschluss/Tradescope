@@ -78,7 +78,7 @@ final class MysteryEditTests {
 
     // ---------------------------------------------------------------- helpers
 
-    private static Bot creative(Scene scene) {
+    static Bot creative(Scene scene) {
         Bot bot = scene.bot();
         bot.player().getInventory().clearContent();
         bot.player().setGameMode(GameType.CREATIVE);
@@ -86,15 +86,15 @@ final class MysteryEditTests {
         return bot;
     }
 
-    private static MysteryAnswer ask(Bot bot, MysteryRequest request) {
+    static MysteryAnswer ask(Bot bot, MysteryRequest request) {
         return bot.mystery(request);
     }
 
-    private static MysteryAnswer ask(Bot bot, Action action, MysteryDraft draft, boolean hand, String name) {
+    static MysteryAnswer ask(Bot bot, Action action, MysteryDraft draft, boolean hand, String name) {
         return ask(bot, new MysteryRequest(action, draft.view.id(), hand, name, draft.json().toString(), draft.oddsText(), draft.base()));
     }
 
-    private static MysteryDraft open(Scene scene, Bot bot, String id) {
+    static MysteryDraft open(Scene scene, Bot bot, String id) {
         MysteryAnswer answer = ask(bot, MysteryRequest.open(id));
         same(answer.kind(), MysteryAnswer.Kind.OPENED, "opened " + id);
         return new MysteryDraft(answer.view().orElseThrow(), scene.level.registryAccess());
