@@ -1,11 +1,13 @@
 package com.drehverschluss.tradescope.trader;
 
 import com.drehverschluss.tradescope.gambler.Gambler;
+import com.drehverschluss.tradescope.gambler.OwnTrader;
 import com.drehverschluss.tradescope.gambler.OwnTraders;
 import java.util.ArrayList;
 import java.util.List;
 import javax.annotation.Nullable;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -13,6 +15,7 @@ import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.entity.npc.VillagerTrades;
 import net.minecraft.world.item.trading.Merchant;
+import org.apache.commons.lang3.StringUtils;
 
 /** The names of traders in files: the profession of a villager or the type of another merchant. */
 public final class Traders {
@@ -26,6 +29,14 @@ public final class Traders {
         if (merchant instanceof Villager villager) return BuiltInRegistries.VILLAGER_PROFESSION.getKey(villager.getVillagerData().getProfession());
         if (merchant instanceof Gambler gambler) return gambler.kind();
         return merchant instanceof Entity entity ? BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()) : null;
+    }
+
+    /** "Cleric", the way the game names them. Server only, clients do not know the own traders of a pack. */
+    public static Component nameOf(ResourceLocation trader) {
+        if (OwnTraders.get(trader) instanceof OwnTrader own) return own.look().title();
+        if (!isProfession(trader)) return BuiltInRegistries.ENTITY_TYPE.containsKey(trader) ? BuiltInRegistries.ENTITY_TYPE.get(trader).getDescription() : Component.literal(trader.toString());
+        String type = trader.getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE) ? trader.getPath() : trader.getNamespace() + "." + trader.getPath();
+        return Component.translatableWithFallback(EntityType.VILLAGER.getDescriptionId() + "." + type, StringUtils.capitalize(trader.getPath().replace('_', ' ')));
     }
 
     static boolean isProfession(ResourceLocation trader) {

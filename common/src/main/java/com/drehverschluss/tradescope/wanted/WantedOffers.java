@@ -68,7 +68,7 @@ public final class WantedOffers {
         if (data.plain) inside.putBoolean(PLAIN, true);
         tag.put(KEY, inside);
         DataComponentMap components = DataComponentMap.builder().set(DataComponents.CUSTOM_DATA, CustomData.of(tag))
-            .set(DataComponents.CUSTOM_NAME, Component.translatableWithFallback("tradescope.wanted.vanilla", "Only in the trade window of Tradescope")).build();
+            .set(DataComponents.CUSTOM_NAME, Component.translatableWithFallback("tradescope.wanted.vanilla", "Only in the Tradescope trade window")).build();
         return new MerchantOffer(new ItemCost(Items.BARRIER.builtInRegistryHolder(), count, DataComponentPredicate.allOf(components)), second, pays, uses, 0, xp, 0);
     }
 

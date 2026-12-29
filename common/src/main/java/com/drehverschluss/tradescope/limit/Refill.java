@@ -29,10 +29,10 @@ public record Refill(Kind kind, int minutes) {
     /** Also readable for clients without Tradescope: the window of the game shows it below the goods. */
     public MutableComponent message() {
         return switch (kind) {
-            case SUNRISE -> Component.translatableWithFallback("tradescope.limit.sunrise", "Enough of this for today. Again after sunrise.");
-            case SECOND_SUNRISE -> Component.translatableWithFallback("tradescope.limit.second_sunrise", "Enough of this for today. Again after the sunrise after next.");
-            case MINUTES -> Component.translatableWithFallback("tradescope.limit.minutes", "Enough of this for now. Again in about %s minutes.", minutes);
-            case NEVER -> Component.translatableWithFallback("tradescope.limit.never", "This trader has no more of it for you.");
+            case SUNRISE -> Component.translatableWithFallback("tradescope.limit.sunrise", "That's all for today. More after sunrise.");
+            case SECOND_SUNRISE -> Component.translatableWithFallback("tradescope.limit.second_sunrise", "That's all for now. More after the second sunrise.");
+            case MINUTES -> Component.translatableWithFallback("tradescope.limit.minutes", "That's all for now. More in about %s minutes.", minutes);
+            case NEVER -> Component.translatableWithFallback("tradescope.limit.never", "This trader won't trade any more of this with you.");
         };
     }
 
@@ -40,9 +40,9 @@ public record Refill(Kind kind, int minutes) {
     public MutableComponent full() {
         return switch (kind) {
             case SUNRISE -> Component.translatableWithFallback("tradescope.funds.sunrise", "There is new money after sunrise.");
-            case SECOND_SUNRISE -> Component.translatableWithFallback("tradescope.funds.second_sunrise", "There is new money after the sunrise after next.");
+            case SECOND_SUNRISE -> Component.translatableWithFallback("tradescope.funds.second_sunrise", "There is new money after the second sunrise.");
             case MINUTES -> Component.translatableWithFallback("tradescope.funds.minutes", "There is new money in about %s minutes.", minutes);
-            case NEVER -> Component.translatableWithFallback("tradescope.funds.never", "There will be no more from this one.");
+            case NEVER -> Component.translatableWithFallback("tradescope.funds.never", "There won't be any more from this trader.");
         };
     }
 }

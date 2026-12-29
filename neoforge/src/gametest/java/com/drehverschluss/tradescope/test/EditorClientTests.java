@@ -48,7 +48,7 @@ final class EditorClientTests {
         { 'trader': 'minecraft:farmer', 'levels': { '1': { 'pick_sells': 2, 'sells': [ { 'item': 'minecraft:bread', 'count': 6, 'price': 1 }, { 'item': 'minecraft:cake', 'price': 3, 'chance': 'rare' } ],
           'buys': [ { 'item': 'minecraft:wheat', 'count': 20, 'price': 1 } ] }, '2': { 'sells': [ { 'item': 'minecraft:apple', 'price': 2 } ] } } }""";
     private static Script s;
-    private static Villager villager; // on the server
+    static Villager villager; // on the server
     static String before;
 
     private EditorClientTests() {}
@@ -72,6 +72,7 @@ final class EditorClientTests {
         parts.put("everybody", () -> ConditionClientTests.everybody(s));
         parts.put("texts", () -> TextFitTests.script(s));
         parts.put("funds", () -> FundsClientTests.editor(s));
+        for (String style : List.of("vanilla", "ashen", "hudscope")) parts.put("hints_" + style, () -> HintClientTests.script(s, style));
         parts.put("mystery_use", () -> MysteryWindowTests.use(s));
         parts.put("mystery_looks", () -> MysteryWindowTests.looks(s, false));
         parts.put("mystery_small", () -> MysteryWindowTests.looks(s, true));
@@ -1007,7 +1008,7 @@ final class EditorClientTests {
         clickAt(SAVE, 0);
         answer("answer.saved", 0);
         waitFor("rolled", () -> ((AbstractWidget) Mods.get(MC.screen, "reroll")).active && dialogs().isEmpty());
-        s.pause(5);
+        waitFor("the new offers have arrived", () -> MC.screen instanceof EditorScreen window && window.getMenu().getOffers().isEmpty());
         see("a merchant without any offer", () -> ((EditorScreen) MC.screen).getMenu().getOffers().size(), 0);
         clickAt(BACK, 0);
         waitFor("trade window", ClientTests::ready);

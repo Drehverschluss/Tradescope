@@ -292,7 +292,7 @@ public final class SkinImport {
         JsonObject json = new JsonObject();
         String name = id.getPath().replace('_', ' ');
         json.addProperty("name", name.substring(0, 1).toUpperCase(Locale.ROOT) + name.substring(1));
-        json.addProperty("hint", "There from the beginning");
+        json.addProperty("hint", "Available from the start");
         json.addProperty("order", 100);
         json.addProperty("unlock", "always");
         if (!contents.mods.isEmpty()) json.add(Requires.WORD, ModelConverter.words(contents.mods));

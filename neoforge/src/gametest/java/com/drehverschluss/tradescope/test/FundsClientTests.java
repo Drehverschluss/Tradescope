@@ -201,7 +201,7 @@ final class FundsClientTests {
     private static void asked() {
         farmer(5);
         funds("all funds", "Funds 64/64");
-        s.act("hint", () -> s.same("hint", hint(MONEY), "12 emeralds | Emeralds and blocks, including the hotbar. | This trader can still pay you 64 of 64 today. Counts for all Farmers in this village."));
+        s.act("hint", () -> s.same("hint", hint(MONEY), "12 emeralds | Emeralds and blocks, including the hotbar. | This trader can still pay you 64 of 64 today. Shared by all Farmers in this village."));
         sell(WHEAT, 4);
         trade("4 wheat");
         funds("4 less", "Funds 60/64");
@@ -209,7 +209,7 @@ final class FundsClientTests {
         s.act("short", () -> {
             s.same("what the player really gets", table().plan().balance() + " of " + table().plan().worth(), "60 of 61");
             s.check("the button works", button().active && button().getMessage().getString().equals("Trade"));
-            s.same("the question before the click", hint(TRADE), "This trader has only 60 left, it is worth 61. | Sell it for 60 anyway? | Or add goods, or put less on the table.");
+            s.same("the question before the click", hint(TRADE), "This trader only has 60 left, but it's worth 61. | Sell it for 60 anyway? | Or add goods, or take something off the table.");
         });
         clickAt(TRADE, 0);
         s.act("asked", () -> { s.same("the button asks", button().getMessage().getString(), "Sure?"); s.same("nothing is sold yet", MC.player.getInventory().getItem(DIAMOND).getCount(), 5); });
@@ -245,12 +245,12 @@ final class FundsClientTests {
         most(WHEAT);
         s.act("shift", () -> { s.same("only what the funds pays", table().given().getFirst().count(), 18L); s.check("possible", button().active && !table().plan().isShort()); });
         most(WHEAT);
-        s.act("no more", () -> s.same("and why", ((Component) Mods.get(MC.screen, "clickProblem")).getString(), "This trader cannot pay for more. Choose goods first, or put a single one down under \"You give\"."));
+        s.act("no more", () -> s.same("and why", ((Component) Mods.get(MC.screen, "clickProblem")).getString(), "This trader can't pay for more. Choose goods first, or put a single item into \"You give\"."));
         sell(WHEAT, 4);
         s.act("22", () -> {
             s.same("a simple click may do more", table().given().getFirst().count(), 22L);
             s.check("the button is grey", !button().active);
-            s.same("the reason", hint(TRADE), "This trader cannot pay for all of that. Take back 4x Wheat, you still get 18.");
+            s.same("the reason", hint(TRADE), "This trader can't pay for all of that. Take back 4x Wheat and you still get 18.");
         });
         // Bread for 4, and everything fits again.
         s.act("bread", () -> {});
@@ -291,18 +291,18 @@ final class FundsClientTests {
     private static void pieces() {
         tooManyBundles();
         s.act("18 left", () -> s.same("funds", label(), "Funds 18/32"));
-        s.act("pieces", () -> s.same("bundles of 20", hint(TRADE), "This trader cannot pay for all of that. Take back 80x Wheat, you still get 18."));
+        s.act("pieces", () -> s.same("bundles of 20", hint(TRADE), "This trader can't pay for all of that. Take back 80x Wheat and you still get 18."));
         for (int i = 0; i < 4; i++) clickAt(() -> given(0), 0);
         s.act("taken back", () -> { s.same("80 less", table().given().getFirst().count(), 360L); s.check("and it is possible", button().active && !table().plan().isShort()); });
         bundles();
         for (int i = 0; i < 2; i++) clickAt(() -> ClientInput.offer(1), 0);
-        s.act("two costs", () -> s.same("the first one is enough", hint(TRADE), "This trader cannot pay for all of that. Take back 10x Wheat, you still get 18."));
+        s.act("two costs", () -> s.same("the first one is enough", hint(TRADE), "This trader can't pay for all of that. Take back 10x Wheat and you still get 18."));
         for (int count : new int[] {4, 5}) {
             smith(2);
             onServer("nether stars", player -> player.getInventory().setItem(17, new ItemStack(Items.NETHER_STAR, 5)));
             waitFor("its value", () -> MC.player.getInventory().getItem(17).getCount() == 5 && com.drehverschluss.tradescope.client.ClientFound.of(((TradeScreen) MC.screen).getMenu()).stacks().stream().anyMatch(stack -> stack.is(Items.NETHER_STAR)));
             sell(17, count);
-            s.act("found items", () -> s.same(count + " for 10 each", hint(TRADE), "This trader cannot pay for all of that. Take back " + (count == 4 ? "Nether Star" : "2x Nether Star") + ", you still get 24."));
+            s.act("found items", () -> s.same(count + " for 10 each", hint(TRADE), "This trader can't pay for all of that. Take back " + (count == 4 ? "Nether Star" : "2x Nether Star") + " and you still get 24."));
         }
     }
 
@@ -310,7 +310,7 @@ final class FundsClientTests {
         farmer(1);
         paid(16, 0);
         funds("empty", "No funds");
-        s.act("hint", () -> s.same("hint", hint(MONEY), "12 emeralds | Emeralds and blocks, including the hotbar. | This trader has no money left for you. | You can still trade for goods. There is new money after sunrise. | Traders with more experience carry more."));
+        s.act("hint", () -> s.same("hint", hint(MONEY), "12 emeralds | Emeralds and blocks, including the hotbar. | This trader has no money left for you. | You can still trade for goods. There is new money after sunrise. | More experienced traders carry more money."));
         sell(WHEAT, 5);
         s.act("grey", () -> {
             s.same("nothing", table().plan().balance() + " of " + table().plan().worth(), "0 of 5");
@@ -323,7 +323,7 @@ final class FundsClientTests {
         s.act("same money", () -> s.same("emeralds", MC.player.getInventory().countItem(Items.EMERALD), 12));
         onServer("never", player -> ServerConfig.FUNDS_BY_LEVEL.set(List.of(0, 0, 0, 0, 0)));
         waitFor("one that never pays", () -> table().funds().isNone());
-        s.act("hint", () -> s.check("and says so: " + hint(MONEY), hint(MONEY).endsWith("This trader never pays money. | You can trade your things for goods.")));
+        s.act("hint", () -> s.check("and says so: " + hint(MONEY), hint(MONEY).endsWith("This trader never pays money. | You can trade your items for goods.")));
         onServer("usual", player -> ServerConfig.FUNDS_BY_LEVEL.set(List.of(16, 24, 32, 48, 64)));
         waitFor("empty again", () -> !table().funds().isNone());
     }
@@ -333,10 +333,10 @@ final class FundsClientTests {
         paid(0, 2);
         s.act("third", () -> {
             s.same("still full", label(), "Funds 64/64");
-            s.check("the hint comes before the first money: " + hint(MONEY), hint(MONEY).endsWith("This is your third village with Farmers today. Farmers in other villages will not pay you money today."));
+            s.check("the hint comes before the first money: " + hint(MONEY), hint(MONEY).endsWith("This is your third village with Farmers today. Farmers in other villages won't pay you today."));
         });
         sell(WHEAT, 1);
-        s.act("at the button", () -> s.same("the button says it as well", hint(TRADE), "This is your third village with Farmers today. Farmers in other villages will not pay you money today."));
+        s.act("at the button", () -> s.same("the button says it as well", hint(TRADE), "This is your third village with Farmers today. Farmers in other villages won't pay you today."));
         trade("the third village");
         sell(WHEAT, 1);
         s.act("used", () -> s.check("only once: " + hint(TRADE), hint(TRADE).isEmpty() && hint(MONEY).contains("third village")));
@@ -364,11 +364,11 @@ final class FundsClientTests {
             s.act("too valuable", () -> {
                 String most = level == 2 ? "24" : "64";
                 s.same("short", table().plan().balance() + " of " + table().plan().worth(), most + " of 70");
-                s.same("the merchant never has that much", hint(TRADE), "This trader has only " + most + " left, it is worth 70. | Sell it for " + most + " anyway? | This trader never carries that much." + (level == 2 ? " One with more experience pays more." : "") + " | Or add goods, or put less on the table.");
+                s.same("the merchant never has that much", hint(TRADE), "This trader only has " + most + " left, but it's worth 70. | Sell it for " + most + " anyway? | This trader never carries that much." + (level == 2 ? " A more experienced trader pays more." : "") + " | Or add goods, or take something off the table.");
             });
             clickAt(TRADE, 0);
             think();
-            s.act("one question for both reasons", () -> { s.same("the button", button().getMessage().getString(), "Sure?"); s.check("special as well: " + hint(TRADE), hint(TRADE).contains("never carries that much") && hint(TRADE).contains("Click once more to really sell it") && hint(TRADE).contains("Old Friend")); });
+            s.act("one question for both reasons", () -> { s.same("the button", button().getMessage().getString(), "Sure?"); s.check("special as well: " + hint(TRADE), hint(TRADE).contains("never carries that much") && hint(TRADE).contains("Click again to really sell it") && hint(TRADE).contains("Old Friend")); });
             if (level == 2) shot("funds_two_reasons");
             trade("sold after one question");
             s.act("sold", () -> s.check("sold", MC.player.getInventory().getItem(MACE).isEmpty()));
@@ -389,7 +389,7 @@ final class FundsClientTests {
         most(WHEAT);
         trade("32 wheat");
         funds("empty", "No funds");
-        s.act("hint", () -> s.check("it is never full again: " + hint(MONEY), hint(MONEY).endsWith("This trader has no money left for you. | You can still trade for goods. There will be no more from this one.")));
+        s.act("hint", () -> s.check("it is never full again: " + hint(MONEY), hint(MONEY).endsWith("This trader has no money left for you. | You can still trade for goods. There won't be any more from this trader.")));
     }
 
     private static void inGame() {

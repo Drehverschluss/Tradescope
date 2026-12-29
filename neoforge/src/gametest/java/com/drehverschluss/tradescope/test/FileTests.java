@@ -672,7 +672,7 @@ final class FileTests {
     }
 
     private static void reasons(Scene scene) {
-        same(reason(scene, "'requires': 'minecraft:nether/root'"), "Needs the advancement \"" + title(Files.ADVANCEMENT, scene) + "\".[]", "name of the advancement");
+        same(reason(scene, "'requires': 'minecraft:nether/root'"), "Requires the advancement \"" + title(Files.ADVANCEMENT, scene) + "\".[]", "name of the advancement");
         same(reason(scene, "'requires': 'minecraft:nether/all_effects'"), "Not unlocked yet.[]", "hidden advancement");
         same(reason(scene, "'requires': 'minecraft:recipes/root'"), "Not unlocked yet.[]", "advancement without a name");
         same(reason(scene, "'requires': 'minecraft:not/there'"), "Not unlocked yet.[]", "advancement that does not exist");

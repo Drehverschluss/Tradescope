@@ -1394,7 +1394,7 @@ final class StallSellPage extends StallPage {
     /** What can be said about a place for patterns, and that a list of all items helps, if there is one. */
     private static List<Component> pattern(Component... lines) {
         List<Component> all = new ArrayList<>(List.of(lines));
-        if (!ItemLists.isEmpty()) all.add(muted(text("editor.hint.from_list")));
+        all.addAll(Hints.fromList());
         return all;
     }
 

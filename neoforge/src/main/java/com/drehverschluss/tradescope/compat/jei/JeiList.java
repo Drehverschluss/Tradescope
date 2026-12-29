@@ -43,6 +43,16 @@ final class JeiList implements ItemLists.ItemList {
         return otherwise.get();
     }
 
+    @Override
+    public String name() {
+        return "JEI";
+    }
+
+    @Override
+    public boolean isShown() {
+        return runtime.getIngredientListOverlay().isListDisplayed();
+    }
+
     @Nullable
     @Override
     public ItemStack at(double mouseX, double mouseY) {

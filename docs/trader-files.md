@@ -34,7 +34,7 @@ Without any JSON: in creative mode a trader shows a small pencil at the top righ
 
 - **Goods:** take an item from your inventory and put it into the empty place with the "+". Its count is used too. A left click puts in everything, a right click one, dragging works as well, and Shift and a click makes new goods at once. The item is only a pattern, your inventory never changes. Potions, books, names and other data are kept.
 - **From JEI, REI or EMI:** drag an item from the list or the bookmarks into any place that takes one. The places light up. A single item from a list only means the item: if it replaces something, the old count stays. Fluids are not taken. In the cheat mode of these mods a click that would give you an item puts a pattern at the mouse pointer instead, so no real item appears while the editor is open. The recipe keys work on every item in the editor, and afterwards you are back at the same place.
-- **Conditions:** "Conditions ..." below a purchase opens a page for everything with certain properties. Put in an example item, choose what it stands for (only this item, swords, weapons, all items) and tick what matters: its values are filled in already. Your inventory shows at once what fits. An item with data of its own, like an enchanted sword, opens the page by itself. A click on the example chooses the picture of the row. With FTB Filter System there is a place for a Smart Filter, only its text is copied.
+- **Conditions:** "Conditions..." below a purchase opens a page for everything with certain properties. Put in an example item, choose what it stands for (only this item, swords, weapons, all items) and tick what matters: its values are filled in already. Your inventory shows at once what fits. An item with data of its own, like an enchanted sword, opens the page by itself. A click on the example chooses the picture of the row. With FTB Filter System there is a place for a Smart Filter, only its text is copied.
 - **Numbers:** count, price, stock and chance are in the middle, and the number for each day if [it is limited](#a-limit-for-each-day). Hold Shift for steps of 10, or click a number to type it in. The price 0 is a swap: the player gives the items at "Plus" and no emeralds. "Plus" is what the player pays on top of the price, in the file it is called `extra`.
 - **Levels:** click the number of a level to set how many offers are drawn and how much money the trader has ([funds](#funds-how-much-money-a-trader-has)), or to restore the default for the whole trader.
 - **Pools:** traders without levels have pools instead, for goblins from common to legendary. Their page also shows the chance that a trader has offers from this pool at all, this is `group_chance` in the file.
@@ -314,7 +314,7 @@ You need no file for this. In creative mode, everything is at the item itself:
 2. Take "New mystery goods" and right-click with it.
 3. Put an item in the place "Icon", for example a sword. It turns violet, and the type becomes "Weapons" by itself. You can choose another type beside it.
 4. Type a name and press "Save". The item in your hand is the new one now, and you find it in the creative inventory.
-5. Open a trader, press the pencil and put the item into an empty place on the left like any other goods. Set price and stock and save. Or click the empty place with nothing at the mouse pointer and choose from the list. The small pencil in the row opens the window of the goods again.
+5. Open a trader, press the pencil and put the item into an empty place on the left like any other goods. Set price and stock and save. Or click the empty place with nothing at the mouse pointer and choose from the list. Point at an entry to see a few things that can be inside and who sells it already (with F3 + H also its id). The small pencil in the row opens the window of the goods again.
 
 You can put the same item into quests, chests and loot.
 
@@ -322,8 +322,8 @@ You can put the same item into quests, chests and loot.
 - **Chances:** "For all" changes them for all mystery goods, "Only this" just here. The last tier always gets what is left to 100 percent. You can type `8`, `0.05 %` or `1:2000`.
 - **Try it** opens 1000 of them and shows what came out, for books also how many had three matching enchantments and how many were perfect. Nothing of it is real.
 - **More:** the text of the tooltip and a loot table.
-- **The list at the top** shows all mystery goods there are. Look at one, change something and press "Save as ...", then it was only the start for your own.
-- **Saving counts everywhere:** also for pieces that traders already offer and that lie closed in chests, because the content never stands on the item. "To default" takes a ready-made kind back to how it came. Own ones can be deleted. A copy of every file that is replaced or deleted goes to `config/tradescope/backup/mystery/`.
+- **The list at the top** shows all mystery goods there are. Look at one, change something and press "Save as...", then it was only the start for your own.
+- **Saving counts everywhere:** also for pieces that traders already offer and that lie closed in chests, because the content never stands on the item. "Reset" takes a ready-made kind back to how it came. Own ones can be deleted. A copy of every file that is replaced or deleted goes to `config/tradescope/backup/mystery/`.
 - **Who may do this:** everybody in creative mode, or only operators with `editorOperatorsOnly` in `tradescope-server.toml`. In survival mode the right click does nothing.
 
 The files below are the same goods, written by hand. After changing one of them use `/reload`.

@@ -221,14 +221,14 @@ final class SaleClientTests {
         s.act("on sale", () -> {
             s.check("the sign is golden", (boolean) Mods.call(row(CAKE), "sale") && !(boolean) Mods.call(row(BREAD), "sale"));
             s.same("what it says", Mods.call(row(CAKE), "percent"), -33);
-            s.same("the hint", offerHint(CAKE), "Sale: 33% less | Usually 3, today 2 | Until sunrise | Click: once · Shift: as many as possible | 48 a day, 48 left today. Counts for all Farmers in this village.");
+            s.same("the hint", offerHint(CAKE), "Sale: 33% less | Usually 3, today 2 | Until sunrise | Click: once · Shift: as many as possible | 48 per day, 48 left today. Shared by all Farmers in this village.");
             s.check("no sign at the settlement yet", !table().hasSale());
         });
         clickAt(() -> offer(CAKE), 0);
         s.act("on the table", () -> {
             s.check("golden behind Buying", table().hasSale());
             s.same("the settlement", table().plan().bought() + " instead of " + table().usual().bought(), "2 instead of 3");
-            s.same("its hint", FundsClientTests.hint(BOUGHT), "-33%: 2 instead of 3 emeralds | With goods on sale");
+            s.same("its hint", FundsClientTests.hint(BOUGHT), "-33%: 2 instead of 3 emeralds | Includes goods on sale");
         });
         clickAt(TRADE, 0);
         waitFor("answer", ClientTests::ready);
@@ -245,11 +245,11 @@ final class SaleClientTests {
 
     private static void days() {
         Object[][] cases = {
-            {0, false, 0, "COUNTING", "Regular customer: 0 of 5 days | Trade on 5 more days, then there is a sale here just for you."},
-            {3, true, 3, "COUNTING", "Regular customer: 3 of 5 days | Trade on 2 more days, then there is a sale here just for you."},
-            {4, false, 4, "COUNTING", "Regular customer: 4 of 5 days | Trade on 1 more day, then there is a sale here just for you. | Today counts already."},
-            {5, false, 5, "TOMORROW", "Regular customer: 5 of 5 days | Tomorrow there is a sale here just for you."},
-            {5, true, 5, "SALE", "Regular customer: 5 of 5 days | Today there is a sale here just for you."}};
+            {0, false, 0, "COUNTING", "Regular customer: 0 of 5 days | Trade on 5 more days to get your own sale here."},
+            {3, true, 3, "COUNTING", "Regular customer: 3 of 5 days | Trade on 2 more days to get your own sale here."},
+            {4, false, 4, "COUNTING", "Regular customer: 4 of 5 days | Trade on 1 more day to get your own sale here. | Today already counts."},
+            {5, false, 5, "TOMORROW", "Regular customer: 5 of 5 days | You get your own sale here tomorrow."},
+            {5, true, 5, "SALE", "Regular customer: 5 of 5 days | You have your own sale here today."}};
         for (Object[] one : cases) for (int level : new int[] {4, 5}) {
             farmer(level, false, regular((int) one[0], (boolean) one[1]));
             at(SaleClientTests::dots);
@@ -267,7 +267,7 @@ final class SaleClientTests {
         s.act("hint", () -> s.check("whose it is: " + offerHint(CAKE), offerHint(CAKE).startsWith("Your own sale: 33% less | Usually 3, today 2 | Until sunrise")));
         farmer(1, false, regular(5, true));
         at(SaleClientTests::dots);
-        s.act("a novice", () -> s.check("it waits: " + FundsClientTests.hint(SaleClientTests::dots), FundsClientTests.hint(SaleClientTests::dots).contains("Your own sale waits at another trader")));
+        s.act("a novice", () -> s.check("it waits: " + FundsClientTests.hint(SaleClientTests::dots), FundsClientTests.hint(SaleClientTests::dots).contains("Your own sale is waiting at another trader")));
         // The first trade of a day, right in the window.
         farmer(4, false, regular(2, true));
         clickAt(() -> offer(BREAD), 0);
@@ -295,7 +295,7 @@ final class SaleClientTests {
         s.act("in demand", () -> {
             s.same("swords", table().foundWanted().kind().toString() + " " + table().foundWanted().percent(), "tradescope:demand/swords 50");
             @SuppressWarnings("unchecked") List<Component> lines = (List<Component>) Mods.call(Mods.type("com.drehverschluss.tradescope.client.screen.Hints"), "wantedToday", table().foundWanted());
-            s.same("the hint", String.join(" | ", lines.stream().map(Component::getString).toList()), "In demand today: Swords | 50% more for the rarity | Until sunrise");
+            s.same("the hint", String.join(" | ", lines.stream().map(Component::getString).toList()), "In demand today: Swords | 50% more for rarity | Until sunrise");
             var known = ClientFound.of(((TradeScreen) MC.screen).getMenu());
             s.same("golden values", known.worths().stream().map(worth -> worth.slot() + " " + worth.thousandths() + " " + worth.more()).toList(), List.of("11 19000 true", "12 9000 false", "13 " + known.worths().getLast().thousandths() + " false"));
         });

@@ -482,7 +482,7 @@ final class StallMoneyTests {
             same(Market.kept(owner), 5_021L, how + ": the money waits for its owner");
             owner.read();
             String said = owner.client.chat.getLast();
-            check(said.contains("Money from a shop") == !how.equals("cleared away"), how + ": the chat says what waits: " + said);
+            check(said.contains("money from a shop") == !how.equals("cleared away"), how + ": the chat says what waits: " + said);
             check(market.scene.ground().stream().noneMatch(entity -> CoinTests.worth(entity.getItem()) > 0), how + ": coins on the ground");
             if (n == 5) {
                 collect(market);

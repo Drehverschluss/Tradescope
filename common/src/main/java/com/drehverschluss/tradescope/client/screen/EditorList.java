@@ -160,7 +160,7 @@ final class EditorList {
             }
             if (!entry.buys()) for (ItemStack extra : extras) left = amount(graphics, font, style, "", extra, "" + extra.getCount(), StyleColor.PRICE, left, y);
             status = switch (entry.kind()) {
-                case ORIGINAL -> "editor.tiny.random";
+                case ORIGINAL -> entry.limit() > 0 ? "editor.tiny.random_stock" : "editor.tiny.random"; // nobody knows the stock of a map that was never drawn
                 case TAG -> "editor.tiny.tag";
                 default -> "editor.tiny.stock";
             };

@@ -180,26 +180,26 @@ final class LimitClientTests {
         talk();
         rows("what a day allows", "12 left", "2 left");
         s.act("hint", () -> {
-            s.same("hint of the bread", hint(BREAD), "Click: once · Shift: as many as possible | 12 a day, 12 left today. Counts for all Farmers in this village.");
-            s.check("a discount that is stopped says so: " + hint(CAKE), hint(CAKE).contains("More than 50% is not possible."));
+            s.same("hint of the bread", hint(BREAD), "Click: once · Shift: as many as possible | 12 per day, 12 left today. Shared by all Farmers in this village.");
+            s.check("a discount that is stopped says so: " + hint(CAKE), hint(CAKE).contains("The limit is 50%."));
             s.same("offers about other goods", table().info(CAKE).limit().orElseThrow().left(), 48);
         });
         everything(BREAD);
         s.act("table", () -> {
             s.same("as many as a day allows", table().received().getFirst().count(), 72L);
             s.same("one more", table().one(BREAD, null).reason(), TradeReason.NOT_ENOUGH_STOCK);
-            s.check("and why not: " + hint(BREAD), hint(BREAD).contains("There is no more of it for you right now."));
+            s.check("and why not: " + hint(BREAD), hint(BREAD).contains("You can't trade any more of this right now."));
         });
         trade("after buying everything");
-        rows("used up", "Again tomorrow", "2 left");
-        s.act("hint", () -> s.same("hint", hint(BREAD), "Enough of this for today. Again after sunrise. | 12 a day, 0 left today. Counts for all Farmers in this village."));
+        rows("used up", "Back tomorrow", "2 left");
+        s.act("hint", () -> s.same("hint", hint(BREAD), "That's all for today. More after sunrise. | 12 per day, 0 left today. Shared by all Farmers in this village."));
         clickAt(text(BREAD), 0);
-        s.act("click", () -> s.check("a click puts nothing on the table and says why: " + Mods.get(MC.screen, "clickProblem"), table().isEmpty() && ((Component) Mods.get(MC.screen, "clickProblem")).getString().startsWith("Enough of this for today")));
+        s.act("click", () -> s.check("a click puts nothing on the table and says why: " + Mods.get(MC.screen, "clickProblem"), table().isEmpty() && ((Component) Mods.get(MC.screen, "clickProblem")).getString().startsWith("That's all for today")));
         // Wheat, which the merchant pays for.
         step(12);
         everything(WHEAT);
         trade("after selling");
-        rows("both used up", "Again tomorrow", "Again tomorrow");
+        rows("both used up", "Back tomorrow", "Back tomorrow");
         offerAll(13);
         s.act("sell", () -> s.check("in the inventory the reason is the same: " + Mods.get(MC.screen, "clickProblem"), ("" + Mods.get(MC.screen, "clickProblem")).contains("limit.sunrise")));
         at(AWAY);
@@ -207,12 +207,12 @@ final class LimitClientTests {
         close();
         onServer("another farmer", player -> meet(player, EntityType.VILLAGER));
         talk();
-        rows("the second farmer has nothing left either", "Again tomorrow", "Again tomorrow");
+        rows("the second farmer has nothing left either", "Back tomorrow", "Back tomorrow");
         // Too little of the day was spent awake.
         close();
         onServer("late", player -> { player.server.overworld().setDayTime(24_000L * 30 + 18_000); Mods.set(TradeDay.of(player.server), TradeDay.class, "awake", 5000.0); });
         talk();
-        s.act("second sunrise", () -> s.check("the sunrise after next: " + hint(BREAD), hint(BREAD).startsWith("Enough of this for today. Again after the sunrise after next.")));
+        s.act("second sunrise", () -> s.check("the sunrise after next: " + hint(BREAD), hint(BREAD).startsWith("That's all for now. More after the second sunrise.")));
         clickAt(() -> ClientInput.offer(BOOK), 0);
         s.act("table", () -> s.check("a book is on the table", !table().isEmpty()));
         sunrise();
@@ -226,7 +226,7 @@ final class LimitClientTests {
         talk();
         everything(BREAD);
         trade("everything once more");
-        s.act("no sun", () -> { s.same("row", status(BREAD), "Again later"); s.check("in minutes: " + hint(BREAD), hint(BREAD).startsWith("Enough of this for now. Again in about 20 minutes.")); });
+        s.act("no sun", () -> { s.same("row", status(BREAD), "Back later"); s.check("in minutes: " + hint(BREAD), hint(BREAD).startsWith("That's all for now. More in about 20 minutes.")); });
         close();
     }
 
@@ -238,7 +238,7 @@ final class LimitClientTests {
         s.act("hint", () -> s.same("for the whole stay", hint(BREAD), "Click: once · Shift: as many as possible | 3 for you, 3 left."));
         everything(BREAD);
         trade("everything it has");
-        s.act("used up", () -> { s.same("row", status(BREAD), "Used up"); s.check("hint: " + hint(BREAD), hint(BREAD).startsWith("This trader has no more of it for you. | 3 for you, 0 left.")); });
+        s.act("used up", () -> { s.same("row", status(BREAD), "Used up"); s.check("hint: " + hint(BREAD), hint(BREAD).startsWith("This trader won't trade any more of this with you. | 3 for you, 0 left.")); });
         at(text(BREAD));
         shot("limit_visitor");
         close();
@@ -258,7 +258,7 @@ final class LimitClientTests {
         close();
         talk();
         s.act("reason", () -> s.check("and why", ((MerchantScreen) MC.screen).getMenu().getOffers().getFirst().getResult().getTooltipLines(net.minecraft.world.item.Item.TooltipContext.of(MC.level), MC.player, net.minecraft.world.item.TooltipFlag.NORMAL).stream()
-            .anyMatch(line -> line.getString().equals("Enough of this for today. Again after sunrise."))));
+            .anyMatch(line -> line.getString().equals("That's all for today. More after sunrise."))));
         at(() -> new int[] {75, 27});
         shot("limit_window_of_the_game");
         sunrise();

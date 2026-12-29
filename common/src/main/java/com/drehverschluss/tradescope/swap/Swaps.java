@@ -137,16 +137,16 @@ public final class Swaps {
     /** Why these two cannot trade at this very moment, from the point of view of the first one; null if they can. */
     @Nullable
     private static Refusal refusal(ServerPlayer player, ServerPlayer other) {
-        if (!Services.CONFIG.swapsEnabled()) return Refusal.of("disabled", "Trading between players is turned off here.");
-        if (player == other) return Refusal.of("self", "You cannot trade with yourself.");
-        if (!Services.NETWORK.playerHasTradescope(player)) return Refusal.of("no_mod_you", "You need the mod Tradescope for that.");
-        if (!Services.NETWORK.playerHasTradescope(other)) return Refusal.of("no_mod", "%s does not have the mod Tradescope.", other.getName());
-        if (!player.isAlive() || player.isSpectator()) return Refusal.of("unable_you", "You cannot trade right now.");
-        if (!other.isAlive() || other.isSpectator() || other.hasDisconnected()) return Refusal.of("unable", "%s cannot trade right now.", other.getName());
+        if (!Services.CONFIG.swapsEnabled()) return Refusal.of("disabled", "Trading between players is disabled here.");
+        if (player == other) return Refusal.of("self", "You can't trade with yourself.");
+        if (!Services.NETWORK.playerHasTradescope(player)) return Refusal.of("no_mod_you", "You need the Tradescope mod for that.");
+        if (!Services.NETWORK.playerHasTradescope(other)) return Refusal.of("no_mod", "%s doesn't have the Tradescope mod.", other.getName());
+        if (!player.isAlive() || player.isSpectator()) return Refusal.of("unable_you", "You can't trade right now.");
+        if (!other.isAlive() || other.isSpectator() || other.hasDisconnected()) return Refusal.of("unable", "%s can't trade right now.", other.getName());
         if (!areClose(player, other)) return Refusal.of("too_far", "%s is too far away.", other.getName());
-        if (!seeEachOther(player, other)) return Refusal.of("no_sight", "There is something between you and %s.", other.getName());
-        if (RUNNING.containsKey(player.getUUID())) return Refusal.of("trading_you", "You are trading already.");
-        if (RUNNING.containsKey(other.getUUID())) return Refusal.of("trading", "%s is trading with somebody else.", other.getName());
+        if (!seeEachOther(player, other)) return Refusal.of("no_sight", "Something is between you and %s.", other.getName());
+        if (RUNNING.containsKey(player.getUUID())) return Refusal.of("trading_you", "You're already trading.");
+        if (RUNNING.containsKey(other.getUUID())) return Refusal.of("trading", "%s is trading with someone else.", other.getName());
         return null;
     }
 
@@ -162,11 +162,11 @@ public final class Swaps {
     private static Refusal ask(ServerPlayer from, ServerPlayer to) {
         Refusal refusal = refusal(from, to);
         if (refusal != null) return refusal;
-        if (!settings(to).requests()) return Refusal.of("off", "%s does not want any trade requests.", to.getName());
-        if (open(from, to) != null) return Refusal.of("asked", "You have asked %s already.", to.getName());
+        if (!settings(to).requests()) return Refusal.of("off", "%s doesn't want any trade requests.", to.getName());
+        if (open(from, to) != null) return Refusal.of("asked", "You've already asked %s.", to.getName());
         long wait = DECLINED.getOrDefault(new Pair(from.getUUID(), to.getUUID()), 0L) - now;
         if (wait > 0) return Refusal.of("declined", "You can ask %s again in %s seconds.", to.getName(), Math.ceilDiv(wait, 20L));
-        if (LAST.containsKey(from.getUUID()) && now - LAST.get(from.getUUID()) < SHORT_PAUSE) return Refusal.of("short", "Wait a moment before you ask again.");
+        if (LAST.containsKey(from.getUUID()) && now - LAST.get(from.getUUID()) < SHORT_PAUSE) return Refusal.of("short", "Wait a moment before asking again.");
         Request request = new Request(NUMBERS.nextLong() >>> 1, from, to);
         REQUESTS.put(from.getUUID(), request);
         LAST.put(from.getUUID(), now);
@@ -201,8 +201,8 @@ public final class Swaps {
         if (yes) return true;
         REQUESTS.remove(request.from.getUUID());
         DECLINED.put(new Pair(request.from.getUUID(), player.getUUID()), now + Services.CONFIG.declinePauseTicks());
-        player.sendSystemMessage(yellow("declined_you", "You have declined."));
-        request.from.sendSystemMessage(yellow("declined", "%s has declined.", player.getName()));
+        player.sendSystemMessage(yellow("declined_you", "You declined."));
+        request.from.sendSystemMessage(yellow("declined", "%s declined.", player.getName()));
         return true;
     }
 
@@ -216,7 +216,7 @@ public final class Swaps {
         if (from.containerMenu != from.inventoryMenu) return Refusal.of("busy", "%s is busy with something else. Try again in a moment.", from.getName());
         REQUESTS.remove(from.getUUID());
         REQUESTS.remove(player.getUUID());
-        from.sendSystemMessage(yellow("accepted", "%s has accepted.", player.getName()));
+        from.sendSystemMessage(yellow("accepted", "%s accepted.", player.getName()));
         // Closes the own inventory if it is open, and puts back what is at the mouse pointer or in the crafting slots.
         from.closeContainer();
         player.closeContainer();
@@ -233,7 +233,7 @@ public final class Swaps {
         for (ServerPlayer player : new ServerPlayer[] {from, to}) {
             boolean gone = player.hasDisconnected() || player.isRemoved();
             if (!gone && player.isAlive() && !player.isSpectator()) continue;
-            cancel(request, player.isAlive() ? yellow("cancelled.gone", "%s is gone, trade cancelled.", player.getName()) : yellow("cancelled.died", "%s has died, trade cancelled.", player.getName()));
+            cancel(request, player.isAlive() ? yellow("cancelled.gone", "%s is gone, trade cancelled.", player.getName()) : yellow("cancelled.died", "%s died, trade cancelled.", player.getName()));
             return;
         }
         boolean close = areClose(from, to), sight = close && seeEachOther(from, to);
@@ -242,7 +242,7 @@ public final class Swaps {
         else if (request.apart > APART) cancel(request, yellow("cancelled.sight", "Out of sight, trade cancelled."));
         else if (request.until <= now) {
             REQUESTS.remove(from.getUUID());
-            from.sendSystemMessage(yellow("no_answer", "%s has not answered.", to.getName()));
+            from.sendSystemMessage(yellow("no_answer", "%s didn't answer.", to.getName()));
         }
     }
 

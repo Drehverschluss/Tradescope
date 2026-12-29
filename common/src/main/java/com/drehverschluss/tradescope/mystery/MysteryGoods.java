@@ -3,6 +3,7 @@ package com.drehverschluss.tradescope.mystery;
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.mystery.Pot.Choice;
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.trade.Fraction;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -26,6 +27,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
@@ -101,6 +103,46 @@ public record MysteryGoods(Content content, List<Layer> layers, Odds odds, @Null
             case Content.Book book -> List.of(Thing.of(new ItemStack(net.minecraft.world.item.Items.ENCHANTED_BOOK)));
             case Content.Table table -> List.of(Thing.of(new ItemStack(net.minecraft.world.item.Items.CHEST)));
         };
+    }
+
+    private static final int EXAMPLES = 3;
+
+    /** The names of a few things that can be inside, for whoever may edit them: what comes most often first, and rather different ones. Empty if nobody knows, like with a loot table that only works for a player. */
+    public List<Component> examples() {
+        return switch (content) {
+            case Content.Items items -> {
+                List<ItemStack> all = new ArrayList<>();
+                // What comes most often first. The great finds only if there is nothing else.
+                Map<Integer, Fraction> shares = items.pot.isEmpty() ? Map.of() : items.pot.shares(odds);
+                int best = MysteryFiles.mods().rarest();
+                shares.keySet().stream().sorted(java.util.Comparator.<Integer, Boolean>comparing(tier -> tier >= best).thenComparing(shares::get, java.util.Comparator.reverseOrder())).forEach(tier -> items.pot.tiers().get(tier).forEach(choice -> all.add(choice.thing().stack())));
+                yield different(all);
+            }
+            case Content.Book book -> {
+                List<Holder<Enchantment>> all = book.enchantments.stream().filter(one -> !one.is(EnchantmentTags.CURSE)).toList();
+                if (all.isEmpty()) all = book.enchantments;
+                List<Component> names = new ArrayList<>();
+                int count = Math.min(EXAMPLES, all.size());
+                for (int i = 0; i < count; i++) names.add(all.get((2 * i + 1) * all.size() / (2 * count)).value().description()); // sorted by name, so these are far apart
+                yield names;
+            }
+            case Content.Table table -> different(MysteryFiles.found(table.table));
+        };
+    }
+
+    /** "Iron Claymore, Iron Great Hammer, Iron Double Axe" and not three claymores: the end of the name in the registry says what kind of thing it is. */
+    private static List<Component> different(List<ItemStack> all) {
+        List<Component> names = new ArrayList<>();
+        Set<String> kinds = new HashSet<>(), known = new HashSet<>();
+        for (boolean any : new boolean[] {false, true}) for (ItemStack stack : all) {
+            if (names.size() == EXAMPLES) return names;
+            String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath(), kind = path.substring(path.lastIndexOf('_') + 1);
+            if (!any && kinds.contains(kind) || known.contains(stack.getHoverName().getString())) continue;
+            kinds.add(kind);
+            known.add(stack.getHoverName().getString());
+            names.add(stack.getHoverName());
+        }
+        return names;
     }
 
     /** The closed item. @param paid what somebody has given for it */

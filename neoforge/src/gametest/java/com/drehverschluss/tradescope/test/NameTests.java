@@ -51,6 +51,8 @@ final class NameTests {
         TestList.add("names2_names_of_files", scene -> files());
         TestList.add("names3_settings_and_commands", NameTests::settings);
         TestList.add("names4_worlds_with_the_old_names", NameTests::oldWorld);
+        TestList.add("names5_both_languages_say_the_same", scene -> bothLanguages());
+        TestList.add("names6_every_text_in_the_code", scene -> everyText());
     }
 
     private static Path root(String folder) {
@@ -80,6 +82,78 @@ final class NameTests {
             }
         }
         same(wrong, List.of(), "still a stall");
+    }
+
+    private static JsonObject texts(String language) {
+        return JsonParser.parseString(read(root("assets/tradescope/lang/" + language + ".json"))).getAsJsonObject();
+    }
+
+    /** "%2$s" stays as it is, "%%" is no place for a value. */
+    private static List<String> places(String text) {
+        return Pattern.compile("%(?:\\d+\\$)?[sd]").matcher(text.replace("%%", "")).results().map(java.util.regex.MatchResult::group).sorted().toList();
+    }
+
+    /** The same keys in both languages, and as many places for values: one too few hides something, one too many makes the game show the raw text. */
+    private static void bothLanguages() {
+        JsonObject english = texts("en_us"), german = texts("de_de");
+        List<String> wrong = new ArrayList<>();
+        for (String key : english.keySet()) {
+            if (!german.has(key)) wrong.add("only in English: " + key);
+            else if (!places(english.get(key).getAsString()).equals(places(german.get(key).getAsString()))) wrong.add(key + ": " + english.get(key) + " " + german.get(key));
+        }
+        for (String key : german.keySet()) if (!english.has(key)) wrong.add("only in German: " + key);
+        same(wrong, List.of(), "the languages differ");
+    }
+
+    /** What a call is given first, up to the comma: only the texts in it count, and those with something added are only the beginning of a key. */
+    private static List<String> keys(String code, int from) {
+        List<String> found = new ArrayList<>();
+        int depth = 0;
+        for (int i = from; i < code.length(); i++) {
+            char c = code.charAt(i);
+            if (c == '(') depth++;
+            else if (c == ')' && depth-- == 0 || c == ',' && depth == 0) return found;
+            else if (c == '"') {
+                int end = i + 1;
+                while (code.charAt(end) != '"' || code.charAt(end - 1) == '\\') end++;
+                String before = code.substring(from, i).stripTrailing(), after = code.substring(end + 1).stripLeading();
+                boolean compared = depth > 0 || before.endsWith("==");
+                if (!compared && !before.endsWith("+")) found.add(code.substring(i + 1, end) + (after.startsWith("+") ? "*" : ""));
+                i = end;
+            }
+        }
+        return found;
+    }
+
+    /** Every key that stands in the code has a text. Reads the source, so it only works in the project. */
+    private static void everyText() {
+        JsonObject texts = texts("en_us");
+        Path project = net.neoforged.fml.loading.FMLPaths.GAMEDIR.get().resolve("../../..").normalize();
+        List<String> wrong = new ArrayList<>();
+        int[] seen = {0};
+        Pattern calls = Pattern.compile("\\b(text|say|yellow|moneyText|translatable|translatableWithFallback|new Message|new Wrong|Refusal\\.of)\\("), starts = Pattern.compile("\"(tradescope\\.(?:[a-z_]+\\.)*)\" *\\+");
+        for (String folder : new String[] {"common/src/main/java", "neoforge/src/main/java"}) try (Stream<Path> all = Files.walk(project.resolve(folder))) {
+            for (Path file : all.filter(one -> one.toString().endsWith(".java")).toList()) {
+                String code = read(file);
+                Set<String> before = new TreeSet<>(Set.of("", "tradescope.", "tradescope.file.", "tradescope.editor.answer.", "tradescope.swap.refused.", "tradescope.shop.wish."));
+                starts.matcher(code).results().forEach(match -> before.add(match.group(1)));
+                calls.matcher(code).results().forEach(call -> {
+                    for (String key : keys(code, call.end())) {
+                        boolean start = key.endsWith("*");
+                        String name = start ? key.substring(0, key.length() - 1) : key;
+                        if (!name.matches("[a-z_0-9]+(\\.[a-z_0-9]+)*\\.?") || name.contains(".") && !name.startsWith("tradescope.") && call.group(1).startsWith("translatable")) continue; // a text of the game or no key at all
+                        seen[0]++;
+                        if (before.stream().noneMatch(one -> start ? texts.keySet().stream().anyMatch(text -> text.startsWith(one + name)) : texts.has(one + name) || texts.has(one + name + ".coins"))) wrong.add(file.getFileName() + ": " + key);
+                    }
+                });
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        for (com.drehverschluss.tradescope.trade.TradeReason reason : com.drehverschluss.tradescope.trade.TradeReason.values())
+            if (reason != com.drehverschluss.tradescope.trade.TradeReason.OK && reason.message().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents text && !texts.has(text.getKey())) wrong.add(text.getKey());
+        check(seen[0] > 900, "only " + seen[0] + " keys, this proves nothing");
+        same(wrong, List.of(), "keys without a text");
     }
 
     private static void files() {

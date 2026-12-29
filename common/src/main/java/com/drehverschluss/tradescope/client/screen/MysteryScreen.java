@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.client.screen;
 
 import static com.drehverschluss.tradescope.client.screen.Hints.bad;
+import static com.drehverschluss.tradescope.client.screen.Hints.good;
 import static com.drehverschluss.tradescope.client.screen.Hints.muted;
 import static com.drehverschluss.tradescope.client.screen.Hints.text;
 
@@ -473,7 +474,7 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
             @Override
             public List<Dropdown.Option> options() {
                 List<Dropdown.Option> options = new ArrayList<>(List.of(new Dropdown.Option("", text("mystery.new"), "", List.of(), true)));
-                ClientMysteries.all().forEach(one -> options.add(new Dropdown.Option(one.item().goods(), one.item().name(), "", List.of(muted(Component.literal(one.item().goods()))), false)));
+                ClientMysteries.all().forEach(one -> options.add(new Dropdown.Option(one.item().goods(), one.item().name(), "", Hints.mystery(one), false)));
                 return options;
             }
 
@@ -1357,18 +1358,23 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         return lines;
     }
 
+    private static Component isPicked(boolean on) {
+        return on ? good(text("mystery.window.on")) : bad(text("mystery.window.off"));
+    }
+
     private List<Component> cellHint(int cell) {
         if (isPlus(cell)) return List.of(text(draft.isBook() ? "mystery.window.add_spell.hint" : draft.way() == Way.FILTER ? "mystery.window.filter.plus" : "mystery.window.plus"));
         if (showsTrial()) return List.of(trial.items().get(cell).item().getDescription(), muted(text("mystery.window.times", trial.items().get(cell).times())));
         if (draft.isBook()) {
             Spell spell = draft.spells().get(cell);
-            return List.of(spell.enchantment().value().description(), muted(text(spell.on() ? "mystery.window.switch_off" : "mystery.window.switch_on")));
+            return List.of(spell.enchantment().value().description(), isPicked(spell.on()), muted(text(spell.on() ? "mystery.window.on.click" : "mystery.window.off.click")));
         }
         Item item = draft.items().get(cell);
         int tier = item.choice().tier();
         List<Component> lines = new ArrayList<>(List.of(item.choice().thing().stack().getHoverName(), tierName(tier).copy().withColor(color(tier) & 0xFFFFFF)));
         if (item.choice().exact()) lines.add(text("mystery.window.exact"));
-        lines.add(muted(text(item.on() ? "mystery.window.switch_off" : "mystery.window.switch_on")));
+        lines.add(isPicked(item.on()));
+        lines.add(muted(text(item.on() ? "mystery.window.on.click" : "mystery.window.off.click")));
         if (item.on()) lines.add(muted(text(draft.mods().rarity() ? "mystery.window.rarity_core" : "mystery.window.switch_tier")));
         return lines;
     }

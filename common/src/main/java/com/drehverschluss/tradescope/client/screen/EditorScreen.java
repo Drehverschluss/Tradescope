@@ -604,7 +604,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
         return new Dropdown.Choice() {
             @Override
             public List<Dropdown.Option> options() {
-                return ClientMysteries.all().stream().map(one -> new Dropdown.Option(one.item().goods(), one.item().name(), "", List.of(muted(Component.literal(one.item().goods()))), false)).toList();
+                return ClientMysteries.all().stream().map(one -> new Dropdown.Option(one.item().goods(), one.item().name(), "", Hints.mystery(one), false)).toList();
             }
 
             @Override
@@ -1491,7 +1491,7 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
         if (entry == null) {
             Component use = text(row.buys() ? "editor.hint.new_wish" : "editor.hint.new_goods");
             List<Component> lines = new ArrayList<>(List.of(use));
-            if (!ItemLists.isEmpty()) lines.add(muted(text("editor.hint.from_list")));
+            lines.addAll(Hints.fromList());
             if (!row.buys() && !ClientMysteries.all().isEmpty()) lines.add(muted(text("editor.hint.mystery_list")));
             return lines;
         }

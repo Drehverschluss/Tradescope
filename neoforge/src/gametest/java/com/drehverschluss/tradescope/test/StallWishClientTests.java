@@ -382,7 +382,7 @@ final class StallWishClientTests {
         clickAt(line(1), 0);
         at(line(1));
         s.pause(4);
-        s.act("the way out", () -> s.check("the hint of the row: " + hints(), hints().contains("throw them away") || hints().contains("throw it away") || hints().contains("wirfst du es weg")));
+        s.act("the way out", () -> s.check("the hint of the row: " + hints(), hints().contains("throws them away") || hints().contains("throws it away") || hints().contains("wirfst du es weg")));
         shot("wish_lost_" + style + "_4_row");
         press(StallClientTests.SET_UP);
         at(StallClientTests.TAKE_DOWN);

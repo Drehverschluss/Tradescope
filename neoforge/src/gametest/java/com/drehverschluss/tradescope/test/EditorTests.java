@@ -72,6 +72,7 @@ final class EditorTests {
         TestList.add("n3_nothing_gets_lost", EditorTests::kept);
         TestList.add("n3_locks_and_prices_find_their_offers", EditorTests::names);
         TestList.add("n3_tags_and_random_goods", EditorTests::tagsAndOriginals);
+        TestList.add("n3_the_range_of_random_goods_stays", scene -> FileTests.usualFeatures(scene, () -> ranges(scene)));
         TestList.add("n4_changed_in_the_meantime", EditorTests::changed);
         TestList.add("n4_two_editors", EditorTests::twoEditors);
         TestList.add("n5_data_pack", EditorTests::dataPack);
@@ -568,6 +569,21 @@ final class EditorTests {
         draft = new Draft(saved(bot, draft), scene.level.registryAccess());
         entry(draft, 2, draft.pools().get(1).entries(false).size() - 1).setPrice(7);
         saved(bot, draft);
+    }
+
+    /** 7-64 once and 6-64 a moment later: the range of a random price is always the same, and all of it. */
+    private static void ranges(Scene scene) {
+        Bot bot = editor(scene, "librarian", "{ 'trader': 'minecraft:librarian', 'levels': { '1': { 'sells': [ { 'item': 'minecraft:bread', 'price': 1 } ] } } }");
+        Files.use(scene);
+        String first = null;
+        for (int i = 0; i < 12; i++) {
+            EditorFile file = EditorFiles.open(bot.player(), ResourceLocation.parse("minecraft:librarian")).file().orElseThrow();
+            Draft draft = new Draft(file, scene.level.registryAccess());
+            List<String> books = draft.pools().stream().flatMap(pool -> pool.entries(false).stream()).filter(entry -> entry.kind() == DraftEntry.Kind.ORIGINAL).map(entry -> entry.priceText() + " " + entry.limit() + " " + entry.stack().getComponentsPatch()).toList();
+            check(books.size() >= 4 && books.stream().allMatch(book -> book.startsWith("5-64 12 ")), "books: " + books);
+            if (first == null) first = books.toString();
+            same(books.toString(), first, "opened again");
+        }
     }
 
     private static void tagsAndOriginals(Scene scene) {

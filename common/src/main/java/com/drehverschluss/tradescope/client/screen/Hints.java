@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.client.TagNames;
 import com.drehverschluss.tradescope.client.TradeTable;
 import com.drehverschluss.tradescope.client.TradeTable.Attempt;
 import com.drehverschluss.tradescope.client.TradeTable.Entry;
+import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.style.Styles;
 import com.drehverschluss.tradescope.coin.Coins;
 import com.drehverschluss.tradescope.gambler.Gambler;
@@ -11,6 +12,7 @@ import com.drehverschluss.tradescope.limit.Funds;
 import com.drehverschluss.tradescope.limit.Limit;
 import com.drehverschluss.tradescope.limit.Refill;
 import com.drehverschluss.tradescope.network.FoundValues;
+import com.drehverschluss.tradescope.network.MysteryShelf;
 import com.drehverschluss.tradescope.network.WantedItems;
 import com.drehverschluss.tradescope.sale.SaleInfo;
 import com.drehverschluss.tradescope.sale.SaleState;
@@ -35,6 +37,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
@@ -58,11 +61,34 @@ final class Hints {
         return text.copy().withStyle(ChatFormatting.RED);
     }
 
+    static MutableComponent good(Component text) {
+        return text.copy().withStyle(ChatFormatting.GREEN);
+    }
+
     static MutableComponent muted(Component text) {
         return text.copy().withStyle(ChatFormatting.GRAY);
     }
 
     /** Breaks long sentences into lines that fit beside the mouse. If they were any longer, the game would break every line a second time and leave single words behind. */
+    /** That an item can be dragged over from the list of another mod, with its name. Nothing if there is no such mod. */
+    static List<Component> fromList() {
+        String mod = ItemLists.name();
+        return mod == null ? List.of() : List.of(muted(text("editor.hint.from_list", mod)));
+    }
+
+    /** More about mystery goods in a list than their name: what can be inside and who sells them. */
+    static List<Component> mystery(MysteryShelf.Entry entry) {
+        List<Component> lines = new ArrayList<>();
+        if (!entry.examples().isEmpty()) lines.add(text("editor.hint.mystery_examples", listed(entry.examples())));
+        lines.add(muted(entry.sellers().isEmpty() ? text("mystery.window.sold_by_nobody") : text("editor.hint.mystery_sold_by", listed(entry.sellers()))));
+        if (Minecraft.getInstance().options.advancedItemTooltips) lines.add(Component.literal(entry.item().goods()).withStyle(ChatFormatting.DARK_GRAY));
+        return lines;
+    }
+
+    private static Component listed(List<Component> names) {
+        return ComponentUtils.formatList(names, Component.literal(", "));
+    }
+
     static List<Component> wrap(List<Component> sentences, int mouseX, int screenWidth) {
         int width = Math.clamp(Math.max(screenWidth - mouseX - 16, mouseX - 20), 60, WRAP);
         List<Component> lines = new ArrayList<>();

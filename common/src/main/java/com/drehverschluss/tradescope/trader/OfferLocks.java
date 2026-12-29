@@ -77,7 +77,7 @@ public final class OfferLocks {
         if (advancement != null && player.getAdvancements().getOrStartProgress(advancement).isDone()) return null;
         if (entry.requiresText() != null) return Component.translatable(entry.requiresText()); // a text that is no key stays as it is
         Optional<DisplayInfo> display = advancement == null ? Optional.empty() : advancement.value().display();
-        return display.filter(info -> !info.isHidden()).<Component>map(info -> TraderFiles.message("lock.advancement", "Needs the advancement \"%s\".", info.getTitle())).orElseGet(OfferLocks::hidden);
+        return display.filter(info -> !info.isHidden()).<Component>map(info -> TraderFiles.message("lock.advancement", "Requires the advancement \"%s\".", info.getTitle())).orElseGet(OfferLocks::hidden);
     }
 
     private static Component hidden() {
@@ -100,7 +100,7 @@ public final class OfferLocks {
             int stopped = rules == null ? 0 : rules.stoppedAt(offers.get(i));
             Optional<SaleInfo> sale = Optional.ofNullable(Sales.info(offers.get(i)));
             if (isEmpty(offers.get(i))) {
-                infos.put(i, OfferInfo.gone(TraderFiles.message("lock.mystery", "There is nothing left of it.")));
+                infos.put(i, OfferInfo.gone(TraderFiles.message("lock.mystery", "Nothing left to get.")));
                 continue;
             }
             if (mark == null) {

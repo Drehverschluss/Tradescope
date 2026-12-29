@@ -193,7 +193,7 @@ final class ConditionClientTests {
         s.act("not in the list", () -> s.same("no weapon has Respiration", ((List<?>) Mods.call(open(), "options")).size(), 1));
         clickAt(option("\u0000more", 0), 0);
         s.act("again", () -> Mods.call(Mods.get(open(), "search"), "setValue", "resp"));
-        s.act("now it is", () -> s.same("everything after a click on more", ((List<?>) Mods.call(open(), "options")).stream().map(one -> Mods.call(one, "id") + " " + Mods.call(one, "small")).toList().toString(), "[minecraft:respiration does not fit]"));
+        s.act("now it is", () -> s.same("everything after a click on more", ((List<?>) Mods.call(open(), "options")).stream().map(one -> Mods.call(one, "id") + " " + Mods.call(one, "small")).toList().toString(), "[minecraft:respiration not possible]"));
         s.act("escape", () -> key(GLFW.GLFW_KEY_ESCAPE));
         s.act("list closed", () -> s.check("escape closes only the list", open() == null && page() != null));
         clickAt(line("durability", 118), 0);
@@ -472,7 +472,7 @@ final class ConditionClientTests {
             waitFor("sure", () -> dialog().startsWith("roll.sure"));
             s.act("locked", () -> {
                 AbstractWidget yes = button(0);
-                s.check("the button counts down: " + yes.getMessage().getString(), !yes.active && yes.getMessage().getString().matches("I know what I'm doing \\([123]\\)") && dialogText().contains("All Farmers lose their present offers of level 1"));
+                s.check("the button counts down: " + yes.getMessage().getString(), !yes.active && yes.getMessage().getString().matches("I know what I'm doing \\([123]\\)") && dialogText().contains("All Farmers lose their current offers of level 1"));
             });
             shot("roll_sure_" + style);
             clickAt(() -> middle(button(0)), 0);

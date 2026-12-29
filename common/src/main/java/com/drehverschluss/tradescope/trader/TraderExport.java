@@ -52,6 +52,8 @@ import net.minecraft.world.phys.Vec3;
 public final class TraderExport {
     /** Often enough to notice anything random, a multiple of the seven villager types. */
     private static final int SAMPLES = 42;
+    /** The same for the range of a price: only a few of 100 books have the lowest one. */
+    private static final int RANGE = 1000;
     /** Milliseconds for trying out one entry. If a mod needs longer the entry stays random, and nobody waits for it. */
     private static final int PATIENCE = 500;
     /** New merchants that are made to see what really comes out, and the share of their offers that may be something else than expected: rare luck is no other mod. */
@@ -290,16 +292,26 @@ public final class TraderExport {
 
     /** What this entry offers to traders of all kinds; fewer than asked for if it sometimes offers nothing. */
     static List<MerchantOffer> samples(ServerPlayer player, ResourceLocation trader, int level, Original original) {
+        return samples(player, trader, level, original, SAMPLES, RandomSource.create());
+    }
+
+    /** Enough of them to see the lowest and the highest price, and always the same ones: with other dice every time an enchanted book would cost 7 to 64 once and 6 to 64 a moment later. */
+    static List<MerchantOffer> range(ServerPlayer player, ResourceLocation trader, int level, Original original) {
+        return samples(player, trader, level, original, RANGE, RandomSource.create((trader + " " + original.key()).hashCode()));
+    }
+
+    private static List<MerchantOffer> samples(ServerPlayer player, ResourceLocation trader, int level, Original original, int count, RandomSource random) {
         if (MapSearch.isMap(original)) return List.of();
         List<VillagerType> types = BuiltInRegistries.VILLAGER_TYPE.stream().toList();
+        List<Merchant> merchants = new ArrayList<>(); // for a range one of each type is enough
         List<MerchantOffer> samples = new ArrayList<>();
-        RandomSource random = RandomSource.create();
         long end = System.nanoTime() + PATIENCE * 1_000_000L;
         boolean map = false;
         MapSearch.begin();
         try {
-            for (int i = 0; i < Math.max(SAMPLES, 2 * types.size()) && System.nanoTime() < end; i++) {
-                Merchant merchant = merchant(player, trader, level, types.get(i % types.size()));
+            for (int i = 0; i < Math.max(count, 2 * types.size()) && System.nanoTime() < end; i++) {
+                if (i < types.size() || count == SAMPLES) merchants.add(merchant(player, trader, level, types.get(i % types.size())));
+                Merchant merchant = merchants.get(i < merchants.size() ? i : i % types.size());
                 MerchantOffer offer = merchant == null ? null : original.create(merchant, random);
                 if (offer == null) break;
                 samples.add(offer);

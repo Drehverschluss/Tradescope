@@ -23,6 +23,12 @@ import org.lwjgl.glfw.GLFW;
 public final class ItemLists {
     /** One of these mods. If anything in here fails, only this mod is not connected any more. */
     public interface ItemList {
+        /** What players call the mod. */
+        String name();
+
+        /** Can the list be seen right now? Every one of these mods has a key that hides it. */
+        boolean isShown();
+
         /** What is under the mouse in the list or the bookmarks: null for nothing, empty for something that is no item. */
         @Nullable
         ItemStack at(double mouseX, double mouseY);
@@ -73,6 +79,13 @@ public final class ItemLists {
 
     public static boolean isEmpty() {
         return LISTS.isEmpty();
+    }
+
+    /** The mod whose list can be seen, or if all of them are hidden the first one that is there. Null without such a mod. */
+    @Nullable
+    public static String name() {
+        for (ItemList list : List.copyOf(LISTS)) if (ask(list, ItemList::isShown, false)) return list.name();
+        return LISTS.isEmpty() ? null : LISTS.getFirst().name();
     }
 
     /** Tells every list what is new. If one cannot do that, only its list is old until the world is joined again. */

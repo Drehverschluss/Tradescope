@@ -24,6 +24,16 @@ final class ReiList implements ItemLists.ItemList {
         return entry.getValue() instanceof ItemStack stack ? stack.copy() : ItemStack.EMPTY;
     }
 
+    @Override
+    public String name() {
+        return "REI";
+    }
+
+    @Override
+    public boolean isShown() {
+        return REIRuntime.getInstance().isOverlayVisible();
+    }
+
     @Nullable
     @Override
     public ItemStack at(double mouseX, double mouseY) {

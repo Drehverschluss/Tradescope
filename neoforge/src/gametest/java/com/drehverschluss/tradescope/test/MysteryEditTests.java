@@ -56,6 +56,7 @@ final class MysteryEditTests {
         add("mystery26_odds", MysteryEditTests::odds);
         add("mystery27_trying_changes_nothing", MysteryEditTests::trying);
         add("mystery28_creative_inventory", MysteryEditTests::shelf);
+        add("mystery28_examples_and_sellers", MysteryEditTests::examples);
         add("mystery29_files_of_others", MysteryEditTests::textEditor);
         add("mystery30_random_changes", MysteryEditTests::random);
         add("mystery31_never_stack", MysteryEditTests::neverStack);
@@ -592,6 +593,38 @@ final class MysteryEditTests {
         MysteryEditing.tell(bot.player());
         bot.read();
         check(!bot.client.shelf.open() && bot.client.shelf.entries().isEmpty(), "gone in survival mode");
+    }
+
+    private static String names(List<net.minecraft.network.chat.Component> names) {
+        return String.join(", ", names.stream().map(net.minecraft.network.chat.Component::getString).toList());
+    }
+
+    /** What the list in the editor says about mystery goods: a few different things that can be inside, no great finds, and who sells them. */
+    private static void examples(Scene scene) {
+        MysteryTests.own(scene, Map.of("mystery/swords.json", "{'add':['minecraft:iron_sword','minecraft:diamond_sword','minecraft:iron_axe','minecraft:iron_sword','minecraft:bow','minecraft:netherite_sword']}",
+            "mystery/best.json", "{'add':['minecraft:netherite_axe']}", "mystery/table.json", "{'loot_table':'minecraft:gameplay/fishing/treasure'}", "mystery/fish.json", "{'loot_table':'minecraft:gameplay/fishing/fish'}"));
+        Files.use(scene, "cleric", "{'trader':'minecraft:cleric','levels':{'1':{'sells':[{'mystery':'config:swords','price':3},{'mystery':'config:fish','price':3}]}}}".replace('\'', '"'), "own", "{'trader':'tradescope:gambler','levels':{'1':{'sells':[{'mystery':'config:swords','price':3}]}}}".replace('\'', '"'));
+        MysteryFiles.tick(scene.level.getServer()); // the loot tables are tried out
+        Bot bot = creative(scene);
+        MysteryEditing.tell(bot.player());
+        bot.read();
+        Map<String, MysteryShelf.Entry> all = new java.util.TreeMap<>();
+        bot.client.shelf.entries().forEach(entry -> all.put(entry.item().goods(), entry));
+        String swords = names(all.get("config:swords").examples());
+        check(swords.contains("Sword") && swords.contains("Iron Axe") && swords.contains("Bow") && !swords.contains("Netherite"), "three different things: " + swords);
+        same(names(all.get("config:swords").sellers()), "Cleric, Gambler", "who sells them");
+        same(names(all.get("config:best").examples()) + " | " + names(all.get("config:best").sellers()), "Netherite Axe | ", "if there is nothing else, and nobody sells it");
+        same(names(all.get("config:fish").examples()), "Raw Cod, Raw Salmon, Pufferfish", "out of a loot table, the most frequent ones first");
+        same(all.get("config:table").examples().size(), 3, "treasures");
+        MysteryShelf.Entry book = all.get("tradescope:book");
+        same(book.examples().size() + " " + new java.util.HashSet<>(book.examples()).size(), "3 3", "enchantments");
+        check(!names(book.examples()).contains("Curse"), "a curse: " + names(book.examples()));
+        for (MysteryShelf.Entry entry : all.values()) check(!entry.examples().isEmpty() && entry.examples().size() <= 3, "examples of " + entry.item().goods());
+        // Another file: the list knows it at once.
+        Files.use(scene);
+        MysteryEditing.tell(bot.player());
+        bot.read();
+        check(bot.client.shelf.entries().stream().filter(entry -> entry.item().goods().startsWith("config:")).allMatch(entry -> entry.sellers().isEmpty()), "still sold");
     }
 
     /** Whatever they look like: a chest and a book of the game stack, mystery goods never do. */

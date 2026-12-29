@@ -56,7 +56,7 @@ public final class ClientConfig {
             .comment("A sound when you buy mystery goods and when they show what they are.")
             .define("mysterySound", true);
         MYSTERY_NEWS = builder
-            .comment("A line in the chat when somebody on the server finds something very rare in mystery goods. Off: you do not see such lines, others still do.")
+            .comment("A line in the chat when someone on the server finds something very rare in mystery goods. Off: only you don't see these lines.")
             .define("mysteryNews", true);
         builder.pop();
         builder.comment("Trading with other players").push("players");
@@ -79,7 +79,7 @@ public final class ClientConfig {
             .comment("How close you have to be to read whose shop it is, in blocks. 0: never.")
             .defineInRange("shopNameDistance", 10, 0, 64);
         STALL_FIGURE_DISTANCE = builder
-            .comment("How close you have to be to see the owner or the trader behind the counter, in blocks. Less is faster with many shops.")
+            .comment("How close you have to be to see the owner or the trader behind the counter, in blocks. Lower is faster with many shops.")
             .defineInRange("shopFigureDistance", 32, 8, 128);
         STALL_MOTION_DISTANCE = builder
             .comment("How close you have to be for parts of a shop to move, like the wings of the dragon, in blocks. Further away they stand still. 0: nothing ever moves.",
@@ -97,7 +97,7 @@ public final class ClientConfig {
         builder.pop();
         builder.comment("Messages about your own shops").push("shop_messages");
         STALL_MESSAGES = builder
-            .comment("ALL: every sale, and what you should do something about. SUMMARY: only what happened while you were away. OFF: nothing.")
+            .comment("ALL: every sale, and anything that needs your attention. SUMMARY: only what happened while you were away. OFF: nothing.")
             .defineEnum("shopMessages", com.drehverschluss.tradescope.client.screen.StallToasts.Mode.ALL);
         STALL_MESSAGE_SOUND = builder
             .comment("A quiet sound comes with them.")

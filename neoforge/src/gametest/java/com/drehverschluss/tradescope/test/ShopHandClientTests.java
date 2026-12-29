@@ -128,7 +128,7 @@ final class ShopHandClientTests {
         see("an empty place gives nothing", ShopHandClientTests::hand, "-");
         // A price is a note
         click(() -> slot(9), 0);
-        see("the hint on an empty place", () -> hint(PRICE), "Only the price, your item stays with you.");
+        see("the hint on an empty place", () -> hint(PRICE), "Only the price, you keep your item.");
         see("and none on the goods", () -> hint(GOODS), "-");
         for (int i = 1; i <= 3; i++) {
             click(PRICE, 1);
@@ -139,8 +139,8 @@ final class ShopHandClientTests {
         see("a click takes the number", () -> hand() + " " + price(), "16 candle [16 candle]");
         see("the inventory never saw it", () -> own(9), 0);
         click(PRICE_2, 0);
-        s.act("twice", () -> s.check("a reason: " + StallClientTests.problem(), StallClientTests.problem().contains("part of the price already")));
-        see("other goods", () -> { return hint(PRICE_2); }, "Only the price, your item stays with you.");
+        s.act("twice", () -> s.check("a reason: " + StallClientTests.problem(), StallClientTests.problem().contains("already part of the price")));
+        see("other goods", () -> { return hint(PRICE_2); }, "Only the price, you keep your item.");
         click(line("wish"), 1);
         see("a wanted item is one as well", () -> hand() + " " + there(), "16 candle 0 emerald, []");
         click(() -> slot(9), 0);
@@ -160,7 +160,7 @@ final class ShopHandClientTests {
         // Other goods on top of these
         click(() -> slot(12), 0);
         click(GOODS, 0);
-        s.act("a reason", () -> s.check("why not: " + StallClientTests.problem(), StallClientTests.problem().contains("Take out what is still in there")));
+        s.act("a reason", () -> s.check("why not: " + StallClientTests.problem(), StallClientTests.problem().contains("Take out what's still inside")));
         see("nothing has happened", () -> hand() + " / " + there(), "5 stick / 0 emerald, 64 iron_ingot, []");
         click(() -> slot(12), 0);
         // A double click does not put it back
@@ -226,9 +226,9 @@ final class ShopHandClientTests {
         s.pause(5);
         see("two places", () -> there() + " " + own(10) + " " + own(12), "64 iron_ingot, 5 stick, [] 5 1");
         shift(() -> slot(10));
-        see("why", StallClientTests::problem, "The stack in the shop is full, and all other places are taken.");
+        see("why", StallClientTests::problem, "The stack in the shop is full, and all other slots are taken.");
         shift(() -> slot(12));
-        see("why", StallClientTests::problem, "All places are taken. The next level brings new ones.");
+        see("why", StallClientTests::problem, "All slots are taken. The next level unlocks more.");
         s.act("close", () -> MC.player.closeContainer());
     }
 

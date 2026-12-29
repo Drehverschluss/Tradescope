@@ -198,7 +198,7 @@ final class CoinClientTests {
             s.act("only wheat", () -> { if (MC.player.getInventory().getItem(at).is(Items.WHEAT)) click(0); hold(); });
         }
         s.act("all wheat", () -> s.same("nothing stays behind", onTable(), "[95x5] 26/5 OK"));
-        s.act("hint", () -> s.same("what a piece costs", offerHint(BREAD), "1 piece costs 2 Bronze. | Click: once · Shift: as many as possible | Right click: 1 piece"));
+        s.act("hint", () -> s.same("what a piece costs", offerHint(BREAD), "1 piece costs 2 Bronze. | Click: once · Shift: as many as possible | Right-click: 1 piece"));
         s.act("hint", () -> s.check("the usual price: " + offerHint(COOKIES), offerHint(COOKIES).contains("2 Silver instead of 3 Silver")));
         s.act("hint", () -> s.check("what pieces bring: " + offerHint(WHEAT), offerHint(WHEAT).contains("2 pieces bring 1 Bronze.")));
         trade("95 wheat");
@@ -207,7 +207,7 @@ final class CoinClientTests {
         onServer("one wheat", player -> player.getInventory().setItem(9, new ItemStack(Items.WHEAT)));
         waitFor("it is there", () -> ghosts() == null);
         step(9);
-        s.act("too little", () -> s.same("why", onTable() + " " + FundsClientTests.hint(TRADE), "[1x5] 0 TOO_LITTLE That is not even worth the smallest coin. Add more."));
+        s.act("too little", () -> s.same("why", onTable() + " " + FundsClientTests.hint(TRADE), "[1x5] 0 TOO_LITTLE That's not worth even the smallest coin. Add more."));
         // A click on coins puts them into the purse, emeralds never.
         offerAll(12);
         waitFor("13 silver", () -> table().wallet().money() == 506);

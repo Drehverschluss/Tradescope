@@ -238,7 +238,7 @@ public final class ServerConfig {
             .comment("How much more likely it gets with each attempt without him, in percent.")
             .defineInRange("gamblerChanceStep", 5, 0, 100);
         GAMBLER_MOST_CHANCE = builder
-            .comment("It never gets more likely than this, in percent.")
+            .comment("The chance never gets higher than this, in percent.")
             .defineInRange("gamblerMostChance", 50, 0, 100);
         GAMBLER_STAY = builder
             .comment("After so many minutes he moves on. The time stands still while somebody trades with him, where nobody is near, and in a boat, see below. In a shop of his own he stays",
@@ -351,7 +351,7 @@ public final class ServerConfig {
             .comment("Write every trade at a shop into the log of the server: who has traded with whose shop, and which items.")
             .define("logShopTrades", true);
         SKIN_MESSAGE = builder
-            .comment("Whoever unlocks a new skin for the own shops reads it in the chat, once for each skin.")
+            .comment("Players are told in the chat when they unlock a new skin for their shops, once for each skin.")
             .define("skinMessage", true);
         DISABLED_SKINS = builder
             .comment("Skins nobody can choose, also no operator, for example [\"tradescope:wither\"]. It counts as soon as the file is saved. Shops with such a skin show the Market skin and get it back later,",

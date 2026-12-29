@@ -209,7 +209,7 @@ public final class EditorFiles {
 
     private static Result failed(Exception e, ResourceLocation trader) {
         Constants.LOG.error("The editor cannot read or write the file of {}", trader, e);
-        return Result.refused(say("failed", "The file could not be read or written, see the log of the server."));
+        return Result.refused(say("failed", "The file couldn't be read or written. See the server log."));
     }
 
     public static Result open(ServerPlayer player, ResourceLocation trader) {
@@ -279,7 +279,7 @@ public final class EditorFiles {
     }
 
     private static EditorFile.Sample sample(ServerPlayer player, ResourceLocation trader, String pool, Original original) {
-        List<MerchantOffer> offers = TraderExport.samples(player, trader, Traders.isProfession(trader) ? Integer.parseInt(pool) : 1, original);
+        List<MerchantOffer> offers = TraderExport.range(player, trader, Traders.isProfession(trader) ? Integer.parseInt(pool) : 1, original);
         if (MapSearch.isMap(original)) return new EditorFile.Sample(new ItemStack(Items.FILLED_MAP), new ItemStack(Items.COMPASS), 0, 0, 0);
         if (offers.isEmpty()) return new EditorFile.Sample(ItemStack.EMPTY, ItemStack.EMPTY, 0, 0, 0);
         MerchantOffer first = offers.getFirst();
@@ -303,7 +303,7 @@ public final class EditorFiles {
     public static Result save(ServerPlayer player, Merchant merchant, ResourceLocation trader, String base, boolean confirmed, byte[] draft) {
         try {
             JsonObject json = parse(draft);
-            if (json == null) return Result.refused(say("no_draft", "The draft cannot be read. Nothing was saved."));
+            if (json == null) return Result.refused(say("no_draft", "The draft can't be read. Nothing was saved."));
             if (!(json.get("trader") instanceof JsonPrimitive id) || !trader.equals(ResourceLocation.tryParse(id.getAsString()))) return Result.refused(say("other_trader", "This draft is for another trader. Nothing was saved."));
             Found found = find(player, trader);
             if (!found.base.equals(base)) return describe(player, trader, Kind.CHANGED, null, false, false);

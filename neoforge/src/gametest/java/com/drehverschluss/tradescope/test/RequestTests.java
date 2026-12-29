@@ -76,7 +76,7 @@ final class RequestTests {
         same(chat(bots[1]), List.of("Bot1 would like to trade with you.", "[Accept] [Decline]", "Or: sneak + right-click Bot1"), "who is asked");
         scene.step("a click on accept", () -> bots[1].run(bots[1].command(true)));
         check(bots[0].swapId() > 0 && bots[0].swapId() == bots[1].swapId(), "the trade is open");
-        same(chat(bots[0]), List.of("Bot2 has accepted."), "accepted");
+        same(chat(bots[0]), List.of("Bot2 accepted."), "accepted");
         scene.step("the same click again", () -> bots[1].run(bots[1].command(true)));
         same(chat(bots[1]), List.of(EXPIRED), "it says so and does nothing");
         scene.step("leave", bots[0]::leave);
@@ -136,14 +136,14 @@ final class RequestTests {
         scene.pass(599);
         same(chat(bots[0]), List.of(), "still open");
         scene.pass(1);
-        same(chat(bots[0]), List.of("Bot2 has not answered."), "expired after 30 seconds");
+        same(chat(bots[0]), List.of("Bot2 didn't answer."), "expired after 30 seconds");
         chat(bots[1]);
         scene.step("too late", () -> bots[1].run(bots[1].command(true)));
         same(chat(bots[1]) + " " + bots[1].swapId(), "[" + EXPIRED + "] -1", "a click on an old request");
         scene.step("no pause", () -> bots[0].ask(bots[1]));
         same(chat(bots[0]), List.of("Request sent to Bot2."), "asking again is fine");
         scene.step("clicking on and on", () -> { for (int i = 0; i < 20; i++) { bots[0].ask(bots[1]); scene.pass(4); } });
-        same(chat(bots[0]), List.of("You have asked Bot2 already."), "the answer comes once");
+        same(chat(bots[0]), List.of("You've already asked Bot2."), "the answer comes once");
         same(chat(bots[1]).size(), 3, "and the other one is asked once");
     }
 
@@ -201,7 +201,7 @@ final class RequestTests {
         try {
             wall(scene, bots, Blocks.STONE);
             scene.step("ask through a wall", () -> bots[0].ask(bots[1]));
-            same(chat(bots[1]) + " " + chat(bots[0]), "[] [There is something between you and Bot2.]", "not asked through a wall");
+            same(chat(bots[1]) + " " + chat(bots[0]), "[] [Something is between you and Bot2.]", "not asked through a wall");
             wall(scene, bots, Blocks.GLASS);
             scene.pass(100);
             scene.step("ask through glass", () -> bots[0].ask(bots[1]));
@@ -212,7 +212,7 @@ final class RequestTests {
             wall(scene, bots, Blocks.STONE);
             scene.pass(60);
             scene.step("accept behind the wall", () -> bots[1].run(command));
-            check(bots[1].client.swap == null && chat(bots[1]).equals(List.of("There is something between you and Bot1.")), "it has to be right at that moment");
+            check(bots[1].client.swap == null && chat(bots[1]).equals(List.of("Something is between you and Bot1.")), "it has to be right at that moment");
             wall(scene, bots, Blocks.AIR);
             scene.pass(1);
             wall(scene, bots, Blocks.STONE);
@@ -251,7 +251,7 @@ final class RequestTests {
         bots[1].player().level().getGameRules().getRule(GameRules.RULE_KEEPINVENTORY).set(true, null);
         scene.step("die", bots[1]::die);
         scene.pass(1);
-        check(chat(bots[0]).contains("Bot2 has died, trade cancelled."), "who was asked has died");
+        check(chat(bots[0]).contains("Bot2 died, trade cancelled."), "who was asked has died");
         bots[1].respawn();
         scene.step("the old request", () -> bots[1].run(bots[1].command(true)));
         check(bots[0].client.swap == null, "is over after dying");
@@ -265,7 +265,7 @@ final class RequestTests {
         scene.step("ask", () -> bots[0].ask(bots[1]));
         chat(bots[0]);
         scene.step("decline", () -> bots[1].run(bots[1].command(false)));
-        same(chat(bots[0]), List.of("Bot2 has declined."), "declined");
+        same(chat(bots[0]), List.of("Bot2 declined."), "declined");
         chat(bots[1]);
         scene.pass(360);
         scene.step("ask again", () -> bots[0].ask(bots[1]));
@@ -300,7 +300,7 @@ final class RequestTests {
         Bot[] bots = two(scene);
         bots[1].settings(false, true);
         scene.step("requests are off", () -> bots[0].ask(bots[1]));
-        same(chat(bots[0]) + " " + chat(bots[1]), "[Bot2 does not want any trade requests.] []", "requests are off");
+        same(chat(bots[0]) + " " + chat(bots[1]), "[Bot2 doesn't want any trade requests.] []", "requests are off");
         scene.step("but asking is still possible", () -> { bots[1].ask(bots[0]); bots[0].ask(bots[1]); });
         check(bots[0].swapId() > 0, "and the other one can accept");
         scene.step("leave", bots[0]::leave);
@@ -341,7 +341,7 @@ final class RequestTests {
         Bot[] bots = two(scene);
         bots[1].withoutTradescope();
         scene.step("ask", () -> bots[0].ask(bots[1]));
-        same(chat(bots[0]) + " " + chat(bots[1]), "[Bot2 does not have the mod Tradescope.] []", "the other one does not have the mod");
+        same(chat(bots[0]) + " " + chat(bots[1]), "[Bot2 doesn't have the Tradescope mod.] []", "the other one does not have the mod");
         scene.step("a player without the mod clicks", () -> bots[1].ask(bots[0]));
         same(chat(bots[0]) + " " + chat(bots[1]), "[] []", "it means something else");
     }

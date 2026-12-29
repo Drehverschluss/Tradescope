@@ -57,12 +57,35 @@ final class ItemListTests {
         parts.put("keys", () -> { ready(false); typing(); recipes(); recipesInTheTradeWindow(); answerBehindRecipes(); });
         parts.put("leaving", () -> { ready(false); interrupted(); });
         parts.put("conditions", () -> { ready(false); conditions(); });
+        parts.put("name", ItemListTests::name);
         parts.put("stall", ItemListTests::stall);
         parts.put("money", ItemListTests::money);
         parts.put("gambler", ItemListTests::gambler);
         parts.put("coins", ItemListTests::coins);
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
         parts.forEach((name, part) -> { if (only.stream().anyMatch(name::startsWith)) part.run(); });
+    }
+
+    /** The hint names the mod whose list is really there, in the editor and in the own shop. */
+    private static void name() {
+        String name = mod.toUpperCase(java.util.Locale.ROOT), line = "Or drag one over from " + name + ".";
+        ready(false);
+        s.act("the name", () -> s.same("the mod that is there", com.drehverschluss.tradescope.client.items.ItemLists.name(), name));
+        Supplier<int[]> plus = EditorClientTests.row(2);
+        at(plus);
+        s.act("the hint", () -> {
+            List<net.minecraft.network.chat.Component> lines = (List<net.minecraft.network.chat.Component>) Mods.call(MC.screen, "fieldHint", plus.get()[0], plus.get()[1]);
+            s.check("in the editor: " + lines, lines.stream().filter(one -> one.getString().contains("drag")).map(net.minecraft.network.chat.Component::getString).toList().equals(List.of(line)));
+        });
+        shot("list_name_" + mod);
+        StallClientTests.with(s);
+        StallClientTests.place(5, null);
+        StallClientTests.sellMyself();
+        waitFor("the list is loaded", ItemListTests::loaded);
+        s.act("in the own shop", () -> {
+            List<?> lines = (List<?>) Mods.call(StallClientTests.sellPage().getClass(), "pattern", (Object) new net.minecraft.network.chat.Component[] {net.minecraft.network.chat.Component.literal("x")});
+            s.check("in the own shop: " + lines, lines.size() == 2 && ((net.minecraft.network.chat.Component) lines.getLast()).getString().equals(line));
+        });
     }
 
     // ---------------------------------------------------------------- the own market stall

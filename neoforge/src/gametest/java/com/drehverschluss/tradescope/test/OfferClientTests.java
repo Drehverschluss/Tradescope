@@ -183,7 +183,7 @@ final class OfferClientTests {
             see("on the table", OfferClientTests::onTable, "[1 A, 60 Wheat] > [1 Bow]");
             ((Runnable) way[1]).run();
             see((String) way[0], OfferClientTests::onTable, way[2]);
-            s.act("message", () -> s.check(way[0] + ", the message: " + text("notice"), way[2].toString().contains("60") == text("notice").equals("none") && (text("notice").equals("none") || text("notice").equals("Gone, taken off the table: Wheat"))));
+            s.act("message", () -> s.check(way[0] + ", the message: " + text("notice"), way[2].toString().contains("60") == text("notice").equals("none") && (text("notice").equals("none") || text("notice").equals("No longer there, taken off the table: Wheat"))));
             agree((String) way[0]);
             onServer("clean", player -> player.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, player.getBoundingBox().inflate(9)).forEach(net.minecraft.world.entity.Entity::discard));
         }
@@ -209,7 +209,7 @@ final class OfferClientTests {
         clickAt(() -> slot(15), 0);
         at(TRADE);
         s.act("grey", () -> {
-            s.same("the button is grey and says why", ((AbstractWidget) Mods.get(MC.screen, "trade")).active + " " + FundsClientTests.hint(TRADE), "false Put the item down first.");
+            s.same("the button is grey and says why", ((AbstractWidget) Mods.get(MC.screen, "trade")).active + " " + FundsClientTests.hint(TRADE), "false Put down the item you're holding first.");
             watch();
             click(0);
             s.check("a click on it sends nothing " + sent(), sent().isEmpty());

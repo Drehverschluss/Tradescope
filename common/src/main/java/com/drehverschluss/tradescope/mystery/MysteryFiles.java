@@ -511,7 +511,9 @@ public final class MysteryFiles {
                 else found.put(table.table(), Map.copyOf(items));
             }
         });
+        boolean other = !tried.equals(found);
         tried = Map.copyOf(found);
+        if (other) version++; // the editor names a few things out of them
         if (bad.isEmpty()) return false;
         bad.forEach((table, why) -> Constants.LOG.warn("Mystery goods: the loot table {} cannot be used: {}. Nobody sells these goods", table.location(), why));
         Map<ResourceKey<LootTable>, String> all = new HashMap<>(badTables);
@@ -525,6 +527,11 @@ public final class MysteryFiles {
     @Nullable
     static String check(MinecraftServer server, ResourceKey<LootTable> table) {
         return server.reloadableRegistries().getLootTable(table) == LootTable.EMPTY ? "there is no loot table " + table.location() : tryOut(server, table, new HashMap<>());
+    }
+
+    /** What came out of this table when it was tried out, the most frequent things first. Empty if nobody has tried it out. */
+    static List<ItemStack> found(ResourceKey<LootTable> table) {
+        return tried.getOrDefault(table, Map.of()).entrySet().stream().sorted(Map.Entry.<Item, Integer>comparingByValue().reversed().thenComparing(one -> BuiltInRegistries.ITEM.getKey(one.getKey()))).map(one -> new ItemStack(one.getKey())).toList();
     }
 
     /**

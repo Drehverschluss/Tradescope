@@ -313,7 +313,7 @@ final class FoundClientTests {
         s.act("asked", () -> {
             s.check("a double click sells nothing " + sent(), sent().isEmpty() && !table().isEmpty());
             s.same("the button asks", button().getMessage().getString(), "Sure?");
-            s.check("and says why: " + hint(TRADE.get()), hint(TRADE.get()).contains("Click once more") && hint(TRADE.get()).contains("Fork") && hint(TRADE.get()).contains("gem"));
+            s.check("and says why: " + hint(TRADE.get()), hint(TRADE.get()).contains("Click again") && hint(TRADE.get()).contains("Fork") && hint(TRADE.get()).contains("gem"));
         });
         shot("found_ask");
         at(AWAY);

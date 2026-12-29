@@ -26,6 +26,16 @@ final class EmiList implements ItemLists.ItemList {
         return ingredient.isEmpty() ? ItemStack.EMPTY : ingredient.getEmiStacks().getFirst().getItemStack().copyWithCount((int) Math.clamp(ingredient.getAmount(), 1, Integer.MAX_VALUE));
     }
 
+    @Override
+    public String name() {
+        return "EMI";
+    }
+
+    @Override
+    public boolean isShown() {
+        return EmiConfig.enabled;
+    }
+
     /** Only the lists: what is in the window itself cannot be clicked in EMI, so it does not come here. */
     @Nullable
     @Override

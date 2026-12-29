@@ -282,7 +282,7 @@ final class SkinRuleTests {
         all.put("{\"killed\": \"#minecraft:undead\", \"count\": 7}", "Defeat: Undead (7)");
         all.put("{\"killed\": \"#some_pack:big/fire_monsters\", \"count\": 7}", "Defeat: fire monsters (7)");
         all.put("{\"killed\": \"monsters\", \"count\": 1000}", "Defeat: Monsters (1,000)");
-        all.put("{\"killed_by\": \"minecraft:creeper\", \"count\": 3}", "Be defeated by: Creeper (3)");
+        all.put("{\"killed_by\": \"minecraft:creeper\", \"count\": 3}", "Get defeated by: Creeper (3)");
         all.put("{\"mined\": \"minecraft:diamond_ore\", \"count\": 1000}", "Mine: Diamond Ore (1,000)");
         all.put("{\"crafted\": \"minecraft:cake\", \"count\": 100}", "Craft: Cake (100)");
         all.put("{\"used\": \"minecraft:bread\", \"count\": 2}", "Use: Bread (2)");
@@ -293,7 +293,7 @@ final class SkinRuleTests {
         all.put("{\"custom\": \"tradescope:shop_sales\", \"count\": 100}", "Sales at Own Shops (100)");
         all.put("{\"tradescope_tests:petted\": \"minecraft:cat\", \"count\": 5}", "Petted: Cat (5)");
         all.put("{\"killed\": {\"minecraft:cow\": 1}, \"crafted\": {\"minecraft:cake\": 2}}", "Defeat: Cow; Craft: Cake (2)");
-        all.put("[{\"mined\": \"minecraft:stone\", \"count\": 5}, {\"advancement\": \"minecraft:end/kill_dragon\"}]", "Needs the advancement \"Free the End\" / Mine: Stone (5)");
+        all.put("[{\"mined\": \"minecraft:stone\", \"count\": 5}, {\"advancement\": \"minecraft:end/kill_dragon\"}]", "Requires the advancement \"Free the End\" / Mine: Stone (5)");
         all.forEach((unlock, text) -> {
             rules(server, unlock);
             same(hint(), text, unlock);
@@ -651,7 +651,7 @@ final class SkinRuleTests {
         same(run(server, 2, said, start + "wither always"), 1, "always");
         check(has(bot, WITHER), "not for everybody");
         String[][] all = {{"mined minecraft:diamond_ore 1000", "Mine: Diamond Ore (1,000)"}, {"custom minecraft:play_time 10h", "Time Played (10 h)"}, {"custom minecraft:horse_one_cm 2.5km", "Distance by Horse (2.5 km)"}, {"killed #minecraft:undead 50", "Defeat: Undead (50)"}, {"killed monsters 7", "Defeat: Monsters (7)"},
-            {"killed minecraft:warden", "Defeat Warden"}, {"tradescope_tests:petted minecraft:cat 5", "Petted: Cat (5)"}, {"advancement minecraft:end/kill_dragon", "Needs the advancement \"Free the End\""}, {"custom tradescope:shop_sales 100", "Sales at Own Shops (100)"}, {"crafted cake 3", "Craft: Cake (3)"}};
+            {"killed minecraft:warden", "Defeat Warden"}, {"tradescope_tests:petted minecraft:cat 5", "Petted: Cat (5)"}, {"advancement minecraft:end/kill_dragon", "Requires the advancement \"Free the End\""}, {"custom tradescope:shop_sales 100", "Sales at Own Shops (100)"}, {"crafted cake 3", "Craft: Cake (3)"}};
         for (String[] one : all) {
             said.clear();
             same(run(server, 2, said, start + "wither " + one[0]), 1, one[0] + ": " + said);

@@ -225,7 +225,7 @@ final class RollTests {
         change(bot, String.format(LEVEL, "farmer", 2));
         String answer = everybody(bot);
         same(kept(before, mixed).size(), before.size(), "it keeps all of them");
-        check(answer.contains("1 keep theirs"), answer);
+        check(answer.contains("1 keep their offers"), answer);
         // For the one in front of the player there is still a way: all of its offers.
         same(bot.editor(Action.ROLL_CHANGED, "").kind(), Kind.ROLLED, "only this one");
         same(kept(before, mixed), List.of(), "all new");

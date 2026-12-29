@@ -14,6 +14,7 @@ import com.drehverschluss.tradescope.trader.EditorFile;
 import com.drehverschluss.tradescope.trader.EditorFiles;
 import com.drehverschluss.tradescope.trader.TraderFileWriter;
 import com.drehverschluss.tradescope.trader.TraderFiles;
+import com.drehverschluss.tradescope.trader.Traders;
 import com.google.common.hash.Hashing;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
@@ -69,7 +70,7 @@ public final class MysteryEditing {
         List<MysteryShelf.Entry> entries = new ArrayList<>();
         for (ResourceLocation id : MysteryFiles.inOrder()) {
             MysteryGoods goods = MysteryFiles.templates().get(id);
-            entries.add(new MysteryShelf.Entry(goods.closed(id.toString(), List.of()).get(Mystery.DATA), goods.price() == null ? 0 : goods.price(), goods.limit()));
+            entries.add(new MysteryShelf.Entry(goods.closed(id.toString(), List.of()).get(Mystery.DATA), goods.price() == null ? 0 : goods.price(), goods.limit(), goods.examples(), TraderFiles.sellers(id).stream().map(Traders::nameOf).toList()));
         }
         return new MysteryShelf(true, entries);
     }

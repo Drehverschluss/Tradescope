@@ -114,7 +114,7 @@ final class SwapClientTests {
         see("taken back", () -> places(true), "[20 minecraft:iron_ingot]");
         clickAt(own(16), 0);
         waitFor("alex knows", () -> server(player -> { alex.read(); return alex.client.view.theirs().stream().noneMatch(use -> use.item().is(Items.ENDER_PEARL)); }));
-        waitFor("said", () -> talk().getLast().equals("You take away: 3 × Ender Pearl"));
+        waitFor("said", () -> talk().getLast().equals("You take back: 3 × Ender Pearl"));
         // Tidying up without anything at the mouse changes nothing about the trade.
         waitFor("quiet", () -> swap().mayConfirm());
         clickAt(TRADE_BUTTON, 0);
@@ -359,7 +359,7 @@ final class SwapClientTests {
         for (int i = 0; i < 3; i++) one(10);
         see("three clicks, three emeralds", () -> places(true) + " " + Mods.call(MC.screen, "left", 10), "[3 minecraft:emerald] 17");
         waitFor("the server knows", () -> !swap().isWaiting());
-        see("every time the stack is taken it leaves the table", () -> talk().toString(), "[You add: Emerald, You take away: Emerald, You add: 2 × Emerald, You take away: 2 × Emerald, You add: 3 × Emerald]");
+        see("every time the stack is taken it leaves the table", () -> talk().toString(), "[You add: Emerald, You take back: Emerald, You add: 2 × Emerald, You take back: 2 × Emerald, You add: 3 × Emerald]");
         s.act("countdown", () -> s.check("grey with a number: " + tradeButton(), tradeButton().matches("Trade \\([345]\\) false null null")));
         see("I get nothing for it", () -> ((List<?>) Mods.get(MC.screen, "theirPlaces")).isEmpty() && !((List<?>) Mods.get(MC.screen, "ownPlaces")).isEmpty(), true);
         whole(9);
@@ -395,7 +395,7 @@ final class SwapClientTests {
         s.act("back to the start", () -> {
             s.check("grey again for both: " + tradeButton(), tradeButton().matches("Trade \\([45]\\) false null null") && !swap().view().theyReady());
             s.check("what is gone blinks red", swap().blinks(false).stream().anyMatch(blink -> !blink.more() && blink.place() == 0));
-            s.same("it is said", talk().getLast(), "Alex takes away: Diamond Sword");
+            s.same("it is said", talk().getLast(), "Alex takes back: Diamond Sword");
         });
         withAlex("alex offers it again", bot -> bot.offer(0, 1));
         waitFor("the sword is there", () -> places(false).equals("[1 minecraft:diamond_sword]"));
@@ -891,8 +891,8 @@ final class SwapClientTests {
 
     private static void endings() {
         Map<String, Consumer<net.minecraft.server.level.ServerPlayer>> events = new LinkedHashMap<>();
-        events.put("Alex was hurt, trade cancelled.", player -> { Mods.set(alex.player(), net.minecraft.server.level.ServerPlayer.class, "spawnInvulnerableTime", 0); alex.player().invulnerableTime = 0; alex.player().hurt(player.damageSources().generic(), 1); });
-        events.put("Alex has cancelled the trade.", player -> alex.leave());
+        events.put("Alex took damage, trade cancelled.", player -> { Mods.set(alex.player(), net.minecraft.server.level.ServerPlayer.class, "spawnInvulnerableTime", 0); alex.player().invulnerableTime = 0; alex.player().hurt(player.damageSources().generic(), 1); });
+        events.put("Alex cancelled the trade.", player -> alex.leave());
         events.put("Too far away, trade cancelled.", player -> alex.player().teleportTo(player.serverLevel(), player.getX() + 12, player.getY(), player.getZ(), 0, 0));
         events.forEach((text, event) -> {
             open();

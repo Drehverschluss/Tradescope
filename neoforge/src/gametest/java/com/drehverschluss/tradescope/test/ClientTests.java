@@ -178,6 +178,10 @@ final class ClientTests {
         s.pause(6);
         // No heading is ever cut, in no window. Names of merchants, players, groups and properties can be.
         s.act("headings", () -> {
+            // The same for buttons: they only show what fits.
+            if (MC.screen != null) for (var part : MC.screen.children()) if (part.getClass().getSimpleName().equals("StyledButton") && part instanceof net.minecraft.client.gui.components.AbstractWidget button && button.visible && Mods.get(button, "icon") == null
+                && button.getMessage().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents label && label.getKey().startsWith("tradescope.") && MC.font.width(button.getMessage().getString()) > button.getWidth() - 6)
+                s.check(name + ": the button \"" + button.getMessage().getString() + "\" is cut, it needs " + MC.font.width(button.getMessage().getString()) + " of " + (button.getWidth() - 6), false);
             if (!(MC.screen instanceof com.drehverschluss.tradescope.client.screen.ItemWindow<?> window)) return;
             String cut = TextFitTests.cutNotice(window);
             if (cut != null) s.check(name + ": the message \"" + cut + "\" is cut", false);
@@ -574,7 +578,7 @@ final class ClientTests {
         offerAll(6);
         s.act("money", () -> s.same("money", table().isEmpty() + " " + problem(), "true Counts as money."));
         offerAll(3);
-        s.act("two stacks", () -> s.same("twelve bread in two stacks of the hotbar", table().isEmpty() + " " + problem(), "true Only in your hotbar. Put it in the inventory."));
+        s.act("two stacks", () -> s.same("twelve bread in two stacks of the hotbar", table().isEmpty() + " " + problem(), "true Only in your hotbar. Move it to your inventory first."));
         offerAll(1);
         s.act("several goods", () -> s.same("cobblestone fits to several goods", table().isEmpty() + " " + problem(), "true Choose the goods on the left."));
         clickAt(() -> offer(COBBLE_TO_CLAY), 0);
@@ -607,7 +611,7 @@ final class ClientTests {
         showHotbar(false);
         open(items);
         clickAt(() -> offer(COBBLE_TO_CLAY), 0);
-        s.act("hidden", () -> s.same("hidden hotbar: the old advice", table().isEmpty() + " " + problem(), "true Only in your hotbar. Put it in the inventory."));
+        s.act("hidden", () -> s.same("hidden hotbar: the old advice", table().isEmpty() + " " + problem(), "true Only in your hotbar. Move it to your inventory first."));
         clickAt(() -> slot(0), 0);
         s.act("hidden", () -> s.check("hidden hotbar: nothing to click there", table().isEmpty()));
         shot("hotbar_hidden");

@@ -349,7 +349,7 @@ final class MoneyClientTests {
         press(DONE);
         see("one back", () -> rows().contains("with 1170") + " " + server(CoinTests::owned), "true 30");
         StallClientTests.carry(13, PRICE);
-        s.act("take it out first", () -> s.check("a reason: " + notice(), notice().contains("Take out what is still")));
+        s.act("take it out first", () -> s.check("a reason: " + notice(), notice().contains("Take out what's still")));
         s.act("shift", () -> ClientInput.hold(SHIFT));
         press(TAKE_OUT);
         s.act("no shift", () -> ClientInput.hold());

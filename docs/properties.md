@@ -2,7 +2,7 @@
 
 A trader can buy "all weapons with power level 4 to 7" instead of one exact item. What an item can be asked about are its **properties**: durability, enchantments, rarity, affixes and so on. Every property is a small JSON file, so a pack or a mod can add its own without any code.
 
-Purchases with conditions work in [trader files](trader-files.md#purchases-with-conditions), the same way of writing is used for the question "Are you sure?" in [values.md](values.md). In the game there is a page for it in the editor: click a purchase and then "Conditions ...".
+Purchases with conditions work in [trader files](trader-files.md#purchases-with-conditions), the same way of writing is used for the question "Are you sure?" in [values.md](values.md). In the game there is a page for it in the editor: click a purchase and then "Conditions...".
 
 ## What is there already
 
@@ -58,7 +58,7 @@ A property without a file works too, with the name of its data component. This a
 
 ## Values nobody has a file for
 
-The editor also shows what other mods store on the example item, without any file. Whatever changes the tooltip of the item stands with the other conditions, because players can see it. Everything else (counters, cooldowns) is folded away under "More ...". Names come from the tooltip and from the language file of the game if it is clear what is meant, otherwise you see the name the mod uses. Only what you see is made nicer: conditions are always about the value itself.
+The editor also shows what other mods store on the example item, without any file. Whatever changes the tooltip of the item stands with the other conditions, because players can see it. Everything else (counters, cooldowns) is folded away under "More...". Names come from the tooltip and from the language file of the game if it is clear what is meant, otherwise you see the name the mod uses. Only what you see is made nicer: conditions are always about the value itself.
 
 The small pencil beside such a value gives it a name for everybody. The editor writes the file from the next section to `config/tradescope/properties/<name>.json` and uses it at once. Pass that file on, or put it into a data pack.
 
@@ -115,13 +115,13 @@ Now a trader can want `{ "match": "#minecraft:swords", "with": { "blessing": "ho
 
 What is wrong with a file is in the log, and operators see how many problems there are after `/reload`.
 
-**What the lists show:** for enchantments and the affixes of Apotheosis only what at least one of the chosen items can have. The game and the mods say it themselves, so it is also right if a mod changes the rules. For "All items" and books everything is there. What is on the example or already ticked always stays, with a note if none of the items can have it. The trader editor has "More ..." at the end of the list for the rest, because loot and commands can do more.
+**What the lists show:** for enchantments and the affixes of Apotheosis only what at least one of the chosen items can have. The game and the mods say it themselves, so it is also right if a mod changes the rules. For "All items" and books everything is there. What is on the example or already ticked always stays, with a note if none of the items can have it. The trader editor has "More..." at the end of the list for the rest, because loot and commands can do more.
 
 What can never be together on one item, like Sharpness and Smite, moves to the end of the list with "or" behind it. Point at it to see what it cannot be together with. If you tick it anyway, one of the two is enough. "At least" never goes higher than what fits on one item. All of this only helps you choose: files are read as they are, and the server refuses nothing because of it.
 
 ## Shops of players
 
-Players can buy with conditions at their own shop too: "Conditions ..." below something the shop wants. It is the same page and the same check as for traders, only simpler: there are no values without a file and only groups of Tradescope instead of all item tags. What a player can ask for grows with the level of the shop:
+Players can buy with conditions at their own shop too: "Conditions..." below something the shop wants. It is the same page and the same check as for traders, only simpler: there are no values without a file and only groups of Tradescope instead of all item tags. What a player can ask for grows with the level of the shop:
 
 | Level | New |
 |---|---|
