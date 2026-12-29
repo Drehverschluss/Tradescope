@@ -79,6 +79,17 @@ abstract class StallPage {
     @Nullable
     abstract List<Component> hint(int x, int y);
 
+    /** A slot of the inventory, or a place outside of the window: the game deals with a click there. */
+    boolean leavesToGame(double x, double y) {
+        return false;
+    }
+
+    /** While an item of the inventory is at the mouse. */
+    @Nullable
+    List<Component> hintInHand(int x, int y) {
+        return null;
+    }
+
     /** On anything that is no button and no field. */
     void click(double x, double y, int button) {}
 

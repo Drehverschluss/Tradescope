@@ -49,6 +49,11 @@ final class StallClientTests {
         use(script);
         s.pause(60);
         Map<String, Runnable> parts = new LinkedHashMap<>();
+        parts.put("compare", () -> ModCompareTests.script(script, "own"));
+        parts.put("large", () -> ModCompareTests.large(script, "own"));
+        parts.put("hand", () -> ShopHandClientTests.script(script));
+        for (String style : new String[] {"vanilla", "ashen", "hudscope"}) parts.put("tags_" + style, () -> ShopHandClientTests.pictures(script, style));
+        parts.put("plain", () -> PlainInventoryTests.script(script, "own"));
         parts.put("owner", () -> { selling(); buying(); leaving(); });
         parts.put("setup", StallClientTests::settingUp);
         parts.put("key", StallClientTests::turningKey);
@@ -91,6 +96,7 @@ final class StallClientTests {
             for (StallEntity old; (old = stall(player)) != null; ) player.serverLevel().setBlock(old.getBlockPos(), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
             player.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(main).inflate(20)).forEach(net.minecraft.world.entity.Entity::discard);
             player.getInventory().clearContent();
+            player.inventoryMenu.sendAllDataToRemote(); // no other menu says anything about the other hand
             player.teleportTo(player.serverLevel(), main.getX() + 0.5, main.getY(), main.getZ() - 2.5, 0, 10);
             GameProfile profile = owner == null ? player.getGameProfile() : new GameProfile(UUID.nameUUIDFromBytes(owner.getBytes()), owner);
             StallData data = StallData.NEW.withTier(tier).withOwner(profile);
@@ -136,9 +142,17 @@ final class StallClientTests {
         };
     }
 
+    /** A stack to a place of the shop. What is still in the hand afterwards, because it was only a note or because there was no room, goes back into its slot. */
     static void carry(int slot, Supplier<int[]> to) {
         clickAt(() -> slot(slot), 0);
         press(to);
+        putDown(slot);
+    }
+
+    static void putDown(int slot) {
+        at(() -> slot(slot));
+        s.act("put down", () -> { if (!MC.player.containerMenu.getCarried().isEmpty()) click(0); });
+        s.pause(1);
     }
 
     static void turnWheel(Supplier<int[]> place, int notches) {
@@ -303,11 +317,20 @@ final class StallClientTests {
         see("full ones are locked", StallClientTests::locked, all);
         for (int slot : new int[] {9, 11, 0}) {
             clickAt(() -> slot(slot), 0);
-            see("not even at the pointer", () -> ((ItemStack) Mods.get(sellPage(), "held")).isEmpty(), true);
+            see("like in a chest it can be moved", () -> !MC.player.containerMenu.getCarried().isEmpty(), true);
+            s.pause(15);
+            press(line("goods"));
             see("why", StallClientTests::problem, "Not empty. Take everything out first.");
+            s.act("no message", () -> Mods.set(MC.screen, com.drehverschluss.tradescope.client.screen.ItemWindow.class, "notice", null));
+            press(line("wish"));
+            see("no pattern either", StallClientTests::problem, "Not empty. Take everything out first.");
+            putDown(slot);
+            s.pause(15);
+            s.act("no message", () -> Mods.set(MC.screen, com.drehverschluss.tradescope.client.screen.ItemWindow.class, "notice", null));
             s.act("shift", () -> hold(SHIFT));
             press(() -> slot(slot));
             s.act("no shift", () -> hold());
+            see("why with Shift", StallClientTests::problem, "Not empty. Take everything out first.");
         }
         see("nothing in the stall", StallClientTests::text, "[]");
         shot("boxes_own");
@@ -316,7 +339,7 @@ final class StallClientTests {
         s.act("empty ones", () -> s.check("empty boxes are goods: " + text(), text().contains("sells 1 shulker_box") && text().contains("sells 1 bundle")));
         clickAt(() -> slot(13), 0);
         clickAt(PRICE, 1);
-        s.act("put the rest back", () -> key(GLFW.GLFW_KEY_ESCAPE));
+        putDown(13);
         press(SAVE);
         shot("boxes_own_goods");
         keysAndClicks("own stall");
@@ -359,8 +382,6 @@ final class StallClientTests {
                 s.check(where + ": slot " + slot + " has opened " + MC.screen, MC.screen == window[0]);
                 if (Mods.loaded("relics")) s.check(where + ": the satchel is open", Mods.get(Mods.type("it.hurts.sskirillss.relics.client.astral.AstralStorageOverlay"), "active") == null);
             });
-            s.act("empty hand", () -> { if (MC.screen instanceof StallScreen && !((ItemStack) Mods.get(sellPage(), "held")).isEmpty()) key(GLFW.GLFW_KEY_ESCAPE); });
-            s.pause(2);
         }
         s.pause(10);
         s.act("the same", () -> s.same(where + ": everything after keys and clicks on boxes", everything(), before[0]));
@@ -378,8 +399,8 @@ final class StallClientTests {
         clickAt(() -> slot(10), 0);
         clickAt(PRICE, 1);
         clickAt(PRICE, 1);
-        s.act("put the rest back", () -> key(GLFW.GLFW_KEY_ESCAPE));
-        see("still open", () -> MC.screen instanceof StallScreen, true);
+        see("the gold stays in the hand", () -> MC.player.containerMenu.getCarried().getCount(), 12);
+        putDown(10);
         see("not before it is saved", StallClientTests::text, "sells 1 iron_ingot for [] with [50 iron_ingot]; []");
         see("red button", () -> label(sellPage(), "save"), "Save");
         press(SAVE);
@@ -397,7 +418,7 @@ final class StallClientTests {
         see("shift-click in the hotbar", StallClientTests::text, "sells 3 iron_ingot for [2 gold_ingot] with [9 iron_ingot]; []");
         clickAt(() -> slot(11), 0);
         clickAt(PRICE_2, 1);
-        s.act("put the rest back", () -> key(GLFW.GLFW_KEY_ESCAPE));
+        putDown(11);
         turnWheel(PRICE_2, 4);
         clickAt(PRICE, 0);
         press(SAVE);
@@ -856,9 +877,9 @@ final class StallClientTests {
             onServer("goods", player -> { goods(player); set(player, 0, Items.IRON_INGOT, 5, 9, Items.GOLD_INGOT, 9, 10, Items.WHEAT, 34, 11, Items.EMERALD, 12, 12, Items.DIAMOND, 2, 13, Items.IRON_INGOT, 30, 14, Items.BREAD, 60); });
             s.pause(10);
             String[] before = new String[1];
-            s.act("count", () -> before[0] = everything());
+            s.act("count", () -> before[0] = everywhere());
             for (int[] keys : new int[][] {{}, {SHIFT}, {GLFW.GLFW_KEY_LEFT_CONTROL}, {GLFW.GLFW_KEY_LEFT_ALT}}) for (int button : new int[] {0, 1, 2, 3}) for (int from : new int[] {0, 9, 13, 14, 20}) {
-                for (int[] place : new int[][] {{17, 43}, {17, 61}, {60, 61}, {17, 130}, {122, 43}, {174, 43}, {192, 43}, {157, 80}, {157, 99}, {221, 43}, {239, 62}, {-9, 60}, {150, 119}, {128, 135}, {128, 193}}) {
+                for (int[] place : new int[][] {{17, 43}, {17, 61}, {60, 61}, {17, 130}, {122, 43}, {174, 43}, {192, 43}, {157, 80}, {157, 99}, {221, 43}, {239, 62}, {-9, 60}, {-30, 60}, {150, 119}, {128, 135}, {128, 193}}) {
                     s.act("click", () -> {
                         if (!(MC.screen instanceof StallScreen) || !idle()) return;
                         if (Mods.get(MC.screen, "dialog") != null) key(GLFW.GLFW_KEY_ESCAPE);
@@ -878,24 +899,37 @@ final class StallClientTests {
             }
             s.step("answer", () -> {}, StallClientTests::idle);
             s.pause(5);
-            s.act("the same as before", () -> s.same("everything after many clicks, hotbar " + shown, everything(), before[0]));
+            s.act("the same as before", () -> s.same("everything after many clicks, hotbar " + shown, everywhere(), before[0]));
+            s.act("on an item", () -> { int[] at = slot(13); move(at[0], at[1]); });
+            s.pause(2);
             s.act("keys", () -> { for (int key : new int[] {GLFW.GLFW_KEY_Q, GLFW.GLFW_KEY_F, GLFW.GLFW_KEY_1, GLFW.GLFW_KEY_9, GLFW.GLFW_KEY_DELETE, GLFW.GLFW_KEY_TAB, GLFW.GLFW_KEY_ENTER}) key(key); });
             s.pause(5);
-            s.act("the same as before", () -> s.same("everything after some keys", everything(), before[0]));
+            s.act("the same as before", () -> s.same("everything after some keys", everywhere(), before[0]));
             noGhosts("many clicks");
+            onServer("clean", player -> player.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, player.getBoundingBox().inflate(20)).forEach(net.minecraft.world.entity.Entity::discard));
         }
         showHotbar(true);
     }
 
+    /** The same if something may have been thrown away: it only has to be somewhere. */
+    static String everywhere() {
+        return everything(true);
+    }
+
     /** Inventory, stall and ground, each item with its number. */
     static String everything() {
+        return everything(false);
+    }
+
+    private static String everything(boolean thrown) {
         return server(player -> {
             Map<String, Integer> count = new java.util.TreeMap<>();
             for (ItemStack stack : player.getInventory().items) add(count, stack);
             for (StallShop.Row row : stall(player).shop().rows()) row.held().forEach(stack -> add(count, stack));
             stall(player).shop().earnings().forEach(stack -> add(count, stack));
             add(count, player.containerMenu.getCarried());
-            player.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, player.getBoundingBox().inflate(20)).forEach(entity -> count.merge("on the ground: " + entity.getItem(), 1, Integer::sum));
+            player.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, player.getBoundingBox().inflate(20)).forEach(entity -> { if (thrown) add(count, entity.getItem()); else count.merge("on the ground: " + entity.getItem(), 1, Integer::sum); });
+            for (int i = 36; i < 41; i++) add(count, player.getInventory().getItem(i));
             return count.toString();
         });
     }

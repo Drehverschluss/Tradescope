@@ -30,6 +30,8 @@
   "sprites": {
     "slot": "none",
     "slot_list": "tradescope:style/hudscope/slot",
+    "tag": "tradescope:style/hudscope/tag",
+    "tag_empty": "tradescope:style/hudscope/tag_empty",
     "button": "tradescope:style/hudscope/button",
     "button_hover": "tradescope:style/hudscope/button_hover",
     "button_disabled": "tradescope:style/hudscope/button_disabled",

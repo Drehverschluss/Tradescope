@@ -6,6 +6,7 @@ import com.drehverschluss.tradescope.network.PurseNews;
 import com.drehverschluss.tradescope.network.PurseRequest;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.ChatNotes;
+import com.drehverschluss.tradescope.stall.OwnStallMenu;
 import com.drehverschluss.tradescope.swap.Swaps;
 import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.Currency.Coin;
@@ -190,7 +191,7 @@ public final class Purses {
 
     /** Out of the small window of the purse, or a click on coins in a trade window. */
     public static void onRequest(ServerPlayer player, PurseRequest request) {
-        boolean possible = Currency.current().hasPurse() && player.isAlive() && !player.isSpectator() && (isFree(player) || request.action() == PurseRequest.Action.STORE && isInWindow(player)); // one stack out of a slot is fine in every trade: it is still the same money
+        boolean possible = Currency.current().hasPurse() && player.isAlive() && !player.isSpectator() && (isFree(player) || request.action() == PurseRequest.Action.STORE && (isInWindow(player) || player.containerMenu instanceof OwnStallMenu)); // one stack out of a slot is fine in every trade and in the own shop: it is still the same money
         Component problem = null;
         if (possible) {
             switch (request.action()) {

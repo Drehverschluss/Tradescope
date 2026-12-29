@@ -67,8 +67,13 @@ final class JeiList implements ItemLists.ItemList {
     }
 
     @Override
-    public boolean givesWithKeys() {
+    public boolean isCheating() {
         return inside(() -> Internal.getClientToggleState().isCheatItemsEnabled(), () -> true);
+    }
+
+    @Override
+    public boolean givesWithKeys() {
+        return isCheating();
     }
 
     @Override

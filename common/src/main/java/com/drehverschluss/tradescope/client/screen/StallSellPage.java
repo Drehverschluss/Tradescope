@@ -3,7 +3,6 @@ package com.drehverschluss.tradescope.client.screen;
 import static com.drehverschluss.tradescope.client.screen.Hints.bad;
 import static com.drehverschluss.tradescope.client.screen.Hints.muted;
 import static com.drehverschluss.tradescope.client.screen.Hints.text;
-import static com.drehverschluss.tradescope.client.screen.ItemWindow.HIDDEN;
 import static com.drehverschluss.tradescope.client.screen.ItemWindow.inside;
 
 import com.drehverschluss.tradescope.client.ClientBoxes;
@@ -20,6 +19,8 @@ import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
 import com.drehverschluss.tradescope.coin.Coins;
 import com.drehverschluss.tradescope.inventory.InventoryDraft;
+import com.drehverschluss.tradescope.network.PurseRequest;
+import com.drehverschluss.tradescope.network.stall.StallRequest;
 import com.drehverschluss.tradescope.network.stall.StallRequest.Action;
 import com.drehverschluss.tradescope.network.stall.StallSave;
 import com.drehverschluss.tradescope.network.stall.StallView;
@@ -51,6 +52,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.LongSupplier;
 import javax.annotation.Nullable;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -61,13 +63,14 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Goods, wishes, prices and earnings. It works like the editor for merchants, with one difference: goods and what is paid in are real. They leave the inventory as
- * soon as the server has taken them, so they need no saving. Amounts, prices and wanted items are notes until they are saved.
+ * Goods, wishes, prices and earnings. The inventory and the item at the mouse are those of the game. The places for goods and earnings are like those of a chest: what is put down there leaves the
+ * hand as soon as the server has taken it, and needs no saving. Prices and wanted items are only notes ({@link StallScreen#tag}): nothing ever leaves the hand for them, and they count once they are saved.
  */
 final class StallSellPage extends StallPage {
     private static final int GOODS_X = 113, PRICE_X = 165, ITEM_Y = 34, STOCK_Y = 60, FIELD_X = 110, FIELD_WIDTH = 94, FIELD_END = 201, BUTTON_X = 113, BUTTON_WIDTH = 88, FILL_Y = 73, TAKE_Y = 92, BUTTON_HEIGHT = 15;
@@ -81,7 +84,9 @@ final class StallSellPage extends StallPage {
     private static final ResourceLocation PURSE = ResourceLocation.fromNamespaceAndPath(com.drehverschluss.tradescope.Constants.MOD_ID, "icon/purse");
     private static final int TEXT_X = 21, DOT_X = 80, GAP = 4, COUNT_END = 94, EXPERIENCE_X = 150, EXPERIENCE_MAX_X = 170, EXPERIENCE_Y = 9, EXPERIENCE_WIDTH = 102, EXPERIENCE_HEIGHT = 5;
     private static final int X = OfferList.X, Y = OfferList.Y, WIDTH = OfferList.WIDTH, ROW_X = OfferList.ROW_X, ROW_WIDTH = OfferRow.WIDTH, ROW_HEIGHT = OfferRow.HEIGHT;
-    private static final int COLUMNS = 9, HOTBAR = 9, ROWS = 3, LARGE_STEP = 10, NOWHERE = -1, IN_LIST = -2, CLICK_DISTANCE = 4;
+    private static final int COLUMNS = 9, HOTBAR = 9, ROWS = 3, LARGE_STEP = 10, NONE = -1, CLICK_DISTANCE = 4;
+    /** Two clicks within this time are a double click, as in the game. */
+    private static final long DOUBLE_CLICK = 250;
 
     /**
      * What a wish means for this client.
@@ -180,10 +185,16 @@ final class StallSellPage extends StallPage {
     @Nullable
     private StallFilters lastFilters;
 
-    /** At the mouse pointer, only a picture of what is in the inventory. */
-    private ItemStack held = ItemStack.EMPTY;
-    private int heldFrom = NOWHERE, pressedSlot = NOWHERE, pressedButton;
+    /** Out of a list of all items: it is only a picture at the mouse, and only fits into places for notes. */
+    private ItemStack pattern = ItemStack.EMPTY;
+    /** The button that is still down since then, {@link #NONE} if there is none. */
+    private int pressedButton = NONE;
     private double pressedX, pressedY;
+    /** When something was taken out of the stall the last time. */
+    private long lastTaken;
+    /** How much of the goods lay in every row when something was sent there, null if nothing is on its way. Then the row it went into is shown. */
+    @Nullable
+    private Map<Integer, Integer> before;
     /** The hotbar in the place of the inventory, if the window has no room for both. */
     private boolean hotbar;
 
@@ -353,14 +364,20 @@ final class StallSellPage extends StallPage {
             saving = false;
             if (notes.isEmpty()) window.saved();
         }
-        if (newGoods && !view.rows().isEmpty()) {
-            newGoods = false;
-            if (view.problem().isEmpty()) {
-                selected = view.rows().getLast().id();
-                arrange();
-                reveal();
-            }
-        }
+        if (before == null) return;
+        Map<Integer, Integer> since = before;
+        before = ClientStall.isWaiting(window.getMenu()) ? counts() : null;
+        view.rows().stream().filter(row -> row.count() > since.getOrDefault(row.id(), 0)).reduce((one, other) -> other).ifPresent(row -> {
+            selected = row.id();
+            arrange();
+            reveal();
+        });
+    }
+
+    private Map<Integer, Integer> counts() {
+        Map<Integer, Integer> counts = new HashMap<>();
+        for (Shown row : window.view.rows()) counts.put(row.id(), row.count());
+        return counts;
     }
 
     // ---------------------------------------------------------------- widgets
@@ -522,15 +539,6 @@ final class StallSellPage extends StallPage {
         save.setMessage(text(saving ? "editor.saving" : changed ? "editor.save" : "editor.saved"));
     }
 
-    /** What is at the pointer is only as real as what is left in its slot. */
-    @Override
-    void tick() {
-        if (held.isEmpty() || heldFrom == IN_LIST) return; // that one is only a pattern
-        ItemStack there = inventory().getItem(heldFrom);
-        if (!ItemStack.isSameItemSameComponents(there, held)) putBack();
-        else if (there.getCount() < held.getCount()) held.setCount(there.getCount());
-    }
-
     // ---------------------------------------------------------------- conditions
 
     private MatchDraft draft(Entry entry) {
@@ -595,13 +603,11 @@ final class StallSellPage extends StallPage {
 
     // ---------------------------------------------------------------- items
 
-    private boolean newGoods;
-
     private interface Taker {
         void take(ItemStack stack, Amount amount);
     }
 
-    /** @param real only for something out of the own inventory, never for a pattern */
+    /** @param real what is put down there leaves the hand, so it is never for something out of a list */
     private record Target(int x, int y, boolean filled, boolean real, Taker taker, int width, int height) {
         private Target(int x, int y, boolean filled, boolean real, Taker taker) {
             this(x, y, filled, real, taker, 18, 18);
@@ -611,10 +617,15 @@ final class StallSellPage extends StallPage {
     /** Every place that takes the item at the pointer. */
     private List<Target> targets() {
         List<Target> targets = new ArrayList<>();
-        if (window.isBusy() || small.isOpen()) return targets;
+        if (small.isOpen()) return targets;
+        if (window.isBusy()) { // one after the other goes in as fast as somebody clicks, everything else needs to know first what is there now
+            for (Row row : rows) if (row.entry != null && takesMore(row.entry) && isInSight(row)) targets.add(new Target(ROW_X, row.y - scroll, true, true, (stack, amount) -> into(row.entry, stack, amount)));
+            if (page == null && entry() instanceof Entry entry && takesMore(entry)) targets.add(new Target(GOODS_X, ITEM_Y, true, true, (stack, amount) -> into(entry, stack, amount)));
+            return targets;
+        }
         for (Row row : rows) {
             int y = row.y - scroll;
-            if (row.tier > 0 || y < Y || y + ROW_HEIGHT > Y + visible()) continue;
+            if (row.tier > 0 || !isInSight(row)) continue;
             if (row.entry == null) targets.add(new Target(ROW_X, y, false, !row.buys, row.buys ? this::wish : this::lay));
             else targets.add(new Target(ROW_X, y, true, !row.entry.buys, (stack, amount) -> into(row.entry, stack, amount)));
         }
@@ -626,7 +637,10 @@ final class StallSellPage extends StallPage {
             }, one.width(), one.height()));
             return targets;
         }
-        if (entry == null) return targets;
+        if (entry == null) {
+            if (used() < places()) targets.add(new Target(GOODS_X, ITEM_Y, false, true, this::lay)); // it says "Goods" there
+            return targets;
+        }
         targets.add(new Target(GOODS_X, ITEM_Y, true, !entry.buys, (stack, amount) -> into(entry, stack, amount)));
         if (entry.note.money > 0) targets.add(new Target(MONEY_X, ITEM_Y, true, false, (stack, amount) -> price(entry, 0, stack, amount), MONEY_WIDTH, 18));
         else for (int i = 0; i < StallShop.PRICES; i++) {
@@ -636,9 +650,23 @@ final class StallSellPage extends StallPage {
         return targets;
     }
 
-    /** The places that take what is at the pointer. */
+    private boolean isInSight(Row row) {
+        return row.y - scroll >= Y && row.y - scroll + ROW_HEIGHT <= Y + visible();
+    }
+
+    /** More of the same goods out of the hand. */
+    private boolean takesMore(Entry entry) {
+        return !entry.buys && entry.key > 0 && ExactOffer.fits(held(), entry.note.item);
+    }
+
+    /** The places that take what is at the mouse. */
     private List<Target> openTargets() {
-        return heldFrom == IN_LIST ? targets().stream().filter(target -> !target.real).toList() : targets();
+        return isHolding() ? targets().stream().filter(target -> !target.real).toList() : targets();
+    }
+
+    /** What really is at the mouse. */
+    private ItemStack held() {
+        return window.hand.held();
     }
 
     @Override
@@ -648,15 +676,12 @@ final class StallSellPage extends StallPage {
 
     @Override
     boolean isHolding() {
-        return !held.isEmpty();
+        return !pattern.isEmpty();
     }
 
     @Override
     void hold(ItemStack stack, double x, double y, int button) {
-        putBack();
-        if (stack.isEmpty() || window.isBusy()) return;
-        held = stack.copy();
-        heldFrom = pressedSlot = IN_LIST;
+        pattern = stack.copy();
         pressedButton = button;
         pressedX = x;
         pressedY = y;
@@ -666,10 +691,14 @@ final class StallSellPage extends StallPage {
         return amount == Amount.ONE ? 1 : stack.getCount();
     }
 
-    /** Real goods into a new row. */
+    /** Real goods out of the hand into a new row. */
     private void lay(ItemStack stack, Amount amount) {
-        newGoods = true;
-        ClientStall.ask(window.getMenu(), Action.PUT, 0, heldFrom, count(stack, amount));
+        put(Action.PUT, 0, StallRequest.MOUSE, count(stack, amount));
+    }
+
+    private void put(Action action, int row, int slot, int count) {
+        if (before == null) before = counts();
+        ClientStall.ask(window.getMenu(), action, row, slot, count);
         window.click();
     }
 
@@ -700,13 +729,15 @@ final class StallSellPage extends StallPage {
                 openPage(entry(entry.key));
             } else change(entry, stack, more ? entry.note.amount + 1 : keeps ? entry.note.amount : count(stack, amount), entry.note.price);
         } else if (ExactOffer.fits(stack, entry.note.item)) {
-            ClientStall.ask(window.getMenu(), Action.FILL, entry.key, heldFrom, count(stack, amount));
+            put(Action.FILL, entry.key, StallRequest.MOUSE, count(stack, amount));
+            return;
         } else if (entry.count() > 0) {
             window.refuse(text("shop.answer.take_out_first"));
             return;
         } else {
             notes.remove(entry.key); // the old price does not belong to these goods
-            ClientStall.ask(window.getMenu(), Action.PUT, entry.key, heldFrom, count(stack, amount));
+            put(Action.PUT, entry.key, StallRequest.MOUSE, count(stack, amount));
+            return;
         }
         window.click();
     }
@@ -759,61 +790,59 @@ final class StallSellPage extends StallPage {
         return large;
     }
 
-    /** What the inventory shows in this slot: without what is at the pointer. */
-    private ItemStack inventory(int slot) {
-        ItemStack stack = inventory().getItem(slot);
-        if (slot != heldFrom || held.isEmpty() || !ItemStack.isSameItemSameComponents(stack, held)) return stack;
-        return stack.getCount() <= held.getCount() ? ItemStack.EMPTY : stack.copyWithCount(stack.getCount() - held.getCount());
-    }
-
     /** A box with something in it, neither goods nor a pattern. */
     private boolean isLockedBox(int slot) {
         if (!ClientBoxes.isLocked(slot)) return false;
-        window.refuse(Boxes.why(inventory().getItem(slot)));
+        window.refuse(Boxes.why(slot == StallRequest.MOUSE ? held() : inventory().getItem(slot)));
         return true;
     }
 
-    private void take(int slot, boolean half) {
-        ItemStack stack = inventory().getItem(slot);
-        putBack();
-        if (stack.isEmpty() || isLockedBox(slot)) return;
-        held = stack.copyWithCount(half ? Math.ceilDiv(stack.getCount(), 2) : stack.getCount());
-        heldFrom = slot;
-    }
-
-    private void putBack() {
-        held = ItemStack.EMPTY;
-        heldFrom = NOWHERE;
-    }
-
+    /** Into a place for goods it really goes, for a note it stays in the hand. */
     private void drop(Target target, boolean one) {
-        target.taker.take(held.copy(), one ? Amount.ONE : heldFrom == IN_LIST ? Amount.LISTED : Amount.ALL);
-        if (one) held.shrink(1);
-        if (!one || held.isEmpty()) putBack();
+        if (!isHolding()) {
+            if (!isLockedBox(StallRequest.MOUSE)) target.taker.take(held().copy(), one ? Amount.ONE : Amount.ALL);
+            return;
+        }
+        target.taker.take(pattern.copy(), one ? Amount.ONE : Amount.LISTED);
+        if (one) pattern.shrink(1);
+        else pattern = ItemStack.EMPTY;
     }
 
-    /** Shift-click: to the row in the middle if it can use the item, otherwise into a new one. */
-    private void send(int slot, boolean half) {
+    /** On something that really lies in the stall, like in a chest: a stack to the mouse, half of it, or with Shift all of it into the inventory. Of the earnings also more of what is in the hand already. */
+    private boolean takeUp(double x, double y, int button) {
+        Entry entry = page != null ? null : entry();
+        ItemStack earned = page != null ? null : earningAt(x, y);
+        boolean goods = entry != null && !entry.buys && inside(x, y, GOODS_X, ITEM_Y, 18, 18);
+        if (!goods && earned == null) return false;
+        if (Util.getMillis() - lastTaken < DOUBLE_CLICK) return true; // the second half of a double click would put it back
+        if (!held().isEmpty() && (goods || !ItemStack.isSameItemSameComponents(held(), earned))) return false;
+        if (goods && entry.count() == 0) return true;
+        lastTaken = Util.getMillis();
+        boolean all = Screen.hasShiftDown();
+        Action action = button == 1 ? Action.TAKE_HALF : Action.TAKE_UP;
+        if (goods) ClientStall.ask(window.getMenu(), all ? Action.TAKE_OUT : action, entry.key);
+        else ClientStall.ask(window.getMenu(), all ? Action.COLLECT : action, earned);
+        window.click();
+        return true;
+    }
+
+    /** Shift and a click: into a row that sells it, or into the one in the middle as its payment, otherwise into a new one. The server decides, so it also works for many stacks one after the other. */
+    void send(int slot) {
         ItemStack stack = inventory().getItem(slot);
         if (stack.isEmpty() || isLockedBox(slot)) return;
         if (page != null) {
-            ItemStack pattern = Boxes.asPattern(stack);
-            if (!isTooLarge(pattern)) page.sample(pattern);
+            page.closeOpen();
+            ItemStack like = Boxes.asPattern(stack);
+            if (!isTooLarge(like)) page.sample(like);
             return;
         }
-        int count = half ? Math.ceilDiv(stack.getCount(), 2) : stack.getCount();
+        if (Currency.current().coin(stack) != null) {
+            ClientPurse.send(PurseRequest.store(slot));
+            window.click();
+            return;
+        }
         Entry entry = entry();
-        boolean goods = entry != null && !entry.buys && ExactOffer.fits(stack, entry.note.item) && entry.count() < stack.getMaxStackSize();
-        boolean payment = entry != null && entry.buys && !isPriceOpen(entry) && entry.note.price.stream().anyMatch(pay -> ExactOffer.fits(stack, pay));
-        if (goods || payment) ClientStall.ask(window.getMenu(), Action.FILL, entry.key, slot, count);
-        else if (used() >= places()) {
-            window.refuse(text("shop.answer.no_place"));
-            return;
-        } else {
-            newGoods = true;
-            ClientStall.ask(window.getMenu(), Action.PUT, 0, slot, count);
-        }
-        window.click();
+        put(Action.SEND, entry == null || entry.key < 0 || entry.buys && isPriceOpen(entry) ? 0 : entry.key, slot, stack.getCount());
     }
 
     // ---------------------------------------------------------------- places
@@ -844,18 +873,20 @@ final class StallSellPage extends StallPage {
         return rows.stream().filter(row -> y + scroll >= row.y && y + scroll < row.y + ROW_HEIGHT).findFirst().orElse(null);
     }
 
-    private int slotAt(double x, double y) {
-        if (StallScreen.showsHotbar() && inside(x, y, TradeScreen.INVENTORY_X, TradeScreen.HOTBAR_Y, COLUMNS * 18, 18)) return (int) (x - TradeScreen.INVENTORY_X) / 18;
-        if (!inside(x, y, TradeScreen.INVENTORY_X, TradeScreen.INVENTORY_Y, COLUMNS * 18, ROWS * 18)) return NOWHERE;
-        int slot = (int) (x - TradeScreen.INVENTORY_X) / 18 + (int) (y - TradeScreen.INVENTORY_Y) / 18 * COLUMNS;
-        return !hotbar ? slot + HOTBAR : slot < HOTBAR ? slot : NOWHERE;
+    /** Is this slot of the inventory in sight? */
+    boolean shows(int slot) {
+        return slot < HOTBAR ? hotbar || StallScreen.showsHotbar() : slot < HOTBAR + COLUMNS * ROWS && !hotbar;
     }
 
-    private static int slotX(int slot) {
+    private boolean isOnSlot(double x, double y) {
+        return inside(x, y, TradeScreen.INVENTORY_X, TradeScreen.INVENTORY_Y, COLUMNS * 18, (hotbar ? 1 : ROWS) * 18) || StallScreen.showsHotbar() && inside(x, y, TradeScreen.INVENTORY_X, TradeScreen.HOTBAR_Y, COLUMNS * 18, 18);
+    }
+
+    static int slotX(int slot) {
         return TradeScreen.INVENTORY_X + slot % COLUMNS * 18;
     }
 
-    private static int slotY(int slot) {
+    static int slotY(int slot) {
         return slot < HOTBAR ? StallScreen.showsHotbar() ? TradeScreen.HOTBAR_Y : TradeScreen.INVENTORY_Y : TradeScreen.INVENTORY_Y + (slot / COLUMNS - 1) * 18;
     }
 
@@ -895,37 +926,30 @@ final class StallSellPage extends StallPage {
             small.clicked(x + window.left, y + window.top, button);
             return;
         }
-        if (page != null && held.isEmpty() && page.click(x, y, button)) return;
-        if (button != 0 && button != 1) return;
-        if (button == 0 && maxScroll() > 0 && inside(x, y, TradeScreen.SCROLLER_X, TradeScreen.SCROLLER_Y, TradeScreen.SCROLLER_WIDTH, track())) {
+        boolean holding = isHolding(), empty = !holding && held().isEmpty();
+        if (page != null && (empty || covers(x, y)) && page.click(x, y, button)) return;
+        if (button == 0 && maxScroll() > 0 && !holding && inside(x, y, TradeScreen.SCROLLER_X, TradeScreen.SCROLLER_Y, TradeScreen.SCROLLER_WIDTH, track())) {
             scrolling = true;
             dragScroller(y);
             return;
         }
-        int tab = tabAt(x, y), slot = slotAt(x, y);
+        int tab = tabAt(x, y);
         if (tab >= 0) {
             hotbar = tab == 1;
+            window.placeSlots();
             return;
         }
-        if (window.isBusy()) return;
-        if (!held.isEmpty()) {
-            Target target = openTargets().stream().filter(place -> inside(x, y, place.x, place.y, place.width, place.height)).findFirst().orElse(null);
-            if (target != null) drop(target, button == 1);
-            else if (slot >= 0 && slot != heldFrom) take(slot, button == 1);
-            else putBack();
+        if (button <= 1 && !holding && takeUp(x, y, button)) return;
+        Target target = button > 1 || empty ? null : openTargets().stream().filter(place -> inside(x, y, place.x, place.y, place.width, place.height)).findFirst().orElse(null);
+        if (target != null) {
+            drop(target, button == 1);
             return;
         }
-        if (slot >= 0) {
-            if (page != null) page.closeOpen();
-            if (Screen.hasShiftDown()) {
-                send(slot, button == 1);
-                return;
-            }
-            take(slot, button == 1);
-            pressedSlot = slot;
-            pressedButton = button;
+        if (holding) {
+            pattern = ItemStack.EMPTY;
             return;
         }
+        if (page != null && !empty && page.click(x, y, button) || button > 1 || window.isBusy()) return;
         Row row = rowAt(x, y);
         if (row != null) {
             if (row.entry != null) {
@@ -938,8 +962,16 @@ final class StallSellPage extends StallPage {
             askPrice(entry());
             return;
         }
-        int price = page != null ? -1 : priceAt(x, y);
+        int price = page != null || !held().isEmpty() ? -1 : priceAt(x, y);
         if (price >= 0) changePrice(entry(), price, 0);
+    }
+
+    @Override
+    boolean leavesToGame(double x, double y) {
+        if (isHolding()) return false; // the click only puts away what is no real item
+        if (!isOnSlot(x, y)) return !inside(x, y, -window.margin, -window.margin, ItemWindow.WIDTH + 2 * window.margin, window.windowHeight() + 2 * window.margin);
+        if (page != null) page.closeOpen();
+        return true;
     }
 
     private void dragScroller(double y) {
@@ -954,16 +986,16 @@ final class StallSellPage extends StallPage {
         return scrolling;
     }
 
-    /** Letting go somewhere else than in the slot where the click started: the item was dragged there. */
+    /** Letting go somewhere else than in the list where the click started: the item was dragged there. */
     @Override
     void release(double x, double y, int button) {
         scrolling = false;
         if (page != null) page.release();
-        int from = pressedSlot;
-        pressedSlot = NOWHERE;
-        if (from == NOWHERE || button != pressedButton || held.isEmpty() || (from == IN_LIST ? Math.hypot(x - pressedX, y - pressedY) < CLICK_DISTANCE : slotAt(x, y) == from)) return;
+        int pressed = pressedButton;
+        pressedButton = NONE;
+        if (button != pressed || !isHolding() || Math.hypot(x - pressedX, y - pressedY) < CLICK_DISTANCE) return;
         openTargets().stream().filter(place -> inside(x, y, place.x, place.y, place.width, place.height)).findFirst().ifPresent(target -> drop(target, false));
-        putBack();
+        pattern = ItemStack.EMPTY;
     }
 
     @Override
@@ -984,8 +1016,8 @@ final class StallSellPage extends StallPage {
     @Override
     boolean key(int keyCode, int scanCode, int modifiers) {
         if (small.key(keyCode)) return true;
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE && !held.isEmpty()) {
-            putBack();
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE && isHolding()) {
+            pattern = ItemStack.EMPTY;
             return true;
         }
         if (page != null) {
@@ -994,11 +1026,6 @@ final class StallSellPage extends StallPage {
                 page = null;
                 return true;
             }
-        }
-        for (int i = 0; i < HOTBAR; i++) {
-            if (!Minecraft.getInstance().options.keyHotbarSlots[i].matches(keyCode, scanCode)) continue;
-            if (!window.isBusy()) take(i, false);
-            return true;
         }
         return false;
     }
@@ -1049,7 +1076,8 @@ final class StallSellPage extends StallPage {
             Row row = rows.get(i);
             if (row.y - scroll > Y + visible() || row.y - scroll + ROW_HEIGHT < Y) continue;
             if (row.entry != null && row.entry.key == selected) graphics.fill(ROW_X + 18, row.y, ROW_X + ROW_WIDTH, row.y + ROW_HEIGHT, style.color(StyleColor.ROW_POINTED));
-            StallScreen.slot(graphics, style, ROW_X, row.y);
+            if (row.buys && row.tier == 0) StallScreen.tag(graphics, style, ROW_X, row.y, row.entry != null);
+            else StallScreen.slot(graphics, style, ROW_X, row.y);
             if (row.entry != null) entry(graphics, style, row);
             else if (row.tier > 0) {
                 ItemWindow.dim(graphics, style, ROW_X + 1, row.y + 1);
@@ -1120,7 +1148,9 @@ final class StallSellPage extends StallPage {
         if (entry == null) {
             window.label(graphics, style, text("shop.window.goods"), FIELD_X + 1, headings, PRICE_X - FIELD_X - 4);
             window.label(graphics, style, text("shop.window.price"), PRICE_X, headings, FIELD_X + FIELD_WIDTH - PRICE_X);
-            for (int slotX : new int[] {GOODS_X, PRICE_X, PRICE_X + 18}) StallScreen.slot(graphics, style, slotX, ITEM_Y);
+            StallScreen.slot(graphics, style, GOODS_X, ITEM_Y);
+            for (int i = 0; i < StallShop.PRICES; i++) StallScreen.tag(graphics, style, PRICE_X + i * 18, ITEM_Y, false);
+            if (inside(x, y, GOODS_X, ITEM_Y, 18, 18)) ItemWindow.highlight(graphics, GOODS_X + 1, ITEM_Y + 1);
             List<FormattedCharSequence> lines = font().split(text("shop.window.start"), FIELD_WIDTH - 8);
             for (int i = 0; i < Math.min(6, lines.size()); i++) graphics.drawString(font(), lines.get(i), FIELD_X + 4, 57 + i * 10, style.color(StyleColor.FIELD_TEXT));
             return;
@@ -1128,9 +1158,9 @@ final class StallSellPage extends StallPage {
         Note note = entry.note;
         window.label(graphics, style, text(entry.buys ? "shop.window.wanted" : "shop.window.goods"), FIELD_X + 1, headings, PRICE_X - FIELD_X - 4);
         window.label(graphics, style, text("shop.window.price"), PRICE_X, headings, FIELD_X + FIELD_WIDTH - PRICE_X);
-        if (note.wish == null) place(graphics, style, note.item, note.amount, GOODS_X, x, y);
+        if (note.wish == null) place(graphics, style, entry.buys, note.item, note.amount, GOODS_X, x, y);
         else {
-            place(graphics, style, ItemStack.EMPTY, 0, GOODS_X, HIDDEN, HIDDEN);
+            StallScreen.tag(graphics, style, GOODS_X, ITEM_Y, true);
             picture(graphics, note, meaning(entry), GOODS_X + 1, ITEM_Y + 1);
             if (inside(x, y, GOODS_X, ITEM_Y, 18, 18)) ItemWindow.highlight(graphics, GOODS_X + 1, ITEM_Y + 1);
         }
@@ -1138,7 +1168,7 @@ final class StallSellPage extends StallPage {
         if (note.money > 0) moneyPrice(graphics, style, note, isOnMoney(x, y) || small.isOpen());
         else for (int i = 0; i < StallShop.PRICES; i++) {
             ItemStack pay = i < note.price.size() ? note.price.get(i) : ItemStack.EMPTY;
-            place(graphics, style, pay, pay.getCount(), PRICE_X + i * 18, x, y);
+            place(graphics, style, true, pay, pay.getCount(), PRICE_X + i * 18, x, y);
         }
         if (!note.hasPrice() && Currency.current().hasPurse()) outline(graphics, style);
         graphics.drawString(font(), window.fit(text(entry.buys ? "shop.window.paid_in" : "shop.window.stock"), GOODS_X, stockY, 52), GOODS_X, stockY, style.color(StyleColor.FIELD_TEXT));
@@ -1184,8 +1214,10 @@ final class StallSellPage extends StallPage {
         graphics.setColor(1, 1, 1, 1);
     }
 
-    private void place(GuiGraphics graphics, Style style, ItemStack stack, int count, int slotX, int x, int y) {
-        StallScreen.slot(graphics, style, slotX, ITEM_Y);
+    /** @param tag only a note, nothing real lies there */
+    private void place(GuiGraphics graphics, Style style, boolean tag, ItemStack stack, int count, int slotX, int x, int y) {
+        if (tag) StallScreen.tag(graphics, style, slotX, ITEM_Y, !stack.isEmpty());
+        else StallScreen.slot(graphics, style, slotX, ITEM_Y);
         if (!stack.isEmpty()) window.item(graphics, stack, count, null, slotX + 1, ITEM_Y + 1);
         if (inside(x, y, slotX, ITEM_Y, 18, 18)) ItemWindow.highlight(graphics, slotX + 1, ITEM_Y + 1);
     }
@@ -1224,14 +1256,33 @@ final class StallSellPage extends StallPage {
         graphics.drawString(font(), more, EARNINGS_X + (earningPlaces() - 1) * 18 + 9 - font().width(more) / 2, itemsY + 5, style.color(StyleColor.FIELD_TEXT));
     }
 
+    /** Does the inventory show what a wish would take? */
+    private boolean showsFitting() {
+        return page != null && page.draft.canFit();
+    }
+
+    boolean isFramed(int slot) {
+        return showsFitting() && !ClientBoxes.isLocked(slot) && page.fits(slot);
+    }
+
+    /** On an item of the inventory. @param large it is larger than its slot right now, then nothing of the size of the slot may lie on it */
+    void drawOn(GuiGraphics graphics, Style style, Slot slot, boolean large) {
+        int i = slot.getContainerSlot();
+        if (ClientBoxes.isLocked(i)) {
+            if (large) ItemWindow.lock(graphics, style, slot.x, slot.y);
+            else ItemWindow.locked(graphics, style, slot.x, slot.y);
+        } else if (large || !showsFitting()) return;
+        else if (page.fits(i)) ItemWindow.frame(graphics, style, slot.x, slot.y);
+        else if (!window.isHovered(slot)) ItemWindow.dim(graphics, style, slot.x, slot.y);
+    }
+
     private void inventory(GuiGraphics graphics, Style style, int x, int y) {
         boolean both = StallScreen.showsHotbar();
         if (both) window.label(graphics, style, text("editor.inventory"), TradeScreen.INVENTORY_X + 1, tabsY(), 160);
-        boolean shows = page != null && page.draft.canFit();
-        if (shows) {
+        if (showsFitting()) {
             int fitting = page.fitting(inventory().items);
             String fit = fitting == 1 ? text("editor.match.fit_one").getString() : text("editor.match.fit", fitting).getString();
-            graphics.drawString(font(), fit, TradeScreen.INVENTORY_X + COLUMNS * 18 - font().width(fit), tabsY(), style.color(fitting == 0 ? StyleColor.PRICE_WORSE : StyleColor.PRICE_BETTER), style.textShadow());
+            graphics.drawString(font(), fit, window.freeUntil(TradeScreen.INVENTORY_X + COLUMNS * 18, tabsY()) - font().width(fit), tabsY(), style.color(fitting == 0 ? StyleColor.PRICE_WORSE : StyleColor.PRICE_BETTER), style.textShadow());
         }
         for (int tab = 0; tab < 2 && !both; tab++) {
             boolean shown = hotbar == (tab == 1);
@@ -1239,31 +1290,22 @@ final class StallSellPage extends StallPage {
         }
         ItemWindow.slots(graphics, style, StyleSprite.SLOT, TradeScreen.INVENTORY_X, TradeScreen.INVENTORY_Y, COLUMNS, hotbar ? 1 : ROWS);
         if (both) ItemWindow.slots(graphics, style, StyleSprite.SLOT, TradeScreen.INVENTORY_X, TradeScreen.HOTBAR_Y, COLUMNS, 1);
-        for (int slot = both || hotbar ? 0 : HOTBAR; slot < (hotbar ? HOTBAR : HOTBAR + COLUMNS * ROWS); slot++) {
-            ItemStack stack = inventory(slot);
-            if (!stack.isEmpty()) window.item(graphics, stack, stack.getCount(), null, slotX(slot) + 1, slotY(slot) + 1);
-            if (!stack.isEmpty() && ClientBoxes.isLocked(slot)) ItemWindow.locked(graphics, style, slotX(slot) + 1, slotY(slot) + 1);
-            else if (shows && !stack.isEmpty()) {
-                if (page.fits(slot)) ItemWindow.frame(graphics, style, slotX(slot) + 1, slotY(slot) + 1);
-                else ItemWindow.dim(graphics, style, slotX(slot) + 1, slotY(slot) + 1);
-            }
-            if (inside(x, y, slotX(slot), slotY(slot), 18, 18)) ItemWindow.highlight(graphics, slotX(slot) + 1, slotY(slot) + 1);
-        }
     }
 
-    /** The places the item at the pointer fits into. */
+    /** The places the item at the mouse fits into. */
     @Override
     void drawFront(GuiGraphics graphics, Style style, int x, int y) {
-        if (!held.isEmpty() || ItemLists.isDragging()) ItemTarget.glow(graphics, (held.isEmpty() ? targets().stream().filter(place -> !place.real).toList() : openTargets()).stream().map(place -> new ItemTarget(place.x, place.y, place.width, place.height, place.filled, (stack, amount) -> {})).toList(), x, y);
+        boolean holds = isHolding() || !held().isEmpty();
+        if (holds || ItemLists.isDragging()) ItemTarget.glow(graphics, (!holds ? targets().stream().filter(place -> !place.real).toList() : openTargets()).stream().map(place -> new ItemTarget(place.x, place.y, place.width, place.height, place.filled, (stack, amount) -> {})).toList(), x, y);
     }
 
     @Override
     boolean drawPointer(GuiGraphics graphics, int mouseX, int mouseY) {
-        if (held.isEmpty()) return false;
+        if (!isHolding()) return false;
         graphics.pose().pushPose();
         graphics.pose().translate(0, 0, 370); // in front of everything, like the item at the pointer in the game
-        graphics.renderItem(held, mouseX - 8, mouseY - 8);
-        graphics.renderItemDecorations(font(), held, mouseX - 8, mouseY - 8);
+        graphics.renderItem(pattern, mouseX - 8, mouseY - 8);
+        graphics.renderItemDecorations(font(), pattern, mouseX - 8, mouseY - 8);
         graphics.pose().popPose();
         return true;
     }
@@ -1274,8 +1316,6 @@ final class StallSellPage extends StallPage {
     @Override
     ShownItem itemAt(int x, int y) {
         if (scrolling || covers(x, y)) return null;
-        int slot = slotAt(x, y);
-        if (slot >= 0) return new ShownItem(inventory(slot), slotX(slot), slotY(slot));
         Row row = rowAt(x, y);
         if (row != null) return row.entry == null || row.entry.note.wish != null || row.entry.isUnknown() || x >= ROW_X + 18 ? null : new ShownItem(row.entry.note.item.copyWithCount(row.entry.note.amount), ROW_X, row.y - scroll);
         if (page != null) return page.itemAt(x, y) instanceof ShownItem shown ? new ShownItem(shown.stack(), shown.x() - window.margin - 1, shown.y() - window.margin - 1) : null;
@@ -1288,6 +1328,25 @@ final class StallSellPage extends StallPage {
         return price < 0 ? null : new ShownItem(entry.note.price.get(price), PRICE_X + price * 18, ITEM_Y);
     }
 
+    /** Which item of the earnings lies there, null if there is none. */
+    @Nullable
+    private ItemStack earningAt(double x, double y) {
+        List<ItemStack> kinds = kinds();
+        for (int i = 0; i < shownKinds(kinds); i++) if (inside(x, y, EARNINGS_X + i * 18, itemsY(), 18, 18)) return kinds.get(i);
+        return null;
+    }
+
+    /** On an empty place for a note, so nobody is afraid to lose the item. */
+    @Nullable
+    @Override
+    List<Component> hintInHand(int x, int y) {
+        if (covers(x, y) || page != null || window.isBusy()) return null;
+        Row row = rowAt(x, y);
+        if (row != null) return row.buys && row.tier == 0 && row.entry == null && x < ROW_X + 18 ? List.of(text("shop.window.hint.only_pattern")) : null;
+        Entry entry = entry();
+        return entry != null && entry.note.money == 0 && entry.note.price.size() < StallShop.PRICES && inside(x, y, PRICE_X + entry.note.price.size() * 18, ITEM_Y, 18, 18) ? List.of(text("shop.window.hint.only_price"), muted(text("shop.window.hint.only_price.clicks"))) : null;
+    }
+
     @Nullable
     @Override
     List<Component> hint(int x, int y) {
@@ -1298,7 +1357,7 @@ final class StallSellPage extends StallPage {
         StallView.Level level = window.view.level();
         if (level.to() > 0 && inside(x, y, experienceX(name()), EXPERIENCE_Y - 1, EXPERIENCE_WIDTH, EXPERIENCE_HEIGHT + 2)) return List.of(text("hint.experience", level.experience() - level.from(), level.to() - level.from()));
         if (inside(x, y, COUNT_END - 40, window.headings() - 1, 40, 10)) return List.of(text("shop.window.hint.places", used(), places()));
-        if (page != null) return tabAt(x, y) == 1 ? List.of(text("editor.hint.hotbar")) : null;
+        if (page != null) return null;
         List<ItemStack> kinds = kinds();
         if (kinds.size() > earningPlaces() && inside(x, y, EARNINGS_X + (earningPlaces() - 1) * 18, itemsY(), 18, 18)) {
             List<Component> lines = new ArrayList<>();
@@ -1313,14 +1372,14 @@ final class StallSellPage extends StallPage {
         }
         if (inside(x, y, RIGHT_X, SAVE_Y, RIGHT_WIDTH, 16)) return isChanged() ? List.of(text("shop.window.hint.save")) : null;
         Entry entry = entry();
-        if (entry == null) return tabAt(x, y) == 1 ? List.of(text("editor.hint.hotbar")) : null;
+        if (entry == null) return null;
         boolean top = y >= ITEM_Y - 14 && y < ITEM_Y + 18;
         if (isOnMoney(x, y) && entry.note.cost() > 0) return List.of(Coins.text(Currency.current(), entry.note.cost()), muted(text("shop.window.hint.money.change")));
-        if (isOnMoney(x, y)) return pattern(text("shop.window.hint.money"), muted(text("shop.window.hint.money.items")));
+        if (isOnMoney(x, y)) return pattern(text("shop.window.hint.money"), muted(text("shop.window.hint.money.items")), muted(text("shop.window.hint.only_price")));
         if (entry.buys && entry.note.cost() > 0 && inside(x, y, GOODS_X, WISH_STOCK_Y - 1, BUTTON_WIDTH, 10)) return List.of(text("shop.window.hint.paid", Coins.text(Currency.current(), entry.paid())));
-        if (top && x >= PRICE_X && x < FIELD_X + FIELD_WIDTH) return pattern(text(entry.buys ? "shop.window.hint.you_pay" : "shop.window.hint.price"), muted(text("editor.hint.extra_use")));
+        if (top && x >= PRICE_X && x < FIELD_X + FIELD_WIDTH) return pattern(text(entry.buys ? "shop.window.hint.you_pay" : "shop.window.hint.price"), text("shop.window.hint.only_price"), muted(text("editor.hint.extra_use")));
         if (top && x >= FIELD_X && x < GOODS_X + 28 && entry.note.wish != null) return conditions(entry, true);
-        if (top && x >= FIELD_X && x < GOODS_X + 28) return entry.buys ? pattern(text("shop.window.hint.wanted"), muted(text("shop.window.hint.wheel"))) : List.of(text("shop.window.hint.amount"), muted(text("shop.window.hint.wheel")));
+        if (top && x >= FIELD_X && x < GOODS_X + 28) return entry.buys ? pattern(text("shop.window.hint.wanted"), text("shop.window.hint.only_pattern"), muted(text("shop.window.hint.wheel"))) : List.of(text("shop.window.hint.amount"), muted(text("shop.window.hint.wheel")), muted(text("shop.window.hint.goods")), muted(text("shop.window.hint.goods.shift")));
         if (entry.isUnknown() && top && x >= GOODS_X && x < GOODS_X + 18) return List.of(text("shop.window.hint.lost_earnings.one"));
         if (match.visible && inside(x, y, BUTTON_X, WISH_MATCH_Y, BUTTON_WIDTH, WISH_HEIGHT)) return List.of(text("shop.window.hint.match"));
         if (inside(x, y, BUTTON_X, entry.buys ? WISH_FILL_Y : FILL_Y, BUTTON_WIDTH, fill.getHeight())) {
@@ -1329,7 +1388,6 @@ final class StallSellPage extends StallPage {
         }
         if (inside(x, y, BUTTON_X, entry.buys ? WISH_TAKE_Y : TAKE_Y, BUTTON_WIDTH, take.getHeight()) && entry.lost() > 0) return List.of(bad(lost("shop.window.hint.lost", entry.lost())), muted(lost(entry.count() > 0 ? "shop.window.hint.lost.throw_later" : "shop.window.hint.lost.throw", entry.lost())));
         if (inside(x, y, BUTTON_X, entry.buys ? WISH_TAKE_Y : TAKE_Y, BUTTON_WIDTH, take.getHeight())) return entry.count() == 0 && entry.paid() > 0 ? List.of(text("shop.window.hint.take_out.money"), muted(text("shop.window.hint.take_out.shift"))) : List.of(text(entry.count() > 0 ? "shop.window.hint.take_out" : "shop.window.hint.remove"));
-        if (tabAt(x, y) == 1) return List.of(text("editor.hint.hotbar"));
         return null;
     }
 

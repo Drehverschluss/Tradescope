@@ -77,7 +77,7 @@ final class ItemListTests {
     }
 
     private static ItemStack stallHeld() {
-        return (ItemStack) Mods.get(StallClientTests.sellPage(), "held");
+        return (ItemStack) Mods.get(StallClientTests.sellPage(), "pattern");
     }
 
     /** A coin out of the list becomes an amount in the price of the own shop. It never is a real coin, and never money in the purse. */
@@ -177,7 +177,19 @@ final class ItemListTests {
             waitFor("back", () -> MC.screen == window);
             clickAt(place, 0);
             s.act("empty hand", () -> { if (!stallHeld().isEmpty()) key(GLFW.GLFW_KEY_ESCAPE); });
-            s.pause(1);
+            waitFor("answer", StallClientTests::idle);
+            s.pause(2);
+            StallClientTests.putDown(9); // without a pattern the goods are taken like out of a chest
+        }
+        // A click in the list never throws away or deletes what is in the hand
+        for (int[] held : new int[][] {{}, {SHIFT}, {CTRL}, {ALT}}) for (int button = 0; button < 2; button++) {
+            int b = button;
+            clickAt(() -> slot(20), 0);
+            at(inList(Items.DIAMOND));
+            s.act("cheat with something in the hand", () -> { hold(held); click(b); hold(); });
+            quiet(20);
+            see("still in the hand after button " + button + " with " + held.length + " keys", () -> server(player -> player.containerMenu.getCarried().toString()), "7 minecraft:cobblestone");
+            StallClientTests.putDown(20);
         }
         quiet(20);
         see("nothing has changed", ItemListTests::notes, "sells 1 iron_ingot for [3 diamond_block]; wants 1 diamond for [1 diamond_sword];");

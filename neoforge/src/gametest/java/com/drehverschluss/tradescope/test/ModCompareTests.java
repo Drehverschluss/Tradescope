@@ -72,14 +72,21 @@ final class ModCompareTests {
             ClientTests.style(style);
             open(here);
             if (here.equals("players")) with(35, Deals.box(new ItemStack(Items.DIAMOND)));
-            s.act("shift", () -> hold(SHIFT));
-            clicks(9, 0);
-            s.act("no shift", () -> hold());
-            s.pause(3);
-            s.act("offered", () -> s.check(here + ": wheat is offered", offered(9) > 0));
+            boolean offers = !here.equals("own");
+            if (offers) {
+                s.act("shift", () -> hold(SHIFT));
+                clicks(9, 0);
+                s.act("no shift", () -> hold());
+                s.pause(3);
+                s.act("offered", () -> s.check(here + ": wheat is offered", offered(9) > 0));
+            } else { // what fits a wish has a frame, everything else is darker
+                StallClientTests.press(StallClientTests.line(3));
+                ClientTests.clickAt(() -> new int[] {157, 105}, 0);
+                waitFor("the conditions", () -> Mods.get(StallClientTests.sellPage(), "page") != null);
+            }
             Map<String, Integer> places = new LinkedHashMap<>();
             places.put("usual", 14);
-            places.put("offered", 9);
+            places.put(offers ? "offered" : "fits", 9);
             places.put("coal", 30);
             places.put("stone", 20);
             places.put("box", 35);
@@ -156,7 +163,8 @@ final class ModCompareTests {
         drags(0, 9, 10, 14, 20);
         s.act("no shift", () -> hold());
         s.pause(4);
-        note("Mouse Tweaks | drag with Shift takes every stack on its way", () -> one.equals("chest")
+        if (!one.equals("chest")) ClientTests.quiet(60);
+        note("Mouse Tweaks | drag with Shift takes every stack on its way", () -> one.equals("chest") || one.equals("own")
             ? List.of(9, 10, 20).stream().allMatch(slot -> MC.player.getInventory().getItem(slot).isEmpty())
             : List.of(9, 14).stream().allMatch(slot -> offered(slot) > 0)); // 13 wheat are no bundle, and for cobblestone there are several goods
         if (!one.equals("chest") && here.equals("players")) note("Mouse Tweaks | drag with Shift takes every stack on its way", () -> List.of(9, 10, 20).stream().allMatch(slot -> offered(slot) == MC.player.getInventory().getItem(slot).getCount()));
@@ -228,6 +236,10 @@ final class ModCompareTests {
     private static void quark(String one) {
         open(one);
         if (!one.equals("chest")) s.act("only one", () -> s.same("buttons of Quark", ((AbstractContainerScreen<?>) MC.screen).children().stream().filter(child -> child.getClass().getName().contains("quark")).count(), 1L));
+        if (one.equals("own")) for (boolean setUp : new boolean[] {true, false}) {
+            StallClientTests.press(setUp ? StallClientTests.SET_UP : StallClientTests.BACK);
+            s.act("only beside the inventory", () -> s.same("buttons of Quark on the page " + (setUp ? "without" : "with") + " the inventory", ((AbstractContainerScreen<?>) MC.screen).children().stream().filter(child -> child.getClass().getName().contains("quark")).count(), setUp ? 0L : 1L));
+        }
         note("Quark | the button that sorts the inventory", () -> quarkButton() != null);
         s.act("press it", () -> { GuiEventListener button = quarkButton(); if (button != null) Mods.call(button, "onPress"); });
         state("Quark | sorted with its button");

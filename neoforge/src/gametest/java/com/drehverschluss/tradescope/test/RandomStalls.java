@@ -37,7 +37,7 @@ final class RandomStalls {
     /** What a customer has seen some time ago. */
     private final StallTrade[] old = new StallTrade[2];
     private Random random;
-    private int trades, refused, steps;
+    private int trades, refused, steps, putDown, takenUp;
 
     /** Conditions at the stall, with entries that are hidden and allowed again and levels that go up and down in between. */
     private final boolean wishes;
@@ -236,6 +236,8 @@ final class RandomStalls {
         }
         TestMod.LOG.info("[INFO] {} random sequences at a stall with {} steps, {} finished and {} refused trades, first seed {}", SEQUENCES, steps, trades, refused, SEED);
         TestMod.LOG.info("[INFO] {} times a mod was not there for a while", missing);
+        TestMod.LOG.info("[INFO] {} times something was put down out of the hand, {} times taken into it", putDown, takenUp);
+        Scene.check(putDown * 8 > SEQUENCES && takenUp * 8 > SEQUENCES, "the hand was not used enough: " + putDown + ", " + takenUp);
         if (coins) TestMod.LOG.info("[INFO] {} trades with money, coins turned off or on {} times, {} times a shop with money was gone", paid, switched, wentAway);
         if (coins) Scene.check(paid >= SEQUENCES / 2 && wentAway > SEQUENCES / 100, "too little money to prove anything: " + paid + ", " + wentAway);
         if (wishes) TestMod.LOG.info("[INFO] {} times conditions were saved, {} times somebody tried to sell where the row stood still", wished, halted);
@@ -439,6 +441,10 @@ final class RandomStalls {
             log.add("the owner: " + wish);
             return;
         }
+        if (random.nextInt(3) == 0) {
+            log.add("the owner " + hand(stall, row));
+            return;
+        }
         int id = row == null ? 0 : row.id(), choice = random.nextInt(100), slot = slot(owner);
         Object answer;
         String what;
@@ -500,6 +506,51 @@ final class RandomStalls {
             owner.drop(true);
         }
         log.add("the owner " + what + (answer == null ? "" : ": " + answer));
+    }
+
+    /** With the item at the mouse, or with a click in the inventory. Now and then the client names something else than what is there. */
+    private String hand(StallEntity stall, StallShop.Row row) {
+        ItemStack held = owner.player().containerMenu.getCarried();
+        int id = row == null ? 0 : row.id(), choice = held.isEmpty() || random.nextInt(3) == 0 ? random.nextInt(100) : 25, count = random.nextInt(3) == 0 ? 1 : 1 + random.nextInt(64);
+        Object answer;
+        String what;
+        if (choice < 25) {
+            int slot = random.nextInt(40) - 1;
+            ClickType type = random.nextInt(3) > 0 ? ClickType.PICKUP : ClickType.values()[random.nextInt(ClickType.values().length)];
+            market.clicked = true;
+            owner.click(slot < 0 ? -999 : Math.min(slot, 35), random.nextInt(2), slot < 0 ? ClickType.PICKUP : type);
+            return "clicks " + type + " on " + slot + " and has " + owner.player().containerMenu.getCarried();
+        }
+        if (choice < 50 && !held.isEmpty()) {
+            StallShop.Row same = stall.shop().rows().stream().filter(one -> !one.buys() && com.drehverschluss.tradescope.trade.ExactOffer.fits(held, one.item())).findFirst().orElse(row);
+            boolean lie = random.nextInt(10) == 0, fills = same != null && random.nextInt(4) > 0, full = BoxTests.isFull(held);
+            what = (fills ? "fills with " : "puts down ") + count + " of " + held + (lie ? " and calls it something else" : "");
+            answer = owner.stall(owner.containerId(), fills ? Action.FILL : Action.PUT, fills ? same.id() : random.nextInt(3) == 0 ? id : 0, com.drehverschluss.tradescope.network.stall.StallRequest.MOUSE, count, lie ? new ItemStack(Items.NETHER_STAR) : held.copyWithCount(1));
+            Scene.check(!lie || answer != null, "a lie was believed");
+            Scene.check(!full || answer != null, "a full box lies in the stall");
+            if (answer == null) putDown++;
+        } else if (choice < 75) {
+            Action action = random.nextBoolean() ? Action.TAKE_UP : Action.TAKE_HALF;
+            List<ItemStack> earnings = stall.shop().earnings();
+            boolean earned = !earnings.isEmpty() && random.nextInt(3) == 0;
+            ItemStack kind = earned ? earnings.get(random.nextInt(earnings.size())) : ItemStack.EMPTY;
+            what = "takes " + action + " of " + (earned ? kind : row);
+            answer = earned ? ShopHandTests.earned(owner, action, kind) : owner.stall(action, id, -1, 0);
+            ItemStack now = owner.player().containerMenu.getCarried();
+            Scene.check(now.isEmpty() || now.getCount() <= now.getMaxStackSize(), "too much at the mouse: " + now);
+            if (now.getCount() > held.getCount()) takenUp++;
+        } else if (choice < 80 && !stall.shop().earnings().isEmpty()) {
+            ItemStack kind = stall.shop().earnings().get(random.nextInt(stall.shop().earnings().size()));
+            what = "collects " + kind;
+            answer = ShopHandTests.earned(owner, Action.COLLECT, kind);
+        } else {
+            int slot = slot(owner);
+            boolean full = BoxTests.isFull(owner.item(slot));
+            what = "sends " + owner.item(slot) + " with " + row + " in the middle";
+            answer = owner.stall(Action.SEND, id, slot, owner.item(slot).getCount());
+            Scene.check(!full || answer != null, "a full box lies in the stall");
+        }
+        return what + (answer == null ? "" : ": " + answer);
     }
 
     private static String at(net.minecraft.core.BlockPos pos) {
@@ -605,7 +656,7 @@ final class RandomStalls {
     /** What the server has said about the items of this customer, now and then something else. */
     private void fitting(Bot bot, StallGoods.Shown row, int count, int[] used, List<StallTrade.Use> uses) {
         List<Integer> slots = new ArrayList<>();
-        if (!bot.client.wanted.isEmpty()) bot.client.wanted.getLast().items().stream().filter(one -> !one.box() && one.offers().contains(row.mark())).forEach(one -> slots.add(one.slot()));
+        if (!bot.client.wanted.isEmpty()) bot.client.wanted.getLast().items().stream().filter(one -> one.slot() < 36 && !one.box() && one.offers().contains(row.mark())).forEach(one -> slots.add(one.slot()));
         if (random.nextInt(12) == 0) slots.addFirst(random.nextInt(36));
         for (int slot : slots) {
             int taken = Math.min(bot.item(slot).getCount() - used[slot], count);

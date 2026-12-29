@@ -24,6 +24,8 @@
   "sprites": {
     "slot": "tradescope:game/container/slot",
     "slot_list": "tradescope:game/container/slot",
+    "tag": "tradescope:tag",
+    "tag_empty": "tradescope:tag_empty",
     "button": "tradescope:game/widget/button",
     "button_hover": "tradescope:game/widget/button_highlighted",
     "button_disabled": "tradescope:game/widget/button_disabled",

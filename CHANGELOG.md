@@ -12,11 +12,13 @@ NeoForge 1.21.1 · client & server
 
 - A new window for every trader: buy, sell and swap items, and settle everything in one single trade. What you sell lowers the price, and if it is worth more than what you buy, you get the difference.
 - Every offer is one row with its price, the old price if it changed, the remaining stock and your discount or surcharge.
-- Traders can want everything with certain properties, for example any weapon with sharpness 3 or better. Point at such an offer to see what is asked for and which of your items fit. They only go on the table when you click them.
+- Traders can want everything with certain properties, for example any weapon with sharpness 3 or better. Point at such an offer to see what is asked for and which of your items fit. They only go on the table when you offer them yourself.
 - Search the goods by name, see in the "Wants" section what the trader takes, or point at an item in your inventory to see which offers take it.
 - When something is not possible, the window tells you why.
-- Your items stay in your inventory until you confirm the trade. The server checks and settles every trade, all or nothing.
-- Nothing is taken from your hotbar by itself, only money and what you click there.
+- Your inventory works like in a chest, in the windows for traders, shops and trades with other players: pick up, split, spread, double-click, number keys, throw away. Inventory mods work there too.
+- Shift-click a stack to offer it, or put the item at your mouse down on the table or on the offer that wants it. A right click puts down the smallest step.
+- What you offer stays in your inventory until you confirm the trade, pale and with a green tick. Pick it up and it leaves the table. The server checks and settles every trade, all or nothing.
+- Nothing is taken from your hotbar by itself, only money and what you offer from there.
 - Roll new offers for a villager nobody has traded with yet. Only this one villager changes, all others keep their offers. Servers can turn this off or exclude traders.
 - If somebody else is trading with a trader, a click tells you who it is, and the other player sees that you are waiting.
 - Three styles: Vanilla, Hudscope and Ashen. Choose one in the settings with a preview, or go back to the window of the game. Every style looks the same, whatever resource packs you use, only items, tooltips and the font come from them. Resource packs can add their own styles.
@@ -26,7 +28,7 @@ NeoForge 1.21.1 · client & server
 - Weaponsmiths, armorers, toolsmiths, fletchers and clerics buy the gear you find: weapons, armor, tools, bows, jewelry and relics. What they pay depends on the material, the rarity and the durability.
 - A row "Found items" in the trade window shows what each item in your inventory is worth. Only the trader tells you, so you will not see it anywhere else.
 - Pay for goods with what you have found, the rest comes in emeralds.
-- Nothing is sold by mistake: found items only go on the table when you click them, the window warns you if there is still a gem in one, and legendary, mythical and unique items, parts of a set and whatever a pack adds to a tag need a second click.
+- Nothing is sold by mistake: found items only go on the table when you offer them yourself, the window warns you if there is still a gem in one, and legendary, mythical and unique items, parts of a set and whatever a pack adds to a tag need a second click.
 
 **A limit for each day** (off by default)
 
@@ -55,7 +57,7 @@ NeoForge 1.21.1 · client & server
 **Coins and a purse** (off by default)
 
 - Pay with bronze, silver and gold instead of emeralds. All prices stay the same: 1 emerald is 1 silver, 10 bronze are 1 silver and 10 silver are 1 gold.
-- What you earn goes right into your purse, so there is always room for it in your inventory. The bag in the trade window gets fuller with your money. Click it, or the one in your inventory, to take out coins or put them in. With Gearscope 0.6.0 or newer it is in that window as well.
+- What you earn goes right into your purse, so there is always room for it in your inventory. The bag in the trade window gets fuller with your money. Click it, or the one in your inventory, to take out coins or put them in, or Shift-click coins in any trade window. With Gearscope 0.6.0 or newer it is in that window as well.
 - Buy and sell single pieces: a right click takes 1 bread for 2 bronze instead of 6 for 1 silver. Many small trades never bring more than a large one.
 - Your purse is safe when you die, and nobody else sees how much is in it.
 - Offer money to other players: click the bag in the window for trading, type the amount, and it is swapped together with the items. After every change of an amount the five seconds start again.
@@ -88,6 +90,7 @@ NeoForge 1.21.1 · client & server
 - Nobody sees your inventory by itself. Only when both of you tick "Show inventories?", you see each other's, and if one of you removes the tick, both are hidden again. It counts for this one trade. A setting ticks it for you.
 - Ctrl + click one of your items to show it in the chat of the window, with its whole tooltip. It is not an offer and does not restart the countdown.
 - After every change neither of you can confirm for five seconds, so nothing can be swapped out at the last moment.
+- While an item hangs at your mouse you have not agreed, and only a click on the button trades.
 - Players can only trade boxes and backpacks with each other while they are empty, also at shops, because nobody sees everything that is inside. Servers can allow full shulker boxes and bundles.
 - While a trade window is open, items stay on the ground, so nobody can fill up your inventory while you trade. You pick them up as soon as you close it.
 
@@ -95,6 +98,8 @@ NeoForge 1.21.1 · client & server
 
 - Place a shop with a preview that shows where it fits and what is in the way, and turn it with R. You stand behind the counter yourself.
 - Sell your own goods and set the price yourself, in one or two different items. Your shop can also buy things for you with what you have paid in. Others can trade there even while you are offline, and your earnings wait in the shop.
+- Goods and earnings lie in your shop like in a chest: put items in, take out a stack or half of it, or Shift-click them into your inventory. Shift-click in your inventory fills up the goods or makes new ones.
+- Prices and wanted items look like price tags. They are only notes: your item stays in your hand, a click takes its whole number and a right click counts one more.
 - Your shop can buy everything with certain properties instead of one exact item, for example "all bows with full durability for 20 emeralds" or "three epic rings for a gem". Choose an example, say what it stands for and tick what matters. What you can ask for grows with the level of your shop: durability and potions from the start, then enchantments, groups and rarities, several enchantments at once and values like attack damage, and in the end all items and single affixes.
 - See what you have sold: a small message slides in with the item, the price and the buyer, and several sales in a row become one. After your next login you read once what happened while you were away.
 - When something is sold out, a payment is used up, a shop is full or a row has stopped, a small box stays at the edge of the screen until you click it away in your inventory, or until you have fixed it. It never covers JEI, REI or EMI. Choose all messages, only the summary or none, their place and their sound in the settings.
@@ -159,6 +164,7 @@ NeoForge 1.21.1 · client & server
 - FTB Filter System: put a Smart Filter into the trader editor, and the trader buys whatever it lets through.
 - Statscope: the value of a found item stands in the footer of its tooltip.
 - JEI, REI and EMI: the keys for recipes and uses work in the trade window. Drag items from the list into the trader editor and into your own shop.
+- Mouse Tweaks, Inventory Sorter, Trash Slot, Quark, Immersive UI and Highlighter work with your inventory in all windows for trading and in your own shop.
 - More Villagers, Goblin Traders and the RPG Series: the trade window, trader files and the editor work with their traders.
 - Villager API: offers changed by its packs stay as they are, and the editor and exported files take them over. If something cannot be taken over, the editor tells you before you save.
 - Reliquified Artifacts: the Villager Hat still multiplies the goods you buy. With funds, the emeralds it adds to a sale end where the money of the trader ends.

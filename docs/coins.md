@@ -19,7 +19,7 @@ You can switch at any time, also while players have a window open. The money in 
 ## What changes for players
 
 - **The same prices:** 10 bronze are 1 silver, 10 silver are 1 gold, and an emerald in an offer is 1 silver.
-- **The purse:** everything traders pay goes into it. A player pays with the purse first and then with coins from the inventory. A click on the bag in the trade window or in the inventory opens a small window to take coins out or put them in. With [Gearscope](https://github.com/Drehverschluss/Gearscope) 0.6.0 or newer the bag is at the upper right of its window as well. A right click with coins in the hand puts them in as well, while sneaking all of them.
+- **The purse:** everything traders pay goes into it. A player pays with the purse first and then with coins from the inventory. A click on the bag in the trade window or in the inventory opens a small window to take coins out or put them in. With [Gearscope](https://github.com/Drehverschluss/Gearscope) 0.6.0 or newer the bag is at the upper right of its window as well. A right click with coins in the hand puts them in as well, while sneaking all of them. In every trade window and in the own shop Shift and a click on coins puts this stack in.
 - **Single pieces:** 6 bread for 1 silver are also 1 bread for 2 bronze. Everything is added up first and rounded once at the end, in favor of the trader. Stock and limits count every piece. Experience only comes when a whole trade is full, so many small trades never bring more than a large one.
 - **Finer prices:** sales also work for goods that cost a single emerald, and found items bring bronze.
 - **Nobody sees the money of others.** Another player only learns the amount that is on the table right now.
@@ -33,7 +33,7 @@ You can switch at any time, also while players have a window open. The money in 
 
 ### At the shops of players
 
-- A price is either an amount of money or one or two different items, never both. Click the empty place of the price to type an amount, or put coins into it.
+- A price is either an amount of money or one or two different items, never both. Click the empty place of the price to type an amount, or put coins on it. They stay in the hand: a price is only a note, and its place looks like a price tag.
 - What customers pay lies in the shop until its owner collects it. For a row that buys something the owner pays money in before, and can take out at any time what was not used.
 - A shop holds as much money as a purse, together with what was paid in. When it is full, nobody can buy there for money until its owner collects it.
 - Collecting puts the money into the purse. What has no room there stays in the shop.

@@ -245,9 +245,19 @@ final class StallWire {
                 hit(what < 40 ? StallClientTests.TURN.get() : StallClientTests.BACK.get(), 0);
                 return;
             }
-            if (what < 25) {
+            if (what < 18) {
                 hit(ClientInput.slot(9 + random.nextInt(9)), random.nextInt(2));
                 hit(new int[] {17, 43 + 18 * random.nextInt(6)}, random.nextInt(4) == 0 ? 1 : 0);
+            } else if (what < 30) { // goods and earnings into the hand, and sometimes back at once
+                int[] at = random.nextInt(3) > 0 ? StallClientTests.GOODS.get() : new int[] {221 + 18 * random.nextInt(2), 43};
+                if (random.nextInt(4) == 0) ClientInput.hold(StallClientTests.SHIFT);
+                hit(at, random.nextInt(2));
+                ClientInput.hold();
+                if (random.nextBoolean()) hit(random.nextBoolean() ? at : ClientInput.slot(9 + random.nextInt(27)), random.nextInt(2));
+            } else if (what < 36) {
+                ClientInput.hold(StallClientTests.SHIFT);
+                hit(ClientInput.slot(9 + random.nextInt(9)), 0);
+                ClientInput.hold();
             } else if (what < 45) hit(StallClientTests.FILL.get(), 0);
             else if (what < 52) hit(StallClientTests.TAKE.get(), 0);
             else if (what < 62) hit(StallClientTests.COLLECT.get(), 0);

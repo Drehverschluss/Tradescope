@@ -16,6 +16,9 @@ public enum StyleSprite {
     SLOT("tradescope:game/container/slot"),
     /** The place of an item in the list on the left; without it the list uses "slot". */
     SLOT_LIST("tradescope:game/container/slot"),
+    /** A place that only holds a note, not a real item: a price, or what somebody wants to buy. It looks like a price tag, with an item in it and without one. */
+    TAG("tradescope:tag"),
+    TAG_EMPTY("tradescope:tag_empty"),
     BUTTON("tradescope:game/widget/button"),
     BUTTON_HOVER("tradescope:game/widget/button_highlighted"),
     BUTTON_DISABLED("tradescope:game/widget/button_disabled"),

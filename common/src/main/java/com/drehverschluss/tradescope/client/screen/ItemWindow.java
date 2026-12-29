@@ -94,7 +94,7 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
     abstract Style style();
 
     /** Is the own inventory in this window the one of the game, with everything the game and other mods can do in it? Otherwise no click ever moves an item. */
-    boolean hasInventory() {
+    public boolean hasInventory() {
         return false;
     }
 

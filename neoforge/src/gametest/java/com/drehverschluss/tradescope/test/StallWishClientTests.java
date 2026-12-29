@@ -163,6 +163,7 @@ final class StallWishClientTests {
         sellMyself();
         waitFor("the bows are there", () -> MC.player.getInventory().getItem(15).is(Items.BREAD));
         carry(15, line("goods"));
+        waitFor("the bread is there", () -> !MC.player.getInventory().getItem(15).is(Items.BREAD));
     }
 
     private static void escape() {

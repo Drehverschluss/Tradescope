@@ -88,7 +88,7 @@ public final class StallKeeping {
                 if (trouble == null) player.closeContainer();
                 yield trouble(trouble);
             }
-            case COLLECT -> collect(player, shop);
+            case COLLECT -> request.from().isEmpty() ? collect(player, shop) : collect(player, shop, request.from().get());
             case THROW_AWAY -> {
                 shop.throwLostEarningsAway();
                 yield null;
@@ -112,6 +112,8 @@ public final class StallKeeping {
                     case TAKE_OUT -> row == null ? text("row_gone") : takeOut(player, shop, row);
                     case PAY_IN -> row == null ? text("row_gone") : payIn(player, shop, row, request.coins());
                     case PAY_OUT -> row == null ? text("row_gone") : payOut(player, shop, row, request.coins());
+                    case SEND -> send(player, stall, row, request);
+                    case TAKE_UP, TAKE_HALF -> row == null && request.row() != 0 ? text("row_gone") : takeUp(player, shop, row, request);
                     case REMOVE -> row == null || shop.remove(row) ? null : text("take_out_first");
                     default -> null;
                 };
@@ -191,24 +193,43 @@ public final class StallKeeping {
 
     // ---------------------------------------------------------------- real items
 
-    /** What the client has seen in a slot, as far as it is still there: never something else that has come there meanwhile. */
+    /** What the client has seen in a slot or at the mouse, as far as it is still there: never something else that has come there meanwhile. */
     @Nullable
     private static SlotUse from(ServerPlayer player, Optional<OfferedItem> item) {
         if (item.isEmpty()) return null;
         SlotUse use = item.get().use();
         List<ItemStack> inventory = player.getInventory().items;
-        if (use.slot() < 0 || use.slot() >= inventory.size() || use.count() < 1 || use.item().isEmpty()) return null;
-        ItemStack now = inventory.get(use.slot());
-        boolean same = !now.isEmpty() && (item.get().exact() ? use.matches(now, player.registryAccess()) : now.is(use.item().getItem()));
-        return same ? new SlotUse(use.slot(), Math.min(use.count(), now.getCount()), now.copyWithCount(1)) : null;
+        if (use.slot() < 0 || use.slot() >= inventory.size() && use.slot() != StallRequest.MOUSE || use.count() < 1 || use.item().isEmpty()) return null;
+        ItemStack now = use.slot() == StallRequest.MOUSE ? player.containerMenu.getCarried() : inventory.get(use.slot());
+        return isMeant(player, item.get(), now) ? new SlotUse(use.slot(), Math.min(use.count(), now.getCount()), now.copyWithCount(1)) : null;
+    }
+
+    private static boolean isMeant(ServerPlayer player, OfferedItem seen, ItemStack now) {
+        return !now.isEmpty() && (seen.exact() ? seen.use().matches(now, player.registryAccess()) : now.is(seen.use().item().getItem()));
+    }
+
+    /** Takes items away from where {@link #from} has found them. False: nothing has changed. */
+    private static boolean take(ServerPlayer player, SlotUse use, int count) {
+        if (use.slot() == StallRequest.MOUSE) {
+            ItemStack held = player.containerMenu.getCarried();
+            if (count > held.getCount()) return false;
+            player.containerMenu.setCarried(held.copyWithCount(held.getCount() - count));
+            return true;
+        }
+        InventoryDraft draft = Moves.draft(player);
+        return draft.take(use.slot(), count) && Moves.write(player, draft);
     }
 
     @Nullable
     private static Component put(ServerPlayer player, StallEntity stall, @Nullable Row row, StallRequest request) {
-        StallShop shop = stall.shop();
         SlotUse use = from(player, request.from());
         if (use == null) return text("item_gone");
-        if (row == null && request.row() != 0) return text("row_gone");
+        return row == null && request.row() != 0 ? text("row_gone") : put(player, stall, row, use);
+    }
+
+    @Nullable
+    private static Component put(ServerPlayer player, StallEntity stall, @Nullable Row row, SlotUse use) {
+        StallShop shop = stall.shop();
         if (row != null && row.hasLost()) return text("lost_inside");
         if (row != null && (row.buys() || !row.held().isEmpty())) return text("take_out_first");
         if (row == null && shop.rows().size() >= stall.places()) return text("no_place");
@@ -217,9 +238,7 @@ public final class StallKeeping {
         if (size(player, item) > MOST_DATA) return text("too_much_data");
         ItemStack goods = item.copyWithCount(Math.min(use.count(), item.getMaxStackSize()));
         if (!canBeSaved(player, goods)) return text("not_savable");
-        InventoryDraft draft = Moves.draft(player);
-        if (!draft.take(use.slot(), goods.getCount())) return text("item_gone");
-        if (!Moves.write(player, draft)) return text("failed");
+        if (!take(player, use, goods.getCount())) return text("failed");
         if (row == null) shop.add(false, item, 1, List.of(), List.of(goods));
         else {
             // Something else never goes for the old price.
@@ -233,7 +252,12 @@ public final class StallKeeping {
     @Nullable
     private static Component fill(ServerPlayer player, StallShop shop, Row row, StallRequest request) {
         SlotUse only = from(player, request.from());
-        if (only == null && request.from().isPresent()) return text("item_gone");
+        return only == null && request.from().isPresent() ? text("item_gone") : fill(player, shop, row, only);
+    }
+
+    /** @param only out of this slot or from the mouse, null for the whole inventory without the hotbar */
+    @Nullable
+    private static Component fill(ServerPlayer player, StallShop shop, Row row, @Nullable SlotUse only) {
         if (only != null && Boxes.isLocked(only.item())) return Boxes.why(only.item());
         if (row.hasLost()) return text("lost_inside");
         List<ItemStack> wanted = row.buys() ? row.price() : List.of(row.item());
@@ -242,18 +266,20 @@ public final class StallKeeping {
         // Something of an old price is still in there: without this an owner could pile up one thing after the other.
         if (held.stream().anyMatch(stack -> wanted.stream().noneMatch(like -> ExactOffer.fits(stack, like)))) return text("take_out_first");
         InventoryDraft draft = Moves.draft(player);
-        boolean full = true, found = false;
+        ItemStack mouse = player.containerMenu.getCarried().copy();
+        boolean full = true, found = false, fromMouse = only != null && only.slot() == StallRequest.MOUSE;
         for (ItemStack like : wanted) {
             int room = like.getMaxStackSize() - row.count(like), moved = 0;
             if (room <= 0) continue;
             full = false;
             List<Integer> slots = only != null ? List.of(only.slot()) : IntStream.range(Inventory.getSelectionSize(), draft.size()).boxed().toList();
             for (int slot : slots) {
-                ItemStack stack = draft.get(slot);
+                ItemStack stack = fromMouse ? mouse : draft.get(slot);
                 if (stack.isEmpty() || !ExactOffer.fits(stack, like) || Boxes.isLocked(stack)) continue;
                 int count = Math.min(room - moved, only != null ? Math.min(only.count(), stack.getCount()) : stack.getCount());
                 ItemStack real = stack.copyWithCount(count);
-                if (count <= 0 || !draft.take(slot, count)) continue;
+                if (count <= 0 || !fromMouse && !draft.take(slot, count)) continue;
+                if (fromMouse) mouse.shrink(count);
                 moved += count;
                 held.stream().filter(there -> ItemStack.isSameItemSameComponents(there, real)).findFirst().ifPresentOrElse(there -> there.grow(real.getCount()), () -> held.add(real));
             }
@@ -261,9 +287,60 @@ public final class StallKeeping {
         }
         if (full) return text("row_full");
         if (!found) return text("nothing_to_fill");
-        if (!Moves.write(player, draft)) return text("failed");
+        if (fromMouse) player.containerMenu.setCarried(mouse);
+        else if (!Moves.write(player, draft)) return text("failed");
         shop.hold(row, held);
         return null;
+    }
+
+    /** Could {@link #fill} put more of this in? */
+    private static boolean takes(Row row, ItemStack item) {
+        List<ItemStack> wanted = row.buys() ? row.price() : List.of(row.item());
+        return row.unread() == null && row.held().stream().allMatch(stack -> wanted.stream().anyMatch(like -> ExactOffer.fits(stack, like))) && wanted.stream().anyMatch(like -> ExactOffer.fits(item, like) && row.count(like) < like.getMaxStackSize());
+    }
+
+    /** Shift and a click. What a row pays with only goes into the one the player looks at: the same thing can be the payment of many. */
+    @Nullable
+    private static Component send(ServerPlayer player, StallEntity stall, @Nullable Row middle, StallRequest request) {
+        SlotUse use = from(player, request.from());
+        if (use == null) return text("item_gone");
+        if (Boxes.isLocked(use.item())) return Boxes.why(use.item());
+        List<Row> rows = stall.shop().rows();
+        Row row = middle != null && takes(middle, use.item()) ? middle : rows.stream().filter(one -> !one.buys() && takes(one, use.item())).findFirst().orElse(null);
+        if (row != null) return fill(player, stall.shop(), row, use);
+        if (rows.size() >= stall.places() && rows.stream().anyMatch(one -> !one.buys() && ExactOffer.fits(use.item(), one.item()))) return text("full_everywhere");
+        return put(player, stall, null, use);
+    }
+
+    /** One stack at most, and the player has to have a free hand for it, or the same item in it. Otherwise nothing happens, like with something a chest does not let go. */
+    @Nullable
+    private static Component takeUp(ServerPlayer player, StallShop shop, @Nullable Row row, StallRequest request) {
+        List<ItemStack> there = row != null ? row.held() : shop.earnings();
+        ItemStack kind = there.stream().filter(stack -> row != null || request.from().isPresent() && isMeant(player, request.from().get(), stack)).findFirst().orElse(ItemStack.EMPTY), held = player.containerMenu.getCarried();
+        if (kind.isEmpty() || !held.isEmpty() && !ItemStack.isSameItemSameComponents(held, kind)) return null;
+        int stack = Math.min(kind.getMaxStackSize(), count(of(there, kind))), count = Math.min(kind.getMaxStackSize() - held.getCount(), request.action() == StallRequest.Action.TAKE_HALF ? Math.ceilDiv(stack, 2) : stack);
+        if (count <= 0) return null;
+        ItemStack taken = kind.copyWithCount(held.getCount() + count);
+        List<ItemStack> rest = without(there, kind, count);
+        player.containerMenu.setCarried(taken);
+        if (row != null) shop.hold(row, rest);
+        else shop.setEarnings(rest, shop.income());
+        return null;
+    }
+
+    private static List<ItemStack> of(List<ItemStack> stacks, ItemStack kind) {
+        return stacks.stream().filter(stack -> ItemStack.isSameItemSameComponents(stack, kind)).toList();
+    }
+
+    /** The last ones first, so what was there first keeps its place. */
+    private static List<ItemStack> without(List<ItemStack> stacks, ItemStack kind, int count) {
+        List<ItemStack> rest = new ArrayList<>();
+        for (ItemStack stack : stacks.reversed()) {
+            int taken = ItemStack.isSameItemSameComponents(stack, kind) ? Math.min(count, stack.getCount()) : 0;
+            count -= taken;
+            if (taken < stack.getCount()) rest.addFirst(stack.copyWithCount(stack.getCount() - taken));
+        }
+        return rest;
     }
 
     /** What has room, the rest stays where it is. */
@@ -290,6 +367,19 @@ public final class StallKeeping {
         Purses.give(player, money);
         shop.setEarnings(rest, left);
         return why;
+    }
+
+    /** Only this item, as much of it as there is room for. */
+    @Nullable
+    private static Component collect(ServerPlayer player, StallShop shop, OfferedItem seen) {
+        ItemStack kind = shop.earnings().stream().filter(stack -> isMeant(player, seen, stack)).findFirst().orElse(ItemStack.EMPTY);
+        if (kind.isEmpty()) return null;
+        InventoryDraft draft = Moves.draft(player);
+        int all = count(of(shop.earnings(), kind)), moved = all - (int) draft.insertSome(kind, all);
+        if (moved == 0) return text("inventory_full");
+        if (!Moves.write(player, draft)) return text("failed");
+        shop.setEarnings(without(shop.earnings(), kind, moved), shop.income());
+        return null;
     }
 
     // ---------------------------------------------------------------- money

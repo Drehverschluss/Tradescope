@@ -251,7 +251,7 @@ public class TradeScreen extends MerchantWindow {
     }
 
     @Override
-    boolean hasInventory() {
+    public boolean hasInventory() {
         return true;
     }
 

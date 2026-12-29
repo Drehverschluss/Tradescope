@@ -577,7 +577,7 @@ If the same item is in one list several times, the ids also depend on price, cou
 
 ## The gambler
 
-A hooded trader who sells [mystery goods](#mystery-goods). With `preset = "rpg"` in `tradescope-server.toml`, or with `gambler = "on"`, he turns up near a player in the overworld now and then, and his own shop can be crafted. Without it he never comes, and JEI, REI and EMI do not show his shop.
+A hooded trader who sells [mystery goods](#mystery-goods). With `preset = "rpg"` in `tradescope-server.toml`, or with `gambler = "on"`, he turns up near a player in the overworld now and then, and his own shop can be crafted. Without it he never comes, and neither his spawn egg nor his shop is in JEI, REI, EMI or the creative inventory. Operators still get the egg with `/give`, and once they have placed him in a shop he stays there and learns.
 
 | Setting | Meaning | Default |
 |---|---|---|

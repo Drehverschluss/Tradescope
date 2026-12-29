@@ -131,7 +131,7 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
     }
 
     @Override
-    boolean hasInventory() {
+    public boolean hasInventory() {
         return true;
     }
 

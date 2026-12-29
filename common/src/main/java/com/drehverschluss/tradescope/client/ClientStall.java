@@ -150,10 +150,19 @@ public final class ClientStall {
         Services.NETWORK.sendToServer(new StallRequest(with.containerId, ++asked, action, row, Optional.empty()));
     }
 
-    /** With real items out of a slot of the inventory. */
+    /** With real items out of a slot of the inventory, or with those at the mouse ({@link StallRequest#MOUSE}). */
     public static void ask(OwnStallMenu with, Action action, int row, int slot, int count) {
+        ItemStack stack = slot == StallRequest.MOUSE ? with.getCarried() : Minecraft.getInstance().player.getInventory().getItem(slot);
+        ask(with, action, row, new SlotUse(slot, count, stack.copyWithCount(1)));
+    }
+
+    /** About one item of the earnings. */
+    public static void ask(OwnStallMenu with, Action action, ItemStack earned) {
+        ask(with, action, 0, new SlotUse(StallRequest.MOUSE, 1, earned.copyWithCount(1)));
+    }
+
+    private static void ask(OwnStallMenu with, Action action, int row, SlotUse use) {
         var player = Minecraft.getInstance().player;
-        SlotUse use = new SlotUse(slot, count, player.getInventory().getItem(slot).copyWithCount(1));
         Services.NETWORK.sendToServer(new StallRequest(with.containerId, ++asked, action, row, Optional.of(OfferedItem.of(List.of(use), player.registryAccess()).getFirst())));
     }
 

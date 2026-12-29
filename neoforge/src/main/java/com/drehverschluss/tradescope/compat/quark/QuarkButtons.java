@@ -1,8 +1,7 @@
 package com.drehverschluss.tradescope.compat.quark;
 
 import com.drehverschluss.tradescope.Constants;
-import com.drehverschluss.tradescope.client.screen.SwapScreen;
-import com.drehverschluss.tradescope.client.screen.TradeScreen;
+import com.drehverschluss.tradescope.client.screen.ItemWindow;
 import java.lang.reflect.Field;
 import java.util.List;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -24,8 +23,8 @@ public final class QuarkButtons {
 
     public static void init() {
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, ScreenEvent.Init.Post.class, event -> {
-            if (!(event.getScreen() instanceof TradeScreen) && !(event.getScreen() instanceof SwapScreen)) return;
-            for (GuiEventListener button : List.copyOf(event.getListenersList())) if (button.getClass().getName().equals(BUTTON) && !sorts(button)) event.removeListener(button);
+            if (!(event.getScreen() instanceof ItemWindow<?> window)) return;
+            for (GuiEventListener button : List.copyOf(event.getListenersList())) if (button.getClass().getName().equals(BUTTON) && !(window.hasInventory() && sorts(button))) event.removeListener(button);
         });
     }
 

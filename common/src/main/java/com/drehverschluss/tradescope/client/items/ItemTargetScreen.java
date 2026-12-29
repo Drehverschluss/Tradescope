@@ -14,6 +14,11 @@ public interface ItemTargetScreen {
     /** Is a pattern at the mouse pointer? */
     boolean isHolding();
 
+    /** Is a real item of the player at the mouse pointer? */
+    default boolean hasItemInHand() {
+        return false;
+    }
+
     /**
      * A pattern from a list goes to the mouse pointer, as if a slot had been clicked there. It exists in the window only.
      *

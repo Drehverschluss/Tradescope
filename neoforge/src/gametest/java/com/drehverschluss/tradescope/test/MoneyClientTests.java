@@ -307,19 +307,13 @@ final class MoneyClientTests {
         save();
         see("the wheel", MoneyClientTests::rows, "sells 1 bread for 128 [] with 0; 0");
         // Coins as items become money, in both places and also on top of it.
-        clickAt(() -> slot(11), 0);
-        clickAt(PRICE_2, 0);
-        s.pause(2);
+        StallClientTests.carry(11, PRICE_2);
         save();
         see("20 silver coins", MoneyClientTests::rows, "sells 1 bread for 200 [] with 0; 0");
-        clickAt(() -> slot(12), 0);
-        clickAt(PRICE, 0);
-        s.pause(2);
+        StallClientTests.carry(12, PRICE);
         save();
         see("an item instead", MoneyClientTests::rows, "sells 1 bread for 0 [9 stick] with 0; 0");
-        clickAt(() -> slot(11), 0);
-        clickAt(PRICE_2, 0);
-        s.pause(2);
+        StallClientTests.carry(11, PRICE_2);
         s.act("both", () -> s.check("a reason: " + notice(), notice().contains("either money or items")));
         clickAt(PRICE, 0);
         clickAt(PRICE, 0);
@@ -332,6 +326,9 @@ final class MoneyClientTests {
         digits("4");
         keys(GLFW.GLFW_KEY_ENTER);
         save();
+        coinsToThePurse();
+        onServer("as before", player -> { purse(player, purse(player) - 60); });
+        s.pause(3);
         // Buying: the money goes in before.
         StallClientTests.carry(10, line("wish"));
         s.step("the conditions", () -> { Object page = Mods.get(StallClientTests.sellPage(), "page"); if (page != null) key(GLFW.GLFW_KEY_ESCAPE); }, () -> Mods.get(StallClientTests.sellPage(), "page") == null);
@@ -351,8 +348,7 @@ final class MoneyClientTests {
         clickAt(TAKE_OUT, 0);
         press(DONE);
         see("one back", () -> rows().contains("with 1170") + " " + server(CoinTests::owned), "true 30");
-        clickAt(() -> slot(13), 0);
-        clickAt(PRICE, 0);
+        StallClientTests.carry(13, PRICE);
         s.act("take it out first", () -> s.check("a reason: " + notice(), notice().contains("Take out what is still")));
         s.act("shift", () -> ClientInput.hold(SHIFT));
         press(TAKE_OUT);
@@ -388,6 +384,19 @@ final class MoneyClientTests {
         see("bread and money", () -> server(player -> purse(player) + " " + player.getInventory().countItem(Items.BREAD) + " " + stall(player).shop().income()), "90 8 250");
         leave();
         onServer("off", player -> CoinTests.off(player.server));
+    }
+
+    /** Shift and a click on coins: into the purse, like in every other window. */
+    private static void coinsToThePurse() {
+        long[] before = new long[1];
+        onServer("coins", player -> { player.getInventory().setItem(21, new ItemStack(coin(Coins.SILVER), 6)); before[0] = purse(player); });
+        waitFor("they are there", () -> MC.player.getInventory().getItem(21).getCount() == 6);
+        s.act("shift", () -> ClientInput.hold(SHIFT));
+        press(() -> slot(21));
+        s.act("no shift", () -> ClientInput.hold());
+        waitFor("gone", () -> MC.player.getInventory().getItem(21).isEmpty());
+        see("in the purse", () -> server(player -> purse(player)) - before[0], 60L);
+        see("not in the shop", () -> rows().contains("silver"), false);
     }
 
     private static String notice() {

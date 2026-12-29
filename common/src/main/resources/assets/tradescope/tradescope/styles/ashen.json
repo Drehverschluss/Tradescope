@@ -25,6 +25,8 @@
   "sprites": {
     "slot": "tradescope:style/ashen/slot",
     "slot_list": "tradescope:style/ashen/slot",
+    "tag": "tradescope:style/ashen/tag",
+    "tag_empty": "tradescope:style/ashen/tag_empty",
     "button": "tradescope:style/ashen/button",
     "button_hover": "tradescope:style/ashen/button_hover",
     "button_disabled": "tradescope:style/ashen/button_disabled",

@@ -165,7 +165,7 @@ The first one asks about epic jewelry but not about epic swords, the second one 
 
 - A row "Found items" at the top of what the trader wants. With the mouse on it, every item the trader buys shows its value, a click keeps the values in sight.
 - The line "Trader value" in the tooltip, only inside the trade window and only if this trader buys the item. With Statscope it stands in the footer.
-- Found items never go on the table by themselves. Before something special is sold, the button asks once more, see [above](#are-you-sure).
+- Found items never go on the table by themselves, a player offers them with Shift and a click or puts them down there. Before something special is sold, the button asks once more, see [above](#are-you-sure).
 
 The list never leaves the server. A player only gets the values of the items in their own inventory, and only while the window is open.
 

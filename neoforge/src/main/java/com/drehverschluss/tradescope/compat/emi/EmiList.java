@@ -46,6 +46,11 @@ final class EmiList implements ItemLists.ItemList {
         return 1;
     }
 
+    @Override
+    public boolean isCheating() {
+        return EmiApi.isCheatMode();
+    }
+
     /** EMI has no such keys. */
     @Override
     public boolean givesWithKeys() {

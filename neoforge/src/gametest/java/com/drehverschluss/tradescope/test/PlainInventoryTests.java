@@ -73,7 +73,8 @@ final class PlainInventoryTests {
     }
 
     private static void close() {
-        s.step("close", () -> { hold(); if (MC.screen != null) MC.screen.onClose(); }, () -> MC.screen == null && server(player -> player.containerMenu == player.inventoryMenu && player.inventoryMenu.getCarried().isEmpty()));
+        s.step("close", () -> { hold(); if (MC.screen != null) MC.screen.onClose(); }, () -> MC.screen == null && server(player -> player.containerMenu == player.inventoryMenu && player.inventoryMenu.getCarried().isEmpty() && !com.drehverschluss.tradescope.swap.Swaps.isTrading(player)));
+        ClientTests.quiet(40); // trading with a player uses the menu of the inventory: the server would close the next window with the packet that ends the trade
     }
 
     static void chest() {
@@ -112,16 +113,28 @@ final class PlainInventoryTests {
         settle();
     }
 
+    /** The own shop, on the page where the player sells. */
+    private static void own() {
+        StallClientTests.with(s);
+        StallClientTests.place(5, null);
+        StallClientTests.sellMyself();
+        onServer("goods", player -> { StallClientTests.goods(player); items(player); });
+        waitFor("goods", () -> ((List<?>) Mods.get(StallClientTests.sellPage(), "entries")).size() == 5);
+        settle();
+    }
+
     /** One of the windows of Tradescope with the usual items. */
     static void open(String window) {
         if (window.equals("merchant")) merchant();
         else if (window.equals("shop")) shop();
+        else if (window.equals("own")) own();
         else players();
     }
 
     /** The same window with whatever the player has right now. */
     static void again(String window) {
         if (window.equals("players")) SwapClientTests.again();
+        else if (window.equals("own")) StallClientTests.open();
         else ClientTests.again();
     }
 
@@ -280,13 +293,14 @@ final class PlainInventoryTests {
         s = script;
     }
 
-    /** @param windows which of them, "merchant", "shop" and "players" */
+    /** @param windows which of them, "merchant", "shop", "own" and "players" */
     static void script(Script script, String... windows) {
         use(script);
         ClientTests.use(s);
         Map<String, Runnable> all = new LinkedHashMap<>();
         all.put("merchant", PlainInventoryTests::merchant);
         all.put("shop", PlainInventoryTests::shop);
+        all.put("own", PlainInventoryTests::own);
         all.put("players", PlainInventoryTests::players);
         List<List<Act>> lists = new ArrayList<>(List.of(everything()));
         for (int seed = 0; seed < SEQUENCES; seed++) {

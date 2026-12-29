@@ -30,6 +30,9 @@ public final class ItemLists {
         /** How many real items a click with this button would make, 0 if it would do something else. */
         int gives(int button);
 
+        /** Is this the mode in which a click makes real items? With something in the hand it deletes that then. */
+        boolean isCheating();
+
         /** Would a number key put a real item into the hotbar? */
         boolean givesWithKeys();
 
@@ -155,6 +158,11 @@ public final class ItemLists {
             if (stack == null) continue;
             int count = ask(list, one -> one.gives(button), 0);
             boolean behind = window.isBehind();
+            if (window.hasItemInHand() && ask(list, ItemList::isCheating, true)) { // neither more of it nor none of it any more
+                caught = button;
+                if (!behind) window.hold(ItemStack.EMPTY, x, y, button);
+                return true;
+            }
             if (count == 0 && (behind || !window.isHolding())) return false;
             caught = button;
             if (!behind) window.hold(window.isHolding() ? ItemStack.EMPTY : stack.copyWithCount(Math.min(count, stack.getMaxStackSize())), x, y, button);

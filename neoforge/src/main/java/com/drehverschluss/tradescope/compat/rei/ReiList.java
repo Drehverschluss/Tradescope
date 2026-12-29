@@ -47,6 +47,11 @@ final class ReiList implements ItemLists.ItemList {
     }
 
     @Override
+    public boolean isCheating() {
+        return gives();
+    }
+
+    @Override
     public boolean givesWithKeys() {
         return gives();
     }
