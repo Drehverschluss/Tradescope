@@ -14,9 +14,11 @@ import java.io.Reader;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import javax.annotation.Nullable;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.BlockModelShaper;
@@ -31,7 +33,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
@@ -66,34 +68,49 @@ public final class StallModel extends BakedModelWrapper<BakedModel> {
     private static final Direction LAMPS = Services.PLATFORM.isModLoaded("iris") ? Direction.UP : null;
     private static final ModelProperty<Shown> SHOWN = new ModelProperty<>();
     private static final FileToIdConverter FILES = FileToIdConverter.json("tradescope/shops");
-    private final Map<ResourceLocation, StallGeometry> stalls;
+    private final CompletableFuture<Map<ResourceLocation, StallGeometry>> stalls;
 
-    private StallModel(BakedModel original, Map<ResourceLocation, StallGeometry> stalls) {
+    private StallModel(BakedModel original, CompletableFuture<Map<ResourceLocation, StallGeometry>> stalls) {
         super(original);
         this.stalls = stalls;
     }
 
-    /** At the start and with every reload of the resource packs. */
+    /**
+     * At the start and with every reload of the resource packs. Nothing in here looks at the models of anybody else. But all shops together are many megabytes, and every other mod waits for this event: so
+     * they are read beside it, and are there long before somebody sees one.
+     */
     public static void bake(ModelEvent.ModifyBakingResult event) {
         Function<ResourceLocation, TextureAtlasSprite> sprites = texture -> event.getTextureGetter().apply(new Material(TextureAtlas.LOCATION_BLOCKS, texture));
-        Map<ResourceLocation, StallGeometry> stalls = new ConcurrentHashMap<>();
-        // Every other mod waits for this, and in a large pack it takes seconds one after the other. The files have nothing to do with each other.
-        FILES.listMatchingResources(Minecraft.getInstance().getResourceManager()).entrySet().parallelStream().forEach(file -> {
-            try (Reader reader = file.getValue().openAsReader()) {
-                JsonObject json = GsonHelper.parse(reader);
-                if (Requires.areThere(json)) stalls.put(FILES.fileToId(file.getKey()), new StallGeometry(FILES.fileToId(file.getKey()), json, sprites));
-            } catch (Exception e) { // whatever is wrong with the file: only this stall is missing
-                Constants.LOG.error("The model of a shop could not be read: {}", file.getKey(), e);
-            }
-        });
-        StallMaterials.bake(Minecraft.getInstance().getResourceManager(), sprites, stalls);
-        StallGeometry.setAll(stalls);
+        ResourceManager packs = Minecraft.getInstance().getResourceManager();
+        int version = StallGeometry.version() + 1;
+        CompletableFuture<Map<ResourceLocation, StallGeometry>> stalls = new CompletableFuture<>();
+        StallGeometry.setAll(stalls); // before anybody reads: that asks whether it is still the current one
+        stalls.completeAsync(() -> read(packs, sprites, version), Util.backgroundExecutor());
         event.getModels().computeIfPresent(ModelResourceLocation.inventory(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, Stalls.NAME)), (id, original) -> new StallItemModel(original));
         StallModel model = null;
         for (BlockState state : Stalls.block.getStateDefinition().getPossibleStates()) {
             if (model == null) model = new StallModel(event.getModels().get(BlockModelShaper.stateToModelLocation(state)), stalls); // only one: ModernFix makes each of them when somebody asks
             event.getModels().put(BlockModelShaper.stateToModelLocation(state), model);
         }
+    }
+
+    private static Map<ResourceLocation, StallGeometry> read(ResourceManager packs, Function<ResourceLocation, TextureAtlasSprite> sprites, int version) {
+        Map<ResourceLocation, StallGeometry> stalls = new ConcurrentHashMap<>();
+        try {
+            FILES.listMatchingResources(packs).entrySet().parallelStream().forEach(file -> {
+                if (!StallGeometry.isCurrent(version)) return; // the packs are read once more already
+                try (Reader reader = file.getValue().openAsReader()) {
+                    JsonObject json = GsonHelper.parse(reader);
+                    if (Requires.areThere(json)) stalls.put(FILES.fileToId(file.getKey()), new StallGeometry(FILES.fileToId(file.getKey()), json, sprites));
+                } catch (Exception e) { // whatever is wrong with the file: only this stall is missing
+                    if (StallGeometry.isCurrent(version)) Constants.LOG.error("The model of a shop could not be read: {}", file.getKey(), e);
+                }
+            });
+            if (StallGeometry.isCurrent(version)) StallMaterials.bake(packs, sprites, stalls);
+        } catch (RuntimeException | LinkageError e) { // those that were read are better than nothing
+            Constants.LOG.error("The models of the shops could not be read", e);
+        }
+        return Map.copyOf(stalls);
     }
 
     /** Called on other threads: only {@link StallLooks} is asked, never the main part itself. */
@@ -103,8 +120,8 @@ public final class StallModel extends BakedModelWrapper<BakedModel> {
         int part = state.getValue(StallBlock.PART);
         StallLooks.Shown stall = StallLooks.at(StallSpace.mainOf(pos, facing, part));
         if (stall == null || stall.hidden() || stall.facing() != facing) return data;
-        StallGeometry own = StallGeometry.own(stalls, stall.look().data());
-        StallGeometry geometry = own != null ? own : StallGeometry.own(stalls, stall.look().data().shownAs(StallData.MARKET));
+        StallGeometry own = StallGeometry.own(stalls.join(), stall.look().data());
+        StallGeometry geometry = own != null ? own : StallGeometry.own(stalls.join(), stall.look().data().shownAs(StallData.MARKET));
         return geometry == null ? data : data.derive().with(SHOWN, new Shown(geometry.part(stall.look(), facing, part), lamps(own != null ? stall.lamps() : stall.market(), stall.look(), facing, part))).build();
     }
 

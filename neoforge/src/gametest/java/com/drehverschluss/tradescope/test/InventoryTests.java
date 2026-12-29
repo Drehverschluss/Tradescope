@@ -122,8 +122,8 @@ final class InventoryTests {
         Bot bot = scene.customer();
         TradeRequest request = bot.request(List.of(line(bot, SELL_WHEAT, 1, use(bot, 9, 20))));
         scene.step("pick up the wheat", () -> bot.click(3, 0, ClickType.PICKUP));
-        scene.expect("it is at the cursor, not in the slot", bot, request, TradeReason.ITEMS_MOVED);
-        scene.trade("another trade with a full cursor", bot, TradeReason.OK, line(bot, BUY_CAKE, 1));
+        scene.expect("it is at the cursor, not in the slot", bot, request, TradeReason.ITEM_AT_MOUSE);
+        scene.trade("another trade with a full cursor", bot, TradeReason.ITEM_AT_MOUSE, line(bot, BUY_CAKE, 1));
         scene.step("put it down", () -> bot.click(3, 0, ClickType.PICKUP));
         scene.step("close", bot::close);
     }

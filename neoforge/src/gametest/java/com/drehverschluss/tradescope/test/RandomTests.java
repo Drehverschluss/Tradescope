@@ -431,7 +431,16 @@ final class RandomTests {
         return "menu " + request.containerId() + " number " + request.revision() + " " + request.lines().stream().map(line -> "offer " + line.offer() + " x" + line.pieces() + " " + line.slots()).toList() + " found " + request.found() + (request.agreed() == 0 ? "" : " agreed to " + request.agreed());
     }
 
+    /** Most players put down what they have in the hand before they trade: into a slot of the inventory, or they throw it away. */
+    private void putDown(Bot bot) {
+        if (bot.player().containerMenu.getCarried().isEmpty() || random.nextInt(4) == 0 || quarkFillsThePreview(bot)) return;
+        int size = bot.player().containerMenu.slots.size(), slot = random.nextInt(8) == 0 ? -999 : size - 1 - random.nextInt(36);
+        log.add(name(bot) + " puts down what is at the mouse at slot " + slot);
+        scene.vanillaStep("put down", () -> bot.click(slot, 0, ClickType.PICKUP));
+    }
+
     private void trade(Bot bot) {
+        for (int i = 0; i < 3; i++) putDown(bot);
         TradeRequest request = request(bot);
         if (random.nextInt(4) == 0) request = forge(request);
         TradeRequest sent = request;

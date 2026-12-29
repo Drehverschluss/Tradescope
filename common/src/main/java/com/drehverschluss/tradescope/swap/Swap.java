@@ -125,7 +125,10 @@ public final class Swap {
     void end(@Nullable SwapSide because, SwapEnd reason) {
         if (over) return;
         over = true;
-        for (SwapSide side : new SwapSide[] {a, b}) if (!side.player.hasDisconnected()) send(side, new SwapEnded(id, reason, side == because));
+        for (SwapSide side : new SwapSide[] {a, b}) {
+            side.putDown();
+            if (!side.player.hasDisconnected()) send(side, new SwapEnded(id, reason, side == because));
+        }
         Swaps.forget(this);
     }
 
@@ -147,6 +150,10 @@ public final class Swap {
     /** Is everything as it has to be for a trade? If not, the time stands still and nobody has agreed to anything. */
     private void check() {
         boolean news = a.check(b, Swaps.now()) | b.check(a, Swaps.now());
+        for (SwapSide side : new SwapSide[] {a, b}) if (side.ready && side.isHolding()) { // only this one, it is no change of the trade
+            side.ready = false;
+            news = urgent = true;
+        }
         boolean before = blocked;
         blocked = !isEmpty() && (a.trouble != SwapTrouble.NONE || b.trouble != SwapTrouble.NONE);
         if (blocked || before) quietFrom = Swaps.now() + Services.CONFIG.swapQuietTicks(); // the whole time is still ahead when it begins to run
@@ -244,6 +251,14 @@ public final class Swap {
         return a.offer.isEmpty() && b.offer.isEmpty() && a.money == 0 && b.money == 0;
     }
 
+    /** After every click on a slot. The next tick would be too late: the item may be put down again by then. */
+    void clicked(SwapSide side) {
+        if (!side.ready || !side.isHolding() || !goesOn()) return;
+        look();
+        check();
+        update(true);
+    }
+
     void confirm(SwapSide side, int seen, boolean ready) {
         if (!goesOn()) return;
         look();
@@ -252,7 +267,7 @@ public final class Swap {
         if (!ready) {
             if (side.ready) other(side).outdated = true;
             side.ready = false;
-        } else if (seen == state && !isEmpty() && !blocked && waiting() == 0) {
+        } else if (seen == state && !isEmpty() && !blocked && waiting() == 0 && !side.isHolding()) {
             side.ready = true;
             other(side).outdated = true;
             if (other(side).ready) exchange();
@@ -262,6 +277,7 @@ public final class Swap {
 
     /** Both have agreed to this state, it is quiet, and there is room. */
     private void exchange() {
+        if (a.isHolding() || b.isHolding()) return; // nobody has agreed like that, see check(). But then there might be no slot left for it
         SwapSide.After forA = a.after(b), forB = b.after(a);
         if (forA == null || forB == null) return;
         List<ItemStack> oldA = a.copyOfInventory(), oldB = b.copyOfInventory();

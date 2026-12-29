@@ -24,6 +24,18 @@ config="${mod_id}.compat.mixins.json"
 config="${mod_id}.minecolonies.mixins.json"
 requiredMods=["minecolonies"]
 
+[[mixins]]
+config="${mod_id}.quark.mixins.json"
+requiredMods=["quark"]
+
+[[mixins]]
+config="${mod_id}.immersiveui.mixins.json"
+requiredMods=["immersiveui"]
+
+[[mixins]]
+config="${mod_id}.mousetweaks.mixins.json"
+requiredMods=["mousetweaks"]
+
 [[dependencies.${mod_id}]]
     modId="neoforge"
     type="required"

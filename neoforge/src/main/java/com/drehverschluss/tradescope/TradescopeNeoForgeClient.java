@@ -47,8 +47,10 @@ import com.drehverschluss.tradescope.client.stall.VillagerFigures;
 import com.drehverschluss.tradescope.client.style.StyleLoader;
 import com.drehverschluss.tradescope.compat.gearscope.GearscopeCompat;
 import com.drehverschluss.tradescope.compat.gearscope.GearscopePurse;
+import com.drehverschluss.tradescope.compat.quark.QuarkButtons;
 import com.drehverschluss.tradescope.config.ClientConfig;
 import com.drehverschluss.tradescope.gambler.Gambler;
+import com.drehverschluss.tradescope.inventory.Collecting;
 import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.skin.model.SkinImport;
 import com.drehverschluss.tradescope.market.MarketRules;
@@ -58,6 +60,7 @@ import com.drehverschluss.tradescope.stall.NeoForgeStalls;
 import com.drehverschluss.tradescope.stall.OwnStallMenu;
 import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.stall.Stalls;
+import com.drehverschluss.tradescope.swap.Swaps;
 import com.drehverschluss.tradescope.wanted.ClientProperties;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
@@ -111,6 +114,8 @@ public class TradescopeNeoForgeClient {
         modContainer.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         modContainer.registerExtensionPoint(IConfigScreenFactory.class, (container, parent) -> new SettingsScreen(parent));
         NeoForgeNetwork.setClientReceiver(ClientPackets::receive);
+        Collecting.inOwnWindow = menu -> Minecraft.getInstance().screen instanceof TradeScreen window && window.getMenu() == menu;
+        Swaps.onClient = () -> Minecraft.getInstance().screen instanceof SwapScreen;
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> ClientSwap.tick());
         stalls(modEventBus);
         toasts(modEventBus);
@@ -205,7 +210,10 @@ public class TradescopeNeoForgeClient {
                 ItemProperties.register(BuiltInRegistries.ITEM.get(coin), ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "pile"), (stack, level, entity, seed) -> stack.getCount() <= 1 ? 0 : (float) stack.getCount() / stack.getMaxStackSize());
             }
         }));
-        NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> ClientPurse.clear());
+        NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> {
+            ClientPurse.clear();
+            ClientGamblerShop.clear();
+        });
         // First of all: whatever lies below the small window is out of reach for every other mod.
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ScreenEvent.MouseButtonPressed.Pre.class, event -> {
             if (event.getScreen() instanceof AbstractContainerScreen<?> screen && hasPurse(screen) && InventoryPurse.clicked(screen, area(screen), event.getMouseX(), event.getMouseY(), event.getButton())) event.setCanceled(true);
@@ -220,6 +228,7 @@ public class TradescopeNeoForgeClient {
         NeoForge.EVENT_BUS.addListener(ScreenEvent.Render.Post.class, event -> {
             if (event.getScreen() instanceof InventoryScreen screen) InventoryPurse.render(event.getGuiGraphics(), screen, area(screen), event.getMouseX(), event.getMouseY(), event.getPartialTick());
         });
+        if (Services.PLATFORM.isModLoaded("quark")) QuarkButtons.init();
         if (Services.PLATFORM.isModLoaded("gearscope") && GearscopeCompat.isSupported()) GearscopePurse.init();
     }
 
@@ -258,6 +267,7 @@ public class TradescopeNeoForgeClient {
         MatchDraft.eyes = ClientEyes::new;
         MarketRules.onClient = () -> ClientMarkets.known(Minecraft.getInstance().level == null ? null : Minecraft.getInstance().level.dimension());
         NeoForgeStalls.hasGamblerShop = ClientGamblerShop::isThere;
+        NeoForgeStalls.doesGamblerCome = ClientGamblerShop::comes;
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, RecipesUpdatedEvent.class, event -> ClientGamblerShop.updated());
         NeoForgeStalls.isMarking = () -> ClientMarkets.view().marking().isPresent();
         NeoForge.EVENT_BUS.addListener(LevelEvent.Unload.class, event -> {

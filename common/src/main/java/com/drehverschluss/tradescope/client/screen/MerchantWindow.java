@@ -55,7 +55,7 @@ public abstract class MerchantWindow extends ItemWindow<MerchantMenu> {
     /** In small letters above the inventory on the right, where nothing else is. Names in other alphabets need the font of the game. */
     void waiting(GuiGraphics graphics, Style style) {
         if (waiting == null) return;
-        int right = TradeScreen.INVENTORY_X + 162, y = TradeScreen.INVENTORY_Y - 9 + offsets.headings();
+        int y = TradeScreen.INVENTORY_Y - 9 + offsets.headings(), right = freeUntil(TradeScreen.INVENTORY_X + 162, y);
         String text = waiting.getString();
         if (TinyFont.canWrite(text)) TinyFont.draw(graphics, text, right - TinyFont.width(text), y + 2, style.color(StyleColor.TEXT));
         else graphics.drawString(font, text, right - font.width(text), y, style.color(StyleColor.TEXT), style.textShadow());

@@ -49,6 +49,7 @@ final class ClientTests {
     /** The helpers in here also work for other scripts. */
     static void use(Script script) {
         s = script;
+        Script.details = () -> MC.player == null || MC.getSingleplayerServer() == null ? "" : MC.screen + ", " + ghosts() + ", at the mouse " + MC.player.containerMenu.getCarried() + ", on the server " + server(player -> player.containerMenu + " " + player.containerMenu.getCarried());
     }
 
     static void script(Script script) {
@@ -68,8 +69,16 @@ final class ClientTests {
         parts.put("signs", () -> SaleClientTests.world(s));
         parts.put("mystery", () -> MysteryClientTests.script(s));
         if (System.getProperty("tradescope.sound") != null) parts.put("sounds", () -> MysteryClientTests.sounds(s));
-        parts.put("clicks", ClientTests::everyClick);
-        parts.put("keys", ClientTests::everyKey);
+        for (String window : List.of("merchant", "shop")) parts.put("plain" + window, () -> PlainInventoryTests.script(s, window));
+        parts.put("offering", () -> OfferClientTests.script(s));
+        parts.put("compare", () -> ModCompareTests.script(s, "merchant"));
+        if (Mods.loaded("immersiveui")) parts.put("large", () -> ModCompareTests.large(s, "merchant"));
+        // Four quarters, so that they can run side by side: every place with every button takes minutes
+        for (int quarter = 1; quarter <= 4; quarter++) {
+            int q = quarter;
+            parts.put("clicks" + q, () -> everyClick(q));
+            parts.put("keys" + q, () -> everyKey(q));
+        }
         parts.put("styles", ClientTests::styles);
         parts.put("packs", () -> StylePackTests.script(s));
         parts.put("mods", ClientTests::mods);
@@ -190,15 +199,49 @@ final class ClientTests {
         s.pause(1);
     }
 
+    /** Shift and a click: this stack, as much of it as the merchant takes. */
+    static void offerAll(int slot) {
+        s.act("shift", () -> hold(GLFW.GLFW_KEY_LEFT_SHIFT));
+        s.act("not twice", () -> Mods.set(MC.screen, net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class, "lastClickTime", 0L)); // the second half of a double click offers all of a kind
+        at(() -> ClientInput.slot(slot));
+        s.act("click", () -> click(0));
+        s.pause(1);
+        s.act("no shift", () -> hold());
+    }
+
+    /**
+     * Takes the stack, puts the smallest step of it down on the table with the right button, and the rest back to where it was. What was on the table of this stack before leaves it when the
+     * stack is taken, so as much goes down again first.
+     */
+    static void step(int slot) {
+        int[] before = new int[1];
+        s.act("offered already", () -> before[0] = offered(slot));
+        clickAt(() -> ClientInput.slot(slot), 0);
+        at(() -> ClientInput.given(7));
+        s.act("put down", () -> {
+            for (int i = 0; i < 100 && offered(slot) < before[0]; i++) click(1);
+            click(1);
+        });
+        s.pause(1);
+        at(() -> ClientInput.slot(slot));
+        s.act("the rest", () -> { if (!MC.player.containerMenu.getCarried().isEmpty()) click(0); });
+        s.pause(1);
+    }
+
+    private static int offered(int slot) {
+        return MC.screen instanceof TradeScreen ? MC.player.getInventory().getItem(slot).getCount() - table().left(slot).getCount() : 0;
+    }
+
     private static final Supplier<int[]> TRADE = () -> new int[] {229, 80}, AWAY = () -> new int[] {150, 118};
 
     /** A villager with all offers, the given inventory and an open window. */
-    private static void open(Consumer<ServerPlayer> inventory) {
+    static void open(Consumer<ServerPlayer> inventory) {
         close();
         onServer("inventory", player -> {
             player.getInventory().clearContent();
             player.serverLevel().getEntitiesOfClass(Villager.class, new AABB(player.blockPosition()).inflate(20)).forEach(Villager::discard);
             inventory.accept(player);
+            player.inventoryMenu.sendAllDataToRemote(); // the menu of a merchant says nothing about the other hand
             villager = EntityType.VILLAGER.create(player.serverLevel());
             villager.setVillagerData(villager.getVillagerData().setProfession(VillagerProfession.FARMER));
             villager.setOffers(Deals.all());
@@ -208,6 +251,11 @@ final class ClientTests {
             player.serverLevel().addFreshEntity(villager);
         });
         s.act("remember", () -> before = owned());
+        again();
+    }
+
+    /** The same villager once more, with whatever the player has now. */
+    static void again() {
         onServer("open", player -> player.interactOn(villager, InteractionHand.MAIN_HAND));
         waitFor("trade window", ClientTests::ready);
         waitFor("inventory has arrived", () -> ghosts() == null);
@@ -249,9 +297,9 @@ final class ClientTests {
 
     private static void followsItems() {
         open(ClientTests::stock);
-        clickAt(() -> slot(26), 0); // the sword called B
-        clickAt(() -> slot(12), 0);
-        clickAt(() -> slot(12), 0);
+        step(26); // the sword called B
+        step(12);
+        step(12);
         s.act("table", () -> s.same("on the table", onTable(), "[1 B, 40 Wheat] > [1 Bow] OK"));
         onServer("everything changes its place", player -> { swap(player, 26, 9); swap(player, 12, 31); swap(player, 20, 26); });
         agree("after moving");
@@ -280,7 +328,7 @@ final class ClientTests {
 
     private static void missingItems() {
         open(ClientTests::stock);
-        clickAt(() -> slot(26), 0);
+        step(26);
         clickAt(() -> offer(COBBLE_TO_CLAY), 0);
         s.act("table", () -> s.same("on the table", onTable(), "[1 B, 10 Cobblestone] > [1 Bow, 5 Clay Ball] OK"));
         onServer("the sword is gone, another one takes its place", player -> { player.getInventory().setItem(26, player.getInventory().getItem(20)); player.getInventory().setItem(20, ItemStack.EMPTY); });
@@ -307,7 +355,8 @@ final class ClientTests {
         cases.put("payout", player -> { player.getInventory().setItem(9, new ItemStack(Items.WHEAT, 64)); fill(player); });
         cases.forEach((name, inventory) -> {
             open(inventory);
-            clickAt(() -> name.equals("payout") ? slot(9) : offer(name.equals("change") ? BUY_BREAD : BUY_CAKE), 0);
+            if (name.equals("payout")) step(9);
+            else clickAt(() -> offer(name.equals("change") ? BUY_BREAD : BUY_CAKE), 0);
             at(TRADE);
             s.act("full", () -> {
                 s.same(name + " do not fit, reason", table().plan().reason(), TradeReason.INVENTORY_FULL);
@@ -354,6 +403,13 @@ final class ClientTests {
         return places;
     }
 
+    private static Map<String, Supplier<int[]>> places(int quarter) {
+        Map<String, Supplier<int[]>> places = places();
+        List<String> names = List.copyOf(places.keySet());
+        places.keySet().removeIf(name -> names.indexOf(name) % 4 != quarter - 1);
+        return places;
+    }
+
     static int[][] modifiers() {
         int shift = GLFW.GLFW_KEY_LEFT_SHIFT, control = GLFW.GLFW_KEY_LEFT_CONTROL, alt = GLFW.GLFW_KEY_LEFT_ALT;
         return new int[][] {{}, {shift}, {control}, {alt}, {shift, control}, {shift, alt}, {control, alt}, {shift, control, alt}};
@@ -370,36 +426,49 @@ final class ClientTests {
     private static int tried;
     private static boolean closed;
 
+    /** Every item at the start, wherever it is. */
+    private static String[] whole = new String[1];
+
     private static void combination(String place, Supplier<int[]> at, String what, int[] held, Runnable action) {
         s.act("prepare", () -> { if (!(MC.screen instanceof TradeScreen)) return; hold(held); prepareTable(place); int[] p = at.get(); move(p[0], p[1]); watch(); before = slots(); });
         s.pause(1);
         s.act(what, () -> { if (MC.screen instanceof TradeScreen) action.run(); });
         s.pause(1);
         s.act("check", () -> {
-            tried++;
+            if (++tried % 50 == 0) TestMod.LOG.info("[INFO] {} combinations, now {} on {}", tried, what, place);
             String name = what + " on " + place + " with " + held.length + " keys held " + java.util.Arrays.toString(held);
             if (!(MC.screen instanceof TradeScreen)) {
                 if (!closed) s.check(name + ": the window is still open, now " + MC.screen, false);
                 closed = true; // once is enough
                 return;
             }
-            if (!MC.player.containerMenu.getCarried().isEmpty()) s.check(name + ": nothing at the cursor, but " + MC.player.containerMenu.getCarried(), false);
-            // The middle click of Inventory Sorter sorts, and the answer may arrive some combinations later.
-            boolean same = Mods.loaded("inventorysorter") ? sorted(slots()).equals(sorted(before)) : slots().equals(before);
-            if (!same) s.check(name + ": nothing moved, but " + before + " became " + slots(), false);
-            if (sent().stream().anyMatch(packet -> !packet.contains(":") || packet.startsWith("tradescope:"))) s.check(name + ": no click reaches the server, but " + sent(), false);
+            if (sent().contains("tradescope:trade")) s.check(name + ": nothing was traded", false);
+            String now = server(PlainInventoryTests::total);
+            if (!now.equals(whole[0])) s.check(name + ": " + whole[0] + " became " + now, false);
+        });
+        boolean[] changed = new boolean[1];
+        s.act("changed", () -> changed[0] = MC.screen instanceof TradeScreen && (!slots().equals(before) || !MC.player.containerMenu.getCarried().isEmpty() || !PlainInventoryTests.sameCursor()));
+        s.step("again", () -> { if (changed[0]) restock(); }, () -> !changed[0] || ghosts() == null && MC.player.containerMenu.getCarried().isEmpty());
+    }
+
+    /** The items every combination begins with. Whatever the client still has on its way arrives before that. */
+    private static void restock() {
+        server(player -> {
+            player.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new AABB(player.blockPosition()).inflate(24)).forEach(net.minecraft.world.entity.Entity::discard);
+            player.containerMenu.setCarried(ItemStack.EMPTY);
+            player.getInventory().clearContent();
+            stock(player);
+            player.inventoryMenu.sendAllDataToRemote();
+            player.containerMenu.sendAllDataToRemote();
+            return null;
         });
     }
 
-    private static List<String> sorted(String slots) {
-        return java.util.Arrays.stream(slots.split("[,|] *")).map(String::trim).sorted().toList();
-    }
-
-    private static void everyClick() {
+    private static void everyClick(int quarter) {
         open(ClientTests::stock);
         String[] start = new String[1];
-        s.act("count", () -> { start[0] = owned(); tried = 0; });
-        places().forEach((place, at) -> {
+        s.act("count", () -> { start[0] = owned(); whole[0] = server(PlainInventoryTests::total); tried = 0; });
+        places(quarter).forEach((place, at) -> {
             for (int[] held : modifiers()) {
                 for (int button = 0; button < 5; button++) {
                     if (button == 3 && Mods.loaded("quark")) continue; // the back key of Quark closes every window, see backKey()
@@ -422,15 +491,15 @@ final class ClientTests {
         s.act("release", ClientInput::hold);
         quiet(20);
         agree("after all clicks");
-        s.act("count", () -> { s.check(tried + " combinations of clicks tried", tried > 1000); s.same("items after all clicks", owned(), start[0]); });
+        s.act("count", () -> { s.check(tried + " combinations of clicks tried", tried > 250); s.same("items after all clicks", owned(), start[0]); });
         close();
     }
 
-    private static void everyKey() {
+    private static void everyKey(int quarter) {
         open(ClientTests::stock);
         String[] start = new String[1];
-        s.act("count", () -> { start[0] = owned(); tried = 0; });
-        places().forEach((place, at) -> {
+        s.act("count", () -> { start[0] = owned(); whole[0] = server(PlainInventoryTests::total); tried = 0; });
+        places(quarter).forEach((place, at) -> {
             for (int[] held : modifiers()) for (int key : new int[] {GLFW.GLFW_KEY_1, GLFW.GLFW_KEY_2, GLFW.GLFW_KEY_3, GLFW.GLFW_KEY_4, GLFW.GLFW_KEY_5, GLFW.GLFW_KEY_6, GLFW.GLFW_KEY_7, GLFW.GLFW_KEY_8, GLFW.GLFW_KEY_9, GLFW.GLFW_KEY_Q,
                 GLFW.GLFW_KEY_F, GLFW.GLFW_KEY_DELETE, GLFW.GLFW_KEY_SPACE, GLFW.GLFW_KEY_ENTER}) {
                 // Trash Slot really deletes there, see trashSlot()
@@ -441,7 +510,7 @@ final class ClientTests {
         s.act("release", ClientInput::hold);
         quiet(20);
         agree("after all keys");
-        s.act("count", () -> { s.check(tried + " combinations of keys tried", tried > 1000); s.same("items after all keys", owned(), start[0]); });
+        s.act("count", () -> { s.check(tried + " combinations of keys tried", tried > 250); s.same("items after all keys", owned(), start[0]); });
         close();
     }
 
@@ -458,7 +527,7 @@ final class ClientTests {
             int last = Styles.showsHotbar() ? 39 : 30;
             s.check("reachable slots: " + found.size() + ", only those the player sees", found.size() == last - 3 && found.stream().allMatch(index -> index >= 3 && index < last));
             for (GuiEventListener child : screen.children()) {
-                if (child.getClass().getName().startsWith("com.drehverschluss.")) continue;
+                if (child.getClass().getName().startsWith("com.drehverschluss.") || child.getClass().getName().contains("violetmoon")) continue; // the one of Quark has its place in the line above the inventory
                 var place = child.getRectangle();
                 boolean covers = place.left() < screen.getGuiLeft() + screen.getXSize() && place.right() > screen.getGuiLeft() && place.top() < screen.getGuiTop() + screen.getYSize() && place.bottom() > screen.getGuiTop();
                 TestMod.LOG.info("[INFO] button of another mod: {} at {}", child.getClass().getName(), place);
@@ -489,28 +558,28 @@ final class ClientTests {
         };
         open(items);
         clickAt(() -> offer(COBBLE_TO_CLAY), 0);
-        s.act("only in the hotbar", () -> s.same("goods for an item in the hotbar", table().isEmpty() + " " + problem(), "true In your hotbar. Click it there."));
+        s.act("only in the hotbar", () -> s.same("goods for an item in the hotbar", table().isEmpty() + " " + problem(), "true In your hotbar. Shift + click it there."));
         shot("hotbar_click_there");
-        s.act("hold shift", () -> hold(GLFW.GLFW_KEY_LEFT_SHIFT));
-        clickAt(() -> slot(12), 0);
+        offerAll(12);
         s.act("shift", () -> s.same("shift and click in the inventory", onTable(), "[20 Wheat] > [] OK"));
         s.act("clear", () -> table().clear());
-        clickAt(() -> slot(0), 0);
+        offerAll(0);
         s.act("shift", () -> {
-            s.same("shift and click in the hotbar", onTable(), "[60 Wheat] > [] OK");
-            s.same("what is left", table().left(0) + " " + table().left(12), "0 minecraft:air 15 minecraft:wheat");
+            s.same("shift and click in the hotbar: this stack", onTable(), "[40 Wheat] > [] OK");
+            s.same("what is left", table().left(0) + " " + table().left(12), "5 minecraft:wheat 30 minecraft:wheat");
         });
-        s.act("release", () -> hold());
+        offerAll(0);
+        s.act("again", () -> s.same("a bundle that was begun is filled up with others", onTable() + " " + table().left(0) + " " + table().left(12), "[60 Wheat] > [] OK 0 minecraft:air 15 minecraft:wheat"));
         s.act("clear", () -> table().clear());
-        clickAt(() -> slot(6), 0);
+        offerAll(6);
         s.act("money", () -> s.same("money", table().isEmpty() + " " + problem(), "true Counts as money."));
-        clickAt(() -> slot(3), 0);
+        offerAll(3);
         s.act("two stacks", () -> s.same("twelve bread in two stacks of the hotbar", table().isEmpty() + " " + problem(), "true Only in your hotbar. Put it in the inventory."));
-        clickAt(() -> slot(1), 0);
+        offerAll(1);
         s.act("several goods", () -> s.same("cobblestone fits to several goods", table().isEmpty() + " " + problem(), "true Choose the goods on the left."));
         clickAt(() -> offer(COBBLE_TO_CLAY), 0);
-        clickAt(() -> slot(2), 0);
-        clickAt(() -> slot(0), 0);
+        step(2);
+        step(0);
         s.act("table", () -> s.same("clicked in the hotbar", onTable(), "[10 Cobblestone, 1 A, 20 Wheat] > [5 Clay Ball, 1 Bow] OK"));
         onServer("the hotbar is sorted", player -> { swap(player, 0, 8); swap(player, 1, 2); });
         agree("after sorting the hotbar");
@@ -530,7 +599,7 @@ final class ClientTests {
         s.act("traded", () -> s.same("exactly the clicked items are gone", server(player -> player.getInventory().getItem(8) + " " + player.getInventory().getItem(2) + " " + player.getInventory().getItem(1) + " " + player.getInventory().getItem(12)),
             "25 minecraft:wheat 2 minecraft:cobblestone 0 minecraft:air 30 minecraft:wheat"));
         // an item of the inventory that was moved into the hotbar is not taken from there
-        clickAt(() -> slot(12), 0);
+        step(12);
         onServer("into the hotbar", player -> swap(player, 12, 0));
         agree("after moving it into the hotbar");
         waitFor("the table lets go", () -> table().isComplete() && table().isEmpty());
@@ -560,19 +629,16 @@ final class ClientTests {
         waitFor("item at the cursor", () -> MC.player.containerMenu.getCarried().getCount() == 7);
         s.act("count", () -> before = owned());
         int[][] frame = {{-3, 90}, {282, 90}, {140, -3}, {140, 210}, {-5, -5}, {284, 212}}, outside = {{-15, 60}, {140, 220}};
-        for (int[] place : java.util.stream.Stream.of(frame, outside).flatMap(java.util.Arrays::stream).toList()) {
+        for (int[] place : frame) {
             for (int[] held : new int[][] {{}, {GLFW.GLFW_KEY_LEFT_SHIFT}, {GLFW.GLFW_KEY_LEFT_CONTROL}}) {
                 s.act("move", () -> { hold(held); move(place[0], place[1]); watch(); });
                 s.pause(1);
                 s.act("click", () -> {
                     for (int button = 0; button < 3; button++) { click(button); click(button); }
-                    button(0, true); // drag it into the window
-                    move(slot(14)[0], slot(14)[1]);
-                    button(0, false);
                 });
                 s.pause(1);
                 s.act("check", () -> s.check("clicks at " + place[0] + "," + place[1] + " with an item at the cursor: still " + MC.player.containerMenu.getCarried() + ", sent " + sent(), MC.screen instanceof TradeScreen
-                    && MC.player.containerMenu.getCarried().getCount() == 7 && sent().stream().allMatch(packet -> packet.contains(":") && !packet.startsWith("tradescope:"))));
+                    && MC.player.containerMenu.getCarried().getCount() == 7 && sent().stream().noneMatch(packet -> packet.startsWith("tradescope:"))));
             }
         }
         s.act("release", ClientInput::hold);
@@ -599,8 +665,8 @@ final class ClientTests {
     /** Another style while something is on the table: nothing leaves it, and clicks hit the right places afterwards. */
     private static void changeStyles() {
         open(ClientTests::stock);
-        clickAt(() -> slot(26), 0);
-        clickAt(() -> slot(12), 0);
+        step(26);
+        step(12);
         for (String name : List.of("hudscope", "ashen", "hudscope", "vanilla", "hudscope")) {
             style(name);
             s.pause(3);
@@ -628,8 +694,8 @@ final class ClientTests {
 
     private static void inventorySorter() {
         open(ClientTests::stock);
-        clickAt(() -> slot(26), 0);
-        clickAt(() -> slot(12), 0);
+        step(26);
+        step(12);
         s.act("table", () -> { s.same("on the table", onTable(), "[1 B, 20 Wheat] > [1 Bow] OK"); before = slots(); });
         clickAt(() -> slot(23), 2); // middle click
         waitFor("sorted", () -> !slots().equals(before));
@@ -662,7 +728,7 @@ final class ClientTests {
 
     private static void trashSlot() {
         open(ClientTests::stock);
-        clickAt(() -> slot(12), 0);
+        step(12);
         clickAt(() -> offer(COBBLE_TO_CLAY), 0);
         s.act("table", () -> s.same("on the table", onTable(), "[20 Wheat, 10 Cobblestone] > [5 Clay Ball] OK"));
         at(AWAY);
@@ -676,10 +742,12 @@ final class ClientTests {
         s.act("deleted", () -> TestMod.LOG.info("[INFO] Trash Slot, delete key: sent {}, slot 23 now {}", sent(), MC.player.getInventory().getItem(23)));
         waitFor("the table lets go", () -> table().isComplete());
         s.act("table", () -> s.same("deleted items leave the table", onTable(), MC.player.getInventory().getItem(23).isEmpty() ? "[20 Wheat] > [] OK" : "[20 Wheat, 10 Cobblestone] > [5 Clay Ball] OK"));
-        // Taking it back puts it at the cursor. Our window cannot put it down, so it comes back when the window closes.
+        // Taking it back puts it at the cursor, and from there into any slot.
         clickAt(() -> { Slot trash = (Slot) Mods.call(Mods.type("net.blay09.mods.trashslot.client.TrashSlotGuiHandler"), "getTrashSlot"); return new int[] {trash.x + 8, trash.y + 8}; }, 0);
         quiet(50);
         s.act("cursor", () -> TestMod.LOG.info("[INFO] Trash Slot, item taken back: at the cursor {}", MC.player.containerMenu.getCarried()));
+        clickAt(() -> slot(14), 0);
+        s.act("put down", () -> s.same("what was deleted lies in a slot again", MC.player.getInventory().getItem(14).toString(), "50 minecraft:cobblestone"));
         s.act("hide the trash slot", () -> showTrash(false));
         s.pause(5);
         clickAt(TRADE, 0);
@@ -693,7 +761,7 @@ final class ClientTests {
 
     private static void backpack() {
         open(player -> { stock(player); player.getInventory().setItem(14, new ItemStack(Mods.item("sophisticatedbackpacks:backpack"))); });
-        clickAt(() -> slot(12), 0);
+        step(12);
         at(() -> slot(14));
         s.act("open the backpack", () -> { before = kinds(); key(GLFW.GLFW_KEY_B); });
         quiet(50);
@@ -711,7 +779,7 @@ final class ClientTests {
     /** The back key of Quark (mouse button 4) with something on the table. */
     private static void backKey() {
         open(ClientTests::stock);
-        clickAt(() -> slot(12), 0);
+        step(12);
         at(() -> slot(23));
         s.act("back", () -> { watch(); click(3); });
         quiet(50);
@@ -731,8 +799,8 @@ final class ClientTests {
             player.getInventory().setItem(17, new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 3));
             player.getInventory().setItem(24, new ItemStack(Items.TOTEM_OF_UNDYING));
         });
-        clickAt(() -> slot(26), 0);
-        clickAt(() -> slot(12), 0);
+        step(26);
+        step(12);
         clickAt(() -> offer(BUY_CAKE), 0);
         at(AWAY);
         s.pause(200);
@@ -786,7 +854,7 @@ final class ClientTests {
             clickAt(() -> offer(0), 0);
             s.act("locked goods", () -> s.same("click on locked goods, on the table and reason", table().isEmpty() + " " + problem(), "true Visit the Nether first."));
             shot("locked");
-            clickAt(() -> slot(12), 0);
+            offerAll(12);
             s.act("locked wish", () -> s.same("click on an item for a locked offer", table().isEmpty() + " " + problem(), "true Visit the Nether first."));
         }
         s.act("release", () -> hold());
@@ -805,7 +873,7 @@ final class ClientTests {
         waitFor("the lock opens", () -> !table().info(0).isLocked() && !table().info(3).isLocked());
         s.act("table", () -> s.same("the table stays", onTable(), "[] > [6 Bread] OK"));
         clickAt(() -> offer(0), 0);
-        clickAt(() -> slot(12), 0);
+        step(12);
         s.act("table", () -> s.same("open now", onTable(), "[20 Wheat] > [6 Bread, 1 Cake] OK"));
         clickAt(TRADE, 0);
         waitFor("answer", ClientTests::ready);
@@ -818,7 +886,7 @@ final class ClientTests {
         openWithFile(FILE, true, ClientTests::ready);
         clickAt(() -> offer(0), 0);
         clickAt(() -> offer(2), 0);
-        clickAt(() -> slot(12), 0);
+        step(12);
         s.act("table", () -> s.same("full table", onTable(), "[20 Wheat] > [1 Cake, 1 Apple] OK"));
         onServer("price of something else", player -> Files.use(player.server, "farmer", FILE.replace("'count': 6, 'price': 1", "'count': 6, 'price': 7")));
         waitFor("new price", () -> table().offers().get(1).getCostA().getCount() == 7);
@@ -862,8 +930,8 @@ final class ClientTests {
             String what = name + List.of("trade and wait", "trade and close at once", "trade, close and open again at once", "five clicks on trade", "items move while the trade is on its way").get(way);
             open(ClientTests::stock);
             quiet(delay);
-            clickAt(() -> slot(12), 0);
-            clickAt(() -> slot(26), 0);
+            step(12);
+            step(26);
             clickAt(() -> offer(BUY_CAKE), 0);
             at(TRADE);
             s.act(what, () -> {

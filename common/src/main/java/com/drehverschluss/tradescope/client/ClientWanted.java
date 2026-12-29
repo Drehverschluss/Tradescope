@@ -12,7 +12,7 @@ import net.minecraft.world.item.ItemStack;
 /** Which items of the own inventory the merchant of the open window wants because of their properties. The server works it out, see {@link WantedItems}. */
 public final class ClientWanted {
     /**
-     * @param stacks what was in the slots when this arrived
+     * @param stacks the items this belongs to
      * @param items  what the server says about each of them
      */
     public record Known(List<ItemStack> stacks, List<Fitting> items) {
@@ -35,7 +35,7 @@ public final class ClientWanted {
         var player = Minecraft.getInstance().player;
         if (player == null || !(player.containerMenu instanceof MerchantMenu open) || open.containerId != now.containerId()) return;
         menu = new WeakReference<>(open);
-        known = new Known(now.items().stream().map(one -> player.getInventory().items.get(one.slot()).copy()).toList(), now.items());
+        known = new Known(now.items().stream().map(Fitting::item).toList(), now.items());
     }
 
     public static Known of(MerchantMenu of) {

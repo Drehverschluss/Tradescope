@@ -162,7 +162,7 @@ final class MoneyClientTests {
         clickAt(DONE, 0);
         waitFor("the server knows", () -> !swap().isWaiting());
         see("less", () -> swap().money(), 164L);
-        clickAt(own(10), 0);
+        SwapClientTests.one(10);
         withAlex("alex offers", bot -> bot.offerMoney(25, 0, 1));
         waitFor("the offer is there", () -> swap().view().theirMoney() == 25 && !swap().isWaiting());
         // A click beside the small window closes it and does nothing else.
@@ -205,8 +205,8 @@ final class MoneyClientTests {
             size(640, 660);
             openSwap(123_456, 5_000);
             shot(name + "swap_empty");
-            clickAt(own(10), 0);
-            clickAt(own(15), 0);
+            SwapClientTests.one(10);
+            SwapClientTests.one(15);
             s.act("money", () -> swap().offerMoney(1250));
             withAlex("alex offers", bot -> bot.offerMoney(25, 1, 1));
             withAlex("alex says", bot -> bot.say("Deal!"));
@@ -382,7 +382,7 @@ final class MoneyClientTests {
         clickAt(() -> offer(0), 0);
         s.act("no shift", () -> ClientInput.hold());
         see("as many as the money is enough for", () -> ((com.drehverschluss.tradescope.client.TradeTable) Mods.get(MC.screen, "table")).lines().getFirst().pieces(), 8);
-        clickAt(() -> slot(9), 0);
+        ClientTests.step(9);
         press(StallClientTests.TRADE);
         waitFor("answer", ClientTests::ready);
         see("bread and money", () -> server(player -> purse(player) + " " + player.getInventory().countItem(Items.BREAD) + " " + stall(player).shop().income()), "90 8 250");
@@ -484,7 +484,7 @@ final class MoneyClientTests {
                 clickAt(() -> offer(0), 0);
                 clickAt(() -> offer(1), 0);
                 clickAt(() -> offer(2), 0);
-                if (!most) clickAt(() -> slot(11), 0);
+                if (!most) ClientTests.step(11);
                 at(() -> new int[] {60, offer(0)[1]});
                 shot(name + "customer" + (most ? "_most" : ""));
                 leave();

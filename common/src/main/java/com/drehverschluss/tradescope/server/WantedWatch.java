@@ -29,8 +29,10 @@ public final class WantedWatch {
     /** One such offer: how the client knows it, and what it asks for right now. */
     public record Row(long offer, Wanted wanted) {}
 
-    private final ItemStack[] seen = new ItemStack[Inventory.INVENTORY_SIZE];
-    private final Fitting[] fitting = new Fitting[Inventory.INVENTORY_SIZE];
+    /** The one behind the inventory is the item at the mouse. */
+    private static final int SLOTS = Inventory.INVENTORY_SIZE + 1;
+    private final ItemStack[] seen = new ItemStack[SLOTS];
+    private final Fitting[] fitting = new Fitting[SLOTS];
     private List<Row> rows = List.of();
     /** Not the shop of a player, where everybody can sell everything. */
     private boolean trader;
@@ -49,7 +51,7 @@ public final class WantedWatch {
         version = Values.version();
         List<ItemStack> inventory = player.getInventory().items;
         for (int slot = 0; slot < seen.length; slot++) {
-            ItemStack stack = inventory.get(slot);
+            ItemStack stack = slot < inventory.size() ? inventory.get(slot) : menu.getCarried();
             if (!all && ItemStack.isSameItemSameComponents(seen[slot], stack)) continue;
             seen[slot] = stack.copy();
             Fitting before = fitting[slot];
@@ -57,7 +59,7 @@ public final class WantedWatch {
             changed |= !Objects.equals(before, fitting[slot]) || before != null; // the client has to know that the item in there is another one
         }
         if (!changed) return;
-        menu.broadcastChanges(); // the slots belong to what the client has in them when this arrives
+        menu.broadcastChanges();
         Services.NETWORK.sendToPlayer(player, new WantedItems(menu.containerId, Arrays.stream(fitting).filter(Objects::nonNull).toList()));
     }
 
@@ -86,6 +88,6 @@ public final class WantedWatch {
         if (stack.isEmpty() || trader && Mystery.isRefused(stack)) return null;
         ItemReading reading = new ItemReading(stack);
         List<Long> offers = rows.stream().filter(row -> row.wanted.isBought(reading)).map(Row::offer).toList();
-        return offers.isEmpty() ? null : new Fitting(slot, offers, FoundItems.isSpecial(stack), Values.hasGems(stack), Boxes.isLocked(stack));
+        return offers.isEmpty() ? null : new Fitting(slot, stack.copyWithCount(1), offers, FoundItems.isSpecial(stack), Values.hasGems(stack), Boxes.isLocked(stack));
     }
 }

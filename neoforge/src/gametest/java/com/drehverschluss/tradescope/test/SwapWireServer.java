@@ -55,6 +55,20 @@ final class SwapWireServer {
         b.teleportTo(a.serverLevel(), 0.5, -60, 2.5, 180, 0);
     }
 
+    /** Before every round: both have moved everything around in the one before. */
+    private static void items() {
+        for (ServerPlayer player : List.of(player("Dev1"), player("Dev2"))) player.getInventory().clearContent();
+        var a = player("Dev1").getInventory();
+        var b = player("Dev2").getInventory();
+        a.setItem(9, new ItemStack(Items.EMERALD, 60));
+        a.setItem(10, new ItemStack(Items.IRON_INGOT, 50));
+        a.setItem(11, InventoryTests.named("A"));
+        b.setItem(9, new ItemStack(Items.DIAMOND, 60));
+        b.setItem(10, new ItemStack(Items.WHEAT, 50));
+        b.setItem(11, Deals.box(new ItemStack(Items.DIAMOND, 3)));
+        before = owned();
+    }
+
     private static final java.util.Map<String, net.minecraft.world.entity.npc.Villager> SMITHS = new java.util.HashMap<>();
 
     /** Both have other things, and both deal with a weaponsmith at the same time. */
@@ -94,21 +108,8 @@ final class SwapWireServer {
     private static void script() {
         SCRIPT.step("two clients", 240_000, () -> {}, SwapWireServer::both);
         foundItems();
-        SCRIPT.act("items", () -> {
-            place();
-            for (ServerPlayer player : List.of(player("Dev1"), player("Dev2"))) player.getInventory().clearContent();
-            var a = player("Dev1").getInventory();
-            var b = player("Dev2").getInventory();
-            a.setItem(9, new ItemStack(Items.EMERALD, 60));
-            a.setItem(10, new ItemStack(Items.IRON_INGOT, 50));
-            a.setItem(11, InventoryTests.named("A"));
-            b.setItem(9, new ItemStack(Items.DIAMOND, 60));
-            b.setItem(10, new ItemStack(Items.WHEAT, 50));
-            b.setItem(11, Deals.box(new ItemStack(Items.DIAMOND, 3)));
-            before = owned();
-        });
         for (int delay : Wire.DELAYS) {
-            SCRIPT.act("go", () -> { place(); Wire.write("delay" + delay, ""); });
+            SCRIPT.act("go", () -> { place(); items(); Wire.write("delay" + delay, ""); });
             SCRIPT.step("round " + delay, 200_000, () -> {}, () -> Wire.has("delay" + delay + "_end_Dev1") && Wire.has("delay" + delay + "_end_Dev2"));
             SCRIPT.act("counted", () -> SCRIPT.check(delay + " ms: counted in " + counted + " ticks, " + (wrong == null ? "nothing made or lost" : wrong), wrong == null && counted > 400));
         }
@@ -116,7 +117,7 @@ final class SwapWireServer {
             SCRIPT.step(name + " says what it shows", 60_000, () -> {}, () -> Wire.has("inventory_" + name));
             SCRIPT.act("same", () -> SCRIPT.same(name + " shows what the server has", Wire.read("inventory_" + name), WireServer.inventory(player(name))));
         }
-        SCRIPT.act("items for the last round", () -> { place(); Wire.write("lost", ""); });
+        SCRIPT.act("items for the last round", () -> { place(); items(); Wire.write("lost", ""); });
         SCRIPT.step("the connection breaks", 120_000, () -> {}, () -> player("Dev1") == null);
         SCRIPT.step("and comes back", 120_000, () -> {}, () -> Wire.has("back") && both());
         SCRIPT.pause(30);

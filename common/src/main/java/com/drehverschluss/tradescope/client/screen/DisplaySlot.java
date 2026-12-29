@@ -9,10 +9,15 @@ import net.minecraft.world.item.ItemStack;
  * is in no menu and never handed to anything but drawing.
  */
 final class DisplaySlot extends Slot {
-    private final ItemStack stack;
+    private ItemStack stack;
 
     DisplaySlot(ItemStack stack, int x, int y) {
         super(new SimpleContainer(1), 0, x, y);
+        this.stack = stack;
+    }
+
+    /** The same place shows something else now. */
+    void show(ItemStack stack) {
         this.stack = stack;
     }
 

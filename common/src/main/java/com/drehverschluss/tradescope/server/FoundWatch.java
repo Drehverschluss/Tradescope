@@ -25,8 +25,10 @@ import net.minecraft.world.item.ItemStack;
 
 /** Tells the client of an open merchant window what this merchant pays for the items of its own inventory, and again with every change. Nothing at all while nobody buys found items. */
 final class FoundWatch {
-    private final ItemStack[] seen = new ItemStack[Inventory.INVENTORY_SIZE];
-    private final Worth[] worth = new Worth[Inventory.INVENTORY_SIZE];
+    /** The one behind the inventory is the item at the mouse. */
+    private static final int SLOTS = Inventory.INVENTORY_SIZE + 1;
+    private final ItemStack[] seen = new ItemStack[SLOTS];
+    private final Worth[] worth = new Worth[SLOTS];
     private ItemStack sent = ItemStack.EMPTY;
     @Nullable
     private ResourceLocation trader;
@@ -55,7 +57,7 @@ final class FoundWatch {
         version = Values.version();
         List<ItemStack> inventory = player.getInventory().items;
         for (int slot = 0; slot < seen.length; slot++) {
-            ItemStack stack = inventory.get(slot);
+            ItemStack stack = slot < inventory.size() ? inventory.get(slot) : menu.getCarried();
             if (!all && ItemStack.isSameItemSameComponents(seen[slot], stack)) continue;
             seen[slot] = stack.copy();
             Worth before = worth[slot];
@@ -63,13 +65,13 @@ final class FoundWatch {
             changed |= before != null || worth[slot] != null;
         }
         if (!changed) return;
-        menu.broadcastChanges(); // the numbers belong to what the client has in its slots when they arrive
+        menu.broadcastChanges();
         Services.NETWORK.sendToPlayer(player, new FoundValues(menu.containerId, picture.copy(), Arrays.stream(worth).filter(Objects::nonNull).toList(), demand == null ? Optional.empty() : Optional.of(new FoundValues.Wanted(demand.kind(), demand.percent(), until))));
     }
 
     @Nullable
     private Worth worth(int slot, ItemStack stack) {
         Fraction value = FoundItems.value(trader, stack, demand);
-        return value == null ? null : new Worth(slot, value.times(1000).floor(), FoundItems.isSpecial(stack), Values.hasGems(stack), FoundItems.isInDemand(stack, demand));
+        return value == null ? null : new Worth(slot, stack.copyWithCount(1), value.times(1000).floor(), FoundItems.isSpecial(stack), Values.hasGems(stack), FoundItems.isInDemand(stack, demand));
     }
 }

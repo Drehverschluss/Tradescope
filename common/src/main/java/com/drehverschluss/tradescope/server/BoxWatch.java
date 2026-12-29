@@ -13,7 +13,8 @@ public final class BoxWatch {
     /** Ticks between two looks at items that have not changed: some mods keep the content of a box somewhere else. */
     private static final int PAUSE = 10;
     private static final long NOTHING_SENT = -1;
-    private final ItemStack[] seen = new ItemStack[Inventory.INVENTORY_SIZE];
+    /** The one behind the inventory is the item at the mouse. */
+    private final ItemStack[] seen = new ItemStack[Inventory.INVENTORY_SIZE + 1];
     private long locked, sent = NOTHING_SENT;
 
     public BoxWatch() {
@@ -24,7 +25,7 @@ public final class BoxWatch {
         List<ItemStack> inventory = player.getInventory().items;
         boolean lookAgain = sent == NOTHING_SENT || player.server.getTickCount() % PAUSE == 0;
         for (int slot = 0; slot < seen.length; slot++) {
-            ItemStack now = inventory.get(slot);
+            ItemStack now = slot < inventory.size() ? inventory.get(slot) : player.containerMenu.getCarried();
             boolean same = ItemStack.isSameItemSameComponents(seen[slot], now);
             if (same && (!lookAgain || now.getComponentsPatch().isEmpty())) continue;
             if (!same) seen[slot] = now.copy();

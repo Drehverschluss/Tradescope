@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Random;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameRules;
@@ -86,15 +87,36 @@ final class RandomSwaps {
         Scene.check(trades >= SEQUENCES / 3, "too few finished trades to prove anything: " + trades);
     }
 
-    /** With coins the sum is counted in money, wherever it is: in a purse or as items. */
+    /** Nothing changes hands without a click on the button. */
     private void step(String what, Runnable action) {
+        long[] before = {done(bots[0]), done(bots[1])};
+        settled(what, action);
+        for (int i = 0; i < 2; i++) {
+            Scene.check(CONFIRMS.contains(what) || done(bots[i]) <= before[i], what + ": traded without a click on the button");
+            Scene.check(!hasAgreed(bots[i]) || bots[i].player().inventoryMenu.getCarried().isEmpty(), what + ": has agreed with something at the mouse");
+        }
+    }
+
+    private static boolean hasAgreed(Bot bot) {
+        Object swap = ((Map<?, ?>) Mods.get(com.drehverschluss.tradescope.swap.Swaps.class, "RUNNING")).get(bot.player().getUUID());
+        return swap != null && (boolean) Mods.get(Mods.call(swap, "side", bot.player()), "ready");
+    }
+
+    /** Only in these somebody presses the button. */
+    private static final java.util.Set<String> CONFIRMS = java.util.Set.of("confirm", "forged", "die");
+
+    /** With coins the sum is counted in money, wherever it is: in a purse or as items. */
+    private void settled(String what, Runnable action) {
         if (!coins) {
             scene.step(what, action);
             return;
         }
         Map<Ledger.Kind, Long> before = all();
         action.run();
-        Market.compare(all(), before, what);
+        Map<Ledger.Kind, Long> after = all();
+        // With Quark a right click puts the item at the mouse into a box. Then the sum with everything in the boxes is still the same.
+        if (what.equals("click") && Mods.loaded("quark") && !after.equals(before)) Market.compare(Market.unpacked(after), Market.unpacked(before), what + " (content of boxes counted)");
+        else Market.compare(after, before, what);
         for (Bot bot : bots) if (bot.online()) Market.mirror(bot, what);
     }
 
@@ -189,6 +211,7 @@ final class RandomSwaps {
         if (random.nextInt(12) == 0) fillOrEmpty();
         if (coins && random.nextInt(9) == 0) surprise();
         Bot bot = bots[random.nextInt(2)];
+        if (random.nextInt(8) == 0) click(bot);
         int choice = random.nextInt(100);
         if (coins && choice >= 82 && choice < 86) choice = 0; // a worn tool is counted by the other sum only
         if (choice < 24) offer(bot);
@@ -261,6 +284,8 @@ final class RandomSwaps {
     /** What a player owns after a trade that both have agreed to, by adding and subtracting what the screens show. */
     private void confirm(Bot bot, boolean both) {
         Bot other = bot == bots[0] ? bots[1] : bots[0];
+        for (Bot each : bots) putDown(each);
+        for (Bot each : bots) if (each.swapId() < 0) return;
         for (Bot each : bots) each.read();
         SwapView view = bot.client.view, theirs = other.client.view;
         long finished = done(bot);
@@ -276,6 +301,7 @@ final class RandomSwaps {
         if (done(bot) == finished) return;
         trades++;
         log.add("  traded");
+        for (Bot each : bots) Scene.check(each.player().inventoryMenu.getCarried().isEmpty(), "traded with something at the mouse");
         Scene.same(done(bot), finished + 1, "one trade");
         for (List<SlotUse> offer : List.of(view.own(), view.theirs())) Scene.check(offer.stream().noneMatch(use -> BoxTests.isFull(use.item())), "a full box went to the other player: " + offer);
         if (view.money() + view.theirMoney() > 0) paid++;
@@ -320,6 +346,25 @@ final class RandomSwaps {
             ItemStack worn = stack.copy();
             stack.setDamageValue(stack.getDamageValue() - 1);
             step("wear", () -> { stack.setDamageValue(worn.getDamageValue()); if (random.nextBoolean()) scene.pass(1 + random.nextInt(3)); });
+            return;
+        }
+    }
+
+    /** A click of the game on the own inventory, or a key. Now and then something stays at the mouse. */
+    private void click(Bot bot) {
+        ClickType type = List.of(ClickType.PICKUP, ClickType.PICKUP, ClickType.PICKUP, ClickType.SWAP, ClickType.THROW, ClickType.PICKUP_ALL).get(random.nextInt(6));
+        int slot = random.nextInt(12) == 0 && type == ClickType.PICKUP ? -999 : 9 + random.nextInt(36), button = type == ClickType.SWAP ? random.nextInt(10) == 0 ? 40 : random.nextInt(9) : random.nextInt(2);
+        log.add(name(bot) + " clicks " + type + " " + button + " on slot " + slot);
+        step("click", () -> { bot.click(slot, button, type); if (random.nextInt(3) == 0) scene.pass(1); });
+    }
+
+    /** Most players put it down before they agree. */
+    private void putDown(Bot bot) {
+        if (bot.player().inventoryMenu.getCarried().isEmpty() || random.nextInt(4) == 0) return;
+        for (int slot = 9; slot < 45; slot++) if (!bot.player().inventoryMenu.getSlot(slot).hasItem()) {
+            int at = slot;
+            log.add(name(bot) + " puts down what is at the mouse at slot " + slot);
+            step("put down", () -> bot.click(at, 0, ClickType.PICKUP));
             return;
         }
     }

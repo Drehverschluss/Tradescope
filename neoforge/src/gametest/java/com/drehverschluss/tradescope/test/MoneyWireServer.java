@@ -56,12 +56,17 @@ final class MoneyWireServer {
     }
 
     /** Money in bronze, and how many there are of each thing. */
+    private static int atMouse(ServerPlayer player, Item kind) {
+        ItemStack held = player.containerMenu.getCarried();
+        return held.is(kind) ? held.getCount() : 0;
+    }
+
     private static String all() {
         long money = 0;
         int[] items = new int[KINDS.length];
         for (String name : List.of("Dev1", "Dev2")) {
             money += CoinTests.owned(player(name));
-            for (int i = 0; i < KINDS.length; i++) items[i] += player(name).getInventory().countItem(KINDS[i]);
+            for (int i = 0; i < KINDS.length; i++) items[i] += player(name).getInventory().countItem(KINDS[i]) + atMouse(player(name), KINDS[i]);
         }
         if (shop() != null) {
             money += shop().money();

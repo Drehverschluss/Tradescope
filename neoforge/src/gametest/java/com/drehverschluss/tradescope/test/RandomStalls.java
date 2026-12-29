@@ -532,6 +532,14 @@ final class RandomStalls {
         bot.read();
         if (bot.client.goods == null || bot.client.goods.rows().isEmpty()) return;
         int choice = random.nextInt(100);
+        if (choice < 78 && !bot.player().containerMenu.getCarried().isEmpty() && random.nextInt(4) > 0) {
+            for (int slot = 3; slot < 39; slot++) if (!bot.player().containerMenu.getSlot(slot).hasItem()) {
+                log.add("customer " + number + " puts down what is at the mouse at slot " + slot);
+                market.clicked = true;
+                bot.click(slot, 0, ClickType.PICKUP);
+                break;
+            }
+        }
         if (choice < 78) {
             StallTrade.Line[] lines = lines(bot);
             StallTrade request = new StallTrade(bot.containerId(), bot.client.goods.revision(), List.of(lines));

@@ -67,6 +67,10 @@ public final class ClientSwap {
     /** The same for the own money, in the smallest coin. */
     private long money;
     private int number;
+    /** Something has hung at the mouse since the server said that this player has agreed. */
+    private boolean holds;
+    /** What the player has told the server the last time with the button: agreed, or taken back. */
+    private boolean asked;
     private long quietUntil;
     private final ItemStack[] theirs = new ItemStack[Inventory.INVENTORY_SIZE];
     private final List<SwapTalk> lines = new ArrayList<>();
@@ -129,6 +133,7 @@ public final class ClientSwap {
     }
 
     private void take(SwapView now) {
+        holds &= now.ready(); // the server has noticed
         boolean answered = now.number() == number;
         List<ItemStack> theirPlaces = Places.of(view.theirs());
         if (!now.shown() && view.shown()) Arrays.fill(theirs, ItemStack.EMPTY);
@@ -218,6 +223,20 @@ public final class ClientSwap {
         return own ? ownMoneyBlink : theirMoneyBlink;
     }
 
+    /** Has this player agreed? */
+    public boolean isReady() {
+        return view.ready() && !holds;
+    }
+
+    /**
+     * The player has just taken something into the hand, and that is no agreement any more. The server sees that by itself, but not if it has refused the click because it knows of other items than
+     * this client. So it is told as well: it must never think that somebody has agreed whose window says something else.
+     */
+    public void holdsSomething() {
+        if (view.ready() && !holds || asked) confirm(false);
+        holds = view.ready();
+    }
+
     /** The server has not seen the last click yet. */
     public boolean isWaiting() {
         return view.number() != number;
@@ -268,6 +287,21 @@ public final class ClientSwap {
         return true;
     }
 
+    /** The player has just moved something: what no longer lies in the slot where it was offered is taken back. Moved by other mods it stays offered, the server follows it. */
+    public void release() {
+        List<ItemStack> now = Minecraft.getInstance().player.getInventory().items;
+        int[] free = now.stream().mapToInt(ItemStack::getCount).toArray();
+        List<SlotUse> rest = new ArrayList<>();
+        boolean same = true;
+        for (SlotUse use : own) {
+            int count = ItemStack.isSameItemSameComponents(now.get(use.slot()), use.item()) ? Math.min(use.count(), free[use.slot()]) : 0;
+            free[use.slot()] -= count;
+            same &= count == use.count();
+            if (count > 0) rest.add(new SlotUse(use.slot(), count, use.item()));
+        }
+        if (!same) offer(rest);
+    }
+
     /** @param money in the smallest coin */
     public void offerMoney(long money) {
         if (money == this.money) return;
@@ -280,6 +314,7 @@ public final class ClientSwap {
     }
 
     public void confirm(boolean ready) {
+        asked = ready;
         Services.NETWORK.sendToServer(new SwapConfirm(id, view.state(), ready));
     }
 

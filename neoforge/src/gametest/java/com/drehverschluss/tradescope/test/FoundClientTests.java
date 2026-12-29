@@ -4,9 +4,11 @@ import static com.drehverschluss.tradescope.test.ClientInput.*;
 import static com.drehverschluss.tradescope.test.ClientTests.agree;
 import static com.drehverschluss.tradescope.test.ClientTests.at;
 import static com.drehverschluss.tradescope.test.ClientTests.clickAt;
+import static com.drehverschluss.tradescope.test.ClientTests.offerAll;
 import static com.drehverschluss.tradescope.test.ClientTests.onServer;
 import static com.drehverschluss.tradescope.test.ClientTests.server;
 import static com.drehverschluss.tradescope.test.ClientTests.shot;
+import static com.drehverschluss.tradescope.test.ClientTests.step;
 import static com.drehverschluss.tradescope.test.ClientTests.waitFor;
 import static com.drehverschluss.tradescope.test.TestClient.MC;
 
@@ -189,7 +191,7 @@ final class FoundClientTests {
         value(12, null);
         at(() -> offer(9)); // three diamond swords the merchant sells
         s.act("goods", () -> s.check("no value at the goods: " + ClientTests.tooltip, ClientTests.tooltip.getFirst().contains("Diamond Sword") && ClientTests.tooltip.stream().noneMatch(line -> line.contains("Trader value"))));
-        clickAt(() -> slot(11), 0);
+        step(11);
         at(() -> given(0));
         s.act("on the table", () -> s.check("the value also stands at the item on the table: " + ClientTests.tooltip, ClientTests.tooltip.contains("Trader value: 12 emeralds")));
         close();
@@ -220,8 +222,8 @@ final class FoundClientTests {
         s.act("table", () -> s.check("no found item without a click: " + onTable(), table().foundUses().isEmpty() && !table().isEmpty()));
         clickAt(() -> new int[] {263, 80}, 0);
 
-        clickAt(() -> slot(9), 0);
-        clickAt(() -> slot(11), 0);
+        step(9);
+        step(11);
         s.act("table", () -> {
             s.same("on the table", onTable(), "[1 minecraft:mace, 1 minecraft:dragon_egg] OK");
             s.same("sum and payout", table().plan().sold() + " " + table().plan().balance(), "27/2 13");
@@ -238,37 +240,35 @@ final class FoundClientTests {
         s.act("cake", () -> s.same("cakes", server(player -> player.getInventory().countItem(Items.CAKE)), 1));
 
         // A stack: one, half, all of it.
-        clickAt(() -> slot(15), 0);
+        step(15);
         s.act("one", () -> s.same("a click", onTable(), "[1 minecraft:heavy_core] OK"));
-        clickAt(() -> slot(15), 1);
-        s.act("half", () -> s.same("a right click takes half of the other four", onTable(), "[3 minecraft:heavy_core] OK"));
-        s.act("hold shift", () -> hold(GLFW.GLFW_KEY_LEFT_SHIFT));
-        clickAt(() -> slot(15), 0);
-        s.act("release", ClientInput::hold);
+        step(15);
+        s.act("two", () -> s.same("one more", onTable(), "[2 minecraft:heavy_core] OK"));
+        offerAll(15);
         s.act("all", () -> s.same("with shift all of it", onTable(), "[5 minecraft:heavy_core] OK"));
         trade();
         money("13 + 35", 48);
 
         // The offer gives a bow for a sword, the merchant also buys it as a found item: the player chooses.
-        clickAt(() -> slot(16), 0);
+        offerAll(16);
         s.act("choose", () -> s.check("both are possible: " + onTable(), table().isEmpty()));
         clickAt(ROW, 0);
         s.act("chosen", () -> { s.same("as a found item", onTable(), "[1 minecraft:diamond_sword] FOUND_TOO_LITTLE"); s.check("the row was not pinned by this click", !(boolean) Mods.get(MC.screen, "foundPinned")); });
         clickAt(() -> new int[] {263, 80}, 0);
-        clickAt(() -> slot(16), 0);
+        offerAll(16);
         clickAt(() -> offer(Deals.SWORD_TO_BOW), 0);
         s.act("chosen", () -> s.same("for a bow", onTable() + " " + table().foundUses().size(), "[1 minecraft:diamond_sword] OK 0"));
         clickAt(() -> new int[] {263, 80}, 0);
         clickAt(ROW, 0);
-        clickAt(() -> slot(16), 0);
+        step(16);
         s.act("pinned", () -> s.same("while the values are shown a click sells it as a found item", table().foundUses().size(), 1));
         close();
     }
 
     private static void tooLittle() {
         open(VillagerProfession.WEAPONSMITH, FoundClientTests::stock);
-        clickAt(() -> slot(10), 0);
-        clickAt(() -> slot(17), 0);
+        step(10);
+        step(17);
         at(TRADE);
         s.act("too little", () -> {
             s.same("0.4 + 0.45", onTable() + " " + table().plan().sold(), "[1 minecraft:dragon_head, 1 minecraft:diamond_axe] FOUND_TOO_LITTLE 17/20");
@@ -279,7 +279,7 @@ final class FoundClientTests {
             s.check("a click sends nothing " + sent(), sent().isEmpty());
         });
         shot("found_too_little");
-        clickAt(() -> slot(0), 0);
+        step(0);
         s.act("enough", () -> s.check("a third one makes it an emerald: " + onTable(), table().plan().reason().ok() && table().plan().balance().toString().equals("1") && button().active));
         trade();
         money("5 + 1.25", 6);
@@ -290,10 +290,10 @@ final class FoundClientTests {
 
     private static void gems() {
         open(VillagerProfession.WEAPONSMITH, player -> { player.getInventory().setItem(9, with(new ItemStack(Items.DRAGON_EGG), false, true)); player.getInventory().setItem(10, new ItemStack(Items.DRAGON_EGG)); });
-        clickAt(() -> slot(10), 0);
+        step(10);
         at(TRADE);
         s.act("no gem", () -> s.check("no warning without a gem", Mods.get(MC.screen, "notice") == null && hint(TRADE.get()).isEmpty()));
-        clickAt(() -> slot(9), 0);
+        step(9);
         s.act("notice", () -> s.check("a notice above the window", Mods.get(MC.screen, "notice") instanceof Component text && text.getString().contains("gem")));
         shot("found_gem_notice");
         at(TRADE);
@@ -306,7 +306,7 @@ final class FoundClientTests {
 
     private static void askedFirst() {
         open(VillagerProfession.WEAPONSMITH, player -> { player.getInventory().setItem(9, with(new ItemStack(Items.DRAGON_EGG), true, true)); player.getInventory().setItem(10, new ItemStack(Items.DRAGON_EGG)); });
-        clickAt(() -> slot(9), 0);
+        step(9);
         at(TRADE);
         s.act("double click", () -> { watch(); click(0); click(0); });
         s.pause(2);
@@ -327,7 +327,7 @@ final class FoundClientTests {
         waitFor("answer", ClientTests::ready);
         agree("after the second click");
         money("sold", 12);
-        clickAt(() -> slot(10), 0);
+        step(10);
         trade();
         money("a usual one needs one click", 24);
         close();
@@ -340,7 +340,7 @@ final class FoundClientTests {
             player.getInventory().setItem(10, spoon);
             player.getInventory().setItem(11, new ItemStack(Items.HEAVY_CORE));
         });
-        for (int slot = 9; slot <= 11; slot++) { int at = slot; clickAt(() -> slot(at), 0); }
+        for (int slot = 9; slot <= 11; slot++) { int at = slot; step(at); }
         clickAt(() -> offer(Deals.BUY_CAKE), 0);
         at(TRADE);
         s.act("first click", () -> { watch(); click(0); });
@@ -361,8 +361,8 @@ final class FoundClientTests {
 
     private static void moved() {
         open(VillagerProfession.WEAPONSMITH, FoundClientTests::stock);
-        clickAt(() -> slot(11), 0);
-        clickAt(() -> slot(9), 0);
+        step(11);
+        step(9);
         onServer("sorted", player -> { var inventory = player.getInventory(); ItemStack egg = inventory.getItem(11); inventory.setItem(11, inventory.getItem(12)); inventory.setItem(12, ItemStack.EMPTY); inventory.setItem(30, egg); });
         agree("after sorting");
         s.pause(5);
@@ -378,7 +378,7 @@ final class FoundClientTests {
 
     private static void turnedOff() {
         open(VillagerProfession.WEAPONSMITH, FoundClientTests::stock);
-        clickAt(() -> slot(11), 0);
+        step(11);
         clickAt(() -> offer(Deals.BUY_CAKE), 0);
         onServer("off", player -> ServerConfig.BUY_FOUND_ITEMS.set(Extra.OFF));
         waitFor("the row is gone", () -> rows().stream().noneMatch(row -> (int) Mods.call(row, "offer") == TradeTable.FOUND));

@@ -41,7 +41,7 @@ final class SwapWire {
         s.act("what this client shows", () -> Wire.write("inventory_" + MC.getUser().getName(), WireServer.inventory(MC.player)));
         // the connection of one of them breaks right after the confirmation
         window("lost");
-        click(SwapClientTests.own(9));
+        SwapClientTests.one(9);
         both("lost_offer", () -> !SwapClientTests.places(true).equals("[]") && !SwapClientTests.places(false).equals("[]"));
         quiet();
         if (first) {
@@ -78,7 +78,7 @@ final class SwapWire {
         s.pause(20);
         s.act("tell", () -> Wire.write("found_" + me, told()));
         s.act("slow connection", () -> Delay.set(MC.getConnection().getConnection(), 200));
-        click(() -> ClientInput.slot(9));
+        ClientTests.offerAll(9);
         click(() -> new int[] {229, 80});
         s.act("asked for it", () -> s.check("the request is on its way", !ClientTests.ready()));
         s.step("the answer", 20_000, () -> {}, () -> ClientTests.ready() && !MC.player.getInventory().items.get(9).isDamageableItem() && known().worths().stream().noneMatch(worth -> worth.slot() == 9));
@@ -104,6 +104,26 @@ final class SwapWire {
 
     static void click(Supplier<int[]> place) {
         ClientTests.clickAt(place, 0);
+    }
+
+    /** Any click on an item of the inventory: taken into the hand, half of it, or offered with Shift. */
+    static void own(Supplier<int[]> place, java.util.Random random) {
+        int[] at = place.get();
+        ClientInput.move(at[0], at[1]);
+        if (random.nextBoolean()) ClientInput.hold(GLFW.GLFW_KEY_LEFT_SHIFT);
+        ClientInput.click(random.nextInt(4) == 0 ? 1 : 0);
+        ClientInput.hold();
+    }
+
+    /** With something at the mouse nobody can trade. */
+    static void putDown(java.util.function.IntFunction<Supplier<int[]>> slot) {
+        if (MC.screen == null || MC.player.containerMenu.getCarried().isEmpty()) return;
+        for (int i = 9; i < 36; i++) if (MC.player.getInventory().getItem(i).isEmpty()) {
+            int[] at = slot.apply(i).get();
+            ClientInput.move(at[0], at[1]);
+            ClientInput.click(0);
+            return;
+        }
     }
 
     static void quiet() {
@@ -140,7 +160,7 @@ final class SwapWire {
         window(name);
         s.act("slow connection", () -> Delay.set(MC.getConnection().getConnection(), delay));
         // the usual way
-        for (int i = 0; i < (first ? 5 : 2); i++) click(SwapClientTests.own(9));
+        for (int i = 0; i < (first ? 5 : 2); i++) SwapClientTests.one(9);
         both(name + "_offers", () -> SwapClientTests.places(false).equals(first ? "[2 minecraft:diamond]" : "[5 minecraft:emerald]"));
         quiet();
         if (first) click(SwapClientTests.TRADE_BUTTON);
@@ -155,19 +175,25 @@ final class SwapWire {
             s.act("wild", () -> {
                 if (!(MC.screen instanceof SwapScreen)) return;
                 int what = random.nextInt(10);
-                int[] at = (what < 3 ? SwapClientTests.own(random.nextInt(4) + 9) : what < 5 ? SwapClientTests.given(random.nextInt(3), true) : what < 6 ? SwapClientTests.theirs(9) : SwapClientTests.TRADE_BUTTON).get();
+                if (what < 3) {
+                    own(SwapClientTests.own(random.nextInt(4) + 9), random);
+                    return;
+                }
+                if (what > 6 && random.nextInt(3) > 0) putDown(SwapClientTests::own);
+                int[] at = (what < 5 ? SwapClientTests.given(random.nextInt(3), true) : what < 6 ? SwapClientTests.theirs(9) : SwapClientTests.TRADE_BUTTON).get();
                 ClientInput.move(at[0], at[1]);
                 ClientInput.click(0);
             });
             s.pause(4);
         }
+        s.act("empty hand", () -> putDown(SwapClientTests::own));
         // one offers and confirms, the other one changes at the last moment
         for (int i = 0; i < 3; i++) {
-            click(SwapClientTests.own(9));
+            SwapClientTests.one(9);
             both(name + "_race" + i, () -> true);
             quiet();
             if (first) for (int n = 0; n < 6; n++) { click(SwapClientTests.TRADE_BUTTON); s.pause(6); }
-            else { click(SwapClientTests.TRADE_BUTTON); click(SwapClientTests.own(10)); }
+            else { click(SwapClientTests.TRADE_BUTTON); SwapClientTests.whole(10); }
         }
         both(name + "_quiet", () -> true);
         if (first) s.act("trade and close at once", () -> { int[] at = SwapClientTests.TRADE_BUTTON.get(); ClientInput.move(at[0], at[1]); ClientInput.click(0); ClientInput.key(GLFW.GLFW_KEY_ESCAPE); });

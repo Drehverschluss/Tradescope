@@ -2,6 +2,8 @@ package com.drehverschluss.tradescope.test;
 
 import static com.drehverschluss.tradescope.test.ClientInput.*;
 import static com.drehverschluss.tradescope.test.ClientTests.*;
+import static com.drehverschluss.tradescope.test.ClientTests.offerAll;
+import static com.drehverschluss.tradescope.test.ClientTests.step;
 import static com.drehverschluss.tradescope.test.EditorClientTests.*;
 import static com.drehverschluss.tradescope.test.TestClient.MC;
 
@@ -818,23 +820,23 @@ final class ConditionClientTests {
         clickAt(() -> offer(wantedOffers().get(0)), 0);
         at(NOWHERE);
         s.act("pinned", () -> s.check("a click keeps it in sight", shown() == wantedOffers().get(0) && table().isEmpty()));
-        clickAt(() -> slot(9), 0);
+        step(9);
         s.act("sold for this one", () -> s.same("the click means the row that is shown", onTable() + " " + table().plan().sold(), "[1 minecraft:diamond_sword] OK 7"));
         clickAt(() -> given(0), 0);
         clickAt(() -> offer(wantedOffers().get(0)), 0);
         at(NOWHERE);
         s.act("not pinned", () -> s.same("another click hides it", shown(), -1));
         // It fits both rows: the player decides.
-        clickAt(() -> slot(9), 0);
+        offerAll(9);
         s.act("choose", () -> s.check("both are possible: " + onTable(), table().isEmpty()));
         clickAt(() -> offer(wantedOffers().get(1)), 0);
         s.act("half a trade", () -> s.same("one of two pieces", onTable(), "[1 minecraft:diamond_sword] WHOLE_BUNDLES"));
         at(TRADE);
         shot("wanted_half");
         s.act("grey", () -> s.check("no trade with half of it", !((AbstractWidget) Mods.get(MC.screen, "trade")).active));
-        clickAt(() -> slot(12), 0); // only fits the second one: it is nearly broken
+        step(12); // only fits the second one: it is nearly broken
         s.act("whole", () -> s.same("two different ones", onTable() + " " + table().plan().sold(), "[1 minecraft:diamond_sword, 1 minecraft:iron_sword] OK 9"));
-        clickAt(() -> slot(11), 0); // only fits the first one
+        step(11); // only fits the first one
         s.act("three", () -> s.same("both at once", table().plan().sold().toString(), "16"));
         shot("wanted_table");
         // Two different swords belong to the row the trader has no money for: neither of them alone is what to take back.
@@ -843,8 +845,8 @@ final class ConditionClientTests {
         s.act("take back", () -> s.check("both swords by the name of the group: " + FundsClientTests.hint(TRADE), FundsClientTests.hint(TRADE).contains("Take back 2x ") && !FundsClientTests.hint(TRADE).contains("Iron Sword") && !FundsClientTests.hint(TRADE).contains("Diamond Sword")));
         onServer("no funds", player -> { ServerConfig.FUNDS.set(ServerConfig.Extra.OFF); ServerConfig.FUNDS_BY_LEVEL.set(List.of(16, 24, 32, 48, 64)); });
         waitFor("no funds", () -> table().funds() == null);
-        clickAt(() -> slot(13), 0);
-        clickAt(() -> slot(15), 0);
+        step(13);
+        step(15);
         s.act("plain", () -> s.same("what does not fit stays", table().given().size(), 3));
         clickAt(TRADE, 0);
         waitFor("answer", ClientTests::ready);

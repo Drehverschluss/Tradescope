@@ -1,0 +1,9 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.drehverschluss.tradescope.mixin.mousetweaks",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "PlainWindowMixin"
+  ]
+}

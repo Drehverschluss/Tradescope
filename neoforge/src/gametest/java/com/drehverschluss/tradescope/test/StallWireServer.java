@@ -163,6 +163,7 @@ final class StallWireServer {
         });
         SCRIPT.act("save", () -> {
             server.saveEverything(true, true, true);
+            server.overworld().noSave = true; // the game saves chunks in between on its own, and the players do not: then a shop is just as safe as a chest, but not what is counted here
             Wire.write(EXPECTED, text());
             revision = stall().version();
             Wire.write("last", "");

@@ -64,7 +64,7 @@ final class MoneyWire {
     private static void players() {
         SwapWire.window("money");
         delay(150);
-        if (first) for (int i = 0; i < 5; i++) SwapWire.click(SwapClientTests.own(9));
+        if (first) for (int i = 0; i < 5; i++) SwapClientTests.one(9);
         else {
             SwapWire.click(BAG);
             digits("12");
@@ -81,7 +81,12 @@ final class MoneyWire {
             s.act("wild", () -> {
                 if (!(MC.screen instanceof SwapScreen)) return;
                 int what = random.nextInt(12);
-                int[] at = (what < 2 ? SwapClientTests.own(9 + random.nextInt(2)) : what < 3 ? SwapClientTests.given(0, true) : what < 5 ? BAG : TRADE).get();
+                if (what < 2) {
+                    SwapWire.own(SwapClientTests.own(9 + random.nextInt(2)), random);
+                    return;
+                }
+                if (what > 4 && random.nextInt(3) > 0) SwapWire.putDown(SwapClientTests::own);
+                int[] at = (what < 3 ? SwapClientTests.given(0, true) : what < 5 ? BAG : TRADE).get();
                 ClientInput.move(at[0], at[1]);
                 ClientInput.click(0);
                 if (what < 3 || what > 4) return;
@@ -166,7 +171,11 @@ final class MoneyWire {
 
     private static void buy(Random random) {
         if (!(MC.screen instanceof TradeScreen)) return;
-        for (int n = random.nextInt(4); n >= 0; n--) at(() -> random.nextBoolean() ? ClientInput.offer(0) : ClientInput.slot(9 + random.nextInt(27)));
+        for (int n = random.nextInt(4); n >= 0; n--) {
+            if (random.nextBoolean()) at(() -> ClientInput.offer(0));
+            else SwapWire.own(() -> ClientInput.slot(9 + random.nextInt(27)), random);
+        }
+        if (random.nextInt(4) > 0) SwapWire.putDown(i -> () -> ClientInput.slot(i));
         at(StallClientTests.TRADE);
     }
 }

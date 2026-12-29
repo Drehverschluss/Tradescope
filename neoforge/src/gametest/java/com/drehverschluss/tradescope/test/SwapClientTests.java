@@ -42,9 +42,14 @@ final class SwapClientTests {
 
     private SwapClientTests() {}
 
+    /** The helpers in here also work for other scripts. */
+    static void use(Script script) {
+        s = script;
+    }
+
     static void script(Script script) {
         s = script;
-        use(script);
+        ClientTests.use(script);
         s.act("both ticks from the beginning", () -> ClientConfig.AGREE_AT_ONCE.set(true));
         s.pause(60);
         Map<String, Runnable> parts = new LinkedHashMap<>();
@@ -59,6 +64,9 @@ final class SwapClientTests {
         });
         parts.put("money", () -> MoneyClientTests.swapMoney(script));
         for (String style : new String[] {"vanilla", "ashen", "hudscope"}) parts.put("moneypics_" + style, () -> MoneyClientTests.swapPictures(script, style));
+        parts.put("plain", () -> PlainInventoryTests.script(s, "players"));
+        parts.put("compare", () -> ModCompareTests.script(s, "players"));
+        if (Mods.loaded("immersiveui")) parts.put("large", () -> ModCompareTests.large(s, "players"));
         parts.put("clicks", SwapClientTests::everyClick);
         parts.put("boxes", SwapClientTests::boxes);
         parts.put("mods", () -> { reachable(); mods(); endings(); });
@@ -66,18 +74,113 @@ final class SwapClientTests {
         parts.forEach((name, part) -> { if (only.stream().anyMatch(name::startsWith)) part.run(); });
     }
 
-    /** A right click offers half of a stack, another one half of the rest. */
+    /** One piece with the right button, and the rest back to where it was. */
+    static void one(int slot) {
+        int[] before = new int[1];
+        s.act("offered already", () -> before[0] = MC.player.getInventory().getItem(slot).getCount() - (int) Mods.call(MC.screen, "left", slot));
+        clickAt(own(slot), 0);
+        at(given(9, true));
+        s.act("put down", () -> { for (int i = 0; i <= before[0]; i++) click(1); });
+        s.pause(1);
+        at(own(slot));
+        s.act("the rest", () -> { if (!MC.player.containerMenu.getCarried().isEmpty()) click(0); });
+        s.pause(1);
+    }
+
+    /** Shift and a click. */
+    static void whole(int slot) {
+        s.act("shift", () -> hold(SHIFT));
+        clickAt(own(slot), 0);
+        s.act("no shift", () -> hold());
+    }
+
+    /** Half of a stack like everywhere: the right button takes it, and it is put down on the table. */
     private static void half() {
         open();
         clickAt(own(9), 1);
-        s.pause(10);
-        see("half of 40 iron", () -> places(true), "[20 minecraft:iron_ingot]");
-        clickAt(own(15), 1);
-        s.pause(10);
-        see("three of five pearls", () -> places(true), "[20 minecraft:iron_ingot, 3 minecraft:ender_pearl]");
-        clickAt(own(9), 1);
-        s.pause(10);
-        see("half of the rest", () -> places(true), "[30 minecraft:iron_ingot, 3 minecraft:ender_pearl]");
+        see("nothing is offered yet", () -> places(true) + " " + MC.player.containerMenu.getCarried(), "[] 20 minecraft:iron_ingot");
+        clickAt(given(0, true), 0);
+        see("half of 40 iron, back in its slot", () -> places(true) + " " + MC.player.containerMenu.getCarried() + " " + MC.player.getInventory().getItem(9), "[20 minecraft:iron_ingot] 0 minecraft:air 40 minecraft:iron_ingot");
+        clickAt(own(15), 0);
+        for (int i = 0; i < 3; i++) clickAt(given(0, true), 1);
+        see("three of five pearls, the others in the hand", () -> places(true) + " " + MC.player.containerMenu.getCarried(), "[20 minecraft:iron_ingot, 3 minecraft:ender_pearl] 2 minecraft:ender_pearl");
+        waitFor("the server knows", () -> !swap().isWaiting());
+        see("the button waits, and the sign says why", () -> trade().active + " " + Mods.call(MC.screen, "mustPutDown"), "false true");
+        shot("swap_holding");
+        clickAt(own(15), 0);
+        see("back again", () -> MC.player.getInventory().getItem(15) + " " + places(true), "5 minecraft:ender_pearl [20 minecraft:iron_ingot, 3 minecraft:ender_pearl]");
+        // Taken into the hand it leaves the table at once, for both.
+        clickAt(own(15), 0);
+        see("taken back", () -> places(true), "[20 minecraft:iron_ingot]");
+        clickAt(own(16), 0);
+        waitFor("alex knows", () -> server(player -> { alex.read(); return alex.client.view.theirs().stream().noneMatch(use -> use.item().is(Items.ENDER_PEARL)); }));
+        waitFor("said", () -> talk().getLast().equals("You take away: 3 × Ender Pearl"));
+        // Tidying up without anything at the mouse changes nothing about the trade.
+        waitFor("quiet", () -> swap().mayConfirm());
+        clickAt(TRADE_BUTTON, 0);
+        waitFor("agreed", () -> swap().view().ready());
+        at(own(18));
+        s.act("into the hotbar and back", () -> { key(GLFW.GLFW_KEY_9); key(GLFW.GLFW_KEY_9); });
+        s.pause(20);
+        see("still agreed", () -> swap().view().ready() + " " + swap().seconds(), "true 0");
+        // Whoever takes something into the hand chooses again, but only this player.
+        clickAt(own(18), 0);
+        see("the own sign at once", () -> trade().active + " " + Mods.call(MC.screen, "mustPutDown") + " " + swap().isReady(), "false true false");
+        waitFor("the server knows as well", () -> !swap().view().ready());
+        see("for alex this player just chooses", () -> server(player -> { alex.read(); return alex.client.view.theyReady() + " " + alex.client.view.theirTrouble() + " " + alex.client.view.quiet(); }), "false NONE 0");
+        withAlex("alex agrees", Bot::confirm);
+        waitFor("alex has agreed", () -> swap().view().theyReady());
+        clickAt(own(19), 0); // the same slot twice would be a double click
+        s.pause(20);
+        see("putting it down exchanges nothing", () -> places(true) + " " + swap().view().ready() + " " + swap().view().theyReady() + " " + swap().seconds() + " " + talk().contains("Traded!") + " " + MC.player.containerMenu.getCarried().isEmpty(), "[20 minecraft:iron_ingot] false true 0 false true");
+        clickAt(TRADE_BUTTON, 0);
+        waitFor("traded with the click", () -> talk().contains("Traded!"));
+        see("alex has the iron", () -> server(player -> alex.player().getInventory().countItem(Items.IRON_INGOT)), 20);
+        agree("after the trade");
+        // Taken, put down and agreed again before the server has answered.
+        whole(12);
+        waitFor("quiet", () -> swap().mayConfirm());
+        clickAt(TRADE_BUTTON, 0);
+        waitFor("agreed", () -> swap().view().ready());
+        at(own(19));
+        s.act("all at once", () -> {
+            click(0);
+            int[] free = own(18).get();
+            ClientInput.move(free[0], free[1]);
+            click(0);
+            int[] button = TRADE_BUTTON.get();
+            ClientInput.move(button[0], button[1]);
+            click(0);
+        });
+        s.pause(20);
+        see("agreed again", () -> swap().view().ready() + " " + swap().isReady() + " " + server(player -> { alex.read(); return alex.client.view.theyReady(); }), "true true true");
+        clickAt(TRADE_BUTTON, 0);
+        waitFor("taken back with the button", () -> !swap().view().ready());
+        // This client has an item at the mouse the server knows nothing about: after a click it has refused.
+        waitFor("quiet", () -> swap().mayConfirm());
+        clickAt(TRADE_BUTTON, 0);
+        waitFor("agreed", () -> swap().view().ready());
+        s.act("only here", () -> {
+            MC.player.inventoryMenu.setCarried(new ItemStack(Items.STICK));
+            Mods.call(MC.screen, "inventoryMoved");
+            MC.player.inventoryMenu.setCarried(ItemStack.EMPTY);
+        });
+        s.pause(20);
+        see("nobody thinks that this player has agreed", () -> swap().view().ready() + " " + swap().isReady() + " " + server(player -> { alex.read(); return alex.client.view.theyReady(); }), "false false false");
+        waitFor("quiet", () -> swap().mayConfirm());
+        clickAt(TRADE_BUTTON, 0);
+        waitFor("agreed again", () -> swap().view().ready() && swap().isReady());
+        clickAt(TRADE_BUTTON, 0);
+        waitFor("taken back", () -> !swap().view().ready());
+        // The other one goes while something hangs at the mouse.
+        clickAt(own(22), 0);
+        withAlex("alex leaves", Bot::leave);
+        waitFor("closed", () -> MC.screen == null);
+        waitFor("it is back in the inventory", () -> ghosts() == null && MC.player.getInventory().countItem(Items.MELON) == 11 && server(player -> player.containerMenu.getCarried().isEmpty()));
+    }
+
+    private static AbstractWidget trade() {
+        return (AbstractWidget) Mods.get(MC.screen, "trade");
     }
 
     /** Full ones stay locked, and one that is filled after it was offered stops the time for both. */
@@ -89,11 +192,11 @@ final class SwapClientTests {
             player.getInventory().setItem(11, BoxTests.elsewhere("mine"));
         });
         waitFor("locked", () -> com.drehverschluss.tradescope.client.ClientBoxes.isLocked(9));
-        clickAt(own(9), 0);
+        whole(9);
         see("why", () -> ((net.minecraft.network.chat.Component) Mods.get(MC.screen, "clickProblem")).getString(), "Not empty. Take everything out first.");
         see("not offered", () -> places(true), "[]");
-        clickAt(own(10), 0);
-        clickAt(own(11), 0);
+        whole(10);
+        whole(11);
         withAlex("alex offers", bot -> bot.offer(35, 5));
         waitFor("quiet", () -> swap().mayConfirm());
         see("empty ones", () -> places(true), "[1 minecraft:shulker_box, 1 minecraft:recovery_compass]");
@@ -170,8 +273,8 @@ final class SwapClientTests {
             alex.settings(true, true);
             player.getInventory().clearContent();
             alex.player().getInventory().clearContent();
-            fill(player.getInventory(), 0, Items.IRON_SWORD, 1, 1, Items.IRON_PICKAXE, 1, 2, Items.COOKED_BEEF, 16, 6, Items.PUMPKIN, 3, 9, Items.IRON_INGOT, 40, 10, Items.EMERALD, 20, 12, Items.BREAD, 18, 15, Items.ENDER_PEARL, 5, 18, Items.COAL, 30,
-                22, Items.MELON, 11, 25, Items.COBBLESTONE, 64, 29, Items.GUNPOWDER, 14, 35, Items.BOOK, 2);
+            stock(player);
+            player.inventoryMenu.sendAllDataToRemote(); // chests say nothing about the other hand
             fill(alex.player().getInventory(), 1, Items.DIAMOND_PICKAXE, 1, 2, Items.BOW, 1, 4, Items.BREAD, 11, 8, Items.WATER_BUCKET, 1, 9, Items.COOKED_BEEF, 23, 10, Items.OAK_LOG, 40, 11, Items.ARROW, 48, 13, Items.GOLD_INGOT, 7, 17, Items.BONE, 12,
                 19, Items.REDSTONE, 64, 20, Items.REDSTONE, 21, 22, Items.APPLE, 6, 24, Items.ENDER_PEARL, 9, 27, Items.COBBLESTONE, 64, 28, Items.COBBLESTONE, 33, 31, Items.LAPIS_LAZULI, 30, 35, Items.DIAMOND, 5);
             ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
@@ -179,6 +282,11 @@ final class SwapClientTests {
             alex.set(0, sword);
         });
         waitFor("inventory has arrived", () -> ghosts() == null);
+    }
+
+    private static void stock(net.minecraft.server.level.ServerPlayer player) {
+        fill(player.getInventory(), 0, Items.IRON_SWORD, 1, 1, Items.IRON_PICKAXE, 1, 2, Items.COOKED_BEEF, 16, 6, Items.PUMPKIN, 3, 9, Items.IRON_INGOT, 40, 10, Items.EMERALD, 20, 12, Items.BREAD, 18, 15, Items.ENDER_PEARL, 5, 18, Items.COAL, 30,
+                22, Items.MELON, 11, 25, Items.COBBLESTONE, 64, 29, Items.GUNPOWDER, 14, 35, Items.BOOK, 2);
     }
 
     private static void fill(Inventory inventory, Object... items) {
@@ -193,6 +301,15 @@ final class SwapClientTests {
 
     private static void open(boolean shown) {
         meet();
+        ask(shown);
+    }
+
+    /** Another trade with the items both have now. */
+    static void again() {
+        ask(true);
+    }
+
+    private static void ask(boolean shown) {
         s.act("pause between two requests", () -> server(player -> { com.drehverschluss.tradescope.swap.Swaps.clear(); return null; }));
         s.act("settings again", () -> Mods.set(null, ClientSwap.class, "told", null));
         waitFor("the settings have arrived", () -> server(player -> ((boolean) Mods.call(Mods.call(com.drehverschluss.tradescope.swap.Swaps.class, "settings", player), "agrees")) == ClientConfig.AGREE_AT_ONCE.get()));
@@ -239,15 +356,13 @@ final class SwapClientTests {
         waitFor("the other inventory", () -> !swap().theirs(0).isEmpty());
         s.pause(3);
         see("nothing offered: grey without a number", SwapClientTests::tradeButton, GREY);
-        for (int i = 0; i < 3; i++) clickAt(own(10), 0);
+        for (int i = 0; i < 3; i++) one(10);
         see("three clicks, three emeralds", () -> places(true) + " " + Mods.call(MC.screen, "left", 10), "[3 minecraft:emerald] 17");
         waitFor("the server knows", () -> !swap().isWaiting());
-        see("one line for three clicks", () -> talk().toString(), "[You add: 3 × Emerald]");
+        see("every time the stack is taken it leaves the table", () -> talk().toString(), "[You add: Emerald, You take away: Emerald, You add: 2 × Emerald, You take away: 2 × Emerald, You add: 3 × Emerald]");
         s.act("countdown", () -> s.check("grey with a number: " + tradeButton(), tradeButton().matches("Trade \\([345]\\) false null null")));
         see("I get nothing for it", () -> ((List<?>) Mods.get(MC.screen, "theirPlaces")).isEmpty() && !((List<?>) Mods.get(MC.screen, "ownPlaces")).isEmpty(), true);
-        s.act("hold shift", () -> hold(SHIFT));
-        clickAt(own(9), 0);
-        s.act("release", () -> hold());
+        whole(9);
         see("shift: the whole stack", () -> places(true), "[3 minecraft:emerald, 40 minecraft:iron_ingot]");
         clickAt(given(1, true), 0);
         see("a click there takes one back", () -> places(true), "[3 minecraft:emerald, 39 minecraft:iron_ingot]");
@@ -290,6 +405,7 @@ final class SwapClientTests {
         clickAt(TRADE_BUTTON, 0);
         waitFor("traded", () -> talk().contains("Traded!"));
         agree("after the trade");
+        s.pause(3);
         s.act("result", () -> {
             s.check("the sword is mine: " + slots(), MC.player.getInventory().items.stream().anyMatch(stack -> stack.is(Items.DIAMOND_SWORD) && stack.isEnchanted()));
             s.same("Alex has the rest", server(player -> alex.player().getInventory().countItem(Items.EMERALD) + " " + alex.player().getInventory().countItem(Items.IRON_INGOT)), "3 39");
@@ -315,7 +431,7 @@ final class SwapClientTests {
 
     private static void gift() {
         open();
-        clickAt(own(9), 0);
+        one(9);
         quietSeconds();
         see("a gift is possible", SwapClientTests::tradeButton, NORMAL);
         withAlex("alex says yes", Bot::confirm);
@@ -369,7 +485,7 @@ final class SwapClientTests {
             alex.set(0, sword);
         });
         waitFor("full", () -> ghosts() == null);
-        clickAt(own(10), 0);
+        one(10);
         withAlex("alex offers the sword", bot -> bot.offer(0, 1));
         waitFor("sword", () -> !places(false).equals("[]"));
         s.act("no room", () -> {
@@ -499,7 +615,8 @@ final class SwapClientTests {
         s.act("only the field", () -> s.check("escape leaves the field first", MC.screen instanceof SwapScreen && !field().isFocused()));
         s.act("enter", () -> { key(GLFW.GLFW_KEY_ENTER); s.check("enter goes back to it", field().isFocused()); });
         clickAt(own(10), 0);
-        s.act("click", () -> s.check("a click on an item leaves it as well", !field().isFocused() && places(true).equals("[1 minecraft:emerald]")));
+        s.act("click", () -> s.check("a click on an item leaves it as well", !field().isFocused() && MC.player.containerMenu.getCarried().is(Items.EMERALD)));
+        clickAt(own(10), 0);
         s.act("escape", () -> key(GLFW.GLFW_KEY_ESCAPE));
         waitFor("escape closes the window", () -> MC.screen == null);
         s.act("chat off", () -> MC.options.chatVisibility().set(net.minecraft.world.entity.player.ChatVisiblity.HIDDEN));
@@ -617,7 +734,7 @@ final class SwapClientTests {
         places.put("border", () -> new int[] {3, 100});
         places.put("outside", () -> new int[] {-15, 60});
         withAlex("something there", bot -> bot.offer(35, 5));
-        s.act("start", () -> tried = 0);
+        s.act("start", () -> { tried = 0; total[0] = server(player -> PlainInventoryTests.total(player) + PlainInventoryTests.total(alex.player(), false)); order[0] = slots() + MC.player.containerMenu.getCarried(); });
         places.forEach((place, at) -> {
             for (int[] held : new int[][] {{}, {SHIFT}, {GLFW.GLFW_KEY_LEFT_CONTROL}, {SHIFT, GLFW.GLFW_KEY_LEFT_ALT}}) {
                 for (int button = 0; button < 5; button++) {
@@ -636,6 +753,20 @@ final class SwapClientTests {
         s.act("count", () -> { s.check(tried + " combinations tried", tried > 400); s.same("items of both after all clicks", both(), before); });
     }
 
+    /** All items of both, and how they lie in the own inventory. */
+    private static final String[] total = new String[1], order = new String[1];
+
+    private static void restock() {
+        server(player -> {
+            player.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, player.getBoundingBox().inflate(24)).forEach(net.minecraft.world.entity.Entity::discard);
+            player.inventoryMenu.setCarried(ItemStack.EMPTY);
+            player.getInventory().clearContent();
+            stock(player);
+            player.inventoryMenu.sendAllDataToRemote();
+            return null;
+        });
+    }
+
     private static void combination(String place, Supplier<int[]> at, String what, int[] held, Runnable action) {
         s.act("prepare", () -> { if (!(MC.screen instanceof SwapScreen)) return; MC.screen.setFocused(null); hold(held); int[] p = at.get(); move(p[0], p[1]); watch(); });
         s.pause(1);
@@ -645,9 +776,11 @@ final class SwapClientTests {
             tried++;
             String name = what + " on " + place + " with " + java.util.Arrays.toString(held);
             if (!(MC.screen instanceof SwapScreen)) s.check(name + ": the window is still open, now " + MC.screen, false);
-            if (!MC.player.containerMenu.getCarried().isEmpty()) s.check(name + ": nothing at the cursor", false);
-            if (sent().stream().anyMatch(packet -> !packet.contains(":"))) s.check(name + ": no click reaches the inventory of the server, but " + sent(), false);
+            if (sent().contains("tradescope:swap_confirm") && !place.equals("trade button")) s.check(name + ": nobody has agreed to anything", false);
+            String now = server(player -> PlainInventoryTests.total(player) + PlainInventoryTests.total(alex.player(), false));
+            if (!now.equals(total[0])) s.check(name + ": " + total[0] + " became " + now, false);
         });
+        s.step("again", () -> { if (MC.screen instanceof SwapScreen && !(slots() + MC.player.containerMenu.getCarried()).equals(order[0])) restock(); }, () -> ghosts() == null && MC.player.containerMenu.getCarried().isEmpty());
     }
 
     /** Only the own 36 slots can be found by other mods, with the numbers the server uses for them. */
@@ -666,7 +799,7 @@ final class SwapClientTests {
                 var screen = (SwapScreen) MC.screen;
                 s.check(style + ": the window fits: " + screen.getGuiTop() + " " + screen.getYSize() + " of " + screen.height, screen.getGuiTop() >= 0 && screen.getGuiTop() + screen.getYSize() <= screen.height);
                 for (var child : screen.children()) {
-                    if (child.getClass().getName().startsWith("com.drehverschluss.")) continue;
+                    if (child.getClass().getName().startsWith("com.drehverschluss.") || child.getClass().getName().contains("violetmoon")) continue; // the one of Quark has its place in the line above the inventory
                     var place = child.getRectangle();
                     s.check(style + ": a button of another mod covers nothing: " + child.getClass().getName(), place.right() <= screen.getGuiLeft() || place.left() >= screen.getGuiLeft() + screen.getXSize() || place.bottom() <= screen.getGuiTop() || place.top() >= screen.getGuiTop() + screen.getYSize());
                 }
@@ -678,8 +811,8 @@ final class SwapClientTests {
     private static void mods() {
         if (Mods.loaded("inventorysorter")) {
             open();
-            clickAt(own(10), 0);
-            clickAt(own(25), 0);
+            one(10);
+            one(25);
             waitFor("known", () -> !swap().isWaiting());
             String[] old = new String[1];
             int[] state = new int[1];
@@ -703,7 +836,7 @@ final class SwapClientTests {
         }
         if (Mods.loaded("trashslot")) {
             open();
-            clickAt(own(29), 0);
+            one(29);
             waitFor("known", () -> !swap().isWaiting());
             at(own(29));
             s.act("delete", () -> key(GLFW.GLFW_KEY_DELETE));
@@ -768,8 +901,9 @@ final class SwapClientTests {
             s.act("reason", () -> s.check("the reason is in the chat: " + text, chatLines().getFirst().equals(text)));
         });
         open();
-        clickAt(own(10), 0);
-        s.act("the inventory key closes it", () -> key(GLFW.GLFW_KEY_E));
+        one(10);
+        clickAt(own(9), 0);
+        s.act("the inventory key closes it, also with something at the mouse", () -> key(GLFW.GLFW_KEY_E));
         waitFor("closed", () -> MC.screen == null);
         agree("after closing");
         s.act("count", () -> s.same("nothing has moved", both(), before));

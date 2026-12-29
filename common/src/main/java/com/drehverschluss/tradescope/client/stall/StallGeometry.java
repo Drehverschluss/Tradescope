@@ -16,6 +16,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import javax.annotation.Nullable;
@@ -63,8 +64,8 @@ public final class StallGeometry {
     private static final FaceBakery BAKERY = new FaceBakery();
     /** Where the light stands among the numbers of a vertex, see DefaultVertexFormat.BLOCK. */
     private static final int LIGHT = 6;
-    /** All of the current resource packs, by form and tier. */
-    private static volatile Map<ResourceLocation, StallGeometry> all = Map.of();
+    /** All of the current resource packs, by form and tier. They are read beside the game while it loads: whoever needs one before that waits. */
+    private static volatile CompletableFuture<Map<ResourceLocation, StallGeometry>> all = CompletableFuture.completedFuture(Map.of());
     /** Counts how often all of them were read again: pictures lie somewhere else on the atlas then. */
     private static volatile int version;
     private final List<Cube> cubes = new ArrayList<>();
@@ -81,9 +82,19 @@ public final class StallGeometry {
     @Nullable
     private final MovingParts moving;
 
-    public static void setAll(Map<ResourceLocation, StallGeometry> stalls) {
-        all = Map.copyOf(stalls);
+    /** Those that were read before do not count any more, even if they are not there yet. */
+    public static void setAll(CompletableFuture<Map<ResourceLocation, StallGeometry>> stalls) {
+        all = stalls;
         version++;
+    }
+
+    static Map<ResourceLocation, StallGeometry> all() {
+        return all.join();
+    }
+
+    /** Is this still what the current resource packs say? */
+    public static boolean isCurrent(int version) {
+        return StallGeometry.version == version;
     }
 
     public static int version() {
@@ -99,14 +110,14 @@ public final class StallGeometry {
     /** The look of a stall, the market if it has none. */
     @Nullable
     public static StallGeometry of(StallData data) {
-        StallGeometry own = own(all, data);
-        return own != null ? own : own(all, data.shownAs(StallData.MARKET));
+        StallGeometry own = own(all(), data);
+        return own != null ? own : own(all(), data.shownAs(StallData.MARKET));
     }
 
     /** Only its own, null if there is no file for it. */
     @Nullable
     public static StallGeometry exactly(StallData data) {
-        return own(all, data);
+        return own(all(), data);
     }
 
     /** The server has a skin whose pictures this client does not have, or cannot read. It sees a market stall then. */

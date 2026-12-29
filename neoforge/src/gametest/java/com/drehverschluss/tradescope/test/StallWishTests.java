@@ -670,7 +670,7 @@ final class StallWishTests {
         var wanted = shown.wanted().orElseThrow();
         same(wanted.conditions().stream().map(one -> one.name().getString() + " " + one.brief().getString()).toList().toString().contains("Test Level 4+"), true, "the conditions: " + wanted.conditions());
         same(wanted.icon().style().key(), "veiled", "the picture");
-        same(bot.client.wanted.getLast().items().toString(), "[Fitting[slot=9, offers=[" + row.mark() + "], special=false, gems=false, box=false]]", "what fits");
+        same(bot.client.wanted.getLast().items().toString(), "[Fitting[slot=9, item=" + bot.item(9).copyWithCount(1) + ", offers=[" + row.mark() + "], special=false, gems=false, box=false]]", "what fits");
         // The first row goes: the wish is at another place now, but its number is the same.
         done(market.owner.stall(Action.TAKE_OUT, market.row(0).id(), -1, 0), "bread");
         done(market.owner.stall(Action.REMOVE, market.row(0).id(), -1, 0), "the first row");

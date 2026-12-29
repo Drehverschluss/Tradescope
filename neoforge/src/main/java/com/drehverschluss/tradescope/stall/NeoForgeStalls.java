@@ -75,7 +75,7 @@ public final class NeoForgeStalls {
     private static final PermissionNode<Integer> MOST = new PermissionNode<>(Constants.MOD_ID, "shops.max", PermissionTypes.INTEGER, (player, id, context) -> ServerConfig.STALL_MOST.get());
 
     /** Client only: can the shop of the gambler be crafted on this server? Otherwise nobody needs to see it. */
-    public static BooleanSupplier hasGamblerShop = () -> false;
+    public static BooleanSupplier hasGamblerShop = () -> false, doesGamblerCome = () -> false;
     /** Client only: does this player mark areas right now? */
     public static BooleanSupplier isMarking = () -> false;
 
@@ -118,7 +118,7 @@ public final class NeoForgeStalls {
             event.register(Registries.CREATIVE_MODE_TAB, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, Constants.MOD_ID), () -> CreativeModeTab.builder().title(Component.literal("Tradescope")).icon(() -> new ItemStack(Stalls.item)).displayItems((parameters, output) -> {
                 output.accept(Stalls.item);
                 if (hasGamblerShop.getAsBoolean()) output.accept(GamblerShop.item());
-                output.accept(NeoForgeGambler.egg);
+                if (doesGamblerCome.getAsBoolean()) output.accept(NeoForgeGambler.egg);
                 Coins.toList().forEach(output::accept);
             }).build());
             for (ResourceLocation what : StallStatistics.ALL) event.register(Registries.CUSTOM_STAT, what, () -> what);
@@ -176,7 +176,7 @@ public final class NeoForgeStalls {
             MarketWatch.joined(player);
             Clearing.joined(player);
             StallNews.joined(player);
-            ShopRecipe.unlock(player);
+            ShopRecipe.joined(player);
         });
         modEventBus.addListener(BuildCreativeModeTabContentsEvent.class, event -> {
             if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) event.accept(Stalls.item);

@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.test;
 
 import static com.drehverschluss.tradescope.test.ClientInput.*;
 import static com.drehverschluss.tradescope.test.ClientTests.*;
+import static com.drehverschluss.tradescope.test.ClientTests.step;
 import static com.drehverschluss.tradescope.test.TestClient.MC;
 
 import com.drehverschluss.tradescope.client.ClientFound;
@@ -233,7 +234,7 @@ final class SaleClientTests {
         waitFor("answer", ClientTests::ready);
         agree("bought on sale");
         s.act("paid", () -> s.same("38 emeralds left", MC.player.getInventory().countItem(Items.EMERALD), 38));
-        clickAt(() -> slot(10), 0);
+        step(10);
         s.act("selling", () -> s.check("never golden when selling", !table().hasSale()));
         // A new day with the cake on the table: another price, and the table is empty.
         clickAt(() -> offer(CAKE), 0);
@@ -298,7 +299,7 @@ final class SaleClientTests {
             var known = ClientFound.of(((TradeScreen) MC.screen).getMenu());
             s.same("golden values", known.worths().stream().map(worth -> worth.slot() + " " + worth.thousandths() + " " + worth.more()).toList(), List.of("11 19000 true", "12 9000 false", "13 " + known.worths().getLast().thousandths() + " false"));
         });
-        clickAt(() -> slot(11), 0);
+        step(11);
         clickAt(TRADE, 0);
         s.pause(2);
         waitFor("asked or done", () -> ready());

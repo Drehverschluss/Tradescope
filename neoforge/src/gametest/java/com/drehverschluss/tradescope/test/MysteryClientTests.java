@@ -2,6 +2,8 @@ package com.drehverschluss.tradescope.test;
 
 import static com.drehverschluss.tradescope.test.ClientInput.*;
 import static com.drehverschluss.tradescope.test.ClientTests.*;
+import static com.drehverschluss.tradescope.test.ClientTests.offerAll;
+import static com.drehverschluss.tradescope.test.ClientTests.step;
 import static com.drehverschluss.tradescope.test.TestClient.MC;
 
 import com.drehverschluss.tradescope.client.ClientMystery;
@@ -204,7 +206,7 @@ final class MysteryClientTests {
             onServer("a lucky sword", player -> { player.getInventory().setItem(20, lucky(Items.IRON_SWORD)); player.getInventory().setItem(21, new ItemStack(Items.TRIDENT)); });
             waitFor("arrived", () -> MC.player.getInventory().getItem(20).has(Mystery.LUCKY));
             s.pause(3);
-            clickAt(() -> slot(20), 0);
+            offerAll(20);
             s.act("reason", () -> {
                 s.same("the reason", ((Component) Mods.get(MC.screen, "clickProblem")).getString(), Component.translatable("tradescope.reason.lucky_item").getString());
                 s.check("nothing on the table", table().isEmpty());
@@ -212,7 +214,7 @@ final class MysteryClientTests {
             shot("mystery_" + style + "_refused");
             clickAt(() -> offer(0), 0);
             s.act("reason", () -> s.same("the reason at the offer", ((Component) Mods.get(MC.screen, "clickProblem")).getString(), Component.translatable("tradescope.reason.lucky_item").getString()));
-            clickAt(() -> slot(21), 0);
+            step(21);
             s.act("usual", () -> s.check("a usual trident goes on the table", !table().isEmpty()));
             close();
         }

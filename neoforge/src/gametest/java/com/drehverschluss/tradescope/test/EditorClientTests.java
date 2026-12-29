@@ -833,7 +833,7 @@ final class EditorClientTests {
         clickAt(BACK, 0);
         answer("ask.unsaved", 1);
         waitFor("trade window", ClientTests::ready);
-        clickAt(() -> slot(9), 0);
+        ClientTests.offerAll(9); // on the table, the item stays where it is
         s.act("slots", () -> s.check(style + ": the slots of the trade window are back", ((TradeScreen) MC.screen).getMenu().slots.stream().filter(slot -> slot.x > 0).count() == 36));
         untouched(style);
     }

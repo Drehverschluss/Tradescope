@@ -13,6 +13,7 @@ import com.drehverschluss.tradescope.client.style.StyleSprite;
 import com.drehverschluss.tradescope.client.style.Styles;
 import com.drehverschluss.tradescope.coin.Coins;
 import com.drehverschluss.tradescope.inventory.InventoryDraft;
+import com.drehverschluss.tradescope.network.PurseRequest;
 import com.drehverschluss.tradescope.network.swap.SwapTalk;
 import com.drehverschluss.tradescope.server.Boxes;
 import com.drehverschluss.tradescope.swap.Places;
@@ -77,6 +78,26 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
 
     private record Row(FormattedCharSequence text, SwapTalk line) {}
 
+    /** The own inventory with other places for its slots. Every click goes to the menu of the player, so the item at the mouse is the one there. */
+    private static final class View extends InventoryMenu {
+        private final Player player;
+
+        private View(Player player) {
+            super(player.getInventory(), false, player);
+            this.player = player;
+        }
+
+        @Override
+        public ItemStack getCarried() {
+            return player == null ? ItemStack.EMPTY : player.inventoryMenu.getCarried(); // the menu asks while it is still being made
+        }
+
+        @Override
+        public void setCarried(ItemStack stack) {
+            player.inventoryMenu.setCarried(stack);
+        }
+    }
+
     private final ClientSwap swap;
     private List<Row> rows = List.of();
     private int rowsVersion = -1;
@@ -100,13 +121,18 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
     private boolean coins;
 
     public SwapScreen(ClientSwap swap, Player player) {
-        super(new InventoryMenu(player.getInventory(), false, player), player.getInventory(), text("swap.title", swap.partner));
+        super(new View(player), player.getInventory(), text("swap.title", swap.partner));
         this.swap = swap;
     }
 
     @Override
     Style style() {
         return Styles.forPlayers();
+    }
+
+    @Override
+    boolean hasInventory() {
+        return true;
     }
 
     /** As many rows of the chat as fit on the screen. All slots, buttons and the field for writing always do. */
@@ -135,7 +161,7 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         chat = addRenderableWidget(new ChatField(font, left + 10, top + below(FIELD_Y), 260, ROW, text(ClientSwap.hasChat() ? "swap.chat" : "swap.chat.off", swap.partner), chat));
         chat.active = ClientSwap.hasChat();
         coins = Currency.current().hasPurse();
-        trade = button(GIVE_X, coins ? COIN_TRADE_Y : TRADE_Y, coins ? COIN_TRADE_WIDTH : PLACE_COLUMNS * 18, text("screen.trade"), null, () -> swap.confirm(!swap.view().ready()));
+        trade = button(GIVE_X, coins ? COIN_TRADE_Y : TRADE_Y, coins ? COIN_TRADE_WIDTH : PLACE_COLUMNS * 18, text("screen.trade"), null, () -> swap.confirm(!swap.isReady()));
         cancel = button(coins ? COIN_CANCEL_X : GIVE_X, coins ? COIN_TRADE_Y : CANCEL_Y, coins ? COIN_CANCEL_WIDTH : PLACE_COLUMNS * 18, text("swap.cancel"), coins ? StyleSprite.ICON_CLEAR : null, this::onClose);
         purse.placeAbove(left + GIVE_X, top + below(GIVE_MONEY_Y) - 2, left + BAG_X + 8);
         rowsVersion = -1;
@@ -162,9 +188,9 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
     private void update() {
         ownPlaces = Places.of(swap.own());
         theirPlaces = Places.of(swap.view().theirs());
-        boolean ready = swap.view().ready() && !swap.isWaiting();
+        boolean ready = swap.isReady() && !swap.isWaiting();
         int seconds = swap.view().isEmpty() ? 0 : swap.seconds();
-        trade.active = ready || swap.mayConfirm();
+        trade.active = ready || swap.mayConfirm() && hand.isEmpty();
         boolean finishes = trade.active && !ready && swap.view().theyReady(); // the next click exchanges everything at once
         trade.color = ready ? StyleColor.MORE : finishes ? StyleColor.BUTTON_GO_TEXT : null;
         trade.tint = finishes ? StyleColor.BUTTON_GO : null;
@@ -281,7 +307,7 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
     private Target targetAt(double x, double y) {
         if (purse.covers(x + left, y + top)) return null;
         int slot = slotAt(x, y, LEFT_X, below(OWN_Y));
-        if (slot >= 0) return left(slot) > 0 ? new Target.OwnSlot(slot) : null;
+        if (slot >= 0) return minecraft.player.getInventory().getItem(slot).isEmpty() ? null : new Target.OwnSlot(slot);
         slot = slotAt(x, y, THEIRS_X, TOP_Y);
         if (slot >= 0) return theirs(slot).isEmpty() ? null : new Target.TheirSlot(slot);
         for (boolean own : new boolean[] {true, false}) {
@@ -317,39 +343,44 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         double x = mouseX - left, y = mouseY - top;
         if (button == 0 && isOnBag(x, y) && !purse.covers(mouseX, mouseY)) {
             purse.ask(new PurseWindow.Question(text("swap.your_money"), swap.money(), swap::affordable, true, swap::offerMoney, null));
-            return true;
+            return ownClick(button);
         }
         if (purse.isOpen()) {
             purse.clicked(mouseX, mouseY, button);
-            return true;
+            return ownClick(button);
         }
         if (button == 0 && unread && isOnUnread(x, y)) {
             scrollTo(0);
             play(SoundEvents.UI_BUTTON_CLICK.value());
-            return true;
+            return ownClick(button);
         }
         if (button == 0 && maxScroll() > 0 && inside(x, y, BAR_X - 1, ROWS_Y, BAR_WIDTH + 2, chatRows() * ROW)) {
             dragging = true;
             dragBar(y);
-            return true;
+            return ownClick(button);
         }
         if (button == 0 && isOnTick(x, y)) {
             swap.agree(!swap.view().agreed());
             play(SoundEvents.UI_BUTTON_CLICK.value());
-            return true;
+            return ownClick(button);
         }
         Target target = targetAt(x, y);
-        if (target != null) {
-            if (button == 0 && hasControlDown() && target instanceof Target.OwnSlot own) { // Cmd on a Mac
-                clickProblem = null;
-                swap.show(own.slot());
-                scrollTo(0);
-                play(SoundEvents.UI_BUTTON_CLICK.value());
-            } else if (button == 0) click(target, hasShiftDown() ? Integer.MAX_VALUE : 1);
-            else if (button == 1 && target instanceof Target.OwnSlot own) click(target, Math.ceilDiv(left(own.slot()), 2)); // half of the stack
-            return true;
+        if (!hand.isEmpty() && button <= 1 && isOnGiven(x, y)) {
+            drop(target, button == 1);
+            return ownClick(button);
         }
-        super.mouseClicked(mouseX, mouseY, button);
+        if (button == 0 && hand.isEmpty() && hasControlDown() && target instanceof Target.OwnSlot own) { // Cmd on a Mac
+            clickProblem = null;
+            swap.show(own.slot());
+            scrollTo(0);
+            play(SoundEvents.UI_BUTTON_CLICK.value());
+            return ownClick(button);
+        }
+        if (target != null && !(target instanceof Target.OwnSlot)) {
+            if (button == 0) click(target, hasShiftDown() ? Integer.MAX_VALUE : 1);
+            return ownClick(button);
+        }
+        super.mouseClicked(mouseX, mouseY, button); // the slots are the business of the game
         if (!overChat) setFocused(null); // or Enter would press the button again
         return true;
     }
@@ -403,20 +434,6 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         clickProblem = null;
         List<SlotUse> offer = new ArrayList<>(swap.own());
         switch (target) {
-            case Target.OwnSlot own -> {
-                ItemStack stack = minecraft.player.getInventory().getItem(own.slot());
-                if (ClientBoxes.isLocked(own.slot())) {
-                    clickProblem = Boxes.why(stack);
-                    play(SoundEvents.VILLAGER_NO);
-                    return;
-                }
-                Places.add(offer, new SlotUse(own.slot(), Math.min(most, left(own.slot())), stack.copyWithCount(1)));
-                if (!swap.offer(offer)) {
-                    clickProblem = text("swap.hint.full", Places.MAX);
-                    play(SoundEvents.VILLAGER_NO);
-                    return;
-                }
-            }
             case Target.Place place when place.own() -> {
                 ItemStack stack = ownPlaces.get(place.place());
                 Places.take(offer, stack, Math.min(most, stack.getCount()));
@@ -426,6 +443,78 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
             default -> { return; }
         }
         play(SoundEvents.UI_BUTTON_CLICK.value());
+        update();
+    }
+
+    // ---------------------------------------------------------------- offering something of the inventory
+
+    private static final int GIVE_ROWS = Places.MAX / PLACE_COLUMNS;
+
+    /** Anywhere on the places for the own offer, whether something lies there or not. */
+    private boolean isOnGiven(double x, double y) {
+        return inside(x, y, GIVE_X, below(OWN_Y), PLACE_COLUMNS * 18, GIVE_ROWS * 18);
+    }
+
+    private void refuse(Component why) {
+        clickProblem = why;
+        play(SoundEvents.VILLAGER_NO);
+    }
+
+    /** The whole stack. Coins go into the purse, like in every window. */
+    @Override
+    void offerStack(Slot slot) {
+        int i = slot.getContainerSlot();
+        if (i >= SLOTS || left(i) <= 0) return;
+        ItemStack stack = slot.getItem();
+        hover(new Target.OwnSlot(i));
+        if (Currency.current().coin(stack) != null) {
+            ClientPurse.send(PurseRequest.store(i));
+            play(SoundEvents.UI_BUTTON_CLICK.value());
+            return;
+        }
+        if (ClientBoxes.isLocked(i)) {
+            refuse(Boxes.why(stack));
+            return;
+        }
+        List<SlotUse> offer = new ArrayList<>(swap.own());
+        Places.add(offer, new SlotUse(i, left(i), stack.copyWithCount(1)));
+        if (!swap.offer(offer)) {
+            refuse(text("swap.hint.full", Places.MAX));
+            return;
+        }
+        clickProblem = null;
+        play(SoundEvents.UI_BUTTON_CLICK.value());
+        update();
+    }
+
+    /** The item at the mouse goes back into the inventory and is offered there. If that is not possible it stays at the mouse. @param step only one piece of it */
+    private void drop(@Nullable Target on, boolean step) {
+        hover(on);
+        ItemStack held = hand.held().copyWithCount(1);
+        if (ClientBoxes.isLocked(SLOTS)) {
+            refuse(Boxes.why(held));
+            return;
+        }
+        List<Hand.Place> places = hand.places(step ? 1 : hand.held().getCount());
+        List<SlotUse> offer = new ArrayList<>(swap.own());
+        for (Hand.Place place : places) Places.add(offer, new SlotUse(place.slot().getContainerSlot(), place.count(), held));
+        if (places.isEmpty() || Places.of(offer).size() > Places.MAX) {
+            refuse(places.isEmpty() ? text("hint.no_room") : text("swap.hint.full", Places.MAX));
+            return;
+        }
+        hand.put(places, this::clickSlot);
+        swap.offer(offer);
+        clickProblem = null;
+        play(SoundEvents.UI_BUTTON_CLICK.value());
+        update();
+    }
+
+    /** The server says in the chat of the window what has been taken away, to both. */
+    @Override
+    void inventoryMoved() {
+        clickProblem = null;
+        if (!hand.isEmpty()) swap.holdsSomething();
+        swap.release();
         update();
     }
 
@@ -534,8 +623,8 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         shows(graphics, style, headings, mouseX - left, mouseY - top);
         offer(graphics, style, false, LEFT_X, TOP_Y);
         offer(graphics, style, true, GIVE_X, below(OWN_Y));
-        state(graphics, style, Component.literal(swap.partner), swap.view().theyReady(), swap.view().theirTrouble(), coins ? COIN_STATE_Y : STATE_Y + 5);
-        state(graphics, style, text("swap.you"), swap.view().ready() && !swap.isWaiting(), swap.view().trouble(), coins ? COIN_STATE_Y + 10 : STATE_Y + 21);
+        state(graphics, style, false, Component.literal(swap.partner), swap.view().theyReady(), swap.view().theirTrouble(), coins ? COIN_STATE_Y : STATE_Y + 5);
+        state(graphics, style, true, text("swap.you"), swap.isReady() && !swap.isWaiting(), swap.view().trouble(), coins ? COIN_STATE_Y + 10 : STATE_Y + 21);
         if (coins) money(graphics, style, mouseX - left, mouseY - top);
         for (int i = 0; i < chatRows() && firstRow() + i < rows.size(); i++) graphics.drawString(font, rows.get(firstRow() + i).text(), TEXT_X, ROWS_Y + i * ROW, style.color(StyleColor.CHAT_TEXT));
         if (maxScroll() > 0) {
@@ -606,7 +695,7 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
     private void shows(GuiGraphics graphics, Style style, int headings, int x, int y) {
         boolean agreed = swap.view().agreed(), theyAgreed = swap.view().theyAgreed(), hovered = isOnTick(x, y);
         Component how = text(minecraft.ON_OSX ? "swap.show_item.mac" : "swap.show_item");
-        int end = LEFT_X + 9 * 18, room = 9 * 18 - 8 - font.width(text("swap.own_inventory"));
+        int end = freeUntil(LEFT_X + 9 * 18, below(166)), room = end - LEFT_X - 8 - font.width(text("swap.own_inventory"));
         if (font.width(how) <= room) graphics.drawString(font, how, end - font.width(how), below(166) + headings, style.color(StyleColor.TEXT) & 0xFFFFFF | 0x90000000, false);
         else TinyFont.draw(graphics, how.getString(), end - TinyFont.width(how.getString()), below(168) + headings, style.color(StyleColor.TEXT) & 0xFFFFFF | 0x90000000);
         if (swap.view().shown()) {
@@ -673,13 +762,18 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
             if (blink.place() >= Places.MAX || blink.until() <= now || (blink.until() - now) / 300 % 2 == 0) continue;
             if ((restless >> blink.place() & 1) == 0) mark(graphics, left + blink.place() % PLACE_COLUMNS * 18, top + blink.place() / PLACE_COLUMNS * 18, style.color(blink.more() ? StyleColor.MORE : StyleColor.LESS));
         }
-        if (own ? swap.view().ready() && !swap.isWaiting() : swap.view().theyReady()) outline(graphics, left - 1, top - 1, PLACE_COLUMNS * 18 + 2, 38, style.color(StyleColor.READY));
+        if (own ? swap.isReady() && !swap.isWaiting() : swap.view().theyReady()) outline(graphics, left - 1, top - 1, PLACE_COLUMNS * 18 + 2, 38, style.color(StyleColor.READY));
         if (hoverTarget instanceof Target.Place place && place.own() == own) highlight(graphics, left + place.place() % PLACE_COLUMNS * 18 + 1, top + place.place() / PLACE_COLUMNS * 18 + 1);
     }
 
+    /** With something at the mouse the button does nothing, and the own sign says why. For the other one this player just chooses. */
+    private boolean mustPutDown() {
+        return !hand.isEmpty() && !swap.view().isEmpty();
+    }
+
     /** The sign says what the player is doing, or what keeps the time from running. It is always whole, a long name gives way. */
-    private void state(GuiGraphics graphics, Style style, Component name, boolean ready, SwapTrouble trouble, int y) {
-        Component state = text(trouble == SwapTrouble.NO_ROOM ? "swap.no_room" : trouble == SwapTrouble.FULL_BOX ? "swap.full_box" : trouble == SwapTrouble.CHANGING ? "swap.changing" : ready ? "swap.ready" : "swap.choosing");
+    private void state(GuiGraphics graphics, Style style, boolean own, Component name, boolean ready, SwapTrouble trouble, int y) {
+        Component state = text(trouble == SwapTrouble.NO_ROOM ? "swap.no_room" : trouble == SwapTrouble.FULL_BOX ? "swap.full_box" : trouble == SwapTrouble.CHANGING ? "swap.changing" : own && trouble == SwapTrouble.NONE && mustPutDown() ? "swap.put_down" : ready ? "swap.ready" : "swap.choosing");
         StyleColor color = trouble == SwapTrouble.NO_ROOM || trouble == SwapTrouble.FULL_BOX ? StyleColor.BADGE_BAD : trouble == SwapTrouble.NONE && ready ? StyleColor.BADGE_GOOD : StyleColor.BADGE_OPEN;
         StyleColor letters = color == StyleColor.BADGE_BAD ? StyleColor.BADGE_BAD_TEXT : color == StyleColor.BADGE_GOOD ? StyleColor.BADGE_GOOD_TEXT : StyleColor.BADGE_OPEN_TEXT;
         int width = Badge.width(font, state), right = LEFT_X + STATE_WIDTH - 4;
@@ -687,7 +781,7 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         graphics.drawString(font, fit(name, TEXT_X, y, right - width - 3 - TEXT_X), TEXT_X, y, style.color(StyleColor.FIELD_TEXT));
     }
 
-    /** The own inventory shows what is left without the offer. Other mods draw their own slots with this too (Trash Slot). */
+    /** What is offered is pale, of a part of a stack the rest is shown. Other mods draw their own slots with this too (Trash Slot). */
     @Override
     protected void renderSlot(GuiGraphics graphics, Slot slot) {
         if (slot.x == HIDDEN) return;
@@ -698,10 +792,19 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         int left = left(slot.getContainerSlot());
         boolean pointed = swap.isPointed(true, slot.getContainerSlot());
         if (pointed) glow(graphics, slot.x, slot.y);
-        if (left > 0 && left == slot.getItem().getCount()) super.renderSlot(graphics, slot);
-        else if (left > 0) item(graphics, slot.getItem(), left, null, slot.x, slot.y);
-        if (left > 0 && ClientBoxes.isLocked(slot.getContainerSlot())) locked(graphics, style(), slot.x, slot.y);
-        if (pointed) outline(graphics, slot.x - 1, slot.y - 1, 18, 18, style().color(StyleColor.MORE));
+        boolean large = isLarge(slot);
+        renderSlot(graphics, slot, left > 0 ? left : slot.getItem().getCount());
+        if (left <= 0 && slot.hasItem()) offered(graphics, style(), slot.x, slot.y, large);
+        if (left > 0 && ClientBoxes.isLocked(slot.getContainerSlot())) {
+            if (large) lock(graphics, style(), slot.x, slot.y);
+            else locked(graphics, style(), slot.x, slot.y);
+        }
+        if (pointed && !large) outline(graphics, slot.x - 1, slot.y - 1, 18, 18, style().color(StyleColor.MORE));
+    }
+
+    @Override
+    void frameBehind(GuiGraphics graphics, Slot slot) {
+        if (slot.container == minecraft.player.getInventory() && slot.getContainerSlot() < SLOTS && swap.isPointed(true, slot.getContainerSlot())) graphics.renderOutline(slot.x - 1, slot.y - 1, 18, 18, style().color(StyleColor.MORE));
     }
 
     // ---------------------------------------------------------------- tooltips
@@ -739,7 +842,7 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         if (isOnTick(x, y)) return List.of(text(swap.view().shown() ? "swap.hint.hide" : "swap.hint.show", swap.partner));
         if (coins && moneyHint(x, y) instanceof List<Component> lines) return lines;
         if (inside(x, y, LEFT_X, below(164), 9 * 18, 12)) return List.of(muted(text(minecraft.ON_OSX ? "swap.hint.show_item.mac" : "swap.hint.show_item", swap.partner)));
-        if (inside(x, y, GIVE_X, below(OWN_Y), PLACE_COLUMNS * 18, 36)) return List.of(muted(text("swap.hint.offer")));
+        if (inside(x, y, GIVE_X, below(OWN_Y), PLACE_COLUMNS * 18, 36)) return hand.isEmpty() ? List.of(muted(text("swap.hint.offer")), muted(text("hint.give.drop"))) : List.of(muted(text("swap.hint.offer.one")));
         return shortenedAt(x, y);
     }
 }

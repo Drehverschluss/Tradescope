@@ -263,7 +263,7 @@ final class Market {
     }
 
     /** Every box without its data, and what is inside one by one. */
-    private static Map<Ledger.Kind, Long> unpacked(Map<Ledger.Kind, Long> count) {
+    static Map<Ledger.Kind, Long> unpacked(Map<Ledger.Kind, Long> count) {
         Map<Ledger.Kind, Long> all = new HashMap<>();
         count.forEach((kind, number) -> unpack(all, new ItemStack(kind.item().builtInRegistryHolder(), 1, kind.data()), number));
         return all;

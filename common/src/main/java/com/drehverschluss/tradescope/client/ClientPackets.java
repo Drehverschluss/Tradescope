@@ -5,6 +5,7 @@ import com.drehverschluss.tradescope.client.stall.StallMotions;
 import com.drehverschluss.tradescope.network.EditorAnswer;
 import com.drehverschluss.tradescope.network.CurrencyNews;
 import com.drehverschluss.tradescope.network.FoundValues;
+import com.drehverschluss.tradescope.network.GamblerNews;
 import com.drehverschluss.tradescope.network.PurseNews;
 import com.drehverschluss.tradescope.network.LockedSlots;
 import com.drehverschluss.tradescope.network.MysteryAnswer;
@@ -55,6 +56,7 @@ public final class ClientPackets {
             case FoundValues values -> ClientFound.receive(values);
             case CurrencyNews currency -> ClientPurse.receive(currency);
             case PurseNews purse -> ClientPurse.receive(purse);
+            case GamblerNews gambler -> ClientGamblerShop.receive(gambler);
             case SaleSigns signs -> ClientSales.receive(signs);
             case PropertyList list -> {
                 ClientProperties.receive(list, net.minecraft.client.Minecraft.getInstance().level.registryAccess());

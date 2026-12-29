@@ -42,6 +42,7 @@ public final class TradeExecutor {
         TradeReason reason = MerchantSession.check(player, request.containerId(), request.revision());
         if (!reason.ok()) return reason;
         MerchantMenu menu = (MerchantMenu) player.containerMenu;
+        if (!menu.getCarried().isEmpty()) return TradeReason.ITEM_AT_MOUSE;
         Sales.apply(player, menu.trader); // a new day or an operator may have changed the prices since the client has seen them
         MerchantOffers own = menu.trader.getOffers();
         Map<Integer, Limit> limits = Limits.of(player, menu.trader, own);

@@ -181,12 +181,16 @@ public final class Purses {
 
     /** While two players trade the slots are part of their trade, and other menus may have rules of their own. */
     private static boolean isFree(ServerPlayer player) {
-        return !Swaps.isTrading(player) && (player.containerMenu == player.inventoryMenu || player.containerMenu instanceof MerchantMenu || alsoIn.test(player.containerMenu));
+        return !Swaps.isTrading(player) && isInWindow(player);
+    }
+
+    private static boolean isInWindow(ServerPlayer player) {
+        return (player.containerMenu == player.inventoryMenu || player.containerMenu instanceof MerchantMenu || alsoIn.test(player.containerMenu));
     }
 
     /** Out of the small window of the purse, or a click on coins in a trade window. */
     public static void onRequest(ServerPlayer player, PurseRequest request) {
-        boolean possible = Currency.current().hasPurse() && player.isAlive() && !player.isSpectator() && isFree(player);
+        boolean possible = Currency.current().hasPurse() && player.isAlive() && !player.isSpectator() && (isFree(player) || request.action() == PurseRequest.Action.STORE && isInWindow(player)); // one stack out of a slot is fine in every trade: it is still the same money
         Component problem = null;
         if (possible) {
             switch (request.action()) {

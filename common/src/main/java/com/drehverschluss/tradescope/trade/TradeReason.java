@@ -28,6 +28,8 @@ public enum TradeReason {
     NOT_ENOUGH_STOCK,
     ITEMS_MISSING,
     ITEMS_MOVED,
+    /** Whatever hangs at the mouse is in no slot, so nobody could say whether there is room for it afterwards. */
+    ITEM_AT_MOUSE,
     WRONG_ITEM,
     SPECIAL_ITEM,
     /** It came out of mystery goods, or it is still closed. */

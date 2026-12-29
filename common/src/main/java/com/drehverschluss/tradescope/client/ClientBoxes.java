@@ -13,7 +13,7 @@ public final class ClientBoxes {
         locked = now;
     }
 
-    /** @param slot of the inventory, everything beyond its 36 slots is free */
+    /** @param slot of the inventory, the one behind the last is the item at the mouse, everything beyond is free */
     public static boolean isLocked(int slot) {
         var player = Minecraft.getInstance().player;
         return player != null && slot >= 0 && slot < Long.SIZE && player.containerMenu.containerId == locked.containerId() && (locked.slots() >> slot & 1) != 0;

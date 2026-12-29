@@ -453,13 +453,13 @@ final class StallWishClientTests {
         shot("wish_" + style + "_customer");
         see("nothing goes on the table by itself", () -> table().isEmpty(), true);
         // The bow fits two rows, so the player says which one.
-        clickAt(() -> slot(9), 0);
+        ClientTests.offerAll(9);
         see("a bow for two rows", () -> table().isEmpty(), true);
         clickAt(() -> offer(5), 0);
-        clickAt(() -> slot(9), 0);
+        ClientTests.offerAll(9);
         see("one piece", () -> table().lines().size(), 1);
         // A sword is wanted for diamonds and not for money. That is a click on this very piece too.
-        clickAt(() -> slot(13), 0);
+        ClientTests.offerAll(13);
         waitFor("maybe asked again", () -> true);
         see("two pieces", () -> table().lines().size(), 2);
         at(AWAY);
@@ -473,7 +473,7 @@ final class StallWishClientTests {
         see("20 emeralds and 2 diamonds", () -> ClientTests.server(player -> player.getInventory().countItem(Items.EMERALD) + " " + player.getInventory().countItem(Items.DIAMOND)), "20 2");
         // Three different ones for five gold.
         clickAt(() -> offer(7), 0);
-        for (int slot : new int[] {10, 11}) clickAt(() -> slot(slot), 0);
+        for (int slot : new int[] {10, 11}) ClientTests.offerAll(slot);
         at(StallClientTests.TRADE);
         s.pause(3);
         shot("wish_" + style + "_customer_three");

@@ -4,9 +4,11 @@ import static com.drehverschluss.tradescope.test.ClientInput.slot;
 import static com.drehverschluss.tradescope.test.ClientTests.at;
 import static com.drehverschluss.tradescope.test.ClientTests.clickAt;
 import static com.drehverschluss.tradescope.test.ClientTests.ghosts;
+import static com.drehverschluss.tradescope.test.ClientTests.offerAll;
 import static com.drehverschluss.tradescope.test.ClientTests.onServer;
 import static com.drehverschluss.tradescope.test.ClientTests.server;
 import static com.drehverschluss.tradescope.test.ClientTests.shot;
+import static com.drehverschluss.tradescope.test.ClientTests.step;
 import static com.drehverschluss.tradescope.test.ClientTests.waitFor;
 
 import com.drehverschluss.tradescope.client.TradeTable;
@@ -160,20 +162,18 @@ final class CoinMoreClientTests {
     private static void cleric() {
         meet();
         s.act("offers", () -> s.same("everything is there", table().offers().size(), 6));
-        clickAt(() -> slot(9), 0);
+        step(9);
         s.act("emeralds", () -> s.same("a click on emeralds sells one", onTable(), "[1x" + EMERALDS + "] 1/2 OK"));
-        s.act("shift", () -> ClientInput.hold(GLFW.GLFW_KEY_LEFT_SHIFT));
-        clickAt(() -> slot(9), 0);
-        s.act("no shift", () -> ClientInput.hold());
+        offerAll(9);
         s.act("all", () -> s.same("16 a day", onTable(), "[16x" + EMERALDS + "] 8 OK"));
         clickAt(TRADE, 0);
         waitFor("80 bronze", () -> ClientTests.ready() && table().isEmpty() && table().wallet().money() == 4401);
         ClientTests.agree("sold 16 emeralds");
         s.act("used up", () -> s.same("nothing more today", table().available(EMERALDS) + " " + table().one(EMERALDS, null).reason(), "0 SOLD_OUT"));
-        clickAt(() -> slot(11), 0);
+        for (int i = 0; i < 3; i++) step(11);
         s.act("pearls", () -> s.same("7 bronze for 3", onTable(), "[3x" + PEARL + "] 7/10 OK"));
-        clickAt(() -> slot(11), 1);
-        s.act("one more", () -> s.same("half of the rest", onTable(), "[10x" + PEARL + "] 23/10 OK"));
+        for (int i = 0; i < 7; i++) step(11);
+        s.act("one more", () -> s.same("piece by piece", onTable(), "[10x" + PEARL + "] 23/10 OK"));
         s.act("bottles", () -> { table().clear(); table().put(table().pieces(BOTTLES, null, 4)); });
         s.act("13 bronze", () -> s.same("the exact price", onTable(), "[4x" + BOTTLES + "] -13/10 OK"));
         s.act("one", () -> { table().clear(); table().put(table().pieces(BOTTLES, null, 1)); });
@@ -181,7 +181,7 @@ final class CoinMoreClientTests {
         s.act("hint", () -> s.check("in coins: " + offerHint(BOTTLES), offerHint(BOTTLES).contains("1 piece costs 4 Bronze.")));
         clickAt(TRADE, 0);
         waitFor("bought", () -> ClientTests.ready() && table().isEmpty() && table().wallet().money() == 4397);
-        clickAt(() -> slot(13), 0);
+        step(13);
         clickAt(TRADE, 0);
         waitFor("7 bronze for the trident", () -> ClientTests.ready() && table().isEmpty() && table().wallet().money() == 4404);
         ClientTests.agree("sold a found item");
@@ -276,8 +276,8 @@ final class CoinMoreClientTests {
             s.pause(15);
             shotAt(name + "sale", AWAY);
             shotAt(name + "sale_hint", () -> new int[] {60, ClientInput.offer(REDSTONE)[1]});
-            clickAt(() -> slot(9), 0);
-            clickAt(() -> slot(13), 0);
+            step(9);
+            step(13);
             s.act("bottles", () -> table().put(table().pieces(BOTTLES, null, 1)));
             shotAt(name + "mixed", () -> slot(14));
             shotAt(name + "found", () -> { int[] row = ClientInput.offer(TradeTable.FOUND); return new int[] {60, row[1]}; });

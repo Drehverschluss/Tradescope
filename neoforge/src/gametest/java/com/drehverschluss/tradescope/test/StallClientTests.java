@@ -330,10 +330,10 @@ final class StallClientTests {
         open();
         s.pause(15);
         see("full ones are locked for customers as well", StallClientTests::locked, all);
-        clickAt(() -> slot(9), 0);
+        ClientTests.offerAll(9);
         see("why", () -> ((net.minecraft.network.chat.Component) Mods.get(MC.screen, "clickProblem")).getString(), "Not empty. Take everything out first.");
         shot("boxes_customer");
-        clickAt(() -> slot(10), 0);
+        ClientTests.step(10);
         press(TRADE);
         s.step("answer", () -> {}, ClientTests::ready);
         s.act("sold", () -> s.check("the empty box is sold", server(player -> count(player, Items.EMERALD)) == 35 && server(player -> player.getInventory().getItem(10).isEmpty())));
@@ -350,6 +350,8 @@ final class StallClientTests {
             s.act("key B", () -> key(GLFW.GLFW_KEY_B));
             s.pause(3);
             s.act("right click", () -> click(1));
+            s.pause(2);
+            s.act("put down again", () -> { if (!MC.player.containerMenu.getCarried().isEmpty()) click(1); }); // like in a chest it hangs at the mouse now, or what was in a bundle
             s.pause(2);
             s.act("wheel", () -> { wheel(1); wheel(-1); wheel(1); });
             s.pause(3);
@@ -710,8 +712,8 @@ final class StallClientTests {
         see("whose stall it is", () -> MC.screen.getTitle().getString(), "Alex's Shop");
         clickAt(() -> offer(0), 0);
         clickAt(() -> offer(2), 0);
-        clickAt(() -> slot(10), 0);
-        clickAt(() -> slot(12), 0);
+        ClientTests.step(10);
+        ClientTests.step(12);
         press(TRADE);
         s.step("answer", () -> {}, ClientTests::ready);
         see("everything in one trade", () -> server(player -> count(player, Items.IRON_INGOT) + " iron, " + count(player, Items.BREAD) + " bread, " + count(player, Items.GOLD_INGOT) + " gold, " + count(player, Items.EMERALD) + " emeralds, " + count(player, Items.WHEAT) + " wheat, " + count(player, Items.DIAMOND) + " diamonds"),
@@ -732,15 +734,15 @@ final class StallClientTests {
         return player.getInventory().countItem(item);
     }
 
-    /** A right click takes half of a stack. */
+    /** Not more of a stack than there is of it: whole bundles only. */
     private static void halves() {
         place(3, "Alex");
         onServer("goods", player -> { goods(player); set(player, 9, Items.WHEAT, 64, 10, Items.WHEAT, 64, 11, Items.DIAMOND, 5); });
         open();
-        clickAt(() -> slot(11), 1);
+        for (int i = 0; i < 3; i++) ClientTests.step(11);
         see("three of five diamonds", () -> given(Items.DIAMOND), 3L);
-        clickAt(() -> slot(9), 1);
-        see("one bundle of 32 wheat", () -> given(Items.WHEAT), 20L);
+        ClientTests.step(9);
+        see("one bundle of 64 wheat", () -> given(Items.WHEAT), 20L);
     }
 
     private static long given(Item item) {
@@ -802,7 +804,7 @@ final class StallClientTests {
             s.pause(10);
             if (!own) {
                 clickAt(() -> offer(2), 0);
-                clickAt(() -> slot(9), 0);
+                ClientTests.offerAll(9);
             }
             String[] before = new String[1];
             s.act("count", () -> before[0] = everything());

@@ -98,6 +98,7 @@ public final class StallTrading {
         TradeReason reason = check(player, request);
         if (!reason.ok()) return reason;
         StallMenu menu = (StallMenu) player.containerMenu;
+        if (!menu.getCarried().isEmpty()) return TradeReason.ITEM_AT_MOUSE;
         StallShop shop = menu.stall().shop();
         Map<Long, Row> open = shown(menu.stall()).stream().collect(Collectors.toMap(Row::mark, Function.identity()));
         List<Row> rows = new ArrayList<>();

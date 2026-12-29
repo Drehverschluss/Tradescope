@@ -14,7 +14,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /**
- * Two players swap a diamond for an emerald again and again, in one or the other direction, without any money, on a server that dies in the middle of it: testSaves with
+ * Two players swap a diamond for an emerald again and again, in one or the other direction, sometimes with something at the mouse, without any money, on a server that dies in the middle of it: testSaves with
  * -Ptradescope.only=swaps. Nothing else ever saves here, so whatever is left after a crash was saved by the trade itself.
  */
 final class SwapSaves {
@@ -118,8 +118,19 @@ final class SwapSaves {
         a.offer(one, 1);
         b.offer(other, 1);
         for (int i = 0; i < SwapTests.QUIET; i++) Swaps.tick();
+        // One of three times something hangs at the mouse, and nothing is exchanged before it is put down and the player agrees. The files are never written in between.
+        boolean holds = ThreadLocalRandom.current().nextInt(3) == 0;
+        int held = other == 0 ? 1 : 0;
         a.confirm();
+        if (holds) b.click(held < 9 ? 36 + held : held, 0, net.minecraft.world.inventory.ClickType.PICKUP);
         b.confirm();
+        if (holds) {
+            for (int i = 0; i < 3; i++) Swaps.tick();
+            if (SwapTests.traded(a)) check("exchanged with something at the mouse", false);
+            b.click(held < 9 ? 36 + held : held, 0, net.minecraft.world.inventory.ClickType.PICKUP);
+            b.confirm();
+            Swaps.tick();
+        }
         if (SwapTests.traded(a)) trades++;
         a.leave();
     }

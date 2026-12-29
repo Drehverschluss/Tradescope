@@ -15,7 +15,7 @@ import net.minecraft.world.item.ItemStack;
 public final class ClientFound {
     /**
      * @param picture stands for all found items, empty: this merchant does not buy any
-     * @param stacks  what was in the slots when the values arrived
+     * @param stacks  the items the values belong to
      * @param worths  what each of them is worth
      * @param wanted  what the merchant pays more for today
      */
@@ -39,7 +39,7 @@ public final class ClientFound {
         var player = Minecraft.getInstance().player;
         if (player == null || !(player.containerMenu instanceof MerchantMenu open) || open.containerId != now.containerId()) return;
         menu = new WeakReference<>(open);
-        known = now.picture().isEmpty() ? Known.NOTHING : new Known(now.picture(), now.items().stream().map(worth -> player.getInventory().items.get(worth.slot()).copy()).toList(), now.items(), now.wanted());
+        known = now.picture().isEmpty() ? Known.NOTHING : new Known(now.picture(), now.items().stream().map(Worth::item).toList(), now.items(), now.wanted());
     }
 
     public static Known of(MerchantMenu of) {

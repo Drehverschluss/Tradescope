@@ -9,10 +9,12 @@ import static com.drehverschluss.tradescope.test.ClientInput.wheel;
 import static com.drehverschluss.tradescope.test.ClientTests.at;
 import static com.drehverschluss.tradescope.test.ClientTests.clickAt;
 import static com.drehverschluss.tradescope.test.ClientTests.ghosts;
+import static com.drehverschluss.tradescope.test.ClientTests.offerAll;
 import static com.drehverschluss.tradescope.test.ClientTests.onServer;
 import static com.drehverschluss.tradescope.test.ClientTests.ready;
 import static com.drehverschluss.tradescope.test.ClientTests.server;
 import static com.drehverschluss.tradescope.test.ClientTests.shot;
+import static com.drehverschluss.tradescope.test.ClientTests.step;
 import static com.drehverschluss.tradescope.test.ClientTests.waitFor;
 
 import com.drehverschluss.tradescope.client.TradeTable;
@@ -185,11 +187,16 @@ final class CoinClientTests {
         s.act("back", () -> s.same("and back in the same way", onTable(), "[5x0] -9/10 OK"));
         clickAt(() -> ClientInput.received(0), 0);
         s.act("empty", () -> s.same("a click takes a bundle, or what is there", onTable(), "[] 0 NOTHING_ON_TABLE"));
-        clickAt(() -> slot(9), 0);
+        clickAt(() -> ClientInput.offer(WHEAT), 0);
         s.act("a bundle of wheat", () -> s.same("18 with the discount", onTable(), "[18x5] 1 OK"));
-        s.act("shift", () -> hold(GLFW.GLFW_KEY_LEFT_SHIFT));
-        clickAt(() -> slot(9), 0);
-        s.act("no shift", () -> hold());
+        step(9);
+        s.act("a piece of wheat", () -> s.check("one more: " + onTable(), onTable().startsWith("[19x5]")));
+        for (int slot = 9; slot < 36; slot++) {
+            int at = slot;
+            s.act("wheat", () -> hold(GLFW.GLFW_KEY_LEFT_SHIFT));
+            at(() -> slot(at));
+            s.act("only wheat", () -> { if (MC.player.getInventory().getItem(at).is(Items.WHEAT)) click(0); hold(); });
+        }
         s.act("all wheat", () -> s.same("nothing stays behind", onTable(), "[95x5] 26/5 OK"));
         s.act("hint", () -> s.same("what a piece costs", offerHint(BREAD), "1 piece costs 2 Bronze. | Click: once · Shift: as many as possible | Right click: 1 piece"));
         s.act("hint", () -> s.check("the usual price: " + offerHint(COOKIES), offerHint(COOKIES).contains("2 Silver instead of 3 Silver")));
@@ -199,17 +206,20 @@ final class CoinClientTests {
         // One piece of wheat alone is worth nothing.
         onServer("one wheat", player -> player.getInventory().setItem(9, new ItemStack(Items.WHEAT)));
         waitFor("it is there", () -> ghosts() == null);
-        clickAt(() -> slot(9), 0);
+        step(9);
         s.act("too little", () -> s.same("why", onTable() + " " + FundsClientTests.hint(TRADE), "[1x5] 0 TOO_LITTLE That is not even worth the smallest coin. Add more."));
         // A click on coins puts them into the purse, emeralds never.
-        clickAt(() -> slot(12), 0);
+        offerAll(12);
         waitFor("13 silver", () -> table().wallet().money() == 506);
-        clickAt(() -> slot(15), 0);
+        offerAll(15);
         s.act("emeralds", () -> s.check("still there", MC.player.getInventory().getItem(15).getCount() == 12));
-        s.act("shift", () -> hold(GLFW.GLFW_KEY_LEFT_SHIFT));
-        clickAt(() -> slot(18), 0);
-        s.act("no shift", () -> hold());
-        waitFor("all others", () -> table().wallet().money() == 746);
+        for (int i = 0; i < 36; i++) {
+            int slot = i;
+            s.act("shift", () -> hold(GLFW.GLFW_KEY_LEFT_SHIFT));
+            at(() -> slot(slot));
+            s.act("only coins", () -> { if (table().currency().coin(MC.player.getInventory().getItem(slot)) != null) click(0); hold(); });
+        }
+        waitFor("all others, one stack after the other", () -> table().wallet().money() == 746);
         ClientTests.agree("all coins are in the purse");
     }
 
@@ -402,8 +412,8 @@ final class CoinClientTests {
             talk(12_320, false, CoinClientTests::things);
             put(BREAD, 4);
             put(COOKIES, 9);
-            clickAt(() -> slot(9), 0);
-            clickAt(() -> slot(9), 0);
+            clickAt(() -> ClientInput.offer(WHEAT), 0);
+            clickAt(() -> ClientInput.offer(WHEAT), 0);
             shotAt(name + "window", AWAY);
             shotAt(name + "hint_offer", () -> new int[] {60, ClientInput.offer(BREAD)[1]});
             shotAt(name + "hint_money", MONEY);

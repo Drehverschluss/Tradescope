@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
@@ -61,8 +62,19 @@ final class SwapSide {
         return player.getInventory().items;
     }
 
+    /** With the item at the mouse: if it is put down where something was offered, that has not changed by itself. */
     private void remember() {
-        before = copy(inventory());
+        before = Stream.concat(inventory().stream(), Stream.of(player.inventoryMenu.getCarried())).map(ItemStack::copy).toList();
+    }
+
+    /** What hangs at the mouse is in no slot, so nobody can say whether there is room for everything. Whoever holds something has not agreed. */
+    boolean isHolding() {
+        return !player.inventoryMenu.getCarried().isEmpty();
+    }
+
+    /** The window has gone without a word of the client: like in every window of the game, what hung at the mouse goes back into the inventory. */
+    void putDown() {
+        if (!player.hasDisconnected() && player.isAlive() && isHolding()) player.inventoryMenu.removed(player); // otherwise the game does it
     }
 
     private static List<ItemStack> copy(List<ItemStack> inventory) {

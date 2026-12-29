@@ -70,9 +70,10 @@ import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
 
 /**
- * The trade window: buy on the left, sell below, the table on the right. It uses the vanilla menu but never moves an item
- * itself, everything on the table is only a note until the server settles the trade. Item tooltips are those of the game,
- * the {@link Hints} of Tradescope only appear where no item is.
+ * The trade window: buy on the left, sell below, the table on the right. It uses the vanilla menu, and the inventory is the one
+ * of the game: everything works there like in a chest, see {@link ItemWindow#slotClicked}. Everything on the table is only a note
+ * until the server settles the trade, the items stay in the inventory. Item tooltips are those of the game, the {@link Hints} of
+ * Tradescope only appear where no item is.
  */
 public class TradeScreen extends MerchantWindow {
     /** Ticks without an answer of the server before a hint mentions it. */
@@ -151,6 +152,9 @@ public class TradeScreen extends MerchantWindow {
     @Nullable
     private Slot displaySlot;
     private boolean scrolling, hoversBag;
+    /** What the merchant could do with the item at the mouse. */
+    private Demand heldDemand = null;
+    private ItemStack heldBefore = ItemStack.EMPTY;
     private SearchBox search;
     private final PurseWindow purse = new PurseWindow();
     private StyledButton trade, clear, stall, reroll, edit;
@@ -246,10 +250,15 @@ public class TradeScreen extends MerchantWindow {
         return Styles.active();
     }
 
+    @Override
+    boolean hasInventory() {
+        return true;
+    }
+
     // ---------------------------------------------------------------- state
 
     private void trade() {
-        if (!table.isComplete() || !table.plan().reason().ok() || ClientTrading.isWaiting(menu)) return;
+        if (!table.isComplete() || !table.plan().reason().ok() || ClientTrading.isWaiting(menu) || !hand.isEmpty()) return;
         if (!isAsked() && (table.plan().isShort() || !table.chosenWith(Worth::special, Fitting::special).isEmpty())) {
             askedVersion = table.version();
             askedTicks = 0;
@@ -304,6 +313,11 @@ public class TradeScreen extends MerchantWindow {
         if (demandsVersion != table.version()) {
             demandsVersion = table.version();
             for (int i = 0; i < demands.length; i++) demands[i] = i < firstSlot() ? null : table.demand(i);
+            heldBefore = ItemStack.EMPTY;
+        }
+        if (!ItemStack.isSameItemSameComponents(heldBefore, hand.held())) {
+            heldBefore = hand.held().copyWithCount(1);
+            heldDemand = hand.isEmpty() ? null : table.demand(heldBefore);
         }
         if (refusal != null && refusalVersion < 0) refusalVersion = table.version();
         if (refusalVersion != table.version()) refusal = null;
@@ -311,7 +325,7 @@ public class TradeScreen extends MerchantWindow {
         if (list.rows().stream().noneMatch(row -> row.offer() == wantedPinned)) wantedPinned = -1;
 
         boolean waiting = ClientTrading.isWaiting(menu);
-        trade.active = !waiting && table.isComplete() && table.plan().reason().ok();
+        trade.active = !waiting && table.isComplete() && table.plan().reason().ok() && hand.isEmpty();
         trade.setMessage(text(isAsked() ? "screen.trade.sure" : "screen.trade"));
         trade.color = isAsked() ? StyleColor.MORE : null;
         clear.active = !table.isEmpty();
@@ -356,7 +370,7 @@ public class TradeScreen extends MerchantWindow {
             return all.size() > TABLE_PLACES && place == TABLE_PLACES - 1 ? new Target.More(given, all.stream().filter(entry -> !shown.contains(entry)).toList()) : null;
         }
         for (Slot slot : menu.slots) {
-            if (inside(x, y, slot.x - margin - 1, slot.y - margin - 1, 18, 18)) return table.left(slot.getContainerSlot()).isEmpty() ? null : new Target.Stack(slot);
+            if (inside(x, y, slot.x - margin - 1, slot.y - margin - 1, 18, 18)) return slot.hasItem() ? new Target.Stack(slot) : null;
         }
         return null;
     }
@@ -380,16 +394,15 @@ public class TradeScreen extends MerchantWindow {
         return demand != null && (offer == TradeTable.FOUND ? demand.found() : demand.swaps().contains(offer) || demand.buys().contains(offer)) ? picked : null;
     }
 
-    private Attempt attempt(Target target, Amount amount) {
-        return switch (target) {
-            case Target.Offer offer when table.isWanted(offer.index()) -> pickedFor(offer.index()) instanceof Clicked item ? table.piece(item.slot(), offer.index(), amount) : null;
-            case Target.Offer offer -> switch (amount) {
-                case MOST -> table.most(offer.index(), pickedFor(offer.index()));
-                case PIECE -> table.pieces(offer.index(), pickedFor(offer.index()), 1);
-                default -> table.one(offer.index(), pickedFor(offer.index()));
-            };
-            case Target.Stack stack -> table.use(stack.slot().getContainerSlot(), demands[stack.slot().getContainerSlot()], amount, showsFound(), shownWanted());
-            default -> null;
+    /** What a click on an offer would do. Null if it asks for certain properties and no item was chosen for it. */
+    @Nullable
+    private Attempt attempt(int offer, Amount amount) {
+        Clicked item = pickedFor(offer);
+        if (table.isWanted(offer)) return item == null ? null : table.use(item.slot(), offer, amount == Amount.MOST ? item.like().getCount() : 1, amount != Amount.MOST);
+        return switch (amount) {
+            case MOST -> table.most(offer, item);
+            case PIECE -> table.pieces(offer, item, 1);
+            case ONE -> table.one(offer, item);
         };
     }
 
@@ -400,29 +413,39 @@ public class TradeScreen extends MerchantWindow {
         double x = mouseX - left, y = mouseY - top;
         if (onBag(x, y) && button == 0) {
             purse.toggle();
-            return true;
+            return ownClick(button);
         }
         if (purse.isOpen()) {
             purse.clicked(mouseX, mouseY, button);
-            return true;
+            return ownClick(button);
         }
         if (button == 0 && list.maxScroll() > 0 && inside(x, y, SCROLLER_X, SCROLLER_Y, SCROLLER_WIDTH, scrollTrack())) {
             scrolling = true;
             dragScroller(y);
-            return true;
+            return ownClick(button);
         }
         Target target = targetAt(x, y);
-        if (target != null) {
+        if (!hand.isEmpty() && button <= 1) {
+            if (isOnGiven(x, y)) {
+                drop(target, null, button == 1);
+                return ownClick(button);
+            }
+            int offer = target instanceof Target.Found ? TradeTable.FOUND : target instanceof Target.Offer row ? row.index() : TradeTable.FOUND - 1;
+            if (offer >= TradeTable.FOUND && table.asksForItems(offer)) {
+                drop(target, offer, button == 1);
+                return ownClick(button);
+            }
+        }
+        if (target != null && !(target instanceof Target.Stack)) {
             if (button == 0) click(target, hasShiftDown() ? Amount.MOST : Amount.ONE);
-            else if (button == 1 && target instanceof Target.Stack) click(target, Amount.HALF);
             else if (button == 1 && target instanceof Target.Offer offer && table.isSingle(offer.index())) click(target, Amount.PIECE);
             else if (button == 1 && target instanceof Target.OnTable onTable && table.isSingle(onTable.entry().offer())) {
                 table.takePieceBack(onTable.entry());
                 play(SoundEvents.UI_BUTTON_CLICK.value());
             }
-            return true;
+            return ownClick(button);
         }
-        super.mouseClicked(mouseX, mouseY, button);
+        super.mouseClicked(mouseX, mouseY, button); // the slots are the business of the game
         if (getFocused() != search) setFocused(null); // or Enter would press the button again
         return true;
     }
@@ -437,13 +460,13 @@ public class TradeScreen extends MerchantWindow {
                     foundPinned = !foundPinned;
                     wantedPinned = -1;
                 } else {
-                    Attempt attempt = table.foundItem(item.slot(), amount);
+                    Attempt attempt = table.use(item.slot(), TradeTable.FOUND, item.like().getCount(), amount != Amount.MOST);
                     if (attempt != null && !attempt.reason().ok()) {
                         hover(target);
                         clickProblem = Hints.refused(table, attempt);
                         return;
                     }
-                    put(attempt);
+                    if (attempt != null) put(attempt);
                 }
                 picked = null;
             }
@@ -452,22 +475,106 @@ public class TradeScreen extends MerchantWindow {
                 foundPinned = false;
                 picked = null;
             }
-            case Target.Stack stack when table.currency().coin(table.left(stack.slot().getContainerSlot())) != null -> ClientPurse.send(amount == Amount.MOST ? PurseRequest.storeAll() : PurseRequest.store(stack.slot().getContainerSlot()));
-            default -> {
+            case Target.Offer offer -> {
                 hover(target);
-                if (target instanceof Target.Stack stack && isLockedBox(stack.slot().getContainerSlot())) {
-                    clickProblem = Boxes.why(stack.slot().getItem());
-                    return;
-                }
-                Attempt attempt = attempt(target, amount);
-                clickProblem = attempt != null && attempt.reason().ok() ? null : attempt != null ? Hints.refused(table, attempt) : noUse(((Target.Stack) target).slot().getContainerSlot());
-                picked = attempt == null && target instanceof Target.Stack stack && !demands[stack.slot().getContainerSlot()].isEmpty()
-                    ? new Clicked(stack.slot().getContainerSlot(), table.left(stack.slot().getContainerSlot()).copy()) : clickProblem != null ? picked : null;
+                Attempt attempt = attempt(offer.index(), amount);
+                clickProblem = attempt.reason().ok() ? null : Hints.refused(table, attempt);
                 if (clickProblem != null) return;
-                if (attempt != null) put(attempt);
+                picked = null;
+                put(attempt);
             }
+            case Target.Stack stack -> { return; }
         }
         play(SoundEvents.UI_BUTTON_CLICK.value());
+    }
+
+    // ---------------------------------------------------------------- offering something of the inventory
+
+    /** This stack, as much of it as the merchant takes. Coins go into the purse. */
+    @Override
+    void offerStack(Slot slot) {
+        sync();
+        int i = slot.getContainerSlot();
+        ItemStack stack = i < demands.length && demands[i] != null ? table.left(i) : ItemStack.EMPTY;
+        if (stack.isEmpty()) return; // all of it lies on the table already
+        if (table.currency().coin(stack) != null) {
+            ClientPurse.send(PurseRequest.store(i));
+            play(SoundEvents.UI_BUTTON_CLICK.value());
+            return;
+        }
+        Target target = new Target.Stack(slot);
+        hover(target);
+        clickProblem = isLockedBox(i) ? Boxes.why(slot.getItem()) : null;
+        if (clickProblem != null) return;
+        Attempt attempt = table.use(i, stack.getCount(), false, showsFound(), shownWanted());
+        clickProblem = attempt == null ? noUse(stack, demands[i]) : attempt.reason().ok() ? null : Hints.refused(table, attempt);
+        if (attempt == null && !demands[i].isEmpty()) picked = new Clicked(i, stack.copy()); // the player has to choose between several goods
+        if (clickProblem != null) return;
+        picked = null;
+        put(attempt);
+        play(SoundEvents.UI_BUTTON_CLICK.value());
+    }
+
+    /** Anywhere on the places for what the player gives, whether something lies there or not. */
+    private static boolean isOnGiven(double x, double y) {
+        return inside(x, y, GIVE_X, TABLE_Y, TABLE_COLUMNS * 18, TABLE_PLACES / TABLE_COLUMNS * 18);
+    }
+
+    /**
+     * The item at the mouse is put down on the table: it goes back into the inventory and is offered there. If the merchant does not take it, or there is no room, it stays at the mouse.
+     *
+     * @param offer only this one, null for the best one
+     * @param step  only the smallest step, the rest stays at the mouse
+     */
+    private void drop(@Nullable Target on, @Nullable Integer offer, boolean step) {
+        hover(on);
+        List<Hand.Place> places = hand.places(hand.held().getCount());
+        clickProblem = whyNot(offer, places);
+        Attempt attempt = clickProblem != null ? null : table.ifItWere(hand.with(places), () -> offered(places, offer, step));
+        if (attempt != null && attempt.reason().ok() && step) {
+            List<Hand.Place> few = hand.places(Math.min(hand.held().getCount(), table.step(attempt.offer(), hand.held())));
+            int only = attempt.offer();
+            put(few, only, true);
+        } else if (attempt != null && attempt.reason().ok()) put(places, attempt.offer(), false);
+        else if (clickProblem == null) clickProblem = attempt == null ? text("hint.choose") : Hints.refused(table, attempt);
+        if (clickProblem == null) play(SoundEvents.UI_BUTTON_CLICK.value());
+    }
+
+    /** What would be offered if the items were in these places. */
+    @Nullable
+    private Attempt offered(List<Hand.Place> places, @Nullable Integer offer, boolean step) {
+        int slot = places.getFirst().slot().getContainerSlot(), count = places.stream().mapToInt(Hand.Place::count).sum();
+        return offer == null ? table.use(slot, count, step, showsFound(), shownWanted()) : table.use(slot, offer, count, step);
+    }
+
+    private void put(List<Hand.Place> places, int offer, boolean step) {
+        hand.put(places, this::clickSlot);
+        sync();
+        // Only exactly the stack of a slot can be offered for its properties or as a found item, everything else finds the other slots alone.
+        boolean each = offer == TradeTable.FOUND || table.isWanted(offer);
+        for (List<Hand.Place> part : each ? places.stream().map(List::of).toList() : List.of(places)) {
+            Attempt attempt = offered(part, offer, step);
+            if (attempt != null && attempt.reason().ok()) put(attempt);
+        }
+    }
+
+    /** Why the item at the mouse cannot be put down here, null if nothing is known that speaks against it. */
+    @Nullable
+    private Component whyNot(@Nullable Integer offer, List<Hand.Place> places) {
+        ItemStack held = hand.held();
+        if (isLockedBox(Inventory.INVENTORY_SIZE)) return Boxes.why(held);
+        if (heldDemand == null || heldDemand.isEmpty()) return noUse(held, heldDemand == null ? table.demand(held) : heldDemand);
+        if (offer != null && !table.asksFor(offer, held)) return text("hint.not_here");
+        return places.isEmpty() ? text("hint.no_room") : null;
+    }
+
+    /** What no longer lies where it was offered leaves the table at once. */
+    @Override
+    void inventoryMoved() {
+        ItemStack gone = table.release(minecraft.player.getInventory().items);
+        if (!gone.isEmpty()) showNotice(text("hint.gone", gone.getHoverName()));
+        clickProblem = null;
+        sync();
     }
 
     private void put(Attempt attempt) {
@@ -478,20 +585,22 @@ public class TradeScreen extends MerchantWindow {
         if (wanted ? table.fitting(stack) instanceof Fitting one && one.gems() : table.worth(stack).gems()) showNotice(text("hint.gem", stack.getHoverName()), ChatFormatting.YELLOW);
     }
 
-    /** Merchants take full boxes, other players do not. */
+    /** Merchants take full boxes, other players do not. @param slot of the inventory, the one behind the last is the item at the mouse */
     private boolean isLockedBox(int slot) {
         if (table.isStall()) return ClientBoxes.isLocked(slot);
         // It would fit, only what is in it stands in the way.
-        return demands[slot] != null && demands[slot].isEmpty() && table.fitting(table.left(slot)) instanceof Fitting one && one.box();
+        boolean atMouse = slot == Inventory.INVENTORY_SIZE;
+        Demand demand = atMouse ? heldDemand : demands[slot];
+        return demand != null && demand.isEmpty() && table.fitting(atMouse ? hand.held() : table.left(slot)) instanceof Fitting one && one.box();
     }
 
-    /** Why a click on this item of the inventory has nothing to do. */
-    private Component noUse(int slot) {
-        if (table.currency().pays(table.left(slot))) return text("hint.is_money");
-        if (demands[slot].isEmpty()) {
-            if (!table.isStall() && Mystery.isRefused(table.left(slot))) return TradeReason.LUCKY_ITEM.message();
-            return demands[slot].closed().isEmpty() ? text(table.isStall() ? "shop.hint.not_wanted" : "hint.not_wanted")
-                : demands[slot].closed().stream().flatMap(offer -> table.info(offer).lock().stream()).findFirst().orElseGet(() -> Hints.message(table, TradeReason.SOLD_OUT));
+    /** Why there is nothing to do with this item. */
+    private Component noUse(ItemStack stack, Demand demand) {
+        if (table.currency().pays(stack)) return text("hint.is_money");
+        if (demand.isEmpty()) {
+            if (!table.isStall() && Mystery.isRefused(stack)) return TradeReason.LUCKY_ITEM.message();
+            return demand.closed().isEmpty() ? text(table.isStall() ? "shop.hint.not_wanted" : "hint.not_wanted")
+                : demand.closed().stream().flatMap(offer -> table.info(offer).lock().stream()).findFirst().orElseGet(() -> Hints.message(table, TradeReason.SOLD_OUT));
         }
         return text("hint.choose");
     }
@@ -571,8 +680,8 @@ public class TradeScreen extends MerchantWindow {
         }
         hoverTarget = target;
         hoverVersion = table.version();
-        hoverAttempt = target instanceof Target.Offer ? attempt(target, Amount.ONE) : null;
-        pointedOffers = target instanceof Target.Stack stack ? demands[stack.slot().getContainerSlot()].offers() : Set.of();
+        hoverAttempt = target instanceof Target.Offer offer ? attempt(offer.index(), Amount.ONE) : null;
+        pointedOffers = target instanceof Target.Stack stack && demands[stack.slot().getContainerSlot()] instanceof Demand demand ? demand.offers() : Set.of();
     }
 
     /** Goods or an item on the table at this place of the screen. The items of the inventory are in real slots. */
@@ -742,9 +851,9 @@ public class TradeScreen extends MerchantWindow {
         }
         if (hoverTarget instanceof Target.OnTable onTable && shown.contains(onTable.entry()) && onTable.entry().given() == given) {
             int i = shown.indexOf(onTable.entry());
-            renderSlotHighlight(graphics, tableX + 1 + i % TABLE_COLUMNS * 18, TABLE_Y + 1 + i / TABLE_COLUMNS * 18, 0);
+            highlight(graphics, tableX + 1 + i % TABLE_COLUMNS * 18, TABLE_Y + 1 + i / TABLE_COLUMNS * 18);
         } else if (hoverTarget instanceof Target.More more && more.given() == given) {
-            renderSlotHighlight(graphics, tableX + 1 + (TABLE_COLUMNS - 1) * 18, TABLE_Y + 19, 0);
+            highlight(graphics, tableX + 1 + (TABLE_COLUMNS - 1) * 18, TABLE_Y + 19);
         }
     }
 
@@ -881,26 +990,45 @@ public class TradeScreen extends MerchantWindow {
         return Badge.width(font, both) <= FUNDS_WIDTH ? both : text("funds.label", now);
     }
 
-    /** The inventory shows what is left without the items on the table. Other mods draw their own slots with this too (Trash Slot). */
+    /** What lies on the table is pale, of a part of a stack the rest is shown. Other mods draw their own slots with this too (Trash Slot). */
     @Override
     protected void renderSlot(GuiGraphics graphics, Slot slot) {
         if (slot.x == HIDDEN) return;
-        Demand demand = slot.container == minecraft.player.getInventory() && slot.getContainerSlot() < demands.length ? demands[slot.getContainerSlot()] : null;
-        if (demand == null) {
+        int i = slot.container == minecraft.player.getInventory() ? slot.getContainerSlot() : -1;
+        Demand demand = i >= 0 && i < demands.length ? demands[i] : null;
+        if (demand == null || !slot.hasItem()) {
             super.renderSlot(graphics, slot);
             return;
         }
-        ItemStack left = table.left(slot.getContainerSlot());
-        if (left.isEmpty()) return;
-        if (left.getCount() == slot.getItem().getCount()) super.renderSlot(graphics, slot);
-        else item(graphics, left, left.getCount(), null, slot.x, slot.y);
-        if (isLockedBox(slot.getContainerSlot())) locked(graphics, Styles.active(), slot.x, slot.y);
-        else if (shownWanted() >= 0) {
-            if (demand.offers().contains(shownWanted())) frame(graphics, Styles.active(), slot.x, slot.y);
-            else dim(graphics, Styles.active(), slot.x, slot.y);
+        ItemStack left = table.left(i);
+        boolean large = isLarge(slot);
+        if (left.isEmpty()) {
+            super.renderSlot(graphics, slot);
+            offered(graphics, Styles.active(), slot.x, slot.y, large);
+            return;
+        }
+        renderSlot(graphics, slot, left.getCount());
+        boolean hovered = large || hoverTarget instanceof Target.Stack stack && stack.slot() == slot; // whatever the mouse is on can be seen well
+        if (isFramed(i, demand) && !large) frame(graphics, Styles.active(), slot.x, slot.y);
+        if (isLockedBox(i)) {
+            if (large) lock(graphics, Styles.active(), slot.x, slot.y);
+            else locked(graphics, Styles.active(), slot.x, slot.y);
+        } else if (shownWanted() >= 0) {
+            if (!hovered && !isFramed(i, demand)) dim(graphics, Styles.active(), slot.x, slot.y);
         } else if (showsFound() && demand.found()) worth(graphics, Styles.active(), table.worth(left), slot.x, slot.y);
-        else if (showsFound() || demand.isEmpty() && table.currency().coin(left) == null && !ClientMystery.isFresh(slot.getContainerSlot(), left)) dim(graphics, Styles.active(), slot.x, slot.y);
-        if (picked != null && picked.slot() == slot.getContainerSlot()) highlight(graphics, slot.x, slot.y);
+        else if (!hovered && (showsFound() || demand.isEmpty() && table.currency().coin(left) == null && !ClientMystery.isFresh(i, left))) dim(graphics, Styles.active(), slot.x, slot.y);
+        if (picked != null && picked.slot() == i && !large) highlight(graphics, slot.x, slot.y);
+    }
+
+    /** Fits the row the player looks at, or is worth something as a found item. */
+    private boolean isFramed(int slot, Demand demand) {
+        return !isLockedBox(slot) && (shownWanted() >= 0 ? demand.offers().contains(shownWanted()) : showsFound() && demand.found());
+    }
+
+    @Override
+    void frameBehind(GuiGraphics graphics, Slot slot) {
+        int i = slot.container == minecraft.player.getInventory() ? slot.getContainerSlot() : -1;
+        if (i >= 0 && i < demands.length && demands[i] != null && !table.left(i).isEmpty() && isFramed(i, demands[i])) graphics.renderOutline(slot.x - 1, slot.y - 1, 18, 18, Styles.active().color(StyleColor.VALUE_FRAME));
     }
 
     /** What one piece brings, in place of the number of pieces. Below one emerald with a decimal, never more than it really is. */
@@ -916,7 +1044,6 @@ public class TradeScreen extends MerchantWindow {
         int width = small ? TinyFont.width(number) + 1 : font.width(number);
         graphics.pose().pushPose();
         graphics.pose().translate(0, 0, 350); // over the number of the game
-        graphics.renderOutline(x - 1, y - 1, 18, 18, style.color(StyleColor.VALUE_FRAME));
         graphics.fill(x + 15 - width, y + (small ? 9 : 7), x + 16, y + 16, style.color(StyleColor.VALUE_BACK));
         if (small) TinyFont.draw(graphics, number, x + 16 - width, y + 10, color);
         else graphics.drawString(font, number, x + 16 - width, y + 8, color, false);
@@ -930,7 +1057,6 @@ public class TradeScreen extends MerchantWindow {
         int width = Money.tinyWidth(parts) + 1;
         graphics.pose().pushPose();
         graphics.pose().translate(0, 0, 350); // over the number of the game
-        graphics.renderOutline(x - 1, y - 1, 18, 18, style.color(StyleColor.VALUE_FRAME));
         graphics.fill(x + 15 - width, y + 9, x + 16, y + 16, style.color(StyleColor.VALUE_BACK));
         Money.tiny(graphics, parts, x + 16 - width, y + 10, style.color(worth.more() ? StyleColor.BADGE_SALE : StyleColor.VALUE_TEXT));
         graphics.pose().popPose();
@@ -1027,6 +1153,7 @@ public class TradeScreen extends MerchantWindow {
             if (waitingTicks > WAITING_TICKS) return List.of(muted(text(table.isStall() ? "shop.hint.waiting" : "hint.waiting")));
             if (isResting()) return null;
             if (!table.plan().reason().ok()) return Hints.blocked(table);
+            if (!hand.isEmpty()) return List.of(bad(TradeReason.ITEM_AT_MOUSE.message()));
             return Hints.trade(table, isAsked());
         }
         if (inside(x, y, CLEAR_X, BUTTON_Y, CLEAR_WIDTH, BUTTON_HEIGHT)) {
@@ -1045,6 +1172,7 @@ public class TradeScreen extends MerchantWindow {
         if (inside(x, y, SUM_X, SOLD_Y - 2, SUM_WIDTH, 12)) return Hints.change(table, false, priceReasons());
         if (inside(x, y, SUM_X, BALANCE_Y - 2, SUM_WIDTH, 12) && table.plan().reason().ok() && !table.foundUses().isEmpty() && table.plan().sold().denominator() != 1) return List.of(muted(text("hint.found_rounded")));
         if (onBag(x, y)) return Hints.bag();
+        if (isOnGiven(x, y)) return List.of(muted(text(hand.isEmpty() ? "hint.give" : "hint.give.all")), muted(text(hand.isEmpty() ? "hint.give.drop" : "hint.give.step")));
         if (inside(x, y, MONEY_X, MONEY_Y, MONEY_WIDTH, MONEY_HEIGHT)) return Hints.money(table);
         Header header = header();
         if (header.width > 0 && inside(x, y, header.days - 2, EXPERIENCE_Y - 2, header.width + 4, EXPERIENCE_HEIGHT + 4)) return Hints.regular(regular());
@@ -1053,6 +1181,7 @@ public class TradeScreen extends MerchantWindow {
             Component experience = text("hint.experience", menu.getTraderXp() - from, VillagerData.getMaxXpPerLevel(menu.getTraderLevel()) - from);
             return table.experience() > 0 ? List.of(experience, muted(text("hint.experience_gain", table.experience()))) : List.of(experience);
         }
+        if (!menu.showProgressBar() && state != null && state.level() > 0 && inside(x, y, 8, 7, Math.min(font.width(name()), headerEnd() - 9), 10)) return List.of(name(), muted(text("hint.learns_in_shop")));
         Skin skin = ClientStall.skin(menu).map(Skins::get).orElse(null);
         if (skin != null && inside(x, y, 8, 7, Math.min(font.width(name()), headerEnd() - 9), 10)) {
             boolean everybody = skin.done().equals(text("skin.hint.always"));

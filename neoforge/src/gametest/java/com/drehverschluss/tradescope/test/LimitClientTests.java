@@ -2,6 +2,8 @@ package com.drehverschluss.tradescope.test;
 
 import static com.drehverschluss.tradescope.test.ClientInput.*;
 import static com.drehverschluss.tradescope.test.ClientTests.*;
+import static com.drehverschluss.tradescope.test.ClientTests.offerAll;
+import static com.drehverschluss.tradescope.test.ClientTests.step;
 import static com.drehverschluss.tradescope.test.TestClient.MC;
 
 import com.drehverschluss.tradescope.client.ClientServices;
@@ -194,11 +196,11 @@ final class LimitClientTests {
         clickAt(text(BREAD), 0);
         s.act("click", () -> s.check("a click puts nothing on the table and says why: " + Mods.get(MC.screen, "clickProblem"), table().isEmpty() && ((Component) Mods.get(MC.screen, "clickProblem")).getString().startsWith("Enough of this for today")));
         // Wheat, which the merchant pays for.
-        clickAt(() -> slot(12), 0);
+        step(12);
         everything(WHEAT);
         trade("after selling");
         rows("both used up", "Again tomorrow", "Again tomorrow");
-        clickAt(() -> slot(13), 0);
+        offerAll(13);
         s.act("sell", () -> s.check("in the inventory the reason is the same: " + Mods.get(MC.screen, "clickProblem"), ("" + Mods.get(MC.screen, "clickProblem")).contains("limit.sunrise")));
         at(AWAY);
         // Another farmer of the same village.

@@ -151,13 +151,11 @@ final class FundsClientTests {
     }
 
     private static void sell(int slot, int times) {
-        for (int i = 0; i < times; i++) clickAt(() -> slot(slot), 0);
+        for (int i = 0; i < times; i++) ClientTests.step(slot);
     }
 
     private static void most(int slot) {
-        s.act("shift", () -> hold(SHIFT));
-        clickAt(() -> slot(slot), 0);
-        s.act("no shift", () -> hold());
+        ClientTests.offerAll(slot);
     }
 
     private static void trade(String what) {
@@ -247,7 +245,7 @@ final class FundsClientTests {
         most(WHEAT);
         s.act("shift", () -> { s.same("only what the funds pays", table().given().getFirst().count(), 18L); s.check("possible", button().active && !table().plan().isShort()); });
         most(WHEAT);
-        s.act("no more", () -> s.same("and why", ((Component) Mods.get(MC.screen, "clickProblem")).getString(), "This trader cannot pay for more. Choose goods first, or add it with a simple click."));
+        s.act("no more", () -> s.same("and why", ((Component) Mods.get(MC.screen, "clickProblem")).getString(), "This trader cannot pay for more. Choose goods first, or put a single one down under \"You give\"."));
         sell(WHEAT, 4);
         s.act("22", () -> {
             s.same("a simple click may do more", table().given().getFirst().count(), 22L);
@@ -377,7 +375,7 @@ final class FundsClientTests {
         }
         smith(5);
         most(MACE);
-        s.act("shift", () -> s.check("shift does not put it there and says why", table().isEmpty() && Mods.get(MC.screen, "clickProblem") != null));
+        s.act("shift", () -> s.check("a single piece goes on the table, and the button asks before it is sold for less", !table().isEmpty() && table().plan().isShort()));
     }
 
     private static void visitor() {

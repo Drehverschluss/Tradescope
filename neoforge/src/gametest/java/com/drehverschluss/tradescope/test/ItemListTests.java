@@ -268,6 +268,24 @@ final class ItemListTests {
         return stack.is(com.drehverschluss.tradescope.stall.Stalls.item) && com.drehverschluss.tradescope.gambler.GamblerShop.kind(stack).equals("tradescope:gambler");
     }
 
+    private static boolean isHisEgg(ItemStack stack) {
+        return stack.is(com.drehverschluss.tradescope.gambler.GamblerCommand.egg);
+    }
+
+    /** His egg comes and goes with him, in the list and in the creative inventory. */
+    private static void egg(boolean there) {
+        search("");
+        search("gambler");
+        s.act("egg", () -> s.check("his egg in the list: " + there, (find(ItemListTests::isHisEgg, 0) != null) == there));
+        s.act("tab", () -> {
+            // What the game does when somebody opens the creative inventory: with REI nobody has filled it before
+            net.minecraft.world.item.CreativeModeTabs.tryRebuildTabContents(MC.getConnection().enabledFeatures(), false, MC.getConnection().registryAccess());
+            s.check("his egg in the creative inventory: " + there, net.minecraft.world.item.CreativeModeTabs.allTabs().stream().anyMatch(tab -> tab.getDisplayItems().stream().anyMatch(ItemListTests::isHisEgg)) == there);
+        });
+        search("");
+        search("shop");
+    }
+
     private static void turn(boolean on) {
         s.act("the gambler comes: " + on, () -> server(player -> { com.drehverschluss.tradescope.config.ServerConfig.GAMBLER.set(on ? com.drehverschluss.tradescope.config.ServerConfig.Extra.ON : com.drehverschluss.tradescope.config.ServerConfig.Extra.OFF); return null; }));
         waitFor("the client knows it", () -> com.drehverschluss.tradescope.client.ClientGamblerShop.isThere() == on);
@@ -286,9 +304,11 @@ final class ItemListTests {
         s.act("cheat mode", () -> cheat(false));
         search("shop");
         s.act("not without him", () -> s.check("his shop is in the list although he never comes", find(ItemListTests::isHisShop, 0) == null));
+        egg(false);
         s.act("the usual one", () -> s.check("the usual shop is in the list", find(stack -> stack.is(com.drehverschluss.tradescope.stall.Stalls.item), 0) != null));
         for (int i = 0; i < 2; i++) {
             turn(true);
+            egg(true);
             s.act("his shop", () -> s.check("his shop is in the list", find(ItemListTests::isHisShop, 0) != null));
             at(inList(ItemListTests::isHisShop));
             s.act("key", () -> key(GLFW.GLFW_KEY_R));
@@ -307,6 +327,7 @@ final class ItemListTests {
             s.act("escape", () -> key(GLFW.GLFW_KEY_ESCAPE));
             waitFor("back", () -> MC.screen instanceof MerchantWindow);
             turn(false);
+            egg(false);
             s.act("gone", () -> s.check("his shop stays in the list", find(ItemListTests::isHisShop, 0) == null));
         }
         s.act("usual", () -> server(player -> { com.drehverschluss.tradescope.config.ServerConfig.GAMBLER.set(com.drehverschluss.tradescope.config.ServerConfig.Extra.AUTOMATIC); return null; }));

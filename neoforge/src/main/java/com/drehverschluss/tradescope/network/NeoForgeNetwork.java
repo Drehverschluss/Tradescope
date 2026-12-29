@@ -73,6 +73,7 @@ public final class NeoForgeNetwork {
         toClient(registrar, FoundValues.TYPE, FoundValues.STREAM_CODEC);
         toClient(registrar, CurrencyNews.TYPE, CurrencyNews.STREAM_CODEC);
         toClient(registrar, PurseNews.TYPE, PurseNews.STREAM_CODEC);
+        toClient(registrar, GamblerNews.TYPE, GamblerNews.STREAM_CODEC.cast());
         toServer(registrar, PurseRequest.TYPE, PurseRequest.STREAM_CODEC, Purses::onRequest);
         toClient(registrar, SaleSigns.TYPE, SaleSigns.STREAM_CODEC);
         toClient(registrar, com.drehverschluss.tradescope.network.WantedItems.TYPE, com.drehverschluss.tradescope.network.WantedItems.STREAM_CODEC);

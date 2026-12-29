@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.gambler;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.network.GamblerNews;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.stall.StallItem;
 import com.mojang.serialization.Codec;
@@ -104,8 +105,10 @@ public final class ShopRecipe extends ShapedRecipe {
 
     /** Somebody has changed the setting: everybody gets the recipes again, and whoever has unlocked it before has it in the book. */
     public static void tick(MinecraftServer server) {
-        if (known == null || shown == Services.CONFIG.gamblerAppears()) return;
+        if (shown == Services.CONFIG.gamblerAppears()) return;
         show(server);
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) Services.NETWORK.sendToPlayer(player, new GamblerNews(shown, known == null)); // before the recipes: with those the lists read everything again
+        if (known == null) return;
         ClientboundUpdateTagsPacket tags = new ClientboundUpdateTagsPacket(TagNetworkSerialization.serializeTagsToNetwork(server.registries()));
         ClientboundUpdateRecipesPacket all = new ClientboundUpdateRecipesPacket(server.getRecipeManager().getOrderedRecipes());
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
@@ -117,8 +120,14 @@ public final class ShopRecipe extends ShapedRecipe {
         }
     }
 
+    /** Clients know nothing about him until they hear of him. */
+    public static void joined(ServerPlayer player) {
+        if (shown) Services.NETWORK.sendToPlayer(player, new GamblerNews(true, true));
+        unlock(player);
+    }
+
     /** The game takes a recipe out of the book of a player while it is not there. It comes back with the recipe. */
-    public static void unlock(ServerPlayer player) {
+    private static void unlock(ServerPlayer player) {
         AdvancementHolder unlocked = !shown || known == null ? null : player.server.getAdvancements().get(UNLOCKED);
         if (unlocked != null && player.getAdvancements().getOrStartProgress(unlocked).isDone() && !player.getRecipeBook().contains(known)) player.awardRecipes(List.of(known));
     }

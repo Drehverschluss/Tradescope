@@ -179,9 +179,9 @@ final class StallWire {
         StallClientTests.press(StallClientTests.FILL);
     }
 
-    /** What fits is never on the table by itself: one click on the item, one on the button. */
+    /** What fits is never on the table by itself: Shift and a click on the item, one on the button. */
     private static void sellOnce() {
-        ClientTests.clickAt(() -> ClientInput.slot(9), 0);
+        ClientTests.offerAll(9);
         s.pause(10);
         ClientTests.clickAt(StallClientTests.TRADE, 0);
     }
@@ -258,8 +258,8 @@ final class StallWire {
             else ClientInput.key(GLFW.GLFW_KEY_ESCAPE);
         } else if (MC.screen instanceof TradeScreen) {
             if (what < 45) hit(new int[] {60, 43 + 18 * random.nextInt(5)}, 0);
-            else if (what < 60) hit(ClientInput.slot(9 + random.nextInt(6)), random.nextInt(2));
-            else if (what < 92) { hit(StallClientTests.TRADE.get(), 0); if (random.nextInt(4) == 0) hit(StallClientTests.TRADE.get(), 0); }
+            else if (what < 60) SwapWire.own(() -> ClientInput.slot(9 + random.nextInt(6)), random);
+            else if (what < 92) { if (random.nextInt(4) > 0) SwapWire.putDown(i -> () -> ClientInput.slot(i)); hit(StallClientTests.TRADE.get(), 0); if (random.nextInt(4) == 0) hit(StallClientTests.TRADE.get(), 0); }
             else if (what < 96) hit(ClientInput.given(0), 0);
             else ClientInput.key(GLFW.GLFW_KEY_ESCAPE);
         } else MC.player.closeContainer();

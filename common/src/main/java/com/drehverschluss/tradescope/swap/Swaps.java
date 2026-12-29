@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.ClickEvent;
@@ -258,6 +259,12 @@ public final class Swaps {
         if (side != null) action.accept(swap, side);
     }
 
+    /** The player has clicked on a slot, whatever has come of it. */
+    public static void clickedSlot(ServerPlayer player) {
+        Swap swap = RUNNING.get(player.getUUID());
+        if (swap != null && swap.side(player) != null) swap.clicked(swap.side(player));
+    }
+
     public static void onOffer(ServerPlayer player, SwapOffer packet) {
         with(player, packet.swap(), (swap, side) -> swap.offer(side, packet.number(), packet.items(), packet.coins()));
     }
@@ -326,6 +333,14 @@ public final class Swaps {
     /** Is the window for trading with another player open? */
     public static boolean isTrading(ServerPlayer player) {
         return RUNNING.containsKey(player.getUUID());
+    }
+
+    /** The same on the client. */
+    public static BooleanSupplier onClient = () -> false;
+
+    /** The same on both sides, for clicks: those are carried out on the client first. */
+    public static boolean isInWindow(Player player) {
+        return player instanceof ServerPlayer one ? isTrading(one) : onClient.getAsBoolean();
     }
 
     public static void tick() {

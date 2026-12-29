@@ -15,6 +15,8 @@ final class Script {
     private Step current;
     private long started;
     int checks, failures;
+    /** What may help to understand why nothing has happened. */
+    static java.util.function.Supplier<String> details = () -> "";
 
     void step(String name, Runnable run, BooleanSupplier until) {
         steps.add(new Step(name, PATIENCE, until, run));
@@ -68,7 +70,7 @@ final class Script {
             if (!current.until.getAsBoolean()) {
                 if (System.currentTimeMillis() - started <= current.timeout) return;
                 failures++;
-                TestMod.LOG.error("[FAIL] {}: waited too long", current.name);
+                TestMod.LOG.error("[FAIL] {}: waited too long. {}", current.name, details.get());
             }
             boolean waited = !current.name.equals("pause");
             current = null;

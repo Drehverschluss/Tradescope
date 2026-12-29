@@ -1,5 +1,7 @@
 package com.drehverschluss.tradescope.compat.rei;
 
+import com.drehverschluss.tradescope.client.ClientGamblerShop;
+import com.drehverschluss.tradescope.gambler.GamblerCommand;
 import net.minecraft.world.item.ItemStack;
 import java.util.List;
 import me.shedaniel.rei.api.client.registry.entry.EntryRegistry;
@@ -41,11 +43,12 @@ public class TradescopeReiPlugin implements REIClientPlugin {
         registry.register((context, stack) -> GamblerShop.kind(stack).hashCode(), Stalls.item); // the one of the gambler has a recipe of its own
     }
 
-    /** REI shows every item there is, also what is in no tab of the creative inventory. Coins nobody can use do not belong there. */
+    /** REI shows every item there is, also what is in no tab of the creative inventory. Coins nobody can use do not belong there, and neither does a gambler who never comes. */
     @Override
     public void registerEntries(EntryRegistry registry) {
         List<ItemStack> shown = Coins.shown();
         registry.removeEntryIf(entry -> entry.getValue() instanceof ItemStack stack && Coins.isOwn(stack) && shown.stream().noneMatch(coin -> stack.is(coin.getItem())));
+        if (!ClientGamblerShop.comes()) registry.removeEntryIf(entry -> entry.getValue() instanceof ItemStack stack && stack.is(GamblerCommand.egg));
     }
 
     @Override

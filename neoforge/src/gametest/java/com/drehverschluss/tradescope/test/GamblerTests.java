@@ -102,6 +102,7 @@ final class GamblerTests {
         add("gambler7_counts_only_with_players", GamblerTests::counts);
         TestList.addWith("ftbchunks", "gambler7_not_on_claims_of_others", scene -> StallStaffTests.with(scene, stand -> cleaned(stand, GamblerTests::claims)));
         add("gambler8_command", GamblerTests::command);
+        add("gambler18_turned_off", GamblerTests::turnedOff);
     }
 
     private static void add(String name, Consumer<Stand> test) {
@@ -1192,6 +1193,7 @@ final class GamblerTests {
             stand.tick(30);
             check(inside(stand).getOffers().getFirst().isOutOfStock(), "he works at night");
             stand.level.setDayTime(24_000L * 81 + 3000);
+            Mods.set(inside(stand), Gambler.class, "restocked", stand.level.getGameTime()); // or everything is half a day ago once the tests have run for ten minutes
             check(inside(stand).restock(), "he does not refill in the morning");
             check(inside(stand).getOffers().stream().allMatch(offer -> offer.getUses() == 0), "not everything is there again");
             inside(stand).getOffers().getFirst().increaseUses();
@@ -1830,5 +1832,42 @@ final class GamblerTests {
         run(stand.level, heard, here, "tradescope gambler");
         check(heard.toString().contains("gambler.next") && heard.toString().contains("25"), "turned on: " + heard);
         same(BuiltInRegistries.ENTITY_TYPE.getKey(Gambler.type), ResourceLocation.parse("tradescope:gambler"), "his name");
+    }
+
+    /** The gambler is off on this server. An operator lets him come all the same, for a fixed place: he stays there and learns. Clients hear when that changes. */
+    private static void turnedOff(Stand stand) {
+        MinecraftServer server = stand.level.getServer();
+        ServerConfig.GAMBLER.set(ServerConfig.Extra.OFF);
+        com.drehverschluss.tradescope.gambler.ShopRecipe.tick(server);
+        check(!com.drehverschluss.tradescope.platform.Services.CONFIG.gamblerAppears() && server.getRecipeManager().byKey(com.drehverschluss.tradescope.gambler.ShopRecipe.ID).isEmpty(), "he is still on");
+        List<Component> heard = new ArrayList<>();
+        run(stand.level, heard, stand.main.offset(5, 0, 5), "tradescope traders egg tradescope:gambler " + stand.owner.player().getScoreboardName());
+        check(stand.owner.player().getInventory().items.stream().anyMatch(stack -> stack.is(com.drehverschluss.tradescope.gambler.GamblerCommand.egg)), "no egg for an operator: " + heard);
+        run(stand.level, heard, stand.main.offset(5, 0, 5), "tradescope gambler spawn");
+        same(outside(stand).size(), 1, "gamblers");
+        Gambler gambler = outside(stand).getFirst();
+        gambler.setNoAi(true);
+        ownShop(stand);
+        beside(stand, gambler);
+        takesIn(stand, gambler);
+        left(inside(stand), 5);
+        Mods.set(inside(stand), Gambler.class, "experience", net.minecraft.world.entity.npc.VillagerData.getMaxXpPerLevel(1) - 1);
+        pays(stand.owner);
+        stand.open(stand.owner);
+        same(stand.owner.trade(Deals.line(stand.owner, 0, 1)), TradeReason.OK, "a trade");
+        stand.owner.close();
+        stand.tick(200);
+        check(stand.stall().worker() != null && inside(stand).traderLevel() == 2, "he does not stay and learn although he is turned off");
+        // What clients hear: only when it changes, and whoever joins later
+        List<Boolean> news = new ArrayList<>();
+        stand.owner.read();
+        stand.owner.wire = packet -> { if (packet instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket payload && payload.payload() instanceof com.drehverschluss.tradescope.network.GamblerNews now) news.add(now.comes()); };
+        for (ServerConfig.Extra now : new ServerConfig.Extra[] {ServerConfig.Extra.ON, ServerConfig.Extra.ON, ServerConfig.Extra.OFF}) {
+            ServerConfig.GAMBLER.set(now);
+            for (int i = 0; i < 3; i++) com.drehverschluss.tradescope.gambler.ShopRecipe.tick(server);
+            stand.owner.read();
+        }
+        stand.owner.wire = packet -> {};
+        same(news, List.of(true, false), "news for the client");
     }
 }
