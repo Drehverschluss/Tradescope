@@ -57,6 +57,8 @@ final class SwapClientTests {
             s.pause(20);
             ticks("vanilla");
         });
+        parts.put("money", () -> MoneyClientTests.swapMoney(script));
+        for (String style : new String[] {"vanilla", "ashen", "hudscope"}) parts.put("moneypics_" + style, () -> MoneyClientTests.swapPictures(script, style));
         parts.put("clicks", SwapClientTests::everyClick);
         parts.put("boxes", SwapClientTests::boxes);
         parts.put("mods", () -> { reachable(); mods(); endings(); });

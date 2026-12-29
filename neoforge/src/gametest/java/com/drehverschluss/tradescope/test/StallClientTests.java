@@ -61,6 +61,9 @@ final class StallClientTests {
         parts.put("land", StallClientTests::land);
         for (String which : new String[] {"vanilla", "ashen", "hudscope", "small", "lost"}) parts.put("wish_" + which, () -> StallWishClientTests.script(script, which));
         for (String which : new String[] {"vanilla", "ashen", "hudscope", "small", "settings", "beside", "real"}) parts.put("toast_" + which, () -> StallToastClientTests.script(script, which));
+        parts.put("money", () -> MoneyClientTests.stallMoney(script));
+        parts.put("summary", () -> MoneyClientTests.summaries(script));
+        for (String style : new String[] {"vanilla", "ashen", "hudscope"}) parts.put("moneypics_" + style, () -> MoneyClientTests.stallPictures(script, style));
         parts.put("mods", StallClientTests::mods);
         parts.put("clicks", StallClientTests::everyClick);
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));

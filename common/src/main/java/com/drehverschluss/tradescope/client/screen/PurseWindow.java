@@ -4,6 +4,7 @@ import static com.drehverschluss.tradescope.client.screen.Hints.bad;
 import static com.drehverschluss.tradescope.client.screen.Hints.muted;
 import static com.drehverschluss.tradescope.client.screen.Hints.text;
 
+import org.lwjgl.glfw.GLFW;
 import com.drehverschluss.tradescope.client.ClientPurse;
 import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
@@ -17,6 +18,8 @@ import com.drehverschluss.tradescope.trade.Currency.Coin;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.LongConsumer;
+import java.util.function.LongSupplier;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
@@ -32,6 +35,8 @@ import net.minecraft.world.item.ItemStack;
 /**
  * The small window of the purse: how many of each coin to take out, and a button that puts all coins of the inventory in. It hangs below the picture of a purse, in the trade window and in
  * the inventory of the game. Whatever lies below it cannot be reached as long as it is open. All places are on the screen, not in the window behind it.
+ *
+ * <p>Wherever somebody writes an amount it is the same window with other buttons, see {@link Question}.
  */
 public final class PurseWindow {
     static final int WIDTH = 67;
@@ -39,7 +44,17 @@ public final class PurseWindow {
     static final int GAP = 4;
     /** The more is in it, the thicker it is: nothing or only the smallest coins, the next ones, and the largest. */
     private static final List<ResourceLocation> BAGS = Stream.of("purse_0", "purse_1", "purse_2").map(name -> ResourceLocation.fromNamespaceAndPath(com.drehverschluss.tradescope.Constants.MOD_ID, name)).toList();
-    private static final int ROW_Y = 5, ROW_STEP = 16, COIN_X = 12, FIELD_X = 23, FIELD_WIDTH = 20, FIELD_HEIGHT = 15, ARROW_X = 46, ARROW_WIDTH = 14, ARROW_HEIGHT = 7, ARROW_STEP = 8,
+    /**
+     * What an amount is for: money for another player, a price. It only counts with the button.
+     *
+     * @param amount        what stands there at first
+     * @param most          nobody can choose more than this right now
+     * @param mayBeNothing  is 0 an answer?
+     * @param clear         a second button, null for none
+     */
+    public record Question(Component title, long amount, LongSupplier most, boolean mayBeNothing, LongConsumer done, @Nullable Runnable clear) {}
+
+    private static final int TITLE_HEIGHT = 10, ROW_Y = 5, ROW_STEP = 16, COIN_X = 12, FIELD_X = 23, FIELD_WIDTH = 20, FIELD_HEIGHT = 15, ARROW_X = 46, ARROW_WIDTH = 14, ARROW_HEIGHT = 7, ARROW_STEP = 8,
         BUTTON_X = 4, BUTTON_WIDTH = 59, BUTTON_HEIGHT = 15, BUTTON_STEP = 17, STEP_WITH_SHIFT = 10;
 
     private final StyledButton take = new StyledButton(0, 0, BUTTON_WIDTH, BUTTON_HEIGHT, text("purse.take"), null, 0, this::take),
@@ -47,33 +62,86 @@ public final class PurseWindow {
     private int[] counts = {};
     /** With another currency the numbers mean something else. */
     private Currency currency = Currency.EMERALDS;
+    private final StyledButton done = new StyledButton(0, 0, BUTTON_WIDTH, BUTTON_HEIGHT, text("purse.done"), null, 0, this::done),
+        clear = new StyledButton(0, 0, BUTTON_WIDTH, BUTTON_HEIGHT, text("purse.clear"), null, 0, this::clear);
     private int x, y, pointer;
     private boolean open;
+    /** The window stands on this line and not below it. */
+    private boolean above;
+    private int anchor;
+    /** Null: coins go out of the purse. */
+    @Nullable
+    private Question question;
+    /** The number that gets what somebody types, -1 for none, and whether the next digit begins a new one. */
+    private int field = -1;
+    private boolean fresh;
 
     /** @param pointer the middle of the purse the window belongs to */
     public void place(int x, int y, int pointer) {
         this.x = x;
-        this.y = y;
+        anchor = y;
         this.pointer = pointer;
+        above = false;
+        lay();
+    }
+
+    /** The same for a purse at the lower edge of a window. @param bottom where the window ends, its pointer is below that */
+    public void placeAbove(int x, int bottom, int pointer) {
+        place(x, bottom, pointer);
+        above = true;
+        lay();
+    }
+
+    /** It has as many rows as there are coins right now. */
+    private void lay() {
+        y = above ? anchor - height(counts().length) : anchor;
     }
 
     /** For three coins, the most there can be. */
     static int height() {
-        return height(3);
+        return ROW_Y + 3 * ROW_STEP + 1 + 2 * BUTTON_STEP + 2;
     }
 
-    private static int height(int rows) {
-        return ROW_Y + rows * ROW_STEP + 1 + 2 * BUTTON_STEP + 2;
+    private int height(int rows) {
+        return rowsY() + rows * ROW_STEP + 1 + shownButtons().size() * BUTTON_STEP + 2;
+    }
+
+    private int rowsY() {
+        return question == null ? ROW_Y : ROW_Y + TITLE_HEIGHT;
+    }
+
+    private List<StyledButton> shownButtons() {
+        return question == null ? List.of(take, put) : question.clear() == null ? List.of(done) : List.of(done, clear);
     }
 
     public boolean isOpen() {
-        if (open && !ClientPurse.isThere()) open = false; // an operator has turned the coins off
+        // An operator has turned the coins off, or there are other ones: the numbers would mean something else.
+        if (open && (!ClientPurse.isThere() || question != null && !currency.equals(Currency.current()))) open = false;
         return open;
     }
 
     public void toggle() {
         open = !open && ClientPurse.isThere();
-        Arrays.fill(counts, 0);
+        question = null;
+        field = -1;
+        Arrays.fill(counts(), 0);
+        lay();
+        click();
+    }
+
+    /** Asks for an amount, or closes if it does so already. */
+    public void ask(Question question) {
+        if (isOpen()) close();
+        else if (ClientPurse.isThere()) {
+            this.question = question;
+            currency = Currency.current();
+            long[] amount = currency.split(question.amount());
+            counts = new int[amount.length];
+            field = 0;
+            for (int i = amount.length - 1; i >= 0; i--) if ((counts[i] = (int) Math.min(amount[i], mostIn(i))) > 0) field = i;
+            fresh = open = true;
+            lay();
+        }
         click();
     }
 
@@ -83,7 +151,9 @@ public final class PurseWindow {
 
     /** Is this point on the open window, with its frame? */
     public boolean covers(double mouseX, double mouseY) {
-        return isOpen() && ItemWindow.inside(mouseX, mouseY, x, y, WIDTH, height(counts().length));
+        if (!isOpen()) return false;
+        lay();
+        return ItemWindow.inside(mouseX, mouseY, x, y, WIDTH, height(counts().length));
     }
 
     // ---------------------------------------------------------------- numbers
@@ -92,13 +162,23 @@ public final class PurseWindow {
         return ClientPurse.wallet().money();
     }
 
+    /** So much can be chosen altogether. */
+    private long limit() {
+        return question == null ? money() : Math.clamp(question.most().getAsLong(), 0, currency.mostWritten());
+    }
+
+    /** And of one coin. More than that only if a larger one is worth even more of them. */
+    private long mostIn(int row) {
+        return question == null || row == 0 ? PurseRequest.MOST : Math.max(PurseRequest.MOST, currency.coins().get(row - 1).value() / currency.coins().get(row).value() - 1);
+    }
+
     /** Never more than there is. */
     private int[] counts() {
         if (!currency.equals(Currency.current())) {
             currency = Currency.current();
             counts = new int[currency.coins().size()];
         }
-        long left = money();
+        long left = limit();
         for (int i = 0; i < counts.length; i++) {
             long value = currency.coins().get(i).value();
             counts[i] = (int) Math.min(counts[i], left / value);
@@ -116,8 +196,47 @@ public final class PurseWindow {
     /** By how much a number can change. */
     private int change(int row, boolean up, int step) {
         if (!up) return Math.min(step, counts()[row]);
-        long affordable = (money() - chosen()) / currency.coins().get(row).value();
-        return (int) Math.min(Math.min(step, PurseRequest.MOST - counts[row]), affordable);
+        long affordable = (limit() - chosen()) / currency.coins().get(row).value();
+        return (int) Math.min(Math.min(step, mostIn(row) - counts[row]), affordable);
+    }
+
+    /** A digit behind the others, or without the last one (below 0). What is too much becomes as much as possible. */
+    private void type(int digit) {
+        if (field < 0 || field >= counts().length) {
+            field = 0;
+            fresh = true;
+        }
+        long now = fresh ? Math.max(0, digit) : digit < 0 ? counts[field] / 10 : counts[field] * 10L + digit;
+        fresh = false;
+        if (now > mostIn(field)) return;
+        counts[field] = 0;
+        counts[field] = change(field, true, (int) now);
+    }
+
+    /** Every key while the window is open. True if it was for it. */
+    public boolean key(int keyCode) {
+        if (!isOpen()) return false;
+        int digit = keyCode >= GLFW.GLFW_KEY_0 && keyCode <= GLFW.GLFW_KEY_9 ? keyCode - GLFW.GLFW_KEY_0 : keyCode >= GLFW.GLFW_KEY_KP_0 && keyCode <= GLFW.GLFW_KEY_KP_9 ? keyCode - GLFW.GLFW_KEY_KP_0 : -1;
+        switch (keyCode) {
+            case GLFW.GLFW_KEY_ESCAPE -> close(); // only the small window, not the one behind it
+            case GLFW.GLFW_KEY_BACKSPACE, GLFW.GLFW_KEY_DELETE -> type(-1);
+            case GLFW.GLFW_KEY_TAB -> {
+                field = Math.floorMod(field + (Screen.hasShiftDown() ? -1 : 1), counts().length);
+                fresh = true;
+            }
+            case GLFW.GLFW_KEY_UP, GLFW.GLFW_KEY_DOWN -> step(Math.clamp(field, 0, counts().length - 1), keyCode == GLFW.GLFW_KEY_UP);
+            case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
+                if (question != null && cannotFinish() == null) {
+                    click();
+                    done();
+                }
+            }
+            default -> {
+                if (digit < 0) return false;
+                type(digit);
+            }
+        }
+        return true;
     }
 
     private void step(int row, boolean up) {
@@ -136,6 +255,22 @@ public final class PurseWindow {
         InventoryDraft slots = new InventoryDraft(inventory());
         for (int i = 0; i < counts.length; i++) if (counts[i] > 0 && slots.insertSome(new ItemStack(currency.coins().get(i).item()), counts[i]) < counts[i]) return true;
         return false;
+    }
+
+    @Nullable
+    private Component cannotFinish() {
+        return chosen() > 0 || question.mayBeNothing() ? null : text(limit() < currency.step() ? "purse.empty" : "purse.choose");
+    }
+
+    private void done() {
+        long amount = chosen();
+        close();
+        question.done().accept(amount);
+    }
+
+    private void clear() {
+        close();
+        question.clear().run();
     }
 
     /** Why there is nothing to take out, null if there is. */
@@ -169,7 +304,7 @@ public final class PurseWindow {
     }
 
     private int arrowY(int row, boolean up) {
-        return y + ROW_Y + row * ROW_STEP + (up ? 0 : ARROW_STEP);
+        return y + rowsY() + row * ROW_STEP + (up ? 0 : ARROW_STEP);
     }
 
     private boolean onArrow(double mouseX, double mouseY, int row, boolean up) {
@@ -184,28 +319,46 @@ public final class PurseWindow {
         }
         if (button != 0) return;
         buttons();
-        for (StyledButton one : List.of(take, put)) if (one.active && one.isMouseOver(mouseX, mouseY)) {
+        for (StyledButton one : shownButtons()) if (one.active && one.isMouseOver(mouseX, mouseY)) {
             click();
             one.onPress();
             return;
         }
-        for (int row = 0; row < counts().length; row++) for (boolean up : new boolean[] {true, false}) if (onArrow(mouseX, mouseY, row, up)) step(row, up);
+        for (int row = 0; row < counts().length; row++) for (boolean up : new boolean[] {true, false}) if (onArrow(mouseX, mouseY, row, up)) {
+            step(row, up);
+            return;
+        }
+        int row = rowAt(mouseY);
+        if (row < 0 || !ItemWindow.inside(mouseX, mouseY, x + FIELD_X, y, FIELD_WIDTH, height(counts().length))) return;
+        field = row;
+        fresh = true;
+    }
+
+    /** -1 for none. */
+    private int rowAt(double mouseY) {
+        int row = (int) Math.floor((mouseY - y - rowsY()) / ROW_STEP);
+        return row >= 0 && row < counts().length ? row : -1;
     }
 
     /** The wheel changes the number of the coin the mouse is on. */
     public void scrolled(double mouseY, double notches) {
-        int row = (int) Math.floor((mouseY - y - ROW_Y) / ROW_STEP);
-        if (notches != 0 && row >= 0 && row < counts().length) step(row, notches > 0);
+        int row = rowAt(mouseY);
+        if (notches != 0 && row >= 0) step(row, notches > 0);
     }
 
     // ---------------------------------------------------------------- drawing
 
     private void buttons() {
-        int below = y + ROW_Y + counts().length * ROW_STEP + 1;
-        take.setPosition(x + BUTTON_X, below);
-        put.setPosition(x + BUTTON_X, below + BUTTON_STEP);
-        take.active = cannotTake() == null;
-        put.active = cannotPut() == null;
+        int below = y + rowsY() + counts().length * ROW_STEP + 1;
+        for (StyledButton one : shownButtons()) {
+            one.setPosition(x + BUTTON_X, below);
+            below += BUTTON_STEP;
+        }
+        if (question != null) done.active = cannotFinish() == null;
+        else {
+            take.active = cannotTake() == null;
+            put.active = cannotPut() == null;
+        }
     }
 
     /** The purse someone can click, 16 x 16 pixels, with a bright frame if the mouse is on it. */
@@ -226,6 +379,7 @@ public final class PurseWindow {
     /** @param depth in front of all items and their numbers */
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick, int depth) {
         if (!isOpen()) return;
+        lay();
         Style style = Styles.active();
         Font font = Minecraft.getInstance().font;
         int[] counts = counts();
@@ -237,23 +391,27 @@ public final class PurseWindow {
         graphics.fill(x + 2, y + 2, right - 1, bottom - 1, style.color(StyleColor.PURSE_DARK));
         graphics.fill(x + 2, y + 2, right - 2, bottom - 2, style.color(StyleColor.PURSE_FILL));
         for (int i = 0; i < GAP; i++) { // points at the purse, open towards the window
-            graphics.fill(pointer - i, y - GAP + 1 + i, pointer + i + 1, y - GAP + 2 + i, style.color(StyleColor.PURSE_BORDER));
-            if (i > 0) graphics.fill(pointer - i + 1, y - GAP + 1 + i, pointer + i, y - GAP + 2 + i, style.color(StyleColor.PURSE_FILL));
+            int line = above ? bottom + GAP - 2 - i : y - GAP + 1 + i;
+            graphics.fill(pointer - i, line, pointer + i + 1, line + 1, style.color(StyleColor.PURSE_BORDER));
+            if (i > 0) graphics.fill(pointer - i + 1, line, pointer + i, line + 1, style.color(StyleColor.PURSE_FILL));
         }
-        graphics.fill(pointer - GAP + 2, y + 1, pointer + GAP - 1, y + 2, style.color(StyleColor.PURSE_FILL));
+        int inner = above ? bottom - 2 : y + 1;
+        graphics.fill(pointer - GAP + 2, inner, pointer + GAP - 1, inner + 1, style.color(StyleColor.PURSE_FILL));
+        if (question != null) graphics.drawString(font, font.plainSubstrByWidth(question.title().getString(), WIDTH - 8), x + 5, y + 4, style.color(StyleColor.TEXT), style.textShadow());
         for (int row = 0; row < counts.length; row++) {
             Coin coin = currency.coins().get(row);
-            int top = y + ROW_Y + row * ROW_STEP, fieldRight = x + FIELD_X + FIELD_WIDTH;
+            int top = y + rowsY() + row * ROW_STEP, fieldRight = x + FIELD_X + FIELD_WIDTH;
             Money.coin(graphics, coin, x + COIN_X - Money.width(coin) / 2, top + 4);
             graphics.fill(x + FIELD_X, top, fieldRight, top + FIELD_HEIGHT, style.color(StyleColor.PURSE_FIELD_DARK));
             graphics.fill(x + FIELD_X + 1, top + 1, fieldRight, top + FIELD_HEIGHT, style.color(StyleColor.PURSE_FIELD_LIGHT));
             graphics.fill(x + FIELD_X + 1, top + 1, fieldRight - 1, top + FIELD_HEIGHT - 1, style.color(StyleColor.PURSE_FIELD));
-            graphics.drawString(font, "" + counts[row], fieldRight - 1 - font.width("" + counts[row]), top + 4, style.color(StyleColor.FIELD_TEXT));
+            if (row == field) graphics.renderOutline(x + FIELD_X, top, FIELD_WIDTH, FIELD_HEIGHT, style.color(StyleColor.PURSE_BRIGHT));
+            if (counts[row] > PurseRequest.MOST) TinyFont.draw(graphics, "" + counts[row], fieldRight - 2 - TinyFont.width("" + counts[row]), top + 5, style.color(StyleColor.FIELD_TEXT));
+            else graphics.drawString(font, "" + counts[row], fieldRight - 1 - font.width("" + counts[row]), top + 4, style.color(StyleColor.FIELD_TEXT));
             for (boolean up : new boolean[] {true, false}) arrow(graphics, style, row, up, onArrow(mouseX, mouseY, row, up));
         }
         buttons();
-        take.render(graphics, mouseX, mouseY, partialTick);
-        put.render(graphics, mouseX, mouseY, partialTick);
+        for (StyledButton one : shownButtons()) one.render(graphics, mouseX, mouseY, partialTick);
         graphics.pose().popPose();
     }
 
@@ -282,13 +440,14 @@ public final class PurseWindow {
     @Nullable
     private List<Component> hint(double mouseX, double mouseY) {
         buttons();
-        for (StyledButton one : List.of(take, put)) {
+        for (StyledButton one : shownButtons()) {
             if (!ItemWindow.inside(mouseX, mouseY, one.getX(), one.getY(), one.getWidth(), one.getHeight())) continue;
-            Component why = one == take ? cannotTake() : cannotPut();
-            return why != null ? List.of(bad(why)) : one == take ? List.of(com.drehverschluss.tradescope.coin.Coins.text(currency, chosen())) : List.of(muted(text("purse.put.hint")));
+            if (one == clear) return null;
+            Component why = one == take ? cannotTake() : one == done ? cannotFinish() : cannotPut();
+            return why != null ? List.of(bad(why)) : one != put ? List.of(com.drehverschluss.tradescope.coin.Coins.text(currency, chosen())) : List.of(muted(text("purse.put.hint")));
         }
-        for (int row = 0; row < counts().length; row++) if (mouseY >= y + ROW_Y + row * ROW_STEP && mouseY < y + ROW_Y + (row + 1) * ROW_STEP) {
-            return List.of(com.drehverschluss.tradescope.coin.Coins.name(currency.coins().get(row)), muted(text("purse.step")), muted(text("purse.step.shift")));
+        for (int row = 0; row < counts().length; row++) if (mouseY >= y + rowsY() + row * ROW_STEP && mouseY < y + rowsY() + (row + 1) * ROW_STEP) {
+            return List.of(com.drehverschluss.tradescope.coin.Coins.name(currency.coins().get(row)), muted(text("purse.step")), muted(text("purse.step.shift")), muted(text("purse.type")));
         }
         return null;
     }

@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.client;
 
 import com.drehverschluss.tradescope.client.editor.TemplateStore;
 import com.drehverschluss.tradescope.client.screen.StallScreen;
+import com.drehverschluss.tradescope.network.PurseRequest.Chosen;
 import com.drehverschluss.tradescope.network.StallAccess;
 import com.drehverschluss.tradescope.network.TraderState;
 import com.drehverschluss.tradescope.network.stall.SkinChoice;
@@ -19,6 +20,7 @@ import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.stall.OwnStallMenu;
 import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.stall.StallText;
+import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.ExactOffer;
 import com.drehverschluss.tradescope.trade.OfferInfo;
 import com.drehverschluss.tradescope.trade.SlotUse;
@@ -81,7 +83,7 @@ public final class ClientStall {
             ItemStack item = stall.known.get(row.mark()).copyWithCount(row.amount());
             marks.add(row.mark());
             if (!row.closed().ok() || row.wanted().isPresent()) infos.put(offers.size(), new OfferInfo(row.closed().ok() ? Optional.empty() : Optional.of(row.closed().message()), List.of(), row.wanted()));
-            offers.add(row.buys() ? ExactOffer.wants(row.mark(), item, row.price(), row.uses()) : ExactOffer.sells(row.mark(), item, row.price(), row.uses()));
+            offers.add(row.buys() ? ExactOffer.wants(row.mark(), item, row.price(), row.money(), row.uses()) : ExactOffer.sells(row.mark(), item, row.price(), row.money(), row.uses()));
         }
         stall.known.keySet().retainAll(marks);
         boughtAt = new WeakReference<>(stall);
@@ -156,9 +158,14 @@ public final class ClientStall {
     }
 
     /** Amount, price and wanted item of one row. Returns the number of the request. */
-    public static int save(OwnStallMenu with, int row, long mark, ItemStack item, int amount, List<ItemStack> price, Optional<String> wish) {
-        Services.NETWORK.sendToServer(new StallSave(with.containerId, ++asked, row, mark, item, amount, price, wish));
+    public static int save(OwnStallMenu with, int row, long mark, ItemStack item, int amount, List<ItemStack> price, Optional<String> wish, long money, boolean sameMoney) {
+        Services.NETWORK.sendToServer(new StallSave(with.containerId, ++asked, row, mark, item, amount, price, wish, money == 0 || sameMoney ? List.of() : Chosen.of(Currency.current(), money), sameMoney));
         return asked;
+    }
+
+    /** Money into a row or out of it. @param amount in the smallest coin, 0 for as much as possible */
+    public static void pay(OwnStallMenu with, boolean in, int row, long amount) {
+        Services.NETWORK.sendToServer(new StallRequest(with.containerId, ++asked, in ? Action.PAY_IN : Action.PAY_OUT, row, Optional.empty(), amount == 0 ? List.of() : Chosen.of(Currency.current(), amount)));
     }
 
     /** The own templates, the server keeps them. */

@@ -526,6 +526,7 @@ public class TradeScreen extends MerchantWindow {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (!search.canConsumeInput() && purse.key(keyCode)) return true;
         if (keyCode == 256 && purse.isOpen()) { // only the small window, not the trade
             purse.close();
             return true;

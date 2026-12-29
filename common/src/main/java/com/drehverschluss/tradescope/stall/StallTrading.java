@@ -1,6 +1,8 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.coin.Coins;
+import com.drehverschluss.tradescope.coin.Purses;
 import com.drehverschluss.tradescope.network.stall.StallGoods;
 import com.drehverschluss.tradescope.network.stall.StallTrade;
 import com.drehverschluss.tradescope.platform.Services;
@@ -35,7 +37,7 @@ public final class StallTrading {
 
     /** The rows a customer sees: with a price, and in a place the stall has. */
     public static List<Row> shown(StallEntity stall) {
-        return stall.shop().rows().stream().limit(stall.places()).filter(row -> !row.price().isEmpty()).toList();
+        return stall.shop().rows().stream().limit(stall.places()).filter(Row::hasPrice).toList();
     }
 
     public static StallGoods goods(ServerPlayer player, StallMenu menu, TradeReason reason, boolean update) {
@@ -46,7 +48,7 @@ public final class StallTrading {
             boolean halted = isHalted(menu.stall(), row);
             int uses = halted || isLocked(row) ? 0 : uses(shop, row);
             TradeReason closed = halted ? TradeReason.STALL_HALTED : isLocked(row) ? TradeReason.STALL_BOX_LOCKED : uses == 0 && row.uses() > 0 ? TradeReason.STALL_FULL : TradeReason.OK;
-            rows.add(new StallGoods.Shown(row.mark(), row.buys(), row.amount(), row.price().stream().map(ItemStack::copy).toList(), uses, closed, row.wish() == null ? Optional.empty() : Optional.ofNullable(row.wish().info(row.item(), uses))));
+            rows.add(new StallGoods.Shown(row.mark(), row.buys(), row.amount(), row.price().stream().map(ItemStack::copy).toList(), uses, closed, row.wish() == null ? Optional.empty() : Optional.ofNullable(row.wish().info(row.item(), uses)), row.cost()));
         }
         return new StallGoods(menu.containerId, menu.revision(), reason, rows, Stalls.isOperator(player), update, data.showsSkin() ? data.skin() : Optional.empty());
     }
@@ -89,7 +91,7 @@ public final class StallTrading {
         TradeReason reason = Stalls.reason(player, menu.stall());
         if (reason != TradeReason.OK) return reason;
         if (menu.stall().seller() == null || !menu.stillValid(player)) return TradeReason.TRADER_GONE;
-        return menu.revision() == request.revision() ? TradeReason.OK : TradeReason.OUTDATED;
+        return menu.revision() == request.revision() && menu.knowsCurrency() ? TradeReason.OK : TradeReason.OUTDATED;
     }
 
     public static TradeReason execute(ServerPlayer player, StallTrade request) {
@@ -124,7 +126,7 @@ public final class StallTrading {
             List<SlotUse> uses = line.slots().stream().map(use -> new SlotUse(use.slot(), use.count(), ItemStack.EMPTY)).toList();
             lines.add(TradeLine.of(i, offers.get(i), line.bundles() * row.amount(), uses));
         }
-        TradePlan plan = TradePlan.create(Currency.STALL, offers, Set.of(), inventory.items, lines);
+        TradePlan plan = TradePlan.create(Currency.atStall(), offers, Set.of(), Map.of(), null, inventory.items, Purses.wallet(player), lines, List.of());
         if (!plan.reason().ok()) return plan.reason();
         List<Sale> sales = new ArrayList<>();
         for (int i = 0; i < rows.size(); i++) {
@@ -137,6 +139,7 @@ public final class StallTrading {
 
         // From here on nothing can be refused any more. If another mod fails while the inventory changes, neither side has traded.
         if (!Moves.write(player, plan.slots())) return TradeReason.STALL_FAILED;
+        Purses.traded(player, plan.wallet());
         shop.settle(after);
         StallStatistics.traded(menu.stall(), player, sales);
         menu.stall().traded(player);
@@ -153,6 +156,7 @@ public final class StallTrading {
         return sales.stream().map(sale -> {
             Row row = sale.row();
             String item = row.wish() != null ? sale.handed().stream().map(stack -> stack.getCount() + " " + stack.getItem()).collect(Collectors.joining(" + ")) : (long) row.amount() * sale.bundles() + " " + row.item().getItem(), price = row.price().stream().map(pay -> (long) pay.getCount() * sale.bundles() + " " + pay.getItem()).collect(Collectors.joining(" + "));
+            if (row.money() > 0) price = Coins.log(row.cost() * sale.bundles());
             return (row.buys() ? "sold " : "bought ") + item + " for " + price;
         }).collect(Collectors.joining(", "));
     }

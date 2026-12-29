@@ -1,7 +1,9 @@
 package com.drehverschluss.tradescope.network.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.network.PurseRequest.Chosen;
 import com.drehverschluss.tradescope.network.swap.OfferedItem;
+import java.util.List;
 import java.util.Optional;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -16,8 +18,9 @@ import net.minecraft.util.ByIdMap;
  * @param number counts the requests of this window, the answer names it
  * @param row    id of the row it is about, 0 for none
  * @param from   items out of a slot of the inventory
+ * @param coins  an amount of money, named by the coins; empty: none, or as much as possible
  */
-public record StallRequest(int containerId, int number, Action action, int row, Optional<OfferedItem> from) implements CustomPacketPayload {
+public record StallRequest(int containerId, int number, Action action, int row, Optional<OfferedItem> from, List<Chosen> coins) implements CustomPacketPayload {
     public enum Action {
         /** From the trade window: the owner, or an operator in creative mode, wants to look after the stall. */
         KEEP,
@@ -38,14 +41,21 @@ public record StallRequest(int containerId, int number, Action action, int row, 
         /** For operators in creative mode: a merchant out of nothing, another one, the form before or after this one, the level ({@code row}). */
         HIRE, ANOTHER, FORM_BEFORE, FORM_AFTER, TIER,
         /** Earnings of a mod that is not there: the owner does not want to wait for it any longer. */
-        THROW_AWAY
+        THROW_AWAY,
+        /** Money for a row that buys something, into the stall and back into the purse. */
+        PAY_IN, PAY_OUT
+    }
+
+    /** Without money. */
+    public StallRequest(int containerId, int number, Action action, int row, Optional<OfferedItem> from) {
+        this(containerId, number, action, row, from, List.of());
     }
 
     public static final Type<StallRequest> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall_request"));
     public static final StreamCodec<RegistryFriendlyByteBuf, StallRequest> STREAM_CODEC = StreamCodec.composite(
         ByteBufCodecs.VAR_INT, StallRequest::containerId, ByteBufCodecs.VAR_INT, StallRequest::number,
         ByteBufCodecs.idMapper(ByIdMap.continuous(Action::ordinal, Action.values(), ByIdMap.OutOfBoundsStrategy.CLAMP), Action::ordinal), StallRequest::action,
-        ByteBufCodecs.VAR_INT, StallRequest::row, ByteBufCodecs.optional(OfferedItem.STREAM_CODEC), StallRequest::from, StallRequest::new);
+        ByteBufCodecs.VAR_INT, StallRequest::row, ByteBufCodecs.optional(OfferedItem.STREAM_CODEC), StallRequest::from, Chosen.AMOUNT, StallRequest::coins, StallRequest::new);
 
     @Override
     public Type<StallRequest> type() {

@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.trade.Currency;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -52,13 +53,15 @@ public final class StallTotals extends SavedData {
     }
 
     private void catchUp(ServerPlayer owner) {
-        long sales = 0, emeralds = 0;
+        long sales = 0, emeralds = 0, coins = 0;
         for (StallTally tally : tallies.values()) if (tally.owner().equals(owner.getUUID())) {
             sales += tally.sales();
             emeralds += tally.emeralds();
+            coins += tally.coins();
         }
         raise(owner, StallStatistics.SALES, sales);
-        raise(owner, StallStatistics.EMERALDS, emeralds);
+        // One number for both: what the coins are worth in emeralds. So what somebody has to earn for a skin stays the same.
+        raise(owner, StallStatistics.EMERALDS, emeralds + (Currency.current().hasPurse() ? coins / Currency.current().emeraldValue() : 0));
     }
 
     private static void raise(ServerPlayer player, ResourceLocation what, long to) {

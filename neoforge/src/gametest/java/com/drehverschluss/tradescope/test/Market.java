@@ -67,6 +67,7 @@ final class Market {
     }
 
     void end() {
+        if (stall() != null) Mods.call(shop(), "takeAll"); // or the money waits for the owner of the next test
         StallTests.sweep(scene.level, main);
         scene.clearGround();
     }
@@ -82,6 +83,26 @@ final class Market {
 
     StallShop.Row price(StallShop.Row row, int amount, ItemStack... price) {
         done(owner.stallSave(row.id(), row.mark(), row.buys() ? row.item() : ItemStack.EMPTY, amount, price), "the price");
+        return shop().row(row.id());
+    }
+
+    /** The same for an amount of money, in the smallest coin. */
+    StallShop.Row sellFor(ItemStack goods, int amount, long money) {
+        owner.set(9, goods);
+        done(owner.stall(Action.PUT, 0, 9, goods.getCount()), "laying in " + goods);
+        StallShop.Row row = shop().rows().getLast();
+        done(owner.stallMoney(row.id(), row.mark(), ItemStack.EMPTY, amount, money), "the price");
+        return shop().row(row.id());
+    }
+
+    /** Wants something for money, and pays in what the owner has got just for that. */
+    StallShop.Row buyFor(ItemStack wanted, long money, long paidIn) {
+        done(owner.stallMoney(0, 0, wanted.copyWithCount(1), wanted.getCount(), money), "wanting " + wanted);
+        StallShop.Row row = shop().rows().getLast();
+        if (paidIn > 0) {
+            CoinTests.purse(owner.player(), CoinTests.purse(owner.player()) + paidIn);
+            done(owner.stallPay(true, row.id(), paidIn), "paying in");
+        }
         return shop().row(row.id());
     }
 
@@ -133,6 +154,7 @@ final class Market {
             if (row.wanted().isPresent()) for (StallTrade.Use use : line.slots()) add(expected, use.slot() < 0 || use.slot() > 35 ? ItemStack.EMPTY : bot.item(use.slot()), -use.count());
             else add(expected, item, (row.buys() ? -1L : 1L) * row.amount() * line.bundles());
             for (ItemStack pay : row.price()) add(expected, pay, (row.buys() ? 1L : -1L) * pay.getCount() * line.bundles());
+            money(expected, (row.buys() ? 1L : -1L) * row.money() * line.bundles());
         }
         Map<Ledger.Kind, Long> unchanged = of(bot);
         boolean full = false;
@@ -151,7 +173,14 @@ final class Market {
     /** A pattern does not say whether the real item has data that does not count (only level 1 of {@link UsualDataTests#LEVEL_ONE} in these tests). */
     private static Map<Ledger.Kind, Long> withoutUsual(Map<Ledger.Kind, Long> count) {
         Map<Ledger.Kind, Long> all = new HashMap<>();
-        count.forEach((kind, number) -> all.merge(new Ledger.Kind(kind.item(), withoutUsual(new ItemStack(kind.item().builtInRegistryHolder(), 1, kind.data())).getComponentsPatch()), number, Long::sum));
+        boolean coins = com.drehverschluss.tradescope.trade.Currency.current().hasPurse();
+        count.forEach((kind, number) -> {
+            ItemStack plain = withoutUsual(new ItemStack(kind.item().builtInRegistryHolder(), 1, kind.data()));
+            // As long as there are coins, one with data is something else than money. Without them both are only items.
+            if (!coins && CoinTests.worth(plain) > 0) money(all, CoinTests.worth(plain) * number);
+            else if (coins && CoinTests.worth(plain) > 0) all.merge(kind, number, Long::sum);
+            else all.merge(new Ledger.Kind(kind.item(), plain.getComponentsPatch()), number, Long::sum);
+        });
         return all;
     }
 
@@ -168,8 +197,19 @@ final class Market {
 
     // ---------------------------------------------------------------- counting
 
+    /** Stands for all money: purses, coins as items, prices in money and what lies in a stall. In the smallest coin of Tradescope. */
+    private static final Ledger.Kind MONEY = Ledger.Kind.of(new ItemStack(net.minecraft.world.item.Items.STRUCTURE_VOID));
+
+    static void money(Map<Ledger.Kind, Long> count, long units) {
+        if (units != 0) count.merge(MONEY, units, Long::sum);
+    }
+
     static void add(Map<Ledger.Kind, Long> count, ItemStack stack, long number) {
         if (stack.isEmpty() || number == 0) return;
+        if (CoinTests.worth(stack.copyWithCount(1)) > 0) {
+            money(count, CoinTests.worth(stack.copyWithCount(1)) * number);
+            return;
+        }
         var progress = stack.get(StallProgress.COMPONENT);
         if (progress != null) { // no client is told who has bought there, see r12_counter_is_kept_and_secret
             stack = stack.copy();
@@ -182,6 +222,7 @@ final class Market {
         Map<Ledger.Kind, Long> count = new HashMap<>();
         if (!bot.online()) return count;
         var player = bot.player();
+        money(count, CoinTests.purse(player));
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) add(count, player.getInventory().getItem(i), player.getInventory().getItem(i).getCount());
         AbstractContainerMenu menu = player.containerMenu;
         add(count, menu.getCarried(), menu.getCarried().getCount());
@@ -197,13 +238,25 @@ final class Market {
         if (stall == null) return count;
         for (StallShop.Row row : stall.shop().rows()) for (ItemStack stack : row.held()) add(count, stack, stack.getCount());
         for (ItemStack stack : stall.shop().earnings()) add(count, stack, stack.getCount());
+        money(count, stall.shop().income());
+        for (StallShop.Row row : stall.shop().rows()) money(count, row.paid());
         return count;
+    }
+
+    /** What waits for the owner of a stall that is gone. */
+    @SuppressWarnings("unchecked")
+    static long kept(Bot bot) {
+        Object kept = Mods.call(Mods.type("com.drehverschluss.tradescope.stall.KeptStalls"), "find", bot.player().server, bot.player().getUUID());
+        long money = 0;
+        if (kept != null) for (Object bundle : (List<Object>) Mods.call(kept, "bundles")) money += (long) Mods.call(bundle, "money");
+        return money;
     }
 
     /** Without the stall itself. */
     Map<Ledger.Kind, Long> total() {
         Map<Ledger.Kind, Long> count = of(stall());
         for (Bot bot : scene.bots) of(bot).forEach((kind, number) -> count.merge(kind, number, Long::sum));
+        money(count, kept(owner));
         for (ItemEntity entity : scene.ground()) add(count, entity.getItem(), entity.getItem().getCount());
         count.keySet().removeIf(kind -> kind.item() == Stalls.item);
         return count;
@@ -263,9 +316,11 @@ final class Market {
             Map<Ledger.Kind, Long> held = new HashMap<>();
             for (ItemStack stack : row.held()) add(held, stack, stack.getCount());
             held = withoutUsual(held);
-            check(held.size() <= (row.buys() ? 2 : 1), what + ": too much in one row: " + row);
+            // While coins are turned off, coins with and without data lie together like everything else. Afterwards only the right ones are sold, and the owner gets all of them back.
+            boolean coin = row.held().stream().anyMatch(stack -> CoinTests.worth(stack) > 0);
+            check(coin || held.size() <= (row.buys() ? 2 : 1), what + ": too much in one row: " + row);
             check(row.buys() || row.count() <= row.item().getMaxStackSize(), what + ": more than a stack: " + row);
-            check(row.buys() || row.held().stream().allMatch(stack -> ItemStack.isSameItemSameComponents(withoutUsual(stack.copy()), withoutUsual(row.item().copy()))), what + ": other goods than the row says: " + row);
+            check(coin || row.buys() || row.held().stream().allMatch(stack -> ItemStack.isSameItemSameComponents(withoutUsual(stack.copy()), withoutUsual(row.item().copy()))), what + ": other goods than the row says: " + row);
             real.addAll(row.held());
         }
         for (ItemStack stack : real) {

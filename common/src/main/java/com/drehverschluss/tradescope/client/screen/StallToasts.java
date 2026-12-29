@@ -8,6 +8,7 @@ import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
 import com.drehverschluss.tradescope.client.style.Styles;
+import com.drehverschluss.tradescope.coin.Coins;
 import com.drehverschluss.tradescope.mixin.client.ToastComponentAccessor;
 import com.drehverschluss.tradescope.network.stall.StallMessages;
 import com.drehverschluss.tradescope.network.stall.StallMessages.Kind;
@@ -15,6 +16,7 @@ import com.drehverschluss.tradescope.network.stall.StallMessages.Problem;
 import com.drehverschluss.tradescope.network.stall.StallMessagesSeen;
 import com.drehverschluss.tradescope.network.stall.StallSale;
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.trade.Currency;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.ArrayList;
 import java.util.List;
@@ -258,8 +260,28 @@ public final class StallToasts {
 
     // ---------------------------------------------------------------- what it says
 
-    /** @param item empty: the picture of a stall, @param count behind the item, @param first in the second line, before the rest */
-    private record Text(ItemStack item, int count, Component title, boolean gold, List<StallSale.Money> money, Component rest, boolean goldRest) {}
+    /** @param item empty: the picture of a stall, @param count behind the item, @param money in the second line, before the rest, @param coins the same as an amount in the smallest coin,
+     * @param rest what else it says, and shorter ways to say it */
+    private record Text(ItemStack item, int count, Component title, boolean gold, List<StallSale.Money> money, long coins, List<Component> rest, boolean goldRest) {}
+
+    /** The second line with coins, as it fits. @param amount null if there is no money, @param gap behind it, @param items so many of the other things that were paid */
+    private record Line(@Nullable Money.Written amount, int gap, int items, String rest) {}
+
+    /** With coins the words are never cut off. First the amount gets shorter, it is only a summary. Then there are fewer words, and only then something is left out. */
+    private static Line line(Font font, Text text, int room) {
+        List<Money.Written> amounts = text.coins == 0 ? java.util.Collections.singletonList(null) : Money.shorter(font, Currency.current(), Math.abs(text.coins));
+        for (int items = text.money.size(); items >= 0; items--) {
+            int taken = text.money.subList(0, items).stream().mapToInt(money -> 14 + font.width(signed(money.count()))).sum();
+            for (Component rest : text.rest) for (int gap : new int[] {4, 2}) for (Money.Written amount : amounts) {
+                if (taken + (amount == null ? 0 : signWidth(font) + amount.width() + gap) + font.width(rest) <= room) return new Line(amount, gap, items, rest.getString());
+            }
+        }
+        return new Line(amounts.getLast(), 0, 0, "");
+    }
+
+    private static int signWidth(Font font) {
+        return font.width("+") + 1;
+    }
 
     private static Component name(String key, Component item, int room) {
         Font font = Minecraft.getInstance().font;
@@ -276,6 +298,20 @@ public final class StallToasts {
         return text(number == 1 ? key + ".one" : key, number);
     }
 
+    /** Nobody can write it as long as there are no coins. */
+    private static long coins(long units) {
+        return Currency.current().hasPurse() ? units : 0;
+    }
+
+    private static String sign(long number) {
+        return number > 0 ? "+" : "-";
+    }
+
+    /** The same in one number, for a place that is too narrow. */
+    private static Component trades(int sold, int bought) {
+        return number("shop.toast.trades", sold + bought);
+    }
+
     private static Component deals(int sold, int bought) {
         if (bought == 0) return number("shop.toast.sales", sold);
         return sold == 0 ? number("shop.toast.purchases", bought) : number("shop.toast.sales", sold).copy().append(", ").append(number("shop.toast.purchases", bought));
@@ -284,25 +320,25 @@ public final class StallToasts {
     private static Text saleText() {
         int deals = sale.sold() + sale.bought();
         Component title = deals == 1 ? name(sale.sold() == 1 ? "shop.toast.sold" : "shop.toast.bought", sale.count() > 1 ? text("hint.amount", sale.count(), sale.item().getHoverName()) : sale.item().getHoverName(), WIDTH - TEXT_X - 5) : deals(sale.sold(), sale.bought());
+        if (deals > 1 && Currency.current().hasPurse() && Minecraft.getInstance().font.width(title) > WIDTH - TEXT_X - 5) title = trades(sale.sold(), sale.bought());
         Component who = sale.empty() ? text(sale.sold() > 0 ? "shop.toast.sold_out" : "shop.toast.payment_gone")
             : sale.customers() > 1 ? text(sale.bought() == 0 ? "shop.toast.to_players" : sale.sold() == 0 ? "shop.toast.from_players" : "shop.toast.with_players", sale.customers())
             : text(sale.bought() == 0 ? "shop.toast.to" : sale.sold() == 0 ? "shop.toast.from" : "shop.toast.with", sale.customer());
-        return new Text(sale.empty() ? ItemStack.EMPTY : sale.item(), deals == 1 || !sale.same() ? 1 : sale.count(), title, false, sale.money(), who, sale.empty());
+        return new Text(sale.empty() ? ItemStack.EMPTY : sale.item(), deals == 1 || !sale.same() ? 1 : sale.count(), title, false, sale.money(), coins(sale.coins()), sale.empty() || sale.customers() > 1 ? List.of(who) : List.of(who, Component.literal(sale.customer())), sale.empty());
     }
 
     private static Text messageText() {
         List<Problem> problems = message.problems();
         if (message.away().isPresent()) {
             StallMessages.Away away = message.away().get();
-            Component rest = deals(away.sold(), away.bought());
-            if (away.empty() > 0) rest = rest.copy().append(", ").append(text("shop.toast.empty", away.empty()));
-            return new Text(ItemStack.EMPTY, 1, text("shop.toast.away"), true, away.emeralds() == 0 ? List.of() : List.of(new StallSale.Money(new ItemStack(net.minecraft.world.item.Items.EMERALD), away.emeralds())), rest, false);
+            Component deals = deals(away.sold(), away.bought()), rest = away.empty() == 0 ? deals : deals.copy().append(", ").append(text("shop.toast.empty", away.empty()));
+            return new Text(ItemStack.EMPTY, 1, text("shop.toast.away"), true, away.emeralds() == 0 ? List.of() : List.of(new StallSale.Money(new ItemStack(net.minecraft.world.item.Items.EMERALD), away.emeralds())), coins(away.coins()), List.of(rest, deals, trades(away.sold(), away.bought())), false);
         }
         List<Kind> kinds = problems.stream().map(Problem::kind).distinct().toList();
         String names = problems.stream().map(one -> one.item().getString()).filter(name -> !name.isEmpty()).distinct().collect(Collectors.joining(", "));
         Component title = kinds.size() > 1 ? text("shop.toast.several", problems.size()) : number(key(kinds.getFirst()), problems.size());
         Component rest = names.isEmpty() ? text("shop.toast.full.do") : Component.literal(names);
-        return new Text(ItemStack.EMPTY, 1, title, true, List.of(), rest, false);
+        return new Text(ItemStack.EMPTY, 1, title, true, List.of(), 0, List.of(rest), false);
     }
 
     private static String key(Kind kind) {
@@ -314,7 +350,7 @@ public final class StallToasts {
         List<Component> lines = new ArrayList<>();
         message.away().ifPresent(away -> {
             lines.add(text("shop.toast.away").withStyle(ChatFormatting.GOLD));
-            lines.add(deals(away.sold(), away.bought()).copy().append(away.emeralds() == 0 ? Component.empty() : Component.literal(", ").append(text("shop.toast.emeralds", signed(away.emeralds())))));
+            lines.add(deals(away.sold(), away.bought()).copy().append(away.emeralds() == 0 ? Component.empty() : Component.literal(", ").append(text("shop.toast.emeralds", signed(away.emeralds())))).append(coins(away.coins()) == 0 ? Component.empty() : Component.literal(", " + sign(away.coins())).append(Coins.text(Currency.current(), Math.abs(away.coins())))));
         });
         for (Problem problem : message.problems().subList(0, Math.min(8, message.problems().size()))) {
             MutableComponent line = text(key(problem.kind()) + ".line", problem.item());
@@ -350,14 +386,22 @@ public final class StallToasts {
         graphics.drawString(font, fit(text.title.getString(), end - x - TEXT_X), x + TEXT_X, y + 7, text.gold ? GOLD : WHITE);
         end = x + WIDTH - 5; // the button is only as high as the first line
         int at = x + TEXT_X;
-        for (StallSale.Money money : text.money) {
+        // The names of goods in a message about a problem can be as long as they like, all of them stand in the hint.
+        Line line = Currency.current().hasPurse() && (text.coins != 0 || !text.money.isEmpty() || text.rest.size() > 1) ? line(font, text, end - at) : new Line(null, 0, text.money.size(), text.rest.getFirst().getString());
+        if (line.amount != null) {
+            int color = style.color(text.coins > 0 ? StyleColor.FIELD_GAIN : StyleColor.FIELD_COST), sign = signWidth(font);
+            graphics.drawString(font, sign(text.coins), at, y + 18, color);
+            Money.right(graphics, font, line.amount, at + sign + line.amount.width(), y + 18, color);
+            at += sign + line.amount.width() + line.gap;
+        }
+        for (StallSale.Money money : text.money.subList(0, line.items)) {
             String amount = signed(money.count());
             if (at + 10 + font.width(amount) > end) break;
             ItemWindow.smallItem(graphics, money.item(), at, y + 17);
             graphics.drawString(font, amount, at + 10, y + 18, style.color(money.count() > 0 ? StyleColor.FIELD_GAIN : StyleColor.FIELD_COST));
             at += 14 + font.width(amount);
         }
-        graphics.drawString(font, fit(text.rest.getString(), end - at), at, y + 18, text.goldRest ? GOLD : FastColor.ARGB32.lerp(0.5F, style.color(StyleColor.FIELD_TEXT), style.color(StyleColor.FIELD_MUTED)));
+        graphics.drawString(font, fit(line.rest, end - at), at, y + 18, text.goldRest ? GOLD : FastColor.ARGB32.lerp(0.5F, style.color(StyleColor.FIELD_TEXT), style.color(StyleColor.FIELD_MUTED)));
         if (!closes) return;
         int left = x + WIDTH - CROSS - 4;
         graphics.blitSprite(style.sprite(onCross ? StyleSprite.BUTTON_HOVER : StyleSprite.BUTTON), left, y + 4, CROSS, CROSS);

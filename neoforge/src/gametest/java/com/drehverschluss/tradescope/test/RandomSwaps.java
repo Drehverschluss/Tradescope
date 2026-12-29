@@ -1,12 +1,17 @@
 package com.drehverschluss.tradescope.test;
 
+import com.drehverschluss.tradescope.coin.Coins;
 import com.drehverschluss.tradescope.config.ServerConfig;
+import com.drehverschluss.tradescope.network.PurseRequest.Chosen;
 import com.drehverschluss.tradescope.network.swap.SwapTalk.Kind;
 import com.drehverschluss.tradescope.network.swap.SwapView;
 import com.drehverschluss.tradescope.swap.Places;
+import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.SlotUse;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -29,18 +34,30 @@ final class RandomSwaps {
     private Random random;
     private int trades, steps;
 
-    private RandomSwaps(Scene scene) {
+    /** With money, coins on the table, and coins that are turned off and on again. */
+    private final boolean coins;
+    private int paid;
+
+    private RandomSwaps(Scene scene, boolean coins) {
         this.scene = scene;
+        this.coins = coins;
         bots = new Bot[] {scene.bot(), scene.bot()};
     }
 
     static void register() {
-        TestList.add("i_random_swaps", scene -> {
+        register("i_random_swaps", false);
+        register("i_random_swaps_for_money", true);
+    }
+
+    private static void register(String name, boolean coins) {
+        TestList.add(name, scene -> {
+            if (coins) CoinTests.on(scene.level.getServer());
             ServerConfig.LOG_TRADES.set(false); // thousands of lines would be the slowest part
             try {
-                new RandomSwaps(scene).run();
+                new RandomSwaps(scene, coins).run();
             } finally {
                 ServerConfig.LOG_TRADES.set(true);
+                if (coins) CoinTests.off(scene.level.getServer());
                 TestList.usualPickup();
             }
         });
@@ -56,7 +73,7 @@ final class RandomSwaps {
             try {
                 prepare();
                 for (int n = 0; n < STEPS; n++) step();
-                scene.step("the end", () -> { bots[0].leave(); bots[1].leave(); });
+                step("the end", () -> { bots[0].leave(); bots[1].leave(); });
             } catch (GameTestAssertException e) {
                 throw new GameTestAssertException("sequence with seed " + (SEED + i) + ": " + e.getMessage() + "\n  " + String.join("\n  ", log));
             } catch (RuntimeException e) {
@@ -64,10 +81,55 @@ final class RandomSwaps {
             }
         }
         TestMod.LOG.info("[INFO] {} random sequences of trades between players with {} steps and {} finished trades, first seed {}", SEQUENCES, steps, trades, SEED);
+        if (coins) TestMod.LOG.info("[INFO] {} of them with money", paid);
+        Scene.check(!coins || paid >= SEQUENCES / 4, "too little money to prove anything: " + paid);
         Scene.check(trades >= SEQUENCES / 3, "too few finished trades to prove anything: " + trades);
     }
 
+    /** With coins the sum is counted in money, wherever it is: in a purse or as items. */
+    private void step(String what, Runnable action) {
+        if (!coins) {
+            scene.step(what, action);
+            return;
+        }
+        Map<Ledger.Kind, Long> before = all();
+        action.run();
+        Market.compare(all(), before, what);
+        for (Bot bot : bots) if (bot.online()) Market.mirror(bot, what);
+    }
+
+    private Map<Ledger.Kind, Long> all() {
+        Map<Ledger.Kind, Long> count = new HashMap<>();
+        for (Bot bot : bots) Market.of(bot).forEach((kind, number) -> count.merge(kind, number, Long::sum));
+        for (ItemEntity entity : scene.ground()) Market.add(count, entity.getItem(), entity.getItem().getCount());
+        return count;
+    }
+
+    private static Map<Ledger.Kind, Long> expectedAll(Bot bot, SwapView view) {
+        Map<Ledger.Kind, Long> count = Market.of(bot);
+        for (SlotUse use : view.own()) Market.add(count, use.item().copyWithCount(1), -use.count());
+        for (SlotUse use : view.theirs()) Market.add(count, use.item().copyWithCount(1), use.count());
+        Market.money(count, view.theirMoney() - view.money());
+        return count;
+    }
+
+    /** What nobody has asked for: another purse, or other coins. */
+    private void surprise() {
+        Bot bot = bots[random.nextInt(2)];
+        if (random.nextInt(3) > 0) {
+            CoinTests.purse(bot.player(), random.nextInt(3) == 0 ? 0 : random.nextInt(2100));
+            log.add(name(bot) + " has " + CoinTests.purse(bot.player()) + " bronze now");
+        } else {
+            boolean now = !Currency.current().hasPurse();
+            ServerConfig.CURRENCY.set(now ? ServerConfig.Money.COINS : ServerConfig.Money.EMERALDS);
+            com.drehverschluss.tradescope.coin.CurrencyFile.tick(scene.level.getServer());
+            log.add(now ? "coins are turned on" : "coins are turned off");
+        }
+        if (random.nextBoolean()) step("a tick", () -> scene.pass(1));
+    }
+
     private ItemStack item() {
+        if (coins && random.nextInt(4) == 0) return CoinTests.coins(List.of(Coins.BRONZE, Coins.SILVER, Coins.GOLD).get(random.nextInt(3)), 1 + random.nextInt(20));
         ItemStack stack = switch (random.nextInt(9)) {
             case 0, 1 -> new ItemStack(Items.WHEAT, 1 + random.nextInt(64));
             case 2, 3 -> new ItemStack(Items.EMERALD, 1 + random.nextInt(64));
@@ -92,6 +154,11 @@ final class RandomSwaps {
         wasHidden[0] = wasHidden[1] = false;
         scene.clearGround();
         com.drehverschluss.tradescope.swap.Swaps.clear();
+        if (coins) {
+            ServerConfig.PURSE_LIMIT.set(random.nextInt(3) == 0 ? 20 : 99_999);
+            CoinTests.on(scene.level.getServer());
+            for (Bot bot : bots) CoinTests.purse(bot.player(), random.nextInt(2100));
+        }
         for (Bot bot : bots) {
             bot.player().getInventory().clearContent();
             bot.settings(true, random.nextInt(4) > 0);
@@ -120,8 +187,10 @@ final class RandomSwaps {
             return;
         }
         if (random.nextInt(12) == 0) fillOrEmpty();
+        if (coins && random.nextInt(9) == 0) surprise();
         Bot bot = bots[random.nextInt(2)];
         int choice = random.nextInt(100);
+        if (coins && choice >= 82 && choice < 86) choice = 0; // a worn tool is counted by the other sum only
         if (choice < 24) offer(bot);
         else if (choice < 40) pass(SwapTests.QUIET);
         else if (choice < 46) pass(random.nextInt(SwapTests.QUIET));
@@ -131,10 +200,10 @@ final class RandomSwaps {
         else if (choice < 90) drop(bot);
         else if (choice < 93) pickUp(bot);
         else if (choice < 95) forged(bot);
-        else if (choice < 97) scene.step("leave", () -> { log.add(name(bot) + " leaves"); bot.leave(); });
+        else if (choice < 97) step("leave", () -> { log.add(name(bot) + " leaves"); bot.leave(); });
         else if (choice < 98) die(bot);
-        else if (choice < 99) scene.step("tick", () -> { boolean agreed = random.nextInt(3) > 0; log.add(name(bot) + (agreed ? " wants to show" : " hides")); bot.agree(agreed); });
-        else scene.step("showing", () -> { log.add(name(bot) + " shows something"); bot.show(random.nextInt(40) - 2); });
+        else if (choice < 99) step("tick", () -> { boolean agreed = random.nextInt(3) > 0; log.add(name(bot) + (agreed ? " wants to show" : " hides")); bot.agree(agreed); });
+        else step("showing", () -> { log.add(name(bot) + " shows something"); bot.show(random.nextInt(40) - 2); });
         secret();
     }
 
@@ -161,7 +230,7 @@ final class RandomSwaps {
 
     private void pass(int ticks) {
         log.add(ticks + " ticks");
-        scene.step("time", () -> scene.pass(ticks));
+        step("time", () -> scene.pass(ticks));
     }
 
     private void offer(Bot bot) {
@@ -173,13 +242,16 @@ final class RandomSwaps {
         }
         log.add(name(bot) + " offers " + uses);
         if (random.nextInt(5) == 0) move(bot); // before it arrives
-        scene.step("offer", () -> bot.offer(uses));
+        long money = !coins || random.nextInt(4) == 0 ? 0 : random.nextInt(4) == 0 ? CoinTests.owned(bot.player()) + random.nextInt(3) - 1 : 1 + random.nextInt(900);
+        List<Chosen> amount = money <= 0 ? List.of() : Currency.current().hasPurse() ? Bot.amount(money) : List.of(new Chosen(CoinTests.coin(Coins.BRONZE), 5));
+        if (coins) log.add("  and " + amount);
+        step("offer", () -> bot.offerMoney(uses, amount));
     }
 
     private void forged(Bot bot) {
         int odd = random.nextInt(60) - 12, count = random.nextBoolean() ? random.nextInt(200) - 50 : Integer.MAX_VALUE;
         log.add(name(bot) + " forges slot " + odd + " count " + count);
-        scene.step("forged", () -> {
+        step("forged", () -> {
             bot.offer(List.of(new SlotUse(odd, count, item()), new SlotUse(odd, count, item())));
             bot.confirm(random.nextInt(50) - 5, random.nextBoolean());
             bot.point(odd);
@@ -192,10 +264,11 @@ final class RandomSwaps {
         for (Bot each : bots) each.read();
         SwapView view = bot.client.view, theirs = other.client.view;
         long finished = done(bot);
+        List<Map<Ledger.Kind, Long>> all = coins ? List.of(expectedAll(bot, view), expectedAll(other, theirs)) : List.of();
         Ledger[] expected = {expected(bot, view), expected(other, theirs)};
         boolean change = random.nextInt(8) == 0;
         log.add(name(bot) + (both ? " and the other one confirm" : " confirms") + (change ? ", something changes in between" : "") + ": " + Places.of(view.own()) + " for " + Places.of(view.theirs()));
-        scene.step("confirm", () -> {
+        step("confirm", () -> {
             bot.confirm(view.state(), true);
             if (change && !bot.item(12).isEmpty()) bot.player().drop(bot.player().getInventory().removeItem(12, 1), false);
             if (both) other.confirm(theirs.state(), true);
@@ -205,7 +278,13 @@ final class RandomSwaps {
         log.add("  traded");
         Scene.same(done(bot), finished + 1, "one trade");
         for (List<SlotUse> offer : List.of(view.own(), view.theirs())) Scene.check(offer.stream().noneMatch(use -> BoxTests.isFull(use.item())), "a full box went to the other player: " + offer);
+        if (view.money() + view.theirMoney() > 0) paid++;
         if (change) return; // the dropped item makes the simple sum wrong, the step has counted everything
+        if (coins) {
+            Market.compare(Market.of(bot), all.get(0), "the first one after a trade");
+            Market.compare(Market.of(other), all.get(1), "the other one after a trade");
+            return;
+        }
         String wrong = Ledger.compare(expected[0], Ledger.of(bot.player()), List.of(), null), wrongToo = Ledger.compare(expected[1], Ledger.of(other.player()), List.of(), null);
         Scene.check(wrong == null && wrongToo == null, "not what the screens have shown: " + wrong + " / " + wrongToo);
     }
@@ -225,7 +304,7 @@ final class RandomSwaps {
     private void move(Bot bot) {
         int a = random.nextInt(36), b = random.nextInt(36);
         log.add(name(bot) + " swaps slots " + a + " and " + b);
-        scene.step("move", () -> { ItemStack stack = bot.item(a); bot.set(a, bot.item(b)); bot.set(b, stack); if (random.nextBoolean()) scene.pass(1); });
+        step("move", () -> { ItemStack stack = bot.item(a); bot.set(a, bot.item(b)); bot.set(b, stack); if (random.nextBoolean()) scene.pass(1); });
     }
 
     /** An item changes itself. */
@@ -240,7 +319,7 @@ final class RandomSwaps {
             // the change itself is no step: the items before and after are booked for the next one
             ItemStack worn = stack.copy();
             stack.setDamageValue(stack.getDamageValue() - 1);
-            scene.step("wear", () -> { stack.setDamageValue(worn.getDamageValue()); if (random.nextBoolean()) scene.pass(1 + random.nextInt(3)); });
+            step("wear", () -> { stack.setDamageValue(worn.getDamageValue()); if (random.nextBoolean()) scene.pass(1 + random.nextInt(3)); });
             return;
         }
     }
@@ -248,17 +327,17 @@ final class RandomSwaps {
     private void drop(Bot bot) {
         bot.player().getInventory().selected = random.nextInt(9);
         log.add(name(bot) + " drops from slot " + bot.player().getInventory().selected);
-        scene.step("drop", () -> bot.drop(random.nextBoolean()));
+        step("drop", () -> bot.drop(random.nextBoolean()));
     }
 
     private void pickUp(Bot bot) {
         log.add(name(bot) + " picks up everything");
-        scene.step("pick up", () -> { for (ItemEntity entity : scene.ground()) { entity.setNoPickUpDelay(); entity.playerTouch(bot.player()); } });
+        step("pick up", () -> { for (ItemEntity entity : scene.ground()) { entity.setNoPickUpDelay(); entity.playerTouch(bot.player()); } });
     }
 
     private void die(Bot bot) {
         log.add(name(bot) + " dies");
-        scene.step("die", () -> { bot.confirm(); bot.die(); bot.confirm(); });
+        step("die", () -> { bot.confirm(); bot.die(); bot.confirm(); });
         bot.respawn();
         bot.tick();
         scene.pass(1);

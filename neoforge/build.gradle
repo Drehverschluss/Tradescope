@@ -105,6 +105,7 @@ neoForge {
             server()
             gameDirectory = rootProject.file('run/tests/swapserver')
             systemProperty 'tradescope.test', 'swapserver'
+            if (project.hasProperty('tradescope.only')) systemProperty 'tradescope.only', project.property('tradescope.only') // money: the same with coins, and at the shop of one of them
             programArgument '--nogui'
         }
         [1, 2].each { number ->
@@ -112,6 +113,7 @@ neoForge {
                 client()
                 gameDirectory = rootProject.file("run/tests/swapclient${number}")
                 systemProperty 'tradescope.test', 'swapwire'
+                if (project.hasProperty('tradescope.only')) systemProperty 'tradescope.only', project.property('tradescope.only')
                 systemProperty 'tradescope.window', "${number - 1}"
                 programArguments.addAll('--username', "Dev${number}", '--width', '940', '--height', '480')
             }

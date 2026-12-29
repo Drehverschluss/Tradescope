@@ -14,7 +14,7 @@ In `tradescope-server.toml` of the world:
 
 There are only these two ways. With emeralds nothing of all this exists: no purse, no coins in the lists, and every price is the one of the game. With coins emeralds are goods like everything else.
 
-You can switch at any time, also while players have a window open. The money in the purses waits until coins are back.
+You can switch at any time, also while players have a window open. The money in the purses and in the shops of players waits until coins are back. Rows of a shop with a price in money stop as long as there are none, and rows with a price in items go on.
 
 ## What changes for players
 
@@ -22,7 +22,24 @@ You can switch at any time, also while players have a window open. The money in 
 - **The purse:** everything traders pay goes into it. A player pays with the purse first and then with coins from the inventory. A click on the bag in the trade window or in the inventory opens a small window to take coins out or put them in. A right click with coins in the hand puts them in as well, while sneaking all of them.
 - **Single pieces:** 6 bread for 1 silver are also 1 bread for 2 bronze. Everything is added up first and rounded once at the end, in favor of the trader. Stock and limits count every piece. Experience only comes when a whole trade is full, so many small trades never bring more than a large one.
 - **Finer prices:** sales also work for goods that cost a single emerald, and found items bring bronze.
-- **Nobody sees the money of others.**
+- **Nobody sees the money of others.** Another player only learns the amount that is on the table right now.
+
+### Between two players
+
+- In the window for trading with other players there is a line for the money of both sides. A click on the bag opens the small window to type an amount or to choose it with the arrows and the mouse wheel. It counts when you click Done.
+- The amount comes out of the purse first, then out of coins in the inventory. What you get always goes into the purse, and there is no fee.
+- Every change of an amount starts the quiet seconds again, and both have to agree once more. If somebody no longer has the money, or the purse of the other one has no room for it, nobody can trade, and the window says why.
+- Coins can still be offered as items like everything else.
+
+### At the shops of players
+
+- A price is either an amount of money or one or two different items, never both. Click the empty place of the price to type an amount, or put coins into it.
+- What customers pay lies in the shop until its owner collects it. For a row that buys something the owner pays money in before, and can take out at any time what was not used.
+- A shop holds as much money as a purse, together with what was paid in. When it is full, nobody can buy there for money until its owner collects it.
+- Collecting puts the money into the purse. What has no room there stays in the shop.
+- If a shop is cleared away or destroyed by a command, its money waits for its owner like the goods of a cleared shop, see [marketplaces](marketplaces.md).
+
+One amount in a trade or a price can be up to 999 of the largest coin, with all smaller ones on top.
 
 ## Emeralds
 

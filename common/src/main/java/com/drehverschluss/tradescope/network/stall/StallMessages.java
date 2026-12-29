@@ -29,11 +29,17 @@ public record StallMessages(int number, Optional<Away> away, List<Problem> probl
      * While the owner was not on the server.
      *
      * @param emeralds what came in without what went out
+     * @param coins    the same for amounts of money, in the smallest coin
      * @param empty    rows that have nothing left since then
      */
-    public record Away(int sold, int bought, long emeralds, int empty) {
+    public record Away(int sold, int bought, long emeralds, int empty, long coins) {
         static final StreamCodec<io.netty.buffer.ByteBuf, Away> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Away::sold, ByteBufCodecs.VAR_INT, Away::bought, ByteBufCodecs.VAR_LONG, Away::emeralds,
-            ByteBufCodecs.VAR_INT, Away::empty, Away::new);
+            ByteBufCodecs.VAR_INT, Away::empty, ByteBufCodecs.VAR_LONG, Away::coins, Away::new);
+
+        /** Without coins. */
+        public Away(int sold, int bought, long emeralds, int empty) {
+            this(sold, bought, emeralds, empty, 0);
+        }
     }
 
     /** @param item what the row is about, @param place where the stall is */

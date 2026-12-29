@@ -1,11 +1,14 @@
 package com.drehverschluss.tradescope.swap;
 
+import com.drehverschluss.tradescope.coin.Purses;
 import com.drehverschluss.tradescope.inventory.InventoryDraft;
 import com.drehverschluss.tradescope.network.swap.OfferedItem;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.BoxWatch;
 import com.drehverschluss.tradescope.server.Boxes;
+import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.SlotUse;
+import com.drehverschluss.tradescope.trade.Wallet;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -21,6 +24,8 @@ final class SwapSide {
     final ServerPlayer player;
     /** Every item in here is a copy that never changes. */
     List<SlotUse> offer = List.of();
+    /** In the smallest coin, always 0 without coins. */
+    long money;
     boolean ready;
     /** Has ticked that both see the inventory of the other one. Only for this trade. */
     boolean agreed;
@@ -116,13 +121,36 @@ final class SwapSide {
         return Places.of(there).size() > Places.MAX ? null : there;
     }
 
-    /** What this player has after the swap, null if there is no room for it. */
+    /** @param wallet the same as before without coins */
+    record After(InventoryDraft slots, Wallet wallet) {}
+
+    /** The inventory without what is offered, null if something of it is gone. */
     @Nullable
-    InventoryDraft after(SwapSide other) {
+    private InventoryDraft withoutOffer() {
         InventoryDraft draft = new InventoryDraft(inventory(), Inventory.getSelectionSize());
         for (SlotUse use : offer) if (!draft.take(use.slot(), use.count())) return null;
-        for (ItemStack kind : Places.kinds(other.offer)) if (!draft.insert(kind.copyWithCount(1), kind.getCount())) return null;
         return draft;
+    }
+
+    /** As much money as this player can offer: coins that lie on the table as items are not there a second time. */
+    long affordable() {
+        InventoryDraft draft = withoutOffer();
+        return draft == null || !Currency.current().hasPurse() ? 0 : Currency.current().units(draft, Purses.wallet(player));
+    }
+
+    /** What this player has after the swap, null if there is no room for it. */
+    @Nullable
+    After after(SwapSide other) {
+        InventoryDraft draft = withoutOffer();
+        if (draft == null) return null;
+        Wallet before = Purses.wallet(player), after = before;
+        if (money > 0) {
+            if (money > affordable()) return null;
+            after = Currency.current().pay(draft, before, money);
+        }
+        for (ItemStack kind : Places.kinds(other.offer)) if (!draft.insert(kind.copyWithCount(1), kind.getCount())) return null;
+        if (other.money > 0) after = after.with(after.money() + other.money);
+        return before.overflowsWith(after) ? null : new After(draft, after);
     }
 
     /** Slots of the other inventory that have changed since the last time. */

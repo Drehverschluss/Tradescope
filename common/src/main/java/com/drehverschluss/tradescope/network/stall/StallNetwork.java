@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.network.stall;
 
+import com.drehverschluss.tradescope.coin.Purses;
 import com.drehverschluss.tradescope.network.TemplateList;
 import com.drehverschluss.tradescope.network.TradeNetwork;
 import com.drehverschluss.tradescope.platform.Services;
@@ -27,6 +28,7 @@ public final class StallNetwork {
 
     public static void onTrade(ServerPlayer player, StallTrade request) {
         TradeReason reason = StallTrading.execute(player, request);
+        Purses.tell(player, null); // the window never shows the old money with the new goods
         if (player.containerMenu instanceof StallMenu menu && menu.containerId == request.containerId()) send(player, menu, reason, false);
         else Services.NETWORK.sendToPlayer(player, new StallGoods(request.containerId(), 0, reason, List.of(), false, false, Optional.empty()));
     }
@@ -61,6 +63,7 @@ public final class StallNetwork {
     }
 
     private static void answer(ServerPlayer player, int containerId, int number, @Nullable Component problem) {
+        Purses.tell(player, null);
         if (player.containerMenu instanceof OwnStallMenu menu && menu.containerId == containerId) send(player, menu, number, problem);
     }
 

@@ -5,15 +5,19 @@ import static com.drehverschluss.tradescope.client.screen.Hints.muted;
 import static com.drehverschluss.tradescope.client.screen.Hints.text;
 
 import com.drehverschluss.tradescope.client.ClientBoxes;
+import com.drehverschluss.tradescope.client.ClientPurse;
 import com.drehverschluss.tradescope.client.ClientSwap;
 import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
 import com.drehverschluss.tradescope.client.style.Styles;
+import com.drehverschluss.tradescope.coin.Coins;
+import com.drehverschluss.tradescope.inventory.InventoryDraft;
 import com.drehverschluss.tradescope.network.swap.SwapTalk;
 import com.drehverschluss.tradescope.server.Boxes;
 import com.drehverschluss.tradescope.swap.Places;
 import com.drehverschluss.tradescope.swap.SwapTrouble;
+import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.SlotUse;
 import java.util.ArrayList;
 import java.util.List;
@@ -51,6 +55,10 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
     private static final int BAR_X = 266, BAR_WIDTH = 3, SHORTEST_BAR = 6;
     /** These are the places with the usual number of rows, see {@link #below}. */
     private static final int FIELD_Y = 148, OWN_Y = 176, OWN_HOTBAR_Y = 234, GIVE_X = 182, TRADE_Y = 216, CANCEL_Y = 235, BUTTON_HEIGHT = 17;
+    /** With coins: the money of the other one above the signs, the own one below the own offer, and both buttons beside each other. */
+    private static final int MONEY_Y = 56, MONEY_END = LEFT_X + 87, COIN_STATE_Y = 74, GIVE_MONEY_Y = 214, BAG_X = GIVE_X + 2, GIVE_MONEY_END = GIVE_X + 86, COIN_TRADE_Y = 234, COIN_TRADE_WIDTH = 70, COIN_CANCEL_X = GIVE_X + 72, COIN_CANCEL_WIDTH = 18;
+    /** In front of the items and everything that lies on them. */
+    private static final int PURSE_DEPTH = 360;
     private static final int GLOW = 0x5FFFCE5A;
     /** The question whether both show their inventory lies over the other one. */
     private static final int ASK_X = 119, ASK_Y = 26, ASK_WIDTH = 145, ASK_HEIGHT = 59, ASK_YOU_X = 136, ASK_THEY_X = 195, ASK_CHECK_Y = 46;
@@ -87,6 +95,9 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
     private Component clickProblem;
     private ChatField chat;
     private StyledButton trade, cancel;
+    private final PurseWindow purse = new PurseWindow();
+    /** The window was made for coins. */
+    private boolean coins;
 
     public SwapScreen(ClientSwap swap, Player player) {
         super(new InventoryMenu(player.getInventory(), false, player), player.getInventory(), text("swap.title", swap.partner));
@@ -123,14 +134,16 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         }
         chat = addRenderableWidget(new ChatField(font, left + 10, top + below(FIELD_Y), 260, ROW, text(ClientSwap.hasChat() ? "swap.chat" : "swap.chat.off", swap.partner), chat));
         chat.active = ClientSwap.hasChat();
-        trade = button(TRADE_Y, text("screen.trade"), () -> swap.confirm(!swap.view().ready()));
-        cancel = button(CANCEL_Y, text("swap.cancel"), this::onClose);
+        coins = Currency.current().hasPurse();
+        trade = button(GIVE_X, coins ? COIN_TRADE_Y : TRADE_Y, coins ? COIN_TRADE_WIDTH : PLACE_COLUMNS * 18, text("screen.trade"), null, () -> swap.confirm(!swap.view().ready()));
+        cancel = button(coins ? COIN_CANCEL_X : GIVE_X, coins ? COIN_TRADE_Y : CANCEL_Y, coins ? COIN_CANCEL_WIDTH : PLACE_COLUMNS * 18, text("swap.cancel"), coins ? StyleSprite.ICON_CLEAR : null, this::onClose);
+        purse.placeAbove(left + GIVE_X, top + below(GIVE_MONEY_Y) - 2, left + BAG_X + 8);
         rowsVersion = -1;
         update();
     }
 
-    private StyledButton button(int y, Component name, Runnable action) {
-        StyledButton button = addRenderableWidget(new StyledButton(left + GIVE_X, top + below(y), PLACE_COLUMNS * 18, BUTTON_HEIGHT, name, null, 0, action));
+    private StyledButton button(int x, int y, int width, Component name, @Nullable StyleSprite icon, Runnable action) {
+        StyledButton button = addRenderableWidget(new StyledButton(left + x, top + below(y), width, BUTTON_HEIGHT, name, icon, 6, action));
         button.style = this::style;
         return button;
     }
@@ -242,8 +255,13 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         return style().color(color) & 0xFFFFFF;
     }
 
+    /** Whoever turns the coins off or takes other ones: nobody can say any more how much it was. */
+    private static Component money(long units) {
+        return units == SwapTalk.ALL_MONEY || !Currency.current().hasPurse() ? text("swap.money") : Coins.text(Currency.current(), units);
+    }
+
     private MutableComponent change(SwapTalk line, String what) {
-        Component item = mentioned(line.item(), line.count() > 1 ? text("hint.amount", line.count(), line.item().getHoverName()) : line.item().getHoverName());
+        Component item = line.money() > 0 ? money(line.money()) : mentioned(line.item(), line.count() > 1 ? text("hint.amount", line.count(), line.item().getHoverName()) : line.item().getHoverName());
         return line.own() ? text("swap." + what + ".you", item) : text("swap." + what, swap.partner, item);
     }
 
@@ -261,6 +279,7 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
     /** Coordinates relative to the window. */
     @Nullable
     private Target targetAt(double x, double y) {
+        if (purse.covers(x + left, y + top)) return null;
         int slot = slotAt(x, y, LEFT_X, below(OWN_Y));
         if (slot >= 0) return left(slot) > 0 ? new Target.OwnSlot(slot) : null;
         slot = slotAt(x, y, THEIRS_X, TOP_Y);
@@ -296,6 +315,14 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         boolean overChat = chat.isMouseOver(mouseX, mouseY);
         if (!overChat) setFocused(null);
         double x = mouseX - left, y = mouseY - top;
+        if (button == 0 && isOnBag(x, y) && !purse.covers(mouseX, mouseY)) {
+            purse.ask(new PurseWindow.Question(text("swap.your_money"), swap.money(), swap::affordable, true, swap::offerMoney, null));
+            return true;
+        }
+        if (purse.isOpen()) {
+            purse.clicked(mouseX, mouseY, button);
+            return true;
+        }
         if (button == 0 && unread && isOnUnread(x, y)) {
             scrollTo(0);
             play(SoundEvents.UI_BUTTON_CLICK.value());
@@ -357,6 +384,15 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         return inside(x, y, ASK_YOU_X - 2, ASK_CHECK_Y - 2, FieldParts.CHECK + 7 + font.width(text("swap.you")), FieldParts.CHECK + 4);
     }
 
+    private boolean isOnBag(double x, double y) {
+        return coins && inside(x, y, BAG_X - 1, below(GIVE_MONEY_Y), 18, 18);
+    }
+
+    /** Does the small window for the own money lie at this place of the screen? */
+    boolean isPurseAt(double mouseX, double mouseY) {
+        return purse != null && purse.covers(mouseX, mouseY); // the game asks while the window is still being made
+    }
+
     private boolean isOnUnread(double x, double y) {
         int width = Badge.width(font, text("swap.unread"));
         return inside(x, y, BAR_X - 3 - width, ROWS_Y + chatRows() * ROW - 9, width, 9);
@@ -395,6 +431,10 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (purse.covers(mouseX, mouseY)) {
+            purse.scrolled(mouseY, scrollY);
+            return true;
+        }
         if (inside(mouseX - left, mouseY - top, LEFT_X, ROWS_Y - 3, 264, chatRows() * ROW + 18)) scrollTo(scroll + (int) Math.signum(scrollY));
         return true;
     }
@@ -411,6 +451,7 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
             } else chat.keyPressed(keyCode, scanCode, modifiers);
             return true;
         }
+        if (purse.key(keyCode)) return true;
         if (enter && chat.active) {
             setFocused(chat);
             return true;
@@ -423,10 +464,13 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        if (coins != Currency.current().hasPurse()) rebuildWidgets(); // somebody has turned them on or off
         followStyle();
         update();
         hover(targetAt(mouseX - left, mouseY - top));
-        super.render(graphics, mouseX, mouseY, partialTick);
+        boolean covered = purse.covers(mouseX, mouseY); // nothing below it lights up
+        super.render(graphics, covered ? HIDDEN : mouseX, covered ? HIDDEN : mouseY, partialTick);
+        purse.render(graphics, mouseX, mouseY, partialTick, PURSE_DEPTH);
         tooltip(graphics, mouseX, mouseY);
     }
 
@@ -490,8 +534,9 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         shows(graphics, style, headings, mouseX - left, mouseY - top);
         offer(graphics, style, false, LEFT_X, TOP_Y);
         offer(graphics, style, true, GIVE_X, below(OWN_Y));
-        state(graphics, style, Component.literal(swap.partner), swap.view().theyReady(), swap.view().theirTrouble(), STATE_Y + 5);
-        state(graphics, style, text("swap.you"), swap.view().ready() && !swap.isWaiting(), swap.view().trouble(), STATE_Y + 21);
+        state(graphics, style, Component.literal(swap.partner), swap.view().theyReady(), swap.view().theirTrouble(), coins ? COIN_STATE_Y : STATE_Y + 5);
+        state(graphics, style, text("swap.you"), swap.view().ready() && !swap.isWaiting(), swap.view().trouble(), coins ? COIN_STATE_Y + 10 : STATE_Y + 21);
+        if (coins) money(graphics, style, mouseX - left, mouseY - top);
         for (int i = 0; i < chatRows() && firstRow() + i < rows.size(); i++) graphics.drawString(font, rows.get(firstRow() + i).text(), TEXT_X, ROWS_Y + i * ROW, style.color(StyleColor.CHAT_TEXT));
         if (maxScroll() > 0) {
             int track = chatRows() * ROW, bar = barHeight(), y = ROWS_Y + (track - bar) * (maxScroll() - scroll) / maxScroll();
@@ -507,11 +552,34 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
 
     /** The picture has the most rows a chat can have, those that are too many are left out. */
     private void picture(GuiGraphics graphics, Style style) {
-        var texture = style.background().players();
+        var texture = coins ? style.background().playersMoney() : style.background().players();
         minecraft.getTextureManager().getTexture(texture).setFilter(style.background().linear(), false);
         int width = WIDTH + 2 * margin, whole = PICTURE_HEIGHT + 2 * margin, upper = margin + ROWS_Y + chatRows() * ROW, from = margin + ROWS_Y + MOST_ROWS * ROW;
         graphics.blit(texture, -margin, -margin, width, upper, 0, 0, width, upper, width, whole);
         graphics.blit(texture, -margin, upper - margin, width, whole - from, 0, from, width, whole - from, width, whole);
+    }
+
+    /** The money of the other one is only there to look at, the own one has the purse as a button. */
+    private void money(GuiGraphics graphics, Style style, int x, int y) {
+        Currency currency = Currency.current();
+        if (!currency.hasPurse()) return; // for one frame
+        Component name = text("swap.money");
+        int label = LEFT_X + 3, given = below(GIVE_MONEY_Y);
+        graphics.drawString(font, name, label, MONEY_Y + 3, style.color(StyleColor.FIELD_TEXT));
+        long theirs = swap.view().theirMoney(), own = swap.money();
+        Money.right(graphics, font, Money.written(font, currency, theirs, MONEY_END - label - font.width(name) - 2), MONEY_END, MONEY_Y + 3, style.color(theirs == 0 ? StyleColor.ICON_DISABLED : StyleColor.FIELD_TEXT));
+        PurseWindow.bag(graphics, style, BAG_X, given + 1, purse.isOpen() || isOnBag(x, y));
+        Money.right(graphics, font, Money.written(font, currency, own, GIVE_MONEY_END - BAG_X - 18), GIVE_MONEY_END, given + 5, style.color(own == 0 ? StyleColor.ICON_DISABLED : StyleColor.FIELD_TEXT));
+        blink(graphics, style, swap.moneyBlink(false), LEFT_X, MONEY_Y, 14);
+        blink(graphics, style, swap.moneyBlink(true), GIVE_X, given, 18);
+    }
+
+    private static void blink(GuiGraphics graphics, Style style, @Nullable ClientSwap.Blink blink, int x, int y, int height) {
+        long left = blink == null ? 0 : blink.until() - Util.getMillis();
+        if (left <= 0 || left / 300 % 2 == 0) return;
+        int color = style.color(blink.more() ? StyleColor.MORE : StyleColor.LESS);
+        outline(graphics, x, y, PLACE_COLUMNS * 18, height, color);
+        graphics.fill(x + 1, y + 1, x + PLACE_COLUMNS * 18 - 1, y + height - 1, color & 0xFFFFFF | 0x50000000);
     }
 
     private void theirInventory(GuiGraphics graphics, Style style) {
@@ -595,7 +663,7 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         List<ItemStack> places = own ? ownPlaces : theirPlaces;
         for (int i = 0; i < places.size() && i < Places.MAX; i++) item(graphics, places.get(i), places.get(i).getCount(), null, left + i % PLACE_COLUMNS * 18 + 1, top + i / PLACE_COLUMNS * 18 + 1);
         // Only a hint, giving something away is fine. The other player does not see it.
-        if (!own && theirPlaces.isEmpty() && !ownPlaces.isEmpty()) note(graphics, text("swap.for_nothing"), left + PLACE_COLUMNS * 9, top + 18, 80, style.color(StyleColor.MORE));
+        if (!own && theirPlaces.isEmpty() && swap.view().theirMoney() == 0 && (!ownPlaces.isEmpty() || swap.money() > 0)) note(graphics, text("swap.for_nothing"), left + PLACE_COLUMNS * 9, top + 18, 80, style.color(StyleColor.MORE));
         int restless = own ? swap.view().restless() : swap.view().theirRestless();
         for (int i = 0; i < places.size() && i < Places.MAX; i++) if ((restless >> i & 1) != 0) mark(graphics, left + i % PLACE_COLUMNS * 18, top + i / PLACE_COLUMNS * 18, style.color(StyleColor.MORE));
         int locked = own ? swap.view().locked() : swap.view().theirLocked();
@@ -639,6 +707,10 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
     // ---------------------------------------------------------------- tooltips
 
     private void tooltip(GuiGraphics graphics, int mouseX, int mouseY) {
+        if (purse.covers(mouseX, mouseY)) {
+            purse.drawHint(graphics, mouseX, mouseY);
+            return;
+        }
         if (clickProblem != null) hint(graphics, List.of(bad(clickProblem)), mouseX, mouseY);
         else if (hoverTarget instanceof Target.OwnSlot) renderTooltip(graphics, mouseX, mouseY); // the one of the game
         else if (hoverTarget != null) itemTooltip(graphics, displaySlot, shownItemAt(mouseX, mouseY).orElse(null), mouseX, mouseY);
@@ -646,8 +718,26 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
     }
 
     @Nullable
+    private List<Component> moneyHint(int x, int y) {
+        Currency currency = Currency.current();
+        if (!currency.hasPurse()) return null;
+        if (inside(x, y, COIN_CANCEL_X, below(COIN_TRADE_Y), COIN_CANCEL_WIDTH, BUTTON_HEIGHT)) return List.of(text("swap.cancel"));
+        if (isOnBag(x, y)) {
+            long inPurse = ClientPurse.wallet().money(), all = currency.units(new InventoryDraft(minecraft.player.getInventory().items), ClientPurse.wallet());
+            List<Component> lines = new ArrayList<>(List.of(Coins.text(currency, all)));
+            if (all > inPurse) lines.addAll(List.of(muted(text("purse.in_purse", Coins.text(currency, inPurse))), muted(text("purse.in_inventory", Coins.text(currency, all - inPurse)))));
+            lines.add(muted(text("swap.hint.money")));
+            return lines;
+        }
+        if (inside(x, y, GIVE_X, below(GIVE_MONEY_Y), PLACE_COLUMNS * 18, 18) && swap.money() > 0) return List.of(text("swap.hint.your_money", Coins.text(currency, swap.money())));
+        if (inside(x, y, LEFT_X, MONEY_Y, STATE_WIDTH, 14) && swap.view().theirMoney() > 0) return List.of(text("swap.hint.their_money", swap.partner, Coins.text(currency, swap.view().theirMoney())));
+        return null;
+    }
+
+    @Nullable
     private List<Component> fieldHint(int x, int y) {
         if (isOnTick(x, y)) return List.of(text(swap.view().shown() ? "swap.hint.hide" : "swap.hint.show", swap.partner));
+        if (coins && moneyHint(x, y) instanceof List<Component> lines) return lines;
         if (inside(x, y, LEFT_X, below(164), 9 * 18, 12)) return List.of(muted(text(minecraft.ON_OSX ? "swap.hint.show_item.mac" : "swap.hint.show_item", swap.partner)));
         if (inside(x, y, GIVE_X, below(OWN_Y), PLACE_COLUMNS * 18, 36)) return List.of(muted(text("swap.hint.offer")));
         return shortenedAt(x, y);

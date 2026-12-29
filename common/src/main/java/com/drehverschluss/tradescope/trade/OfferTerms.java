@@ -54,7 +54,7 @@ public record OfferTerms(MerchantOffer offer, Kind kind, int bundle, int itemsA,
 
     /** At the stall of a player it is clear which side is which: what the stall wants never counts as money, and it may pay with two things. */
     private static OfferTerms of(Currency currency, ExactOffer offer) {
-        Fraction balance = Fraction.ZERO;
+        Fraction balance = currency.hasPurse() ? currency.inEmeralds(offer.money()) : Fraction.ZERO;
         if (offer.isWanted()) {
             for (ItemStack pay : offer.results()) balance = balance.plus(currency.worth(pay));
             int items = offer.getCostA().getCount();
@@ -62,7 +62,7 @@ public record OfferTerms(MerchantOffer offer, Kind kind, int bundle, int itemsA,
         }
         ItemStack costA = offer.getCostA(), costB = offer.getCostB();
         int itemsA = currency.isMoney(costA) ? 0 : costA.getCount(), itemsB = currency.isMoney(costB) ? 0 : costB.getCount();
-        balance = balance.minus(currency.worth(costA)).minus(currency.worth(costB));
+        balance = balance.negate().minus(currency.worth(costA)).minus(currency.worth(costB));
         Kind kind = balance.signum() == 0 ? Kind.BARTER : itemsA + itemsB > 0 ? Kind.BUY_WITH_ITEM : Kind.BUY;
         return new OfferTerms(offer, kind, Math.max(1, offer.getResult().getCount()), itemsA, itemsB, balance, offer.results(), false);
     }

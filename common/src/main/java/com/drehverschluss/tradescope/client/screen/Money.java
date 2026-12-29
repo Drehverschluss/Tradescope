@@ -120,6 +120,52 @@ final class Money {
         }
     }
 
+    /**
+     * For a summary that tells more than the amount, from all of it to the shortest: without the smallest coin, without the next one, and in the end "1.2k". Never more than there is.
+     */
+    static List<Written> shorter(Font font, Currency currency, long units) {
+        List<Written> all = new ArrayList<>();
+        for (List<Part> parts = parts(currency, units); !parts.isEmpty(); parts = parts.subList(0, parts.size() - 1)) all.add(new Written(parts, false, GAP, width(font, parts)));
+        long most = units / currency.coins().getFirst().value();
+        if (most < 1000) return all;
+        List<Part> brief = List.of(new Part(currency.coins().getFirst(), thousands(most)));
+        all.add(new Written(brief, false, GAP, width(font, brief)));
+        return all;
+    }
+
+    /**
+     * An amount in a place that is only so wide.
+     *
+     * @param tiny in the small letters, with the number in front of the coin
+     * @param gap  between two coins
+     */
+    record Written(List<Part> parts, boolean tiny, int gap, int width) {}
+
+    /** All of it if there is any way to write it: in the usual letters, or in the small ones. Otherwise only what matters, the hint has all of it then. */
+    static Written written(Font font, Currency currency, long units, int room) {
+        List<Part> parts = parts(currency, units);
+        for (int gap : new int[] {GAP, GAP - 1}) {
+            int width = width(font, parts) - (GAP - gap) * (parts.size() - 1);
+            if (width <= room) return new Written(parts, false, gap, width);
+        }
+        if (tinyWidth(parts) <= room) return new Written(parts, true, GAP, tinyWidth(parts));
+        parts = brief(font, currency, units, room);
+        return new Written(parts, false, GAP, width(font, parts));
+    }
+
+    /** At the right edge of its place. */
+    static void right(GuiGraphics graphics, Font font, Written amount, int right, int y, int color) {
+        if (amount.tiny) tiny(graphics, amount.parts, right - amount.width, y + 2, color);
+        else right(graphics, font, amount.parts, right, y, color, amount.gap);
+    }
+
+    /** In a list, like every other price there. Returns where it ends. */
+    static int left(GuiGraphics graphics, Font font, Written amount, int x, int y, int color, boolean shadow) {
+        if (!amount.tiny) return left(graphics, font, amount.parts, x, y, color, shadow, amount.gap);
+        tiny(graphics, amount.parts, x, y + 2, color);
+        return x + amount.width;
+    }
+
     /** "1k", "1.2k", "99.9k" */
     static String thousands(long count) {
         String unit = count < 1_000_000 ? "k" : "M";
@@ -154,13 +200,17 @@ final class Money {
 
     /** First the coin, then the number: for prices in a list. Returns where they end. */
     static int left(GuiGraphics graphics, Font font, List<Part> parts, int x, int y, int color, boolean shadow) {
+        return left(graphics, font, parts, x, y, color, shadow, GAP);
+    }
+
+    private static int left(GuiGraphics graphics, Font font, List<Part> parts, int x, int y, int color, boolean shadow, int gap) {
         for (Part part : parts) {
             coin(graphics, part.coin, x, y);
             x += width(part.coin) + 1;
             graphics.drawString(font, part.number, x, y, color, shadow);
-            x += font.width(part.number) - 1 + GAP;
+            x += font.width(part.number) - 1 + gap;
         }
-        return x - GAP;
+        return x - gap;
     }
 
     static int leftWidth(Font font, List<Part> parts) {

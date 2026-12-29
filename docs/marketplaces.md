@@ -39,7 +39,7 @@ Marketplaces are for players who sell their own goods. Shops with a villager bel
 
 ## Clearing shops away
 
-When a shop is cleared away, nothing is lost. The shop with its level, all goods, the earnings and the trader lie ready for the owner, who reads about it in the chat and clicks [Collect]. What has no room in the inventory goes on waiting.
+When a shop is cleared away, nothing is lost. The shop with its level, all goods, the earnings and the trader lie ready for the owner, who reads about it in the chat and clicks [Collect]. What has no room in the inventory goes on waiting. With [coins](coins.md) the money in it goes into the purse of the owner.
 
 Abandoned shops can be cleared away by themselves, see `clearAfterDays` below. This only happens on marketplaces, never on the land of a player. Shops of operators and shops with a hired trader stay.
 

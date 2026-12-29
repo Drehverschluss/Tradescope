@@ -257,7 +257,7 @@ final class LandTests {
     // ---------------------------------------------------------------- claims decide where stalls can be placed
 
     /** Turns the section of the settings on, and leaves no claim and no party behind. */
-    private static void claims(Market market, Consumer<Market> test) {
+    static void claims(Market market, Consumer<Market> test) {
         ServerConfig.USE_FTB_CHUNKS.set(true);
         for (Bot bot : market.scene.bots) meet(bot);
         try {
@@ -276,7 +276,7 @@ final class LandTests {
         return Mods.call(Mods.type("dev.ftb.mods.ftbchunks.data.ClaimedChunkManagerImpl"), "getInstance");
     }
 
-    private static Bot meet(Bot bot) {
+    static Bot meet(Bot bot) {
         Mods.call(teams(), "playerLoggedIn", bot.player(), bot.player().getUUID(), bot.player().getScoreboardName());
         return bot;
     }

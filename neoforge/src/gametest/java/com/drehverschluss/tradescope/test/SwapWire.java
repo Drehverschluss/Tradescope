@@ -23,12 +23,17 @@ final class SwapWire {
 
     private SwapWire() {}
 
-    static void script(Script script) {
+    /** Joins the server. */
+    static void prepare(Script script) {
         s = script;
         first = MC.getUser().getName().equals("Dev1");
         ClientTests.use(s);
         Mods.set(null, SwapClientTests.class, "s", s);
         join();
+    }
+
+    static void script(Script script) {
+        prepare(script);
         foundItems();
         for (int delay : Wire.DELAYS) round(delay);
         s.act("no delay", () -> Delay.set(MC.getConnection().getConnection(), 0));
@@ -91,23 +96,23 @@ final class SwapWire {
     }
 
     /** Both clients wait for each other. */
-    private static void both(String name, BooleanSupplier until) {
+    static void both(String name, BooleanSupplier until) {
         s.step(name, 60_000, () -> {}, until);
         s.act(name, () -> Wire.write(name + "_" + MC.getUser().getName(), ""));
         s.step(name + ", the other one", 60_000, () -> {}, () -> Wire.has(name + "_Dev1") && Wire.has(name + "_Dev2"));
     }
 
-    private static void click(Supplier<int[]> place) {
+    static void click(Supplier<int[]> place) {
         ClientTests.clickAt(place, 0);
     }
 
-    private static void quiet() {
+    static void quiet() {
         s.step("quiet", 20_000, () -> {}, () -> !SwapClientTests.swap().isWaiting() && SwapClientTests.swap().seconds() == 0);
         s.pause(3);
     }
 
     /** Dev1 sneaks and right-clicks, Dev2 clicks on the word in the chat. */
-    private static void window(String name) {
+    static void window(String name) {
         if (!first) s.act("empty chat", () -> MC.gui.getChat().clearMessages(false)); // before the other one knows that it can start
         both(name + "_ready", () -> MC.screen == null && Wire.has(name));
         s.pause(30);

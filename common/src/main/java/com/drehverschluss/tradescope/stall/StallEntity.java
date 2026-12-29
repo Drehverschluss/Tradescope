@@ -283,9 +283,9 @@ public class StallEntity extends BlockEntity {
     }
 
     /** For the statistics of the owner. */
-    void countSale(UUID owner, int bundles, long emeralds) {
-        if (tally == null || !tally.owner().equals(owner)) tally = new StallTally(UUID.randomUUID(), owner, 0, 0);
-        tally = tally.with(bundles, emeralds);
+    void countSale(UUID owner, int bundles, long emeralds, long coins) {
+        if (tally == null || !tally.owner().equals(owner)) tally = new StallTally(UUID.randomUUID(), owner, 0, 0, 0);
+        tally = tally.with(bundles, emeralds, coins);
         soldMore = true;
         setChanged();
     }

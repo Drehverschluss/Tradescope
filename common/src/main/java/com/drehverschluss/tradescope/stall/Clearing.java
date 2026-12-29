@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.coin.Purses;
 import com.drehverschluss.tradescope.inventory.InventoryDraft;
 import com.drehverschluss.tradescope.market.Markets;
 import com.drehverschluss.tradescope.mixin.ChunkMapAccessor;
@@ -8,6 +9,8 @@ import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.stall.KeptStalls.Bundle;
 import com.drehverschluss.tradescope.stall.StallTrouble.Reason;
 import com.drehverschluss.tradescope.swap.Swaps;
+import com.drehverschluss.tradescope.trade.Currency;
+import com.drehverschluss.tradescope.trade.Wallet;
 import com.mojang.authlib.GameProfile;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -46,6 +49,9 @@ public final class Clearing {
     /** Stalls whose owner has been away for too long. They go at the end of the tick, not while the game goes through all blocks. */
     private static final Set<StallEntity> ABANDONED = new LinkedHashSet<>();
 
+    /** Stalls that are gone, and their money is kept already. Before the server can die the world has to know that as well, or the goods beside them would be gone too. */
+    private static final Set<StallEntity> GONE = new LinkedHashSet<>();
+
     private Clearing() {}
 
     private static Component text(String key, Object... args) {
@@ -80,7 +86,7 @@ public final class Clearing {
             saved.add(tag);
         }
         saved.addAll(stall.shop().lost()); // waits until its mod is back
-        if (!kept.add(stall.id(), new Bundle(market == null ? "" : market, saved, villagers))) return text("failed");
+        if (!kept.add(stall.id(), new Bundle(market == null ? "" : market, saved, villagers, stall.shop().money()))) return text("failed");
 
         // From here on it is in the storage, whatever happens to the stall.
         Stalls.vanish(stall);
@@ -96,7 +102,7 @@ public final class Clearing {
         UUID owner = stall.owner();
         if (owner == null || !(stall.getLevel() instanceof ServerLevel level)) return false;
         KeptStalls kept = KeptStalls.findOrCreate(level.getServer(), owner);
-        if (kept == null || !kept.add(stall.id(), new Bundle("", List.of(), List.of(stall.worker().save().getCompound("villager"))))) return false;
+        if (kept == null || !kept.add(stall.id(), new Bundle("", List.of(), List.of(stall.worker().save().getCompound("villager")), 0))) return false;
         Constants.LOG.warn("The shop at {} is gone, and its villager cannot be read. It waits for {} until it can", stall.getBlockPos().toShortString(), stall.look().data().ownerName().getString());
         return true;
     }
@@ -106,8 +112,26 @@ public final class Clearing {
         if (lost.isEmpty()) return;
         UUID owner = stall.owner();
         KeptStalls kept = owner == null || !(stall.getLevel() instanceof ServerLevel level) ? null : KeptStalls.findOrCreate(level.getServer(), owner);
-        if (kept != null && kept.add(stall.id(), new Bundle("", lost, List.of()))) Constants.LOG.warn("The shop at {} is gone. {} stacks in it cannot be read, they wait for {} until they can", stall.getBlockPos().toShortString(), lost.size(), stall.look().data().ownerName().getString());
+        if (kept != null && kept.add(stall.id(), new Bundle("", lost, List.of(), 0))) Constants.LOG.warn("The shop at {} is gone. {} stacks in it cannot be read, they wait for {} until they can", stall.getBlockPos().toShortString(), lost.size(), stall.look().data().ownerName().getString());
         else Constants.LOG.error("The shop at {} is gone, and nobody can keep what cannot be read in it: {}", stall.getBlockPos().toShortString(), lost);
+    }
+
+    /**
+     * The money in a stall that is gone by a command or another mod: it waits for its owner. Nobody else should pick it up, and it could be thousands of coins. Without an owner, or if
+     * nobody can write it down, it falls down like the goods.
+     */
+    static void keep(StallEntity stall, long money) {
+        if (money <= 0 || !(stall.getLevel() instanceof ServerLevel level)) return;
+        UUID owner = stall.owner();
+        KeptStalls kept = owner == null ? null : KeptStalls.findOrCreate(level.getServer(), owner);
+        if (kept == null || !kept.add(stall.id(), new Bundle("", List.of(), List.of(), money))) {
+            Constants.LOG.error("The shop at {} is gone, and nobody can keep the money in it: {}", stall.getBlockPos().toShortString(), money);
+            if (Currency.current().hasPurse()) Stalls.drop(level, stall.getBlockPos(), Purses.asCoins(money));
+            return;
+        }
+        Constants.LOG.info("The shop at {} is gone. The money in it waits for {}", stall.getBlockPos().toShortString(), stall.look().data().ownerName().getString());
+        GONE.add(stall);
+        if (level.getServer().getPlayerList().getPlayer(owner) instanceof ServerPlayer player) tell(player);
     }
 
     @Nullable
@@ -168,10 +192,16 @@ public final class Clearing {
             if (problem != null) Constants.LOG.debug("The abandoned shop at {} stays: {}", stall.getBlockPos().toShortString(), problem.getString());
         }
         ABANDONED.clear();
+        for (StallEntity stall : GONE) if (stall.getLevel() instanceof ServerLevel level) {
+            save(level, stall);
+            StallStaff.saveEntities(level, new ChunkPos(stall.getBlockPos()), true);
+        }
+        GONE.clear();
     }
 
     public static void stopped() {
         ABANDONED.clear();
+        GONE.clear();
         KeptStalls.clear();
     }
 
@@ -192,13 +222,19 @@ public final class Clearing {
     private static void tell(ServerPlayer player) {
         List<Bundle> bundles = KeptStalls.find(player.server, player.getUUID()).bundles();
         String market = bundles.getLast().market();
-        Component what = bundles.size() > 1 ? text("cleared.many", bundles.size()) : market.isEmpty() ? text("cleared") : text("cleared.market", market);
-        player.sendSystemMessage(what.copy().withStyle(ChatFormatting.YELLOW).append(" ").append(button()));
+        Component what = isOnlyMoney(player) ? text("cleared.money") : bundles.size() > 1 ? text("cleared.many", bundles.size()) : market.isEmpty() ? text("cleared") : text("cleared.market", market);
+        player.sendSystemMessage(what.copy().withStyle(ChatFormatting.YELLOW).append(" ").append(button(player)));
     }
 
-    private static Component button() {
+    /** Of shops that are gone by a command, their goods have fallen down there. */
+    private static boolean isOnlyMoney(ServerPlayer player) {
+        KeptStalls kept = KeptStalls.find(player.server, player.getUUID());
+        return kept != null && !kept.isEmpty() && kept.bundles().stream().allMatch(bundle -> bundle.money() > 0 && bundle.items().isEmpty() && bundle.villagers().isEmpty());
+    }
+
+    private static Component button(ServerPlayer player) {
         return text("collect").copy().withStyle(style -> style.withColor(ChatFormatting.GREEN).withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/tradescope " + COLLECT))
-            .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, text("collect.hint"))));
+            .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, text(isOnlyMoney(player) ? "collect.hint.money" : "collect.hint"))));
     }
 
     /** What has room, the rest goes on waiting. Tells the player how it went. Returns whether anything has moved. */
@@ -212,8 +248,19 @@ public final class Clearing {
         List<Bundle> withoutItems = new ArrayList<>();
         record Leaving(int bundle, CompoundTag saved, AbstractVillager villager, Vec3 place) {}
         List<Leaving> leaving = new ArrayList<>();
-        boolean items = false, noPlace = false, noRoom = false;
+        boolean items = false, noPlace = false, noRoom = false, noCoins = false;
+        Wallet wallet = Purses.wallet(player);
         for (Bundle bundle : kept.bundles()) {
+            long money = bundle.money();
+            if (money > 0 && !Currency.current().hasPurse()) noCoins = true;
+            else if (money > 0) { // into the purse, and what has no room there as coins
+                long stored = Math.min(money, wallet.room());
+                wallet = wallet.with(wallet.money() + stored);
+                money -= stored;
+                for (ItemStack coins : Purses.asCoins(money)) money -= (coins.getCount() - draft.insertSome(coins, coins.getCount())) * Currency.current().coin(coins).value();
+                items |= money < bundle.money();
+                noRoom |= money > 0;
+            }
             List<CompoundTag> left = new ArrayList<>();
             for (CompoundTag tag : bundle.items()) {
                 // All of it or nothing: without the data of a mod that is not there it would be another item for ever.
@@ -234,9 +281,9 @@ public final class Clearing {
                 taken.add(place);
                 leaving.add(new Leaving(withoutItems.size(), tag, villager, place));
             }
-            withoutItems.add(new Bundle(bundle.market(), left, bundle.villagers()));
+            withoutItems.add(new Bundle(bundle.market(), left, bundle.villagers(), money));
         }
-        if (!items && leaving.isEmpty()) return refuse(player, noPlace ? "no_place" : noRoom ? "inventory_full" : "missing");
+        if (!items && leaving.isEmpty()) return refuse(player, noPlace ? "no_place" : noRoom ? "inventory_full" : noCoins ? "no_coins" : "missing");
 
         UUID number = UUID.randomUUID();
         Set<UUID> numbers = new HashSet<>();
@@ -251,6 +298,7 @@ public final class Clearing {
                 kept.cancel(numbers);
                 return refuse(player, "failed");
             }
+            Purses.traded(player, wallet);
             ((Handed) player).tradescope$handed(new Handed.Mark(player.getUUID(), number));
             StallStaff.save(player);
         }
@@ -262,19 +310,19 @@ public final class Clearing {
             out.add(one.villager);
             chunks.add(ChunkPos.asLong(one.villager.blockPosition()));
             Bundle bundle = left.get(one.bundle);
-            left.set(one.bundle, new Bundle(bundle.market(), bundle.items(), bundle.villagers().stream().filter(tag -> tag != one.saved).toList()));
+            left.set(one.bundle, new Bundle(bundle.market(), bundle.items(), bundle.villagers().stream().filter(tag -> tag != one.saved).toList(), bundle.money()));
         }
         for (long chunk : chunks) StallStaff.saveEntities(level, new ChunkPos(chunk), true); // on the disk before they leave the storage
         kept.finish(left, numbers);
         for (AbstractVillager villager : out) ((Handed) villager).tradescope$handed(null);
         if (kept.isEmpty()) player.sendSystemMessage(text("done").copy().withStyle(ChatFormatting.YELLOW));
-        else player.sendSystemMessage(text(noPlace ? "rest.no_place" : noRoom ? "rest" : "missing").copy().withStyle(ChatFormatting.YELLOW).append(" ").append(button()));
+        else player.sendSystemMessage(text(noPlace ? "rest.no_place" : noRoom ? "rest" : noCoins ? "no_coins" : "missing").copy().withStyle(ChatFormatting.YELLOW).append(" ").append(button(player)));
         return true;
     }
 
     private static boolean refuse(ServerPlayer player, String key) {
         Component text = text(key).copy().withStyle(ChatFormatting.YELLOW);
-        player.sendSystemMessage(hasSomething(player) ? text.copy().append(" ").append(button()) : text);
+        player.sendSystemMessage(hasSomething(player) ? text.copy().append(" ").append(button(player)) : text);
         return false;
     }
 

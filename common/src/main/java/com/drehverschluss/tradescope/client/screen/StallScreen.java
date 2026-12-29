@@ -19,6 +19,7 @@ import com.drehverschluss.tradescope.network.stall.StallRequest.Action;
 import com.drehverschluss.tradescope.network.stall.StallView;
 import com.drehverschluss.tradescope.stall.OwnStallMenu;
 import com.drehverschluss.tradescope.stall.StallData;
+import com.drehverschluss.tradescope.trade.Currency;
 import java.util.List;
 import java.util.Optional;
 import javax.annotation.Nullable;
@@ -151,6 +152,11 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
         turn = button(SIDE_X, TURN_Y, SIDE_WIDTH, SIDE_HEIGHT, text("shop.window.turn"), () -> ClientStall.ask(menu, Action.TURN, 0));
         takeDown = button(SIDE_X, TAKE_DOWN_Y, SIDE_WIDTH, SIDE_HEIGHT, text("shop.window.take_down"), () -> ask(text("shop.window.ask.take_down"),
             new Choice(text("shop.window.take_down"), () -> { closeDialog(); ClientStall.ask(menu, Action.TAKE_DOWN, 0); }), new Choice(text("editor.cancel"), this::closeDialog)));
+    }
+
+    /** Does the small window for an amount of money lie at this place of the screen? */
+    boolean isPurseAt(double mouseX, double mouseY) {
+        return page == sell && sell.isSmallAt(mouseX, mouseY);
     }
 
     boolean isBusy() {
@@ -431,7 +437,9 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
         if (reason == null) return List.of(text("shop.window.hint.take_down"));
         boolean lost = reason.equals("not_empty") && (view.lost() > 0 || view.rows().stream().anyMatch(row -> row.lost() > 0));
         boolean he = reason.equals("dismiss_first") && view.worker().filter(worker -> worker.shown().own().isPresent()).isPresent();
+        boolean noCoins = reason.equals("not_empty") && !Currency.current().hasPurse() && (view.income() > 0 || view.rows().stream().anyMatch(row -> row.paid() > 0));
         Component why = bad(text(he ? "shop.window.hint.gambler.take_down" : "shop.window.hint.take_down." + reason));
+        if (noCoins) return List.of(why, muted(text("shop.answer.no_coins")));
         return lost ? List.of(why, muted(text("shop.hint.lost")), muted(text("shop.hint.lost.throw"))) : List.of(why);
     }
 
@@ -461,7 +469,7 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
             displaySlot = null;
             int x = mouseX - left, y = mouseY - top;
             List<Component> hint = page.hint(x, y);
-            hint(graphics, hint != null ? hint : shortenedAt(x, y), mouseX, mouseY);
+            hint(graphics, hint != null ? hint : page.covers(x, y) ? null : shortenedAt(x, y), mouseX, mouseY);
             return;
         }
         // The same slot as long as the mouse stays on the same item: other mods measure the time with it.

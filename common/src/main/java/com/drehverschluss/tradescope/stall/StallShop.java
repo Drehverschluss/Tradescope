@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.coin.Purses;
 import com.drehverschluss.tradescope.inventory.InventoryDraft;
 import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.ExactOffer;
@@ -25,11 +26,14 @@ import net.minecraft.world.item.Items;
 
 /**
  * What lies in a stall: the goods, what was paid in for buying, and the earnings. Server only. All of it is real, prices and wanted items are only patterns, and
- * nothing in here ever makes an item out of a pattern. No container and no capability: no hopper and no pipe finds anything.
+ * nothing in here ever makes an item out of a pattern. No container and no capability: no hopper and no pipe finds anything. With coins money is a number like in a purse, it
+ * stays when the coins are turned off for a while.
  */
 public final class StallShop {
     /** Places for the earnings, a stack each. */
     public static final int EARNINGS = 27;
+    /** With a purse full of money for one bronze each. More than that is only a longer number. */
+    private static final int MOST_USES = 100_000;
     /** Different things a price can have. */
     public static final int PRICES = 2;
 
@@ -44,10 +48,28 @@ public final class StallShop {
      * @param price  patterns, up to two different things; empty: not for sale yet
      * @param wish   buys everything with certain properties, {@code item} is only an example then. Null: exactly this item
      * @param unread what cannot be read right now, null if there is nothing of that
+     * @param money  the price as an amount in the smallest coin, then {@code price} is empty; 0 if there is none
+     * @param paid   what was paid in for buying as an amount
      * @param held   real items: the goods (at most one stack), or what was paid in for buying (at most one stack of each thing). One thing can be in several
      *               parts if other mods have written something into it, see {@link ExactOffer#fits}.
      */
-    public record Row(int id, long mark, boolean buys, ItemStack item, int amount, List<ItemStack> price, List<ItemStack> held, @Nullable Wish wish, @Nullable Unread unread) {
+    public record Row(int id, long mark, boolean buys, ItemStack item, int amount, List<ItemStack> price, List<ItemStack> held, @Nullable Wish wish, @Nullable Unread unread, long money, long paid) {
+        /** What one trade costs in the coins there are now, 0 if it costs things or if nobody can pay it: without coins, or with less than the smallest one. */
+        public long cost() {
+            Currency currency = Currency.current();
+            return money > 0 && currency.hasPurse() ? currency.inCoins(money) : 0;
+        }
+
+        /** Is there a price somebody can pay? */
+        boolean hasPrice() {
+            return money > 0 ? cost() > 0 : !price.isEmpty();
+        }
+
+        /** Nothing real is in it. */
+        boolean isEmpty() {
+            return held.isEmpty() && paid == 0;
+        }
+
         public int count() {
             return held.stream().mapToInt(ItemStack::getCount).sum();
         }
@@ -59,14 +81,19 @@ public final class StallShop {
 
         /** How often somebody can trade with what is there. */
         public int uses() {
-            if (price.isEmpty()) return 0;
+            if (!hasPrice()) return 0;
+            if (money > 0) return buys ? (int) Math.min(paid / cost(), MOST_USES) : count(item) / amount;
             // Both parts of the price were different things once, until the config said that their data does not count.
             if (buys && price.size() == PRICES && ExactOffer.fits(price.get(0), price.get(1))) return count(price.getFirst()) / (price.get(0).getCount() + price.get(1).getCount());
             return buys ? price.stream().mapToInt(pay -> count(pay) / pay.getCount()).min().orElse(0) : count(item) / amount;
         }
 
         Row holding(List<ItemStack> now) {
-            return new Row(id, mark, buys, item, amount, price, now.stream().filter(stack -> !stack.isEmpty()).toList(), wish, unread);
+            return new Row(id, mark, buys, item, amount, price, now.stream().filter(stack -> !stack.isEmpty()).toList(), wish, unread, money, paid);
+        }
+
+        Row paidIn(long now) {
+            return new Row(id, mark, buys, item, amount, price, held, wish, unread, money, now);
         }
 
         /** Pieces somebody can ask for at once. */
@@ -88,6 +115,7 @@ public final class StallShop {
         @Nullable
         public Component trouble(StallFilters filters) {
             if (unread != null && unread.isRow()) return unread.why();
+            if (money > 0 && cost() == 0) return Component.translatable(Currency.current().hasPurse() ? "tradescope.shop.wish.other_coins" : "tradescope.shop.wish.no_coins");
             return wish == null ? null : wish.trouble(filters);
         }
 
@@ -102,8 +130,8 @@ public final class StallShop {
 
         public ExactOffer offer(int uses) {
             ItemStack bundle = item.copyWithCount(amount);
-            if (!buys) return ExactOffer.sells(mark, bundle, price, uses);
-            ExactOffer offer = ExactOffer.wants(mark, bundle, price, uses);
+            if (!buys) return ExactOffer.sells(mark, bundle, price, cost(), uses);
+            ExactOffer offer = ExactOffer.wants(mark, bundle, price, cost(), uses);
             return wish == null ? offer : offer.taking(wish.takes());
         }
     }
@@ -150,6 +178,8 @@ public final class StallShop {
     private List<ItemStack> earnings = List.of();
     /** Earnings of a mod that is not there, as they were saved. They still need their places, or not everything would fit when it is back. */
     private ListTag lost = new ListTag();
+    /** The money in the earnings, in the smallest coin. */
+    private long income;
     private int lastId;
     private long lastMark;
 
@@ -187,6 +217,22 @@ public final class StallShop {
         return earnings;
     }
 
+    public long income() {
+        return income;
+    }
+
+    /** All the money in here: the earnings and what was paid in. */
+    public long money() {
+        long all = income;
+        for (Row row : rows) all += row.paid;
+        return all;
+    }
+
+    /** A stall holds as much as a purse. */
+    long room() {
+        return Math.max(0, Purses.most() - money());
+    }
+
     @Nullable
     public Row row(int id) {
         return rows.stream().filter(row -> row.id == id).findFirst().orElse(null);
@@ -194,7 +240,7 @@ public final class StallShop {
 
     /** Nothing in here that would be lost. A row without goods is only a note. */
     public boolean isEmpty() {
-        return earnings.isEmpty() && lost.isEmpty() && rows.stream().allMatch(row -> row.held.isEmpty() && !row.hasLost());
+        return earnings.isEmpty() && lost.isEmpty() && income == 0 && rows.stream().allMatch(row -> row.isEmpty() && !row.hasLost());
     }
 
     // ---------------------------------------------------------------- changes by the owner
@@ -211,7 +257,11 @@ public final class StallShop {
 
     /** A new row at the end. */
     Row add(boolean buys, ItemStack item, int amount, List<ItemStack> price, List<ItemStack> held, @Nullable Wish wish) {
-        Row row = new Row(++lastId, ++lastMark, buys, item.copyWithCount(1), amount, copy(price), copy(held), wish, null);
+        return add(buys, item, amount, price, 0, held, wish);
+    }
+
+    Row add(boolean buys, ItemStack item, int amount, List<ItemStack> price, long money, List<ItemStack> held, @Nullable Wish wish) {
+        Row row = new Row(++lastId, ++lastMark, buys, item.copyWithCount(1), amount, copy(price), copy(held), wish, null, money, 0);
         List<Row> now = new ArrayList<>(rows);
         now.add(row);
         set(now);
@@ -229,9 +279,18 @@ public final class StallShop {
 
     /** Other goods, other conditions, another amount or another price: whoever has seen the old ones cannot trade with them any more. */
     void change(Row row, ItemStack item, int amount, List<ItemStack> price, @Nullable Wish wish) {
-        boolean same = ItemStack.isSameItemSameComponents(row.item, item) && row.amount == amount && ItemStack.listMatches(row.price, price) && Objects.equals(row.wish, wish) && (row.unread == null || !row.unread.isRow());
+        change(row, item, amount, price, 0, wish);
+    }
+
+    void change(Row row, ItemStack item, int amount, List<ItemStack> price, long money, @Nullable Wish wish) {
+        boolean same = ItemStack.isSameItemSameComponents(row.item, item) && row.amount == amount && row.money == money && ItemStack.listMatches(row.price, price) && Objects.equals(row.wish, wish) && (row.unread == null || !row.unread.isRow());
         if (same && (wish == null || wish.isGranted() == row.wish.isGranted())) return;
-        replace(new Row(row.id, same ? row.mark : ++lastMark, row.buys, item.copyWithCount(1), amount, copy(price), row.held, wish, row.unread == null ? null : row.unread.withoutRow()));
+        replace(new Row(row.id, same ? row.mark : ++lastMark, row.buys, item.copyWithCount(1), amount, copy(price), row.held, wish, row.unread == null ? null : row.unread.withoutRow(), money, row.paid));
+    }
+
+    /** Money that is paid in or taken out. */
+    void pay(Row row, long more) {
+        replace(row.paidIn(Math.addExact(row.paid, more)));
     }
 
     void hold(Row row, List<ItemStack> held) {
@@ -240,12 +299,18 @@ public final class StallShop {
 
     /** Only a row with nothing in it. */
     boolean remove(Row row) {
-        if (!row.held.isEmpty()) return false;
+        if (!row.isEmpty()) return false;
         set(rows.stream().filter(old -> old.id != row.id).toList());
         return true;
     }
 
-    void setEarnings(List<ItemStack> now) {
+    void setEarnings(List<ItemStack> now, long money) {
+        if (money < 0) throw new IllegalArgumentException("a shop never owes anything: " + money);
+        income = money;
+        setEarnings(now);
+    }
+
+    private void setEarnings(List<ItemStack> now) {
         earnings = now.stream().filter(stack -> !stack.isEmpty()).map(ItemStack::copy).toList();
         changed.run();
     }
@@ -257,7 +322,7 @@ public final class StallShop {
     // ---------------------------------------------------------------- trading
 
     /** What the stall would have after some sales. */
-    record After(List<Row> rows, List<ItemStack> earnings) {}
+    record After(List<Row> rows, List<ItemStack> earnings, long income) {}
 
     /** Calculates without changing anything. Null if the earnings have no room. Every row at most once, and never more bundles than {@link Row#uses}. */
     @Nullable
@@ -266,25 +331,31 @@ public final class StallShop {
         List<ItemStack> places = new ArrayList<>(earnings);
         while (places.size() < earningPlaces()) places.add(ItemStack.EMPTY);
         InventoryDraft income = new InventoryDraft(places);
+        Currency currency = Currency.atStall();
+        long money = this.income, more = 0;
         for (Sale sale : sales) {
             Row row = sale.row;
             if (sale.bundles < 1 || sale.bundles > row.uses() || !now.contains(row)) throw new IllegalStateException("not in the shop: " + sale);
             List<ItemStack> held = new ArrayList<>(copy(row.held));
+            long all = Math.multiplyExact(row.cost(), (long) sale.bundles);
             if (row.buys) {
                 for (ItemStack pay : row.price) take(held, pay, pay.getCount() * sale.bundles);
                 if (sale.handed == null && !(row.wish == null ? income.insert(row.item, (long) row.amount * sale.bundles) : hasRoom(income, row, row.amount * sale.bundles))) return null;
             } else {
                 take(held, row.item, row.amount * sale.bundles);
                 for (ItemStack pay : row.price) {
-                    boolean fits = Currency.STALL.isMoney(pay) ? Currency.STALL.give(income, Currency.STALL.worth(pay).times(sale.bundles), Map.of())
+                    boolean fits = currency.isMoney(pay) ? currency.give(income, currency.worth(pay).times(sale.bundles), Map.of())
                         : sale.handed != null || income.insert(pay, (long) pay.getCount() * sale.bundles);
                     if (!fits) return null;
                 }
             }
             if (sale.handed != null) for (ItemStack real : sale.handed) if (!income.insert(real, real.getCount())) return null;
-            now.set(now.indexOf(row), row.holding(held));
+            if (!row.buys) money = Math.addExact(money, all);
+            more = Math.addExact(more, row.buys ? -all : all);
+            now.set(now.indexOf(row), row.holding(held).paidIn(row.buys ? row.paid - all : row.paid));
         }
-        return new After(now, income.contents());
+        // What it pays leaves room for what it gets, and one that was too full before can still pay.
+        return more > 0 && more > room() ? null : new After(now, income.contents(), money);
     }
 
     /** Nobody knows what customers will bring: every piece needs a place of its own. Only those of a single kind usually lie together. */
@@ -296,11 +367,12 @@ public final class StallShop {
 
     /** What really leaves the stall, without money: always the items that lie there, never copies of a pattern. The same ones that {@link #after} takes out. */
     static List<ItemStack> goods(Row row, int bundles) {
+        Currency currency = Currency.atStall();
         List<ItemStack> held = copy(row.held), goods = new ArrayList<>();
         if (!row.buys) return take(held, row.item, row.amount * bundles);
         for (ItemStack pay : row.price) {
             List<ItemStack> taken = take(held, pay, pay.getCount() * bundles);
-            if (!Currency.STALL.isMoney(pay)) goods.addAll(taken);
+            if (!currency.isMoney(pay)) goods.addAll(taken);
         }
         return goods;
     }
@@ -319,7 +391,7 @@ public final class StallShop {
 
     void settle(After after) {
         rows = List.copyOf(after.rows);
-        setEarnings(after.earnings);
+        setEarnings(after.earnings, after.income);
     }
 
     // ---------------------------------------------------------------- leaving the world
@@ -329,15 +401,17 @@ public final class StallShop {
         rows = other.rows;
         earnings = other.earnings;
         lost = other.lost;
+        income = other.income;
         lastId = other.lastId;
         lastMark = other.lastMark;
         other.rows = List.of();
         other.earnings = List.of();
         other.lost = new ListTag();
+        other.income = 0;
         changed.run();
     }
 
-    /** Everything that is real, each item exactly once. For reading only. */
+    /** Everything that is real, each item exactly once, without the {@link #money}. For reading only. */
     List<ItemStack> all() {
         List<ItemStack> all = new ArrayList<>(copy(earnings));
         for (Row row : rows) all.addAll(copy(row.held));
@@ -354,6 +428,7 @@ public final class StallShop {
         List<ItemStack> all = all();
         rows = List.of();
         earnings = List.of();
+        income = 0;
         lost = new ListTag();
         changed.run();
         return all;
@@ -379,12 +454,15 @@ public final class StallShop {
                 if (row.wish.isGranted()) one.putBoolean("granted", true);
             }
             if (row.unread != null) putBack(one, row.unread);
+            if (row.money > 0) one.putLong("money", row.money);
+            if (row.paid > 0) one.putLong("paid", row.paid);
             list.add(one);
         }
         tag.put("rows", list);
         ListTag income = save(earnings, ops);
         for (Tag one : lost) income.add(one.copy());
         tag.put("earnings", income);
+        if (this.income > 0) tag.putLong("income", this.income);
         tag.putInt("last_id", lastId);
         return tag;
     }
@@ -430,6 +508,7 @@ public final class StallShop {
             read.add(row);
         }
         rows = List.copyOf(read);
+        income = Math.max(0, tag.getLong("income"));
         lost = new ListTag();
         earnings = load(tag.getList("earnings", Tag.TAG_COMPOUND), lost, ops);
         if (!lost.isEmpty()) Constants.LOG.warn("{} stacks in the earnings of a shop belong to a mod that is not there, they are kept", lost.size());
@@ -451,7 +530,7 @@ public final class StallShop {
         if (sample == null) sample = new ItemStack(Items.BARRIER);
         int amount = one.getInt("amount");
         amount = unread == null && wish == null ? Math.clamp(amount, 1, sample.getMaxStackSize()) : Math.max(1, amount);
-        return new Row(one.getInt("id"), ++lastMark, buys, sample, amount, isPriceFine ? pays : List.of(), held, wish, unread);
+        return new Row(one.getInt("id"), ++lastMark, buys, sample, amount, isPriceFine ? pays : List.of(), held, wish, unread, Math.max(0, one.getLong("money")), Math.max(0, one.getLong("paid")));
     }
 
     /** @param missing gets what cannot be read */

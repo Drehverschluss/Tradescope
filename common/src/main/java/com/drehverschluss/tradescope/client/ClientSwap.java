@@ -2,6 +2,8 @@ package com.drehverschluss.tradescope.client;
 
 import com.drehverschluss.tradescope.client.screen.MerchantWindow;
 import com.drehverschluss.tradescope.client.screen.SwapScreen;
+import com.drehverschluss.tradescope.inventory.InventoryDraft;
+import com.drehverschluss.tradescope.network.PurseRequest.Chosen;
 import com.drehverschluss.tradescope.network.SomebodyWaits;
 import com.drehverschluss.tradescope.network.swap.OfferedItem;
 import com.drehverschluss.tradescope.network.swap.SwapChoice;
@@ -19,6 +21,7 @@ import com.drehverschluss.tradescope.network.swap.SwapView;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.swap.Places;
 import com.drehverschluss.tradescope.swap.SwapTrouble;
+import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.SlotUse;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -61,12 +64,17 @@ public final class ClientSwap {
     private SwapView view;
     /** The own offer with clicks the server does not know yet. */
     private List<SlotUse> own = List.of();
+    /** The same for the own money, in the smallest coin. */
+    private long money;
     private int number;
     private long quietUntil;
     private final ItemStack[] theirs = new ItemStack[Inventory.INVENTORY_SIZE];
     private final List<SwapTalk> lines = new ArrayList<>();
     private int linesVersion;
     private List<Blink> ownBlinks = List.of(), theirBlinks = List.of();
+    /** The money has just changed, null if it has not. There is only one place for it. */
+    @Nullable
+    private Blink ownMoneyBlink, theirMoneyBlink;
     /** Slots somebody means, in both inventories: until when they light up. */
     private final long[] ownPointed = new long[Inventory.INVENTORY_SIZE], theirPointed = new long[Inventory.INVENTORY_SIZE];
 
@@ -74,7 +82,7 @@ public final class ClientSwap {
         id = opened.swap();
         partner = opened.name();
         partnerId = opened.partner();
-        view = new SwapView(id, 0, 0, List.of(), List.of(), false, false, 0, true, SwapTrouble.NONE, SwapTrouble.NONE, 0, 0, 0, 0, false, false);
+        view = new SwapView(id, 0, 0, List.of(), List.of(), false, false, 0, true, SwapTrouble.NONE, SwapTrouble.NONE, 0, 0, 0, 0, false, false, 0, 0);
         Arrays.fill(theirs, ItemStack.EMPTY);
     }
 
@@ -125,12 +133,20 @@ public final class ClientSwap {
         List<ItemStack> theirPlaces = Places.of(view.theirs());
         if (!now.shown() && view.shown()) Arrays.fill(theirs, ItemStack.EMPTY);
         theirBlinks = blinks(theirBlinks, view.theirs(), now.theirs(), theirPlaces);
+        theirMoneyBlink = blink(theirMoneyBlink, view.theirMoney(), now.theirMoney());
         if (answered) {
+            ownMoneyBlink = blink(ownMoneyBlink, money, now.money());
+            money = now.money();
             ownBlinks = blinks(ownBlinks, own, now.own(), Places.of(own)); // only what the player has not done
             own = now.own();
         }
         view = now;
         quietUntil = Util.getMillis() + now.quiet() * 50L;
+    }
+
+    @Nullable
+    private static Blink blink(@Nullable Blink before, long old, long now) {
+        return old == now ? before : new Blink(0, now > old, Util.getMillis() + BLINK);
     }
 
     /** More of something blinks where it lies, less of it as well; what is gone blinks where it was. */
@@ -160,7 +176,9 @@ public final class ClientSwap {
         SwapTalk last = lines.isEmpty() ? null : lines.getLast();
         boolean again = last != null && last.kind() == line.kind() && last.own() == line.own();
         // Sixteen clicks on iron are one line.
-        if (again && (line.kind() == SwapTalk.Kind.ADDED || line.kind() == SwapTalk.Kind.REMOVED) && ItemStack.isSameItemSameComponents(last.item(), line.item())) {
+        if (again && line.money() > 0 && last.money() > 0 && line.money() != SwapTalk.ALL_MONEY && last.money() != SwapTalk.ALL_MONEY) {
+            lines.set(lines.size() - 1, new SwapTalk(id, line.kind(), line.own(), "", line.item(), 0, -1, last.money() + line.money()));
+        } else if (again && line.money() == 0 && last.money() == 0 && (line.kind() == SwapTalk.Kind.ADDED || line.kind() == SwapTalk.Kind.REMOVED) && ItemStack.isSameItemSameComponents(last.item(), line.item())) {
             lines.set(lines.size() - 1, new SwapTalk(id, line.kind(), line.own(), "", line.item(), last.count() + line.count(), -1));
         } else if (!again || line.kind() != SwapTalk.Kind.TOO_FAST && line.kind() != SwapTalk.Kind.NOT_HEARD) lines.add(line);
         if (lines.size() > MAX_LINES) lines.removeFirst();
@@ -179,6 +197,25 @@ public final class ClientSwap {
 
     public List<SlotUse> own() {
         return own;
+    }
+
+    /** The own money on the table, in the smallest coin. */
+    public long money() {
+        return money;
+    }
+
+    /** What the player can offer: the purse and all coins that do not lie on the table as items. */
+    public long affordable() {
+        Currency currency = Currency.current();
+        if (!currency.hasPurse()) return 0;
+        InventoryDraft left = new InventoryDraft(Minecraft.getInstance().player.getInventory().items);
+        for (SlotUse use : own) if (ItemStack.isSameItemSameComponents(left.get(use.slot()), use.item())) left.take(use.slot(), Math.min(use.count(), left.get(use.slot()).getCount()));
+        return currency.units(left, ClientPurse.wallet());
+    }
+
+    @Nullable
+    public Blink moneyBlink(boolean own) {
+        return own ? ownMoneyBlink : theirMoneyBlink;
     }
 
     /** The server has not seen the last click yet. */
@@ -227,8 +264,19 @@ public final class ClientSwap {
     public boolean offer(List<SlotUse> offer) {
         if (Places.of(offer).size() > Places.MAX) return false;
         own = List.copyOf(offer);
-        Services.NETWORK.sendToServer(new SwapOffer(id, ++number, OfferedItem.of(own, Minecraft.getInstance().player.registryAccess())));
+        send();
         return true;
+    }
+
+    /** @param money in the smallest coin */
+    public void offerMoney(long money) {
+        if (money == this.money) return;
+        this.money = money;
+        send();
+    }
+
+    private void send() {
+        Services.NETWORK.sendToServer(new SwapOffer(id, ++number, OfferedItem.of(own, Minecraft.getInstance().player.registryAccess()), money == 0 ? List.of() : Chosen.of(Currency.current(), money)));
     }
 
     public void confirm(boolean ready) {

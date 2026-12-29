@@ -94,7 +94,7 @@ public class TradescopeNeoForge {
         NeoForgeCoins.register(modEventBus);
         NeoForgeGambler.register(modEventBus);
         modEventBus.addListener(FMLCommonSetupEvent.class, event -> event.enqueueWork(() -> {
-            for (ResourceLocation what : StallStatistics.ALL) Stats.CUSTOM.get(what, StatFormatter.DEFAULT); // only those somebody has asked for are in the list of the game
+            for (ResourceLocation what : StallStatistics.ALL) Stats.CUSTOM.get(what, what.equals(StallStatistics.EMERALDS) ? StallStatistics.MONEY : StatFormatter.DEFAULT); // only those somebody has asked for are in the list of the game
             if (Services.PLATFORM.isModLoaded("create")) CreateCannon.leaveOutStalls();
         }));
         NeoForge.EVENT_BUS.addListener(TradescopeNeoForge::onMenuOpened);

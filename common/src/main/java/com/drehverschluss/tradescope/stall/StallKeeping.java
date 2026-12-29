@@ -1,7 +1,9 @@
 package com.drehverschluss.tradescope.stall;
 
+import com.drehverschluss.tradescope.coin.Purses;
 import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.inventory.InventoryDraft;
+import com.drehverschluss.tradescope.network.PurseRequest.Chosen;
 import com.drehverschluss.tradescope.skin.SkinUnlocks;
 import com.drehverschluss.tradescope.skin.Skins;
 import com.drehverschluss.tradescope.network.stall.SkinChoice;
@@ -15,9 +17,11 @@ import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.Boxes;
 import com.drehverschluss.tradescope.server.Brake;
 import com.drehverschluss.tradescope.stall.StallShop.Row;
+import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.ExactOffer;
 import com.drehverschluss.tradescope.trade.SlotUse;
 import com.drehverschluss.tradescope.trade.TradeReason;
+import com.drehverschluss.tradescope.trade.Wallet;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.List;
@@ -106,6 +110,8 @@ public final class StallKeeping {
                     case PUT -> put(player, stall, row, request);
                     case FILL -> row == null ? text("row_gone") : fill(player, shop, row, request);
                     case TAKE_OUT -> row == null ? text("row_gone") : takeOut(player, shop, row);
+                    case PAY_IN -> row == null ? text("row_gone") : payIn(player, shop, row, request.coins());
+                    case PAY_OUT -> row == null ? text("row_gone") : payOut(player, shop, row, request.coins());
                     case REMOVE -> row == null || shop.remove(row) ? null : text("take_out_first");
                     default -> null;
                 };
@@ -231,7 +237,7 @@ public final class StallKeeping {
         if (only != null && Boxes.isLocked(only.item())) return Boxes.why(only.item());
         if (row.hasLost()) return text("lost_inside");
         List<ItemStack> wanted = row.buys() ? row.price() : List.of(row.item());
-        if (wanted.isEmpty()) return text("price_first");
+        if (wanted.isEmpty()) return text(row.money() > 0 ? "pay_money" : "price_first");
         List<ItemStack> held = new ArrayList<>(row.held().stream().map(ItemStack::copy).toList());
         // Something of an old price is still in there: without this an owner could pile up one thing after the other.
         if (held.stream().anyMatch(stack -> wanted.stream().noneMatch(like -> ExactOffer.fits(stack, like)))) return text("take_out_first");
@@ -274,13 +280,57 @@ public final class StallKeeping {
 
     @Nullable
     private static Component collect(ServerPlayer player, StallShop shop) {
-        if (shop.earnings().isEmpty()) return null;
+        if (shop.earnings().isEmpty() && shop.income() == 0) return null;
         InventoryDraft draft = Moves.draft(player);
         List<ItemStack> rest = give(draft, shop.earnings());
-        if (count(rest) == count(shop.earnings())) return text("inventory_full");
+        long money = Math.min(shop.income(), Purses.wallet(player).room()), left = shop.income() - money;
+        Component why = left == 0 ? null : noRoomForMoney();
+        if (count(rest) == count(shop.earnings()) && money == 0) return rest.isEmpty() ? why : text("inventory_full");
         if (!Moves.write(player, draft)) return text("failed");
-        shop.setEarnings(rest);
+        Purses.give(player, money);
+        shop.setEarnings(rest, left);
+        return why;
+    }
+
+    // ---------------------------------------------------------------- money
+
+    private static Component noRoomForMoney() {
+        return Currency.current().hasPurse() ? text("purse_full") : text("no_coins");
+    }
+
+    /** What the stall pays with: out of the purse first, then coins out of the inventory. @param coins empty: for as many trades as possible, without a rest nobody could use */
+    @Nullable
+    private static Component payIn(ServerPlayer player, StallShop shop, Row row, List<Chosen> coins) {
+        if (row.hasLost()) return text("lost_inside");
+        if (!Currency.current().hasPurse()) return text("no_coins");
+        if (!row.buys() || row.cost() == 0) return text("price_first");
+        if (!row.held().isEmpty()) return text("take_out_first");
+        Currency currency = Currency.current();
+        InventoryDraft draft = Moves.draft(player);
+        Wallet wallet = Purses.wallet(player);
+        long there = currency.units(draft, wallet), units = Purses.written(coins);
+        if (coins.isEmpty()) units = Math.max(0, (row.paid() + Math.min(there, shop.room())) / row.cost() * row.cost() - row.paid());
+        if (units < 0) return text("bad_pattern");
+        if (units > shop.room() || units == 0 && shop.room() < row.cost()) return text("money_full");
+        if (units > there || units == 0) return text("no_money");
+        Wallet after = currency.pay(draft, wallet, units);
+        if (after == null || !Moves.write(player, draft)) return text("failed");
+        Purses.traded(player, after);
+        shop.pay(row, units);
         return null;
+    }
+
+    /** Back into the purse. @param coins empty: all of it */
+    @Nullable
+    private static Component payOut(ServerPlayer player, StallShop shop, Row row, List<Chosen> coins) {
+        if (row.paid() == 0) return null;
+        if (!Currency.current().hasPurse()) return text("no_coins");
+        long wanted = coins.isEmpty() ? row.paid() : Purses.written(coins);
+        if (wanted < 0) return text("bad_pattern");
+        if (wanted > row.paid()) return text("changed");
+        long moved = Purses.give(player, wanted);
+        if (moved > 0) shop.pay(row, -moved);
+        return moved == wanted ? null : noRoomForMoney();
     }
 
     /** Returns what had no room. */
@@ -340,6 +390,17 @@ public final class StallKeeping {
         if (row == null && shop.rows().size() >= stall.places()) return text("no_place");
         boolean buys = row == null || row.buys();
         List<ItemStack> price = request.price().stream().map(Boxes::asPattern).toList();
+        long money = request.sameMoney() ? row == null ? 0 : row.money() : Purses.written(request.money());
+        if (!request.sameMoney() && !request.money().isEmpty() && !Currency.current().hasPurse()) return text("no_coins");
+        if (money < 0 || money > 0 && !price.isEmpty()) return text("bad_pattern");
+        if (price.stream().anyMatch(Purses::isCoin)) { // coins are always an amount, wherever they come from
+            if (!price.stream().allMatch(Purses::isCoin)) return text("money_or_items");
+            for (ItemStack pay : price) money += Currency.current().coin(pay).value() * pay.getCount();
+            if (!Currency.current().isWritten(money)) return text("bad_pattern");
+            price = List.of();
+        }
+        // What was paid in belongs to the old price. It would lie there, and nobody could do anything with it.
+        if (row != null && row.buys() && row.money() > 0 != money > 0 && !row.isEmpty()) return text("take_out_first");
         Wish wish = null;
         if (request.wish().isPresent()) {
             if (!buys || !Brake.allows(player)) return text(buys ? "too_fast" : "bad_pattern");
@@ -363,8 +424,8 @@ public final class StallKeeping {
             ItemStack pay = price.get(i);
             if (!isPattern(player, pay) || i > 0 && ExactOffer.fits(pay, price.getFirst())) return text("bad_pattern");
         }
-        if (row == null) shop.add(true, item, request.amount(), price, List.of(), wish);
-        else shop.change(row, item, request.amount(), price, wish);
+        if (row == null) shop.add(true, item, request.amount(), price, money, List.of(), wish);
+        else shop.change(row, item, request.amount(), price, money, wish);
         return null;
     }
 
@@ -434,11 +495,11 @@ public final class StallKeeping {
         var server = player.server;
         int selling = data.owner().flatMap(owner -> owner.id()).map(owner -> StallList.of(server).count(server, owner)).orElse(0);
         List<StallView.Shown> rows = stall.shop().rows().stream().map(row -> new StallView.Shown(row.id(), row.mark(), row.buys(), row.amount(), copy(row.price()), row.count(), row.buys() ? copy(row.held()) : List.of(), StallTrading.isLocked(row),
-            Optional.ofNullable(row.wish()).map(Wish::text), Optional.ofNullable(row.trouble(stall.filters(false))), row.lost())).toList();
+            Optional.ofNullable(row.wish()).map(Wish::text), Optional.ofNullable(row.trouble(stall.filters(false))), row.lost(), row.money(), row.paid())).toList();
         return new StallView(menu.containerId, answered, Optional.ofNullable(problem), data, data.isOwner(player.getUUID()), stall.isEmpty(),
             new StallView.Level(progress.tier(), progress.experience(), StallProgress.needed(progress.tier()), next, places),
             new StallView.Stalls(selling, data.owner().flatMap(owner -> owner.id()).map(owner -> StallList.most(server, owner)).orElse(0), Optional.ofNullable(sellingRefused(stall))), rows, copy(stall.shop().earnings()), stall.shop().lostEarnings(),
-            around.nearby(), StallStaff.takesVillagers(stall) || StallStaff.takesGambler(stall), around.forOwners(), around.pausing(), Stalls.isOperator(player), StallStaff.canBeHired(stall), around.worker(), stall.filters(StallStaff.mayHire(player)), templates(player, stall));
+            around.nearby(), StallStaff.takesVillagers(stall) || StallStaff.takesGambler(stall), around.forOwners(), around.pausing(), Stalls.isOperator(player), StallStaff.canBeHired(stall), around.worker(), stall.filters(StallStaff.mayHire(player)), templates(player, stall), stall.shop().income(), stall.shop().room());
     }
 
     private static List<ItemStack> copy(List<ItemStack> stacks) {

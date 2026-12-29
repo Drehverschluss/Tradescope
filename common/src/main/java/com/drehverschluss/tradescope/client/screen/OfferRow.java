@@ -44,20 +44,35 @@ record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting co
     private static final int TEXT_X = 21, BADGE_END = WIDTH - 1, GAP = 4;
 
     /** @param old the usual amount that is crossed out, or empty */
-    private record Price(String old, String prefix, ItemStack icon, String amount, StyleColor color, List<Money.Part> coins, List<Money.Part> oldCoins) {
+    private record Price(String old, String prefix, ItemStack icon, String amount, StyleColor color, List<Money.Part> coins, List<Money.Part> oldCoins, @Nullable Money.Written whole) {
         private Price(String old, String prefix, ItemStack icon, String amount, StyleColor color) {
             this(old, prefix, icon, amount, color, List.of(), List.of());
         }
 
+        private Price(String old, String prefix, ItemStack icon, String amount, StyleColor color, List<Money.Part> coins, List<Money.Part> oldCoins) {
+            this(old, prefix, icon, amount, color, coins, oldCoins, null);
+        }
+
+        /** The price at the stall of a player, which can be much higher than those of merchants. It has the whole row for itself. */
+        private static Price written(Currency currency, long units) {
+            return new Price("", "", ItemStack.EMPTY, "", StyleColor.PRICE, List.of(), List.of(), Money.written(Minecraft.getInstance().font, currency, units, WIDTH - TEXT_X));
+        }
+
         private int width(Font font) {
+            if (whole != null) return whole.width();
             int before = prefix.isEmpty() ? 0 : font.width(prefix) + 1;
             if (!coins.isEmpty()) return (oldCoins.isEmpty() ? 0 : Money.leftWidth(font, oldCoins) + GAP) + before + Money.leftWidth(font, coins);
             return (old.isEmpty() ? 0 : font.width(old) + GAP - 1) + before + 9 + font.width(amount) - 1;
         }
 
         private Price withoutOld() {
-            return new Price("", prefix, icon, amount, color, coins, List.of());
+            return new Price("", prefix, icon, amount, color, coins, List.of(), whole);
         }
+    }
+
+    /** Is the price of this offer an amount with a row of its own? Then the hint says it in words as well. */
+    static long money(TradeTable table, MerchantOffer offer) {
+        return offer instanceof ExactOffer exact && table.currency().hasPurse() ? exact.money() : 0;
     }
 
     static OfferRow of(TradeTable table, int index) {
@@ -71,6 +86,7 @@ record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting co
         if (wanted != null) {
             item = wanted.icon().now().copyWithCount(terms.itemsA());
             if (!offer.getCostB().isEmpty()) prices.add(price(table, "", "+", offer.getCostB(), StyleColor.PRICE));
+            if (money(table, offer) > 0) prices.add(Price.written(table.currency(), money(table, offer)));
             for (ItemStack pay : ExactOffer.resultsOf(offer)) prices.add(paid(table, terms, offer.getCostB().isEmpty() ? "" : "=", pay)); // a stall can pay with two things
         } else if (terms.kind() == OfferTerms.Kind.SELL) {
             boolean first = terms.itemsA() > 0;
@@ -79,12 +95,14 @@ record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting co
             if (first && price.now() != price.base()) countColor = price.cheaper() ? ChatFormatting.GREEN : ChatFormatting.RED;
             // Two things are asked for: the one in the slot plus the other one make the payout.
             if (!other.isEmpty()) prices.add(price(table, "", "+", other, StyleColor.PRICE));
+            if (money(table, offer) > 0) prices.add(Price.written(table.currency(), money(table, offer)));
             for (ItemStack pay : ExactOffer.resultsOf(offer)) prices.add(paid(table, terms, other.isEmpty() ? "" : "=", pay)); // a stall can pay with two things
         } else {
             item = offer.getResult();
             StyleColor color = price.cheaper() ? StyleColor.PRICE_BETTER : price.dearer() ? StyleColor.PRICE_WORSE : StyleColor.PRICE;
             Currency currency = table.currency();
-            if (currency.hasPurse() && terms.balance().signum() < 0 && terms.itemsA() == 0) { // 70 emeralds are 64 and 6, with coins it is one amount
+            if (money(table, offer) > 0) prices.add(Price.written(currency, money(table, offer)));
+            else if (currency.hasPurse() && terms.balance().signum() < 0 && terms.itemsA() == 0) { // 70 emeralds are 64 and 6, with coins it is one amount
                 prices.add(new Price("", "", ItemStack.EMPTY, "", color, coins(currency, terms.balance().negate()), price.isNormal() ? List.of() : coins(currency, normal(currency, terms, price))));
                 if (terms.itemsB() > 0) prices.add(price(table, "", "", offer.getCostB(), StyleColor.PRICE));
             } else {
@@ -211,6 +229,10 @@ record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting co
             if (!price.prefix().isEmpty()) {
                 graphics.drawString(font, price.prefix(), left, top, style.color(over ? StyleColor.PRICE_OLD : StyleColor.PRICE), style.textShadow());
                 left += font.width(price.prefix()) + 1;
+            }
+            if (price.whole() != null) {
+                left = Money.left(graphics, font, price.whole(), left, top, style.color(price.color()), style.textShadow()) + GAP;
+                continue;
             }
             if (!price.coins().isEmpty()) {
                 left = Money.left(graphics, font, price.coins(), left, top, style.color(over ? StyleColor.PRICE_OLD : price.color()), style.textShadow()) + GAP;

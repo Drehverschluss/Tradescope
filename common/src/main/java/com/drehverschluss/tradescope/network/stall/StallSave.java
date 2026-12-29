@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.network.stall;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.network.PurseRequest.Chosen;
 import com.drehverschluss.tradescope.stall.StallShop;
 import com.drehverschluss.tradescope.stall.Wish;
 import io.netty.buffer.ByteBuf;
@@ -19,9 +20,11 @@ import net.minecraft.world.item.ItemStack;
  * @param id   of the row, 0 for a new one that buys something
  * @param mark what the player has changed, so nobody overwrites something without having seen it
  * @param item what the stall wants; empty for goods, those are what really lies there
+ * @param money the price as an amount, named by the coins; there are no things then. Empty: none
+ * @param sameMoney the price in money stays as it is, also if there are no coins right now that could name it
  * @param wish everything with certain properties instead, the item is only an example then, see {@link Wish}
  */
-public record StallSave(int containerId, int number, int id, long mark, ItemStack item, int amount, List<ItemStack> price, Optional<String> wish) implements CustomPacketPayload {
+public record StallSave(int containerId, int number, int id, long mark, ItemStack item, int amount, List<ItemStack> price, Optional<String> wish, List<Chosen> money, boolean sameMoney) implements CustomPacketPayload {
     /** The largest pattern in bytes: three of them and a wish have to fit into a packet to the server. */
     public static final int MOST_DATA = 9_000;
 
@@ -31,18 +34,25 @@ public record StallSave(int containerId, int number, int id, long mark, ItemStac
 
     private static final StreamCodec<ByteBuf, Optional<String>> WISH = ByteBufCodecs.optional(ByteBufCodecs.stringUtf8(Wish.MOST_LETTERS));
 
+    /** Without money. */
+    public StallSave(int containerId, int number, int id, long mark, ItemStack item, int amount, List<ItemStack> price, Optional<String> wish) {
+        this(containerId, number, id, mark, item, amount, price, wish, List.of(), false);
+    }
+
     private void write(RegistryFriendlyByteBuf buffer) {
         buffer.writeVarInt(containerId).writeVarInt(number).writeVarInt(id).writeVarLong(mark).writeVarInt(amount);
         ItemStack.OPTIONAL_STREAM_CODEC.encode(buffer, item);
         PRICE.encode(buffer, price);
         WISH.encode(buffer, wish);
+        Chosen.AMOUNT.encode(buffer, money);
+        buffer.writeBoolean(sameMoney);
     }
 
     private static StallSave read(RegistryFriendlyByteBuf buffer) {
         int containerId = buffer.readVarInt(), number = buffer.readVarInt(), id = buffer.readVarInt();
         long mark = buffer.readVarLong();
         int amount = buffer.readVarInt();
-        return new StallSave(containerId, number, id, mark, ItemStack.OPTIONAL_STREAM_CODEC.decode(buffer), amount, PRICE.decode(buffer), WISH.decode(buffer));
+        return new StallSave(containerId, number, id, mark, ItemStack.OPTIONAL_STREAM_CODEC.decode(buffer), amount, PRICE.decode(buffer), WISH.decode(buffer), Chosen.AMOUNT.decode(buffer), buffer.readBoolean());
     }
 
     @Override

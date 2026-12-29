@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.test;
 
+import com.drehverschluss.tradescope.coin.Coins;
 import com.drehverschluss.tradescope.config.ServerConfig;
 import com.drehverschluss.tradescope.network.stall.StallGoods;
 import com.drehverschluss.tradescope.network.stall.StallRequest.Action;
@@ -163,8 +164,13 @@ final class RandomStalls {
 
     private static int missing;
 
-    private RandomStalls(Scene scene, boolean wishes) {
+    /** Prices in money as well, and the coins are turned off and on again in between. */
+    private final boolean coins;
+    private int paid, switched, wentAway;
+
+    private RandomStalls(Scene scene, boolean wishes, boolean coins) {
         this.wishes = wishes;
+        this.coins = coins;
         this.scene = scene;
         market = new Market(scene, 5);
         owner = market.owner;
@@ -172,20 +178,23 @@ final class RandomStalls {
     }
 
     static void register() {
-        register("i_random_stalls", false);
-        register("i_random_wishes", true);
+        register("i_random_stalls", false, false);
+        register("i_random_wishes", true, false);
+        register("i_random_shops_for_money", false, true);
     }
 
-    private static void register(String name, boolean wishes) {
+    private static void register(String name, boolean wishes, boolean coins) {
         TestList.add(name, scene -> {
             ServerConfig.STALL_LOG.set(false);
             ServerConfig.USUAL_CUSTOM_DATA.set(UsualDataTests.LEVEL_ONE);
-            RandomStalls test = new RandomStalls(scene, wishes);
+            if (coins) CoinTests.on(scene.level.getServer());
+            RandomStalls test = new RandomStalls(scene, wishes, coins);
             try {
                 test.run();
             } finally {
                 test.market.end();
                 if (test.hidden) test.hide(false);
+                if (coins) CoinTests.off(scene.level.getServer());
                 ServerConfig.STALL_LOG.set(true);
                 ServerConfig.USUAL_CUSTOM_DATA.set(List.of());
                 TestList.usualPickup();
@@ -211,6 +220,11 @@ final class RandomStalls {
                         withoutTheMod(n);
                         continue;
                     }
+                    if (coins) {
+                        purses();
+                        if (random.nextInt(10) == 0) market.step("coins", this::turnCoins);
+                        if (random.nextInt(8) == 0) market.step("collecting what waits", () -> { owner.close(); com.drehverschluss.tradescope.stall.Clearing.collect(owner.player()); });
+                    }
                     int choice = random.nextInt(100);
                     market.step("step " + n, () -> { if (choice < 45) own(); else customer(random.nextInt(2)); });
                 }
@@ -222,6 +236,8 @@ final class RandomStalls {
         }
         TestMod.LOG.info("[INFO] {} random sequences at a stall with {} steps, {} finished and {} refused trades, first seed {}", SEQUENCES, steps, trades, refused, SEED);
         TestMod.LOG.info("[INFO] {} times a mod was not there for a while", missing);
+        if (coins) TestMod.LOG.info("[INFO] {} trades with money, coins turned off or on {} times, {} times a shop with money was gone", paid, switched, wentAway);
+        if (coins) Scene.check(paid >= SEQUENCES / 2 && wentAway > SEQUENCES / 100, "too little money to prove anything: " + paid + ", " + wentAway);
         if (wishes) TestMod.LOG.info("[INFO] {} times conditions were saved, {} times somebody tried to sell where the row stood still", wished, halted);
         Scene.check(trades >= SEQUENCES, "too few finished trades to prove anything: " + trades);
     }
@@ -267,7 +283,57 @@ final class RandomStalls {
         });
     }
 
+    private static long most() {
+        return ServerConfig.PURSE_LIMIT.get() * 100L + 99;
+    }
+
+    /** Somebody has more or less money than before, or a purse is nearly full. */
+    private void purses() {
+        for (Bot bot : scene.bots) if (random.nextInt(4) == 0) CoinTests.purse(bot.player(), switch (random.nextInt(4)) { case 0 -> 0; case 1 -> most() - random.nextInt(300); default -> random.nextInt(3000); });
+    }
+
+    private long amount() {
+        return switch (random.nextInt(8)) { case 0 -> 1; case 1 -> Math.min(99_999, most()); case 2 -> 100L * (1 + random.nextInt(9)); default -> 1 + random.nextInt(400); };
+    }
+
+    private void turnCoins() {
+        boolean now = !com.drehverschluss.tradescope.trade.Currency.current().hasPurse();
+        if (now) ServerConfig.CURRENCY.set(ServerConfig.Money.COINS);
+        else ServerConfig.CURRENCY.set(ServerConfig.Money.EMERALDS);
+        com.drehverschluss.tradescope.coin.CurrencyFile.tick(scene.level.getServer());
+        switched++;
+        log.add(now ? "coins are turned on" : "coins are turned off");
+    }
+
+    /** Null if the owner does something else. */
+    private String money(StallEntity stall, List<StallShop.Row> rows) {
+        int choice = random.nextInt(100);
+        StallShop.Row row = rows.isEmpty() ? null : rows.get(random.nextInt(rows.size()));
+        if (choice >= 40 || row == null) return null;
+        Object answer;
+        String what;
+        long amount = amount();
+        if (choice < 12) {
+            what = "wants " + amount + " bronze for " + row;
+            answer = owner.stallMoney(row.id(), random.nextInt(15) == 0 ? row.mark() - 1 : row.mark(), row.buys() ? row.item() : ItemStack.EMPTY, 1 + random.nextInt(4), amount);
+        } else if (choice < 18) {
+            ItemStack wanted = item().copyWithCount(1);
+            what = "buys " + wanted + " for " + amount + " bronze";
+            answer = owner.stallMoney(0, 0, wanted, 1 + random.nextInt(Math.min(6, wanted.getMaxStackSize())), amount);
+        } else {
+            boolean in = choice < 32, all = random.nextBoolean();
+            what = (in ? "pays in " : "takes out ") + (all ? "everything" : amount) + " at " + row;
+            answer = owner.stallPay(in, row.id(), all ? 0 : amount);
+        }
+        return what + (answer == null ? "" : ": " + answer);
+    }
+
+    private ItemStack coin() {
+        return CoinTests.coins(List.of(Coins.BRONZE, Coins.SILVER, Coins.GOLD).get(random.nextInt(3)), 1 + random.nextInt(64));
+    }
+
     private ItemStack item() {
+        if (coins && random.nextInt(6) == 0) return coin();
         if (wishes && random.nextInt(3) == 0) return gear();
         ItemStack stack = switch (random.nextInt(10)) {
             case 0 -> box();
@@ -303,6 +369,11 @@ final class RandomStalls {
 
     private void prepare() {
         scene.clearGround();
+        if (coins) {
+            ServerConfig.PURSE_LIMIT.set(random.nextInt(3) == 0 ? 20 : 99_999);
+            CoinTests.on(scene.level.getServer());
+            for (Bot bot : scene.bots) CoinTests.purse(bot.player(), random.nextInt(3000));
+        }
         for (Bot bot : scene.bots) {
             bot.player().closeContainer();
             Market.mirror(bot, "closing"); // the game puts things out of the crafting slots back
@@ -363,7 +434,7 @@ final class RandomStalls {
         if (stall.seller() == null) owner.stall(Action.SELL_MYSELF, 0, -1, 0);
         List<StallShop.Row> rows = stall.shop().rows();
         StallShop.Row row = rows.isEmpty() ? null : rows.get(random.nextInt(rows.size()));
-        String wish = wishes ? wish(stall, rows) : null;
+        String wish = wishes ? wish(stall, rows) : coins ? money(stall, rows) : null;
         if (wish != null) {
             log.add("the owner: " + wish);
             return;
@@ -417,6 +488,7 @@ final class RandomStalls {
             Scene.check(market.stall() != null, "the stall is gone after /clone ... move");
         } else if (choice < 97) {
             what = "somebody uses /setblock";
+            if (stall.shop().money() > 0) wentAway++;
             answer = null;
             scene.level.setBlock(stall.getBlockPos().above(random.nextInt(5)), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
             pickUp(random.nextBoolean() ? owner : customers[0]);
@@ -473,6 +545,7 @@ final class RandomStalls {
             }
             TradeReason reason = checked(bot, () -> market.trade(bot, lines), request);
             log.add("customer " + number + ": " + List.of(lines) + ": " + reason);
+            if (reason.ok() && money(lines, bot)) paid++;
             if (reason.ok()) trades++;
             else refused++;
         } else if (choice < 84 && old[number] != null) {
@@ -495,6 +568,10 @@ final class RandomStalls {
         }
     }
 
+    private boolean money(StallTrade.Line[] lines, Bot bot) {
+        return coins && market.stall() != null && java.util.Arrays.stream(lines).anyMatch(line -> market.shop().rows().stream().anyMatch(row -> row.mark() == line.mark() && row.money() > 0));
+    }
+
     /** Mostly what an honest client would send, sometimes with a mistake. */
     private StallTrade.Line[] lines(Bot bot) {
         List<StallGoods.Shown> rows = bot.client.goods.rows();
@@ -510,7 +587,7 @@ final class RandomStalls {
             ItemStack item = bot.client.stallItems.get(row.mark());
             if (row.wanted().isPresent()) fitting(bot, row, row.amount() * bundles, used, uses);
             else if (row.buys()) collect(bot, item, row.amount() * bundles, used, uses);
-            else for (ItemStack pay : row.price()) if (!pay.is(Items.EMERALD)) collect(bot, pay, pay.getCount() * bundles, used, uses);
+            else for (ItemStack pay : row.price()) if (!pay.is(Items.EMERALD) || com.drehverschluss.tradescope.trade.Currency.current().hasPurse()) collect(bot, pay, pay.getCount() * bundles, used, uses);
             if (random.nextInt(25) == 0) uses.add(new StallTrade.Use(random.nextInt(40) - 2, random.nextInt(70) - 2));
             lines.add(new StallTrade.Line(row.mark(), random.nextInt(40) == 0 ? random.nextInt() : bundles, uses));
         }

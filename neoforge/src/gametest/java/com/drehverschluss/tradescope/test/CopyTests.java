@@ -36,7 +36,7 @@ import net.neoforged.neoforge.common.util.BlockSnapshot;
 
 /** Copies of a stall made by whoever: commands, builders, schematics. None of them ever has anything in it, but the world itself never loses anything. */
 final class CopyTests {
-    private static final int UP = 8;
+    static final int UP = 8;
 
     private CopyTests() {}
 
@@ -203,7 +203,7 @@ final class CopyTests {
     }
 
     /** Scans the stall and builds it again somewhere else. */
-    private static void builder(Market market) {
+    static void builder(Market market) {
         ServerLevel level = market.scene.level;
         BlockPos from = market.main.offset(-1, 0, 0), to = from.above(UP), planks = market.main.offset(0, 0, -1);
         level.setBlock(planks, Blocks.OAK_PLANKS.defaultBlockState(), 3);

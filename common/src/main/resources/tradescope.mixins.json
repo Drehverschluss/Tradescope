@@ -41,6 +41,7 @@
     "client.ClientLanguageAccessor",
     "client.EntityRendererMixin",
     "client.RenderSectionMixin",
+    "client.StatsScreenMixin",
     "client.ToastComponentAccessor"
   ],
   "injectors": {

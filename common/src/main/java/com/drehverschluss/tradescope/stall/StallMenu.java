@@ -3,6 +3,7 @@ package com.drehverschluss.tradescope.stall;
 import com.drehverschluss.tradescope.network.stall.StallNetwork;
 import com.drehverschluss.tradescope.server.BoxWatch;
 import com.drehverschluss.tradescope.server.WantedWatch;
+import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.wanted.PropertyFiles;
 import com.drehverschluss.tradescope.wanted.StallFilters;
 import com.drehverschluss.tradescope.trade.TradeReason;
@@ -37,6 +38,8 @@ public final class StallMenu extends MerchantMenu {
     private int revision, sentVersion = -1, sentProperties = -1;
     @Nullable
     private StallFilters sentFilters;
+    /** The prices are amounts in it. */
+    private Currency sentCurrency = Currency.EMERALDS;
     private final BoxWatch boxes = new BoxWatch();
     private final WantedWatch wanted = new WantedWatch();
 
@@ -64,6 +67,11 @@ public final class StallMenu extends MerchantMenu {
         return revision;
     }
 
+    /** Has the customer seen the prices in the coins that count now? */
+    boolean knowsCurrency() {
+        return sentCurrency.equals(Currency.current());
+    }
+
     void advance() {
         revision++;
     }
@@ -79,7 +87,7 @@ public final class StallMenu extends MerchantMenu {
         super.broadcastChanges();
         if (stall == null || !(trader.getTradingPlayer() instanceof ServerPlayer player) || player.containerMenu != this) return;
         boxes.update(player, containerId);
-        if (sentVersion != stall.version() || sentProperties != PropertyFiles.version() || !stall.filters(false).equals(sentFilters)) StallNetwork.update(player, this);
+        if (sentVersion != stall.version() || sentProperties != PropertyFiles.version() || !stall.filters(false).equals(sentFilters) || !knowsCurrency()) StallNetwork.update(player, this);
         wanted.update(player, this, StallTrading.wanted(stall));
     }
 
@@ -87,6 +95,7 @@ public final class StallMenu extends MerchantMenu {
         sentVersion = stall.version();
         sentProperties = PropertyFiles.version();
         sentFilters = stall.filters(false);
+        sentCurrency = Currency.current();
     }
 
     /** It has nothing to offer. */

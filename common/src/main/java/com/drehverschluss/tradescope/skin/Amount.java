@@ -1,5 +1,8 @@
 package com.drehverschluss.tradescope.skin;
 
+import com.drehverschluss.tradescope.coin.Coins;
+import com.drehverschluss.tradescope.stall.StallStatistics;
+import com.drehverschluss.tradescope.trade.Currency;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonSyntaxException;
 import java.math.BigDecimal;
@@ -18,7 +21,9 @@ import net.minecraft.stats.StatFormatter;
  * in the language file, so the server can write a number and every player reads it as usual.
  */
 public enum Amount {
-    NUMBER, DISTANCE, TIME, TENTHS;
+    NUMBER, DISTANCE, TIME, TENTHS,
+    /** Written and counted in emeralds. With coins players read what those are worth. */
+    MONEY;
 
     private static final Pattern WRITTEN = Pattern.compile("(\\d{1,12})(?:[.,](\\d{1,3}))?\\s?([a-z]*)");
 
@@ -28,7 +33,7 @@ public enum Amount {
     private static final Unit SECOND = new Unit("s", 20), MINUTE = new Unit("min", 1200), HOUR = new Unit("h", 72_000), METER = new Unit("m", 100), KILOMETER = new Unit("km", 100_000);
 
     static Amount of(Stat<?> stat) {
-        return stat.formatter == StatFormatter.DISTANCE ? DISTANCE : stat.formatter == StatFormatter.TIME ? TIME : stat.formatter == StatFormatter.DIVIDE_BY_TEN ? TENTHS : NUMBER;
+        return stat.formatter == StatFormatter.DISTANCE ? DISTANCE : stat.formatter == StatFormatter.TIME ? TIME : stat.formatter == StatFormatter.DIVIDE_BY_TEN ? TENTHS : stat.formatter == StallStatistics.MONEY ? MONEY : NUMBER;
     }
 
     /** Largest first. */
@@ -68,14 +73,24 @@ public enum Amount {
 
     /** "10,000", "10 h", "5 km". */
     public Component text(long all) {
+        if (isCoins()) return coins(all);
         Unit unit = unitFor(all);
         return withUnit(number(all, unit), unit);
     }
 
     /** "3,512 / 10,000", "3.2 / 5 km". What is done is rounded down, so it never says that nothing is missing. */
     public Component progress(long done, long all) {
+        if (isCoins()) return Component.translatable("tradescope.skin.window.progress", coins(Math.clamp(done, 0, all)), coins(all));
         Unit unit = unitFor(all);
         return Component.translatable("tradescope.skin.window.progress", number(Math.clamp(done, 0, all), unit), withUnit(number(all, unit), unit));
+    }
+
+    private boolean isCoins() {
+        return this == MONEY && Currency.current().hasPurse();
+    }
+
+    private static Component coins(long emeralds) {
+        return Coins.text(Currency.current(), emeralds * Currency.current().emeraldValue());
     }
 
     /** The largest one in which it is at least 1. */

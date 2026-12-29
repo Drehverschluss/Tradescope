@@ -73,10 +73,10 @@ final class EmiList implements ItemLists.ItemList {
         Constants.LOG.warn("This version of EMI is not known. In its cheat mode the list only works with the recipe keys in the editor: {}", e.toString());
     }
 
-    /** There is no way to add a single item, so all of it is made again, beside the game. Another look alone is not worth that. */
+    /** There is no way to add a single item, so all of it is made again, beside the game. Another look alone is not worth that. If EMI is still loading (1), it starts again by itself, otherwise it would never hear about it. */
     @Override
     public void changed(List<ItemStack> gone, List<ItemStack> added) {
-        if (EmiReloadManager.isLoaded() && !goods(gone).equals(goods(added))) EmiReloadManager.reload();
+        if ((EmiReloadManager.isLoaded() || EmiReloadManager.getStatus() == 1) && !goods(gone).equals(goods(added))) EmiReloadManager.reload();
     }
 
     private static Set<String> goods(List<ItemStack> stacks) {

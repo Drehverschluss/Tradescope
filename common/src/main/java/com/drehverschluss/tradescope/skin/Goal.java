@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.skin;
 
+import com.drehverschluss.tradescope.stall.StallStatistics;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonSyntaxException;
@@ -191,7 +192,7 @@ public record Goal(String kind, String what, List<Stat<?>> stats, int count) {
             case EntityType<?> entity -> entity.getDescription();
             case Block block -> block.getName();
             case Item item -> item.getDescription();
-            case ResourceLocation custom -> Component.translatable("stat." + custom.toString().replace(':', '.'));
+            case ResourceLocation custom -> Component.translatable(StallStatistics.nameOf(custom));
             default -> Component.literal(what);
         };
     }

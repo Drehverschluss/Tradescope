@@ -6,6 +6,7 @@ import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import net.minecraft.core.component.DataComponentPredicate;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.ItemCost;
 import net.minecraft.world.item.trading.MerchantOffer;
 
@@ -14,9 +15,15 @@ import net.minecraft.world.item.trading.MerchantOffer;
  * instead of a plain one, and it can pay with two different things. Made on both sides from the same data, it never goes over the network itself.
  */
 public final class ExactOffer extends MerchantOffer {
+    /** The game wants to see an item on both sides. Nobody can give or get this one. */
+    private static final ItemStack NOTHING = new ItemStack(Items.BARRIER);
+
     private final long mark;
     private final boolean wanted;
+    /** With a price in money the side with the price is empty. */
     private final List<ItemStack> costs, results;
+    /** The price of one bundle in the smallest coin, 0 if it is one or two things. */
+    private final long money;
     /** What really goes to the player in this trade, without money. Null: not known, {@link #results} are only patterns. */
     @Nullable
     private final List<ItemStack> handed;
@@ -24,12 +31,13 @@ public final class ExactOffer extends MerchantOffer {
     @Nullable
     private final Predicate<ItemStack> takes;
 
-    private ExactOffer(long mark, boolean wanted, List<ItemStack> costs, List<ItemStack> results, @Nullable List<ItemStack> handed, @Nullable Predicate<ItemStack> takes, int uses) {
-        super(cost(costs.getFirst()), costs.size() < 2 ? Optional.empty() : Optional.of(cost(costs.get(1))), results.getFirst(), uses, 0, 0);
+    private ExactOffer(long mark, boolean wanted, List<ItemStack> costs, List<ItemStack> results, long money, @Nullable List<ItemStack> handed, @Nullable Predicate<ItemStack> takes, int uses) {
+        super(cost(costs.isEmpty() ? NOTHING : costs.getFirst()), costs.size() < 2 ? Optional.empty() : Optional.of(cost(costs.get(1))), results.isEmpty() ? NOTHING : results.getFirst(), uses, 0, 0);
         this.mark = mark;
         this.wanted = wanted;
         this.costs = costs;
         this.results = results;
+        this.money = money;
         this.handed = handed;
         this.takes = takes;
     }
@@ -45,16 +53,30 @@ public final class ExactOffer extends MerchantOffer {
      * @param uses  how often it can be bought right now
      */
     public static ExactOffer sells(long mark, ItemStack goods, List<ItemStack> price, int uses) {
-        return new ExactOffer(mark, false, copy(price), copy(List.of(goods)), null, null, uses);
+        return sells(mark, goods, price, 0, uses);
+    }
+
+    /** @param money the price in the smallest coin, then there are no things; or 0 */
+    public static ExactOffer sells(long mark, ItemStack goods, List<ItemStack> price, long money, int uses) {
+        return new ExactOffer(mark, false, copy(price), copy(List.of(goods)), money, null, null, uses);
     }
 
     public static ExactOffer wants(long mark, ItemStack item, List<ItemStack> pays, int uses) {
-        return new ExactOffer(mark, true, copy(List.of(item)), copy(pays), null, null, uses);
+        return wants(mark, item, pays, 0, uses);
+    }
+
+    /** @param money as in {@link #sells} */
+    public static ExactOffer wants(long mark, ItemStack item, List<ItemStack> pays, long money, int uses) {
+        return new ExactOffer(mark, true, copy(List.of(item)), copy(pays), money, null, null, uses);
+    }
+
+    public long money() {
+        return money;
     }
 
     /** The same for every piece with certain properties. The item of the offer is only an example then, with the right count. */
     public ExactOffer taking(Predicate<ItemStack> takes) {
-        return new ExactOffer(mark, wanted, costs, results, handed, takes, getMaxUses());
+        return new ExactOffer(mark, wanted, costs, results, money, handed, takes, getMaxUses());
     }
 
     /** See {@link #taking}. */
@@ -64,7 +86,7 @@ public final class ExactOffer extends MerchantOffer {
 
     /** The same offer for one trade in which exactly these items leave the stall, all of them together. */
     public ExactOffer handing(List<ItemStack> real) {
-        return new ExactOffer(mark, wanted, costs, results, copy(real), takes, getMaxUses());
+        return new ExactOffer(mark, wanted, costs, results, money, copy(real), takes, getMaxUses());
     }
 
     @Nullable
@@ -74,7 +96,13 @@ public final class ExactOffer extends MerchantOffer {
 
     /** Is this what the pattern asks for? Data that other mods write into every item does not count, except on money. */
     public static boolean fits(ItemStack stack, ItemStack pattern) {
-        return ItemStack.isSameItemSameComponents(stack, pattern) || !Currency.STALL.isMoney(pattern) && !Currency.STALL.isMoney(stack) && UsualData.isSame(stack, pattern);
+        Currency currency = Currency.atStall();
+        return ItemStack.isSameItemSameComponents(stack, pattern) || !isMoney(currency, pattern) && !isMoney(currency, stack) && UsualData.isSame(stack, pattern);
+    }
+
+    /** Coins that lie in a stall as goods are only worth something without any data on them. */
+    private static boolean isMoney(Currency currency, ItemStack stack) {
+        return currency.isMoney(stack) || currency.pays(stack);
     }
 
     private static List<ItemStack> copy(List<ItemStack> stacks) {
@@ -90,7 +118,7 @@ public final class ExactOffer extends MerchantOffer {
         return wanted;
     }
 
-    /** What the player gets, one or two things. Only for reading. */
+    /** What the player gets, one or two things, or nothing if it is money. Only for reading. */
     List<ItemStack> results() {
         return results;
     }
@@ -102,12 +130,12 @@ public final class ExactOffer extends MerchantOffer {
 
     @Override
     public ItemStack getBaseCostA() {
-        return costs.getFirst().copy();
+        return getCostA();
     }
 
     @Override
     public ItemStack getCostA() {
-        return costs.getFirst().copy();
+        return costs.isEmpty() ? ItemStack.EMPTY : costs.getFirst().copy();
     }
 
     @Override
@@ -132,6 +160,6 @@ public final class ExactOffer extends MerchantOffer {
 
     @Override
     public MerchantOffer copy() {
-        return new ExactOffer(mark, wanted, costs, results, handed, takes, getMaxUses());
+        return new ExactOffer(mark, wanted, costs, results, money, handed, takes, getMaxUses());
     }
 }

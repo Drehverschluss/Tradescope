@@ -70,6 +70,15 @@ public final class Coins {
         return text;
     }
 
+    /** For the log of the server: "12 tradescope:gold_coin + 5 tradescope:silver_coin". */
+    public static String log(long units) {
+        Currency currency = Currency.current();
+        long[] counts = currency.split(units);
+        List<String> parts = new ArrayList<>();
+        for (int i = 0; i < counts.length; i++) if (counts[i] > 0) parts.add(counts[i] + " " + BuiltInRegistries.ITEM.getKey(currency.coins().get(i).item()));
+        return String.join(" + ", parts);
+    }
+
     /** @param emeralds never more than it is: rounded down to the smallest coin */
     public static MutableComponent text(Currency currency, Fraction emeralds) {
         return text(currency, currency.units(currency.roundedDown(emeralds)));

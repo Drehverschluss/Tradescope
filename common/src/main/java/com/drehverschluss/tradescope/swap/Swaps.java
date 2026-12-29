@@ -259,7 +259,7 @@ public final class Swaps {
     }
 
     public static void onOffer(ServerPlayer player, SwapOffer packet) {
-        with(player, packet.swap(), (swap, side) -> swap.offer(side, packet.number(), packet.items()));
+        with(player, packet.swap(), (swap, side) -> swap.offer(side, packet.number(), packet.items(), packet.coins()));
     }
 
     public static void onConfirm(ServerPlayer player, SwapConfirm packet) {

@@ -117,10 +117,10 @@ public final class StyleLoader extends SimplePreparableReloadListener<Map<Resour
             if (!filter.equals("linear") && !filter.equals("nearest")) warn("background.filter", "expected \"linear\" or \"nearest\"");
             int margin = number(section, "background.", "margin", 0, MAX_MARGIN, 0);
             Style.Picture vanilla = Style.VANILLA.background();
-            if (texture == null) return new Style.Picture(vanilla.texture(), vanilla.editor(), vanilla.hotbar(), vanilla.editorHotbar(), vanilla.match(), vanilla.matchHotbar(), vanilla.players(), vanilla.stalls(), filter.equals("linear"), margin);
+            if (texture == null) return new Style.Picture(vanilla.texture(), vanilla.editor(), vanilla.hotbar(), vanilla.editorHotbar(), vanilla.match(), vanilla.matchHotbar(), vanilla.players(), vanilla.playersMoney(), vanilla.stalls(), filter.equals("linear"), margin);
             Map<String, ResourceLocation> stalls = new HashMap<>();
             for (String page : Style.STALL_PAGES) if (window(section, page) instanceof ResourceLocation picture) stalls.put(page, picture);
-            return new Style.Picture(texture, window(section, "editor"), window(section, "hotbar"), window(section, "editor_hotbar"), window(section, "editor_match"), window(section, "editor_match_hotbar"), window(section, "players"), stalls, filter.equals("linear"), margin);
+            return new Style.Picture(texture, window(section, "editor"), window(section, "hotbar"), window(section, "editor_hotbar"), window(section, "editor_match"), window(section, "editor_match_hotbar"), window(section, "players"), window(section, "players_money"), stalls, filter.equals("linear"), margin);
         }
 
         /** The picture of one of the windows, null if the style has none. */

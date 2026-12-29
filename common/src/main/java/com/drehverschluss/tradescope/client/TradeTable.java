@@ -153,7 +153,7 @@ public final class TradeTable {
 
     public TradeTable(boolean stall) {
         this.stall = stall;
-        currency = stall ? Currency.STALL : Currency.current();
+        currency = stall ? Currency.atStall() : Currency.current();
         plan = TradePlan.create(currency, offers, Set.of(), inventory, lines);
     }
 
@@ -171,7 +171,8 @@ public final class TradeTable {
 
     /** What the player pays with, and the own purse. With other money everything has to be chosen anew. Call it before {@link #update}. */
     public void paidWith(Currency currency, Wallet wallet) {
-        if (stall || currency.equals(this.currency) && wallet.equals(this.wallet)) return;
+        if (stall) currency = Currency.atStall();
+        if (currency.equals(this.currency) && wallet.equals(this.wallet)) return;
         if (!currency.equals(this.currency)) {
             chosen.clear();
             foundChosen.clear();

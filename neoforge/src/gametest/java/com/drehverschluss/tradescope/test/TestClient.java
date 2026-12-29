@@ -71,7 +71,8 @@ public final class TestClient {
             } else if (MODE.equals("stall")) {
                 world();
                 StallClientTests.script(SCRIPT);
-            } else if (MODE.equals("swapwire")) SwapWire.script(SCRIPT);
+            } else if (MODE.equals("swapwire") && System.getProperty("tradescope.only", "").equals("money")) MoneyWire.script(SCRIPT);
+            else if (MODE.equals("swapwire")) SwapWire.script(SCRIPT);
             else if (MODE.equals("stallwire")) StallWire.script(SCRIPT);
             else if (MODE.equals("marketwire")) MarketWire.script(SCRIPT);
             else if (MODE.equals("skinwire")) SkinWire.script(SCRIPT);

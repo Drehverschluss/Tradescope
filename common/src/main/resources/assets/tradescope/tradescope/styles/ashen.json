@@ -10,6 +10,7 @@
     "editor_match": "tradescope:textures/gui/styles/ashen/editor_match.png",
     "editor_match_hotbar": "tradescope:textures/gui/styles/ashen/editor_match_hotbar.png",
     "players": "tradescope:textures/gui/styles/ashen/players.png",
+    "players_money": "tradescope:textures/gui/styles/ashen/players_money.png",
     "shop_empty": "tradescope:textures/gui/styles/ashen/shop_empty.png",
     "shop_empty_hotbar": "tradescope:textures/gui/styles/ashen/shop_empty_hotbar.png",
     "shop_sell": "tradescope:textures/gui/styles/ashen/shop_sell.png",

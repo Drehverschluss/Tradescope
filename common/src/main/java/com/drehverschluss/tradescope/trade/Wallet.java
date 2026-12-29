@@ -14,12 +14,12 @@ public record Wallet(long money, long most) {
         return Math.max(0, most - money);
     }
 
-    Wallet with(long money) {
+    public Wallet with(long money) {
         return new Wallet(money, most);
     }
 
     /** Would this trade put more into it than fits? Paying always works, also out of a purse that is too full. */
-    boolean overflowsWith(Wallet after) {
+    public boolean overflowsWith(Wallet after) {
         return after.money > money && after.money > most;
     }
 }

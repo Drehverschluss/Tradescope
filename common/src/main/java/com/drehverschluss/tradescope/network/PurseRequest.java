@@ -2,7 +2,9 @@ package com.drehverschluss.tradescope.network;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.trade.Currency.Coin;
+import com.drehverschluss.tradescope.trade.Currency;
 import io.netty.buffer.ByteBuf;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntFunction;
 import net.minecraft.core.registries.Registries;
@@ -28,10 +30,21 @@ public record PurseRequest(Action action, int slot, List<Chosen> coins) implemen
     public enum Action { TAKE, STORE, STORE_ALL }
 
     public record Chosen(Item item, int count) {
-        private static final StreamCodec<RegistryFriendlyByteBuf, Chosen> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.registry(Registries.ITEM), Chosen::item, ByteBufCodecs.VAR_INT, Chosen::count, Chosen::new);
+        public static final StreamCodec<RegistryFriendlyByteBuf, Chosen> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.registry(Registries.ITEM), Chosen::item, ByteBufCodecs.VAR_INT, Chosen::count, Chosen::new);
+
+        /** Everything somebody can write in the small window. */
+        public static final StreamCodec<RegistryFriendlyByteBuf, List<Chosen>> AMOUNT = STREAM_CODEC.apply(ByteBufCodecs.list(MOST_KINDS));
 
         public static Chosen of(Coin coin, int count) {
             return new Chosen(coin.item(), count);
+        }
+
+        /** An amount in the coins of this currency, empty for 0. */
+        public static List<Chosen> of(Currency currency, long units) {
+            long[] counts = currency.split(units);
+            List<Chosen> all = new ArrayList<>();
+            for (int i = 0; i < counts.length; i++) if (counts[i] > 0) all.add(of(currency.coins().get(i), (int) Math.min(counts[i], Integer.MAX_VALUE)));
+            return all;
         }
     }
 

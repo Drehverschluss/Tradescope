@@ -2,6 +2,7 @@ package com.drehverschluss.tradescope.client.style;
 
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.client.ClientServices;
+import com.drehverschluss.tradescope.trade.Currency;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -58,7 +59,7 @@ public final class Styles {
     /** The style in use, or the vanilla one if that has no window for trading with other players. */
     public static Style forPlayers() {
         Style style = active();
-        return style.background().players() != null ? style : loaded.getOrDefault(Style.VANILLA.id(), Style.VANILLA);
+        return style.background().players() != null && (!Currency.current().hasPurse() || style.background().playersMoney() != null) ? style : loaded.getOrDefault(Style.VANILLA.id(), Style.VANILLA);
     }
 
     /** The style in use, or the vanilla one if that has no window for the own market stall. */

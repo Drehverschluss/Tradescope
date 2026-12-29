@@ -39,6 +39,7 @@ public final class Currency {
     /** Also asked by the threads that make new villages. */
     private static volatile Currency current = EMERALDS;
 
+    /** Empty at the stall of a player with coins: there every item is only an item, also an emerald, and the price is an amount. */
     private final Map<Item, Integer> prices;
     private final long emeraldValue;
     /** Highest value first. */
@@ -47,6 +48,9 @@ public final class Currency {
     private final boolean purse;
     /** Smallest coin handed out as change: amounts are rounded to it. */
     private final long step;
+    /** See {@link #atStall}. */
+    @Nullable
+    private Currency stall;
 
     public Currency(long emeraldValue, List<Coin> coins) {
         this(emeraldValue, coins, EMERALD_PRICES, false);
@@ -79,6 +83,14 @@ public final class Currency {
     /** The currency in use. On a client the one of its server. */
     public static Currency current() {
         return current;
+    }
+
+    /** What counts at the stalls of players: with coins the same ones and the purse, but nothing in an offer is money by itself. The price of a row is an amount or real items. */
+    public static Currency atStall() {
+        Currency now = current;
+        if (!now.purse) return STALL;
+        if (now.stall == null) now.stall = new Currency(now.emeraldValue, now.coins, Map.of(), true);
+        return now.stall;
     }
 
     public static void use(Currency currency) {
@@ -121,7 +133,7 @@ public final class Currency {
 
     /** Worth of a part of an offer in emeralds, 0 if it is not money. */
     public Fraction worth(ItemStack inOffer) {
-        if (inOffer.isEmpty() || !inOffer.getComponentsPatch().isEmpty()) return Fraction.ZERO;
+        if (inOffer.isEmpty() || prices.isEmpty() || !inOffer.getComponentsPatch().isEmpty()) return Fraction.ZERO;
         Integer price = prices.get(inOffer.getItem());
         if (price != null) return Fraction.of(price).times(inOffer.getCount());
         for (Coin coin : coins) if (is(inOffer, coin.item())) return inEmeralds(coin.value()).times(inOffer.getCount());
@@ -148,6 +160,21 @@ public final class Currency {
         return emeralds.times(emeraldValue).floor();
     }
 
+    /** As much as a price or an offer to another player can be: 999 of the largest coin with all smaller ones. */
+    public long mostWritten() {
+        return coins.getFirst().value() * 1000 - step;
+    }
+
+    /** Can somebody have written this amount? It is no more than that and consists of whole coins. */
+    public boolean isWritten(long units) {
+        return units >= step && units <= mostWritten() && units % step == 0;
+    }
+
+    /** An amount from before, maybe in other coins: without what is less than the smallest one. */
+    public long inCoins(long units) {
+        return units - units % step;
+    }
+
     /** All the money in the slots, in emeralds. */
     public Fraction owned(InventoryDraft slots) {
         return owned(slots, Wallet.NONE);
@@ -155,7 +182,12 @@ public final class Currency {
 
     /** The same with the purse. */
     public Fraction owned(InventoryDraft slots, Wallet wallet) {
-        return inEmeralds(Math.addExact(wallet.money(), ownedUnits(slots)));
+        return inEmeralds(units(slots, wallet));
+    }
+
+    /** The same in the smallest unit. */
+    public long units(InventoryDraft slots, Wallet wallet) {
+        return Math.addExact(wallet.money(), ownedUnits(slots));
     }
 
     private long ownedUnits(InventoryDraft slots) {
@@ -182,7 +214,13 @@ public final class Currency {
      */
     @Nullable
     Wallet pay(InventoryDraft slots, Wallet wallet, Fraction emeralds) {
-        long due = emeralds.times(emeraldValue).ceil(), first = Math.min(due, wallet.money()), smaller = ownedUnits(slots);
+        return pay(slots, wallet, emeralds.times(emeraldValue).ceil());
+    }
+
+    /** The same for an amount in the smallest unit. */
+    @Nullable
+    public Wallet pay(InventoryDraft slots, Wallet wallet, long units) {
+        long due = units, first = Math.min(due, wallet.money()), smaller = ownedUnits(slots);
         due -= first;
         for (Coin coin : coins) {
             long owned = slots.count(s -> is(s, coin.item()));

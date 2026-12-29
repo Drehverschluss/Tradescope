@@ -1,7 +1,9 @@
 package com.drehverschluss.tradescope.swap;
 
 import com.drehverschluss.tradescope.Constants;
-import com.drehverschluss.tradescope.inventory.InventoryDraft;
+import com.drehverschluss.tradescope.coin.Coins;
+import com.drehverschluss.tradescope.coin.Purses;
+import com.drehverschluss.tradescope.network.PurseRequest.Chosen;
 import com.drehverschluss.tradescope.network.swap.OfferedItem;
 import com.drehverschluss.tradescope.network.swap.SwapEnded;
 import com.drehverschluss.tradescope.network.swap.SwapInventory;
@@ -11,11 +13,14 @@ import com.drehverschluss.tradescope.network.swap.SwapTalk;
 import com.drehverschluss.tradescope.network.swap.SwapTalk.Kind;
 import com.drehverschluss.tradescope.network.swap.SwapView;
 import com.drehverschluss.tradescope.platform.Services;
+import com.drehverschluss.tradescope.stall.PlayerFile;
 import com.drehverschluss.tradescope.stall.StallStatistics;
+import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.SlotUse;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
@@ -47,6 +52,8 @@ public final class Swap {
     /** The time has just stopped or begun to run: the players should see that at once. */
     private boolean urgent;
     private boolean over;
+    /** The offered money is an amount in it. */
+    private Currency currency = Currency.current();
 
     Swap(int id, ServerPlayer a, ServerPlayer b) {
         this.id = id;
@@ -157,6 +164,36 @@ public final class Swap {
             Follow now = side.follow();
             change(side, now.offer(), now.changed());
         }
+        if (!currency.equals(Currency.current())) { // another amount than both have seen
+            for (SwapSide side : new SwapSide[] {a, b}) if (side.money > 0) {
+                side.money = 0;
+                tellMoney(side, Kind.REMOVED, SwapTalk.ALL_MONEY); // the old amount means nothing any more
+            }
+            currency = Currency.current();
+            changed();
+        }
+        // The other one only reads that it is gone. Why is nobody's business.
+        for (SwapSide side : new SwapSide[] {a, b}) if (side.money > 0 && side.money > side.affordable()) changeMoney(side, 0);
+    }
+
+    private void changed() {
+        state++;
+        a.ready = b.ready = false;
+        a.outdated = b.outdated = true;
+        quietFrom = Swaps.now() + Services.CONFIG.swapQuietTicks();
+    }
+
+    /** The same as {@link #change} for the money, and the only place where it changes. */
+    private void changeMoney(SwapSide side, long money) {
+        long by = money - side.money;
+        if (by == 0) return;
+        side.money = money;
+        changed();
+        tellMoney(side, by > 0 ? Kind.ADDED : Kind.REMOVED, Math.abs(by));
+    }
+
+    private void tellMoney(SwapSide who, Kind kind, long money) {
+        for (SwapSide side : new SwapSide[] {a, b}) send(side, new SwapTalk(id, kind, side == who, "", ItemStack.EMPTY, 0, -1, money));
     }
 
     /** The only place where an offer changes. If it is really another one, nobody has agreed to it yet. */
@@ -171,10 +208,7 @@ public final class Swap {
             return;
         }
         side.offer = offer;
-        state++;
-        a.ready = b.ready = false;
-        a.outdated = b.outdated = true;
-        quietFrom = Swaps.now() + Services.CONFIG.swapQuietTicks();
+        changed();
         for (Follow.Changed changed : byItself) if (side.hasChanged(changed, Swaps.now())) tell(side, Kind.CHANGED, changed.now(), 1);
         for (Places.Change change : changes) {
             boolean itself = byItself.stream().anyMatch(changed -> ItemStack.isSameItemSameComponents(change.by() > 0 ? changed.now() : changed.before(), change.item()));
@@ -188,12 +222,15 @@ public final class Swap {
         return true;
     }
 
-    void offer(SwapSide side, int number, List<OfferedItem> items) {
+    void offer(SwapSide side, int number, List<OfferedItem> items, List<Chosen> coins) {
         if (!goesOn()) return;
         look();
         List<SlotUse> wanted = side.wanted(items);
         side.number = number;
         if (wanted != null) change(side, wanted, List.of());
+        long money = Purses.written(coins);
+        if (money >= 0 && money <= side.affordable()) changeMoney(side, money);
+        else look(); // the coins of it may lie on the table now
         check();
         side.outdated = true; // also if nothing has come of it: the client waits for the answer
         update(true);
@@ -204,7 +241,7 @@ public final class Swap {
     }
 
     private boolean isEmpty() {
-        return a.offer.isEmpty() && b.offer.isEmpty();
+        return a.offer.isEmpty() && b.offer.isEmpty() && a.money == 0 && b.money == 0;
     }
 
     void confirm(SwapSide side, int seen, boolean ready) {
@@ -225,12 +262,12 @@ public final class Swap {
 
     /** Both have agreed to this state, it is quiet, and there is room. */
     private void exchange() {
-        InventoryDraft forA = a.after(b), forB = b.after(a);
+        SwapSide.After forA = a.after(b), forB = b.after(a);
         if (forA == null || forB == null) return;
         List<ItemStack> oldA = a.copyOfInventory(), oldB = b.copyOfInventory();
         try {
-            forA.writeTo(a.player.getInventory());
-            forB.writeTo(b.player.getInventory());
+            forA.slots().writeTo(a.player.getInventory());
+            forB.slots().writeTo(b.player.getInventory());
         } catch (RuntimeException | LinkageError e) { // another mod that looks after inventories
             a.restore(oldA);
             b.restore(oldB);
@@ -238,9 +275,14 @@ public final class Swap {
             end(null, SwapEnd.FAILED);
             return;
         }
+        if (a.money > 0 || b.money > 0) { // nothing can go wrong with a number
+            Purses.traded(a.player, forA.wallet());
+            Purses.traded(b.player, forB.wallet());
+        }
         if (Services.CONFIG.logsSwaps()) Constants.LOG.info("{} and {} have traded: {} for {}", a.player.getScoreboardName(), b.player.getScoreboardName(), text(a), text(b));
         for (SwapSide side : new SwapSide[] {a, b}) {
             side.offer = List.of();
+            side.money = 0;
             side.ready = false;
             side.follow(); // from here on it is another inventory
             side.outdated = true;
@@ -250,10 +292,11 @@ public final class Swap {
         }
         state++;
         check();
+        for (SwapSide side : new SwapSide[] {a, b}) PlayerFile.save(side.player); // both right now, or one of them could have everything after a crash. Between the two files are some milliseconds
     }
 
     private static String text(SwapSide side) {
-        return Places.kinds(side.offer).stream().map(ItemStack::toString).collect(Collectors.joining(", ", "[", "]"));
+        return Stream.concat(Places.kinds(side.offer).stream().map(ItemStack::toString), side.money > 0 ? Stream.of(Coins.log(side.money)) : Stream.empty()).collect(Collectors.joining(", ", "[", "]"));
     }
 
     // ---------------------------------------------------------------- what the players see
@@ -270,7 +313,7 @@ public final class Swap {
             }
             if (!all && !side.outdated) continue;
             List<SlotUse> theirs = shown ? other.offer : Places.of(other.offer).stream().map(place -> new SlotUse(-1, place.getCount(), place.copyWithCount(1))).toList(); // not even in how many slots it lies
-            send(side, new SwapView(id, side.number, state, side.offer, theirs, side.ready, other.ready, (int) waiting(), !blocked, side.trouble, other.trouble, side.restless, other.restless, side.locked, other.locked, side.agreed, other.agreed));
+            send(side, new SwapView(id, side.number, state, side.offer, theirs, side.ready, other.ready, (int) waiting(), !blocked, side.trouble, other.trouble, side.restless, other.restless, side.locked, other.locked, side.agreed, other.agreed, side.money, other.money));
             side.outdated = false;
         }
         urgent = false;

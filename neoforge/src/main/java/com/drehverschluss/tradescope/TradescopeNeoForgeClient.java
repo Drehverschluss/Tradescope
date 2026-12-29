@@ -208,7 +208,7 @@ public class TradescopeNeoForgeClient {
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ScreenEvent.MouseScrolled.Pre.class, event -> {
             if (InventoryPurse.scrolled(event.getScreen(), event.getMouseX(), event.getMouseY(), event.getScrollDeltaY())) event.setCanceled(true);
         });
-        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ScreenEvent.KeyPressed.Pre.class, event -> { if (event.getKeyCode() == GLFW.GLFW_KEY_ESCAPE && InventoryPurse.escape(event.getScreen())) event.setCanceled(true); });
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ScreenEvent.KeyPressed.Pre.class, event -> { if (InventoryPurse.key(event.getScreen(), event.getKeyCode())) event.setCanceled(true); });
         NeoForge.EVENT_BUS.addListener(ScreenEvent.Closing.class, event -> { if (event.getScreen() instanceof InventoryScreen) InventoryPurse.closed(); });
         NeoForge.EVENT_BUS.addListener(ScreenEvent.Render.Post.class, event -> {
             if (event.getScreen() instanceof InventoryScreen screen) InventoryPurse.render(event.getGuiGraphics(), screen, area(screen), event.getMouseX(), event.getMouseY(), event.getPartialTick());

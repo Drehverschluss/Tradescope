@@ -70,7 +70,7 @@ public final class StallNews extends SavedData {
         int number;
         /** While the owner was not there. */
         int sold, bought, awayNumber;
-        long emeralds;
+        long emeralds, coins;
         /** Not saved: the client has to be told. */
         boolean isNew;
         @Nullable
@@ -95,6 +95,8 @@ public final class StallNews extends SavedData {
         final Map<Component, StallSale.Money> money = new LinkedHashMap<>();
         final Set<UUID> customers = new HashSet<>();
         String customer = "";
+        /** Money, in the smallest coin. */
+        long coins;
         long last;
 
         Batch(int number) {
@@ -146,12 +148,13 @@ public final class StallNews extends SavedData {
             Row left = stall.shop().row(row.id());
             boolean empty = left != null && left.uses() == 0;
             if (empty) add(owner, stall, row.id(), row.buys() ? Kind.PAYMENT_GONE : Kind.SOLD_OUT, title(row), away);
-            long emeralds = 0;
-            for (ItemStack pay : row.price()) if (Currency.STALL.isMoney(pay)) emeralds += (long) pay.getCount() * sale.bundles();
+            long emeralds = 0, coins = (row.buys() ? -row.cost() : row.cost()) * sale.bundles();
+            for (ItemStack pay : row.price()) if (Currency.atStall().isMoney(pay)) emeralds += (long) pay.getCount() * sale.bundles();
             if (away) {
                 if (row.buys()) owner.bought += sale.bundles();
                 else owner.sold += sale.bundles();
                 owner.emeralds += row.buys() ? -emeralds : emeralds;
+                owner.coins += coins;
                 continue;
             }
             Batch batch = owner.batch;
@@ -161,6 +164,7 @@ public final class StallNews extends SavedData {
             if (row.wish() == null || handed.isEmpty()) batch.add(row.item(), row.amount() * sale.bundles());
             else handed.forEach(stack -> batch.add(stack, stack.getCount()));
             for (ItemStack pay : row.price()) batch.add(pay, (row.buys() ? -1L : 1L) * pay.getCount() * sale.bundles());
+            batch.coins += coins;
             batch.empty = empty;
         }
         if (away) {
@@ -255,8 +259,8 @@ public final class StallNews extends SavedData {
         Batch batch = owner.batch;
         if (batch != null && batch.isNew) {
             batch.isNew = false;
-            List<StallSale.Money> money = batch.money.values().stream().filter(one -> one.count() != 0).sorted(java.util.Comparator.comparing(one -> !Currency.STALL.isMoney(one.item()))).limit(3).toList();
-            Services.NETWORK.sendToPlayer(player, new StallSale(batch.number, batch.sold, batch.bought, batch.item, batch.count, batch.same, money, batch.customer, batch.customers.size(), batch.empty));
+            List<StallSale.Money> money = batch.money.values().stream().filter(one -> one.count() != 0).sorted(java.util.Comparator.comparing(one -> !Currency.atStall().isMoney(one.item()))).limit(3).toList();
+            Services.NETWORK.sendToPlayer(player, new StallSale(batch.number, batch.sold, batch.bought, batch.item, batch.count, batch.same, money, batch.customer, batch.customers.size(), batch.empty, batch.coins));
         }
         if (!owner.isNew) return;
         owner.isNew = false;
@@ -275,7 +279,7 @@ public final class StallNews extends SavedData {
             stalls.add(one.getKey().stall);
             if (problems.size() < MOST_PROBLEMS) problems.add(new StallMessages.Problem(kind, problem.item, problem.place.pos().toShortString()));
         }
-        Optional<StallMessages.Away> away = owner.sold == 0 && owner.bought == 0 ? Optional.empty() : Optional.of(new StallMessages.Away(owner.sold, owner.bought, owner.emeralds, empty));
+        Optional<StallMessages.Away> away = owner.sold == 0 && owner.bought == 0 ? Optional.empty() : Optional.of(new StallMessages.Away(owner.sold, owner.bought, owner.emeralds, empty, owner.coins));
         return new StallMessages(owner.number, away, problems, stalls.size());
     }
 
@@ -294,7 +298,7 @@ public final class StallNews extends SavedData {
         for (Problem problem : owner.problems.values()) problem.seen |= problem.number <= packet.number();
         if (owner.awayNumber <= packet.number()) {
             owner.sold = owner.bought = 0;
-            owner.emeralds = 0;
+            owner.emeralds = owner.coins = 0;
         }
         owner.isNew = true;
         news.setDirty();
@@ -313,6 +317,7 @@ public final class StallNews extends SavedData {
             one.putInt("sold", owner.sold);
             one.putInt("bought", owner.bought);
             one.putLong("emeralds", owner.emeralds);
+            if (owner.coins != 0) one.putLong("coins", owner.coins);
             one.putInt("away_number", owner.awayNumber);
             ListTag problems = new ListTag();
             owner.problems.forEach((key, problem) -> {
@@ -344,6 +349,7 @@ public final class StallNews extends SavedData {
             owner.sold = one.getInt("sold");
             owner.bought = one.getInt("bought");
             owner.emeralds = one.getLong("emeralds");
+            owner.coins = one.getLong("coins");
             owner.awayNumber = one.getInt("away_number");
             for (Tag part : one.getList("problems", Tag.TAG_COMPOUND)) {
                 CompoundTag saved = (CompoundTag) part;

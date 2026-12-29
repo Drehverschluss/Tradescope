@@ -465,7 +465,7 @@ final class ClearingTests {
         Bot owner = stand.owner;
         List<?> all = List.copyOf(bundles(owner));
         Object kept = Mods.call(KEPT, "find", owner.player().getServer(), owner.player().getUUID());
-        Object withoutItems = Mods.create(BUNDLE.getName(), "", List.of(), part(all.getFirst(), "villagers"));
+        Object withoutItems = Mods.create(BUNDLE.getName(), "", List.of(), part(all.getFirst(), "villagers"), 0L);
         UUID number = UUID.randomUUID(), token = UUID.randomUUID();
         check((Boolean) Mods.call(kept, "begin", number, List.of(withoutItems), Set.of(token)), "not written");
 

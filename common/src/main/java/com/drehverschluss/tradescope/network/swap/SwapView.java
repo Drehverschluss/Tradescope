@@ -27,16 +27,18 @@ import net.minecraft.resources.ResourceLocation;
  * @param theirLocked the same for the other one
  * @param agreed     has this player ticked that both see the inventory of the other one?
  * @param theyAgreed the same for the other one
+ * @param money      what this player offers in money, in the smallest coin
+ * @param theirMoney the same for the other one. How much each of them has never leaves the server, except to the player it belongs to
  */
 public record SwapView(int swap, int number, int state, List<SlotUse> own, List<SlotUse> theirs, boolean ready, boolean theyReady, int quiet, boolean running,
-                       SwapTrouble trouble, SwapTrouble theirTrouble, int restless, int theirRestless, int locked, int theirLocked, boolean agreed, boolean theyAgreed) implements CustomPacketPayload {
+                       SwapTrouble trouble, SwapTrouble theirTrouble, int restless, int theirRestless, int locked, int theirLocked, boolean agreed, boolean theyAgreed, long money, long theirMoney) implements CustomPacketPayload {
     public static final Type<SwapView> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "swap_view"));
     public static final StreamCodec<RegistryFriendlyByteBuf, SwapView> STREAM_CODEC = StreamCodec.ofMember(SwapView::write, SwapView::read);
     private static final StreamCodec<RegistryFriendlyByteBuf, List<SlotUse>> OFFER = SlotUse.STREAM_CODEC.apply(ByteBufCodecs.list());
 
     private static SwapView read(RegistryFriendlyByteBuf buffer) {
         return new SwapView(buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt(), OFFER.decode(buffer), OFFER.decode(buffer), buffer.readBoolean(), buffer.readBoolean(), buffer.readVarInt(),
-            buffer.readBoolean(), SwapTrouble.STREAM_CODEC.decode(buffer), SwapTrouble.STREAM_CODEC.decode(buffer), buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt(), buffer.readBoolean(), buffer.readBoolean());
+            buffer.readBoolean(), SwapTrouble.STREAM_CODEC.decode(buffer), SwapTrouble.STREAM_CODEC.decode(buffer), buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt(), buffer.readBoolean(), buffer.readBoolean(), buffer.readVarLong(), buffer.readVarLong());
     }
 
     private void write(RegistryFriendlyByteBuf buffer) {
@@ -50,6 +52,7 @@ public record SwapView(int swap, int number, int state, List<SlotUse> own, List<
         SwapTrouble.STREAM_CODEC.encode(buffer, theirTrouble);
         buffer.writeVarInt(restless).writeVarInt(theirRestless).writeVarInt(locked).writeVarInt(theirLocked);
         buffer.writeBoolean(agreed).writeBoolean(theyAgreed);
+        buffer.writeVarLong(money).writeVarLong(theirMoney);
     }
 
     /** Only if both want it, each of them sees the inventory of the other one. */
@@ -58,7 +61,7 @@ public record SwapView(int swap, int number, int state, List<SlotUse> own, List<
     }
 
     public boolean isEmpty() {
-        return own.isEmpty() && theirs.isEmpty();
+        return own.isEmpty() && theirs.isEmpty() && money == 0 && theirMoney == 0;
     }
 
     @Override

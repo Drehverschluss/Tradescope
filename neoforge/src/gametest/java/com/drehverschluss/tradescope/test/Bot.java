@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.network.EditorAnswer;
 import com.drehverschluss.tradescope.network.EditorDraft;
 import com.drehverschluss.tradescope.network.EditorRequest;
+import com.drehverschluss.tradescope.network.PurseRequest.Chosen;
 import com.drehverschluss.tradescope.network.RerollRequest;
 import com.drehverschluss.tradescope.network.TradeRequest;
 import com.drehverschluss.tradescope.network.TraderState;
@@ -340,6 +341,22 @@ final class Bot {
         packet(SwapOffer.STREAM_CODEC, new SwapOffer(swapId(), ++offers, com.drehverschluss.tradescope.network.swap.OfferedItem.of(uses, level.registryAccess())));
     }
 
+    /** The same with money, in the smallest coin. */
+    void offerMoney(long money, int... slotsAndCounts) {
+        List<SlotUse> uses = new java.util.ArrayList<>();
+        for (int i = 0; i < slotsAndCounts.length; i += 2) uses.add(new SlotUse(slotsAndCounts[i], slotsAndCounts[i + 1], item(slotsAndCounts[i]).copyWithCount(1)));
+        offerMoney(uses, amount(money));
+    }
+
+    void offerMoney(List<SlotUse> uses, List<Chosen> coins) {
+        packet(SwapOffer.STREAM_CODEC, new SwapOffer(swapId(), ++offers, com.drehverschluss.tradescope.network.swap.OfferedItem.of(uses, level.registryAccess()), coins));
+    }
+
+    /** As the client names it: by its coins. */
+    static List<Chosen> amount(long money) {
+        return money == 0 ? List.of() : Chosen.of(com.drehverschluss.tradescope.trade.Currency.current(), money);
+    }
+
     /** Agrees to what the client shows. */
     void confirm() {
         read();
@@ -414,6 +431,26 @@ final class Bot {
     Component stallWish(int id, long mark, ItemStack item, int amount, String wish, ItemStack... price) {
         com.drehverschluss.tradescope.server.Brake.clear();
         packet(StallSave.STREAM_CODEC, new StallSave(containerId(), ++stallRequests, id, mark, item, amount, List.of(price), java.util.Optional.ofNullable(wish).map(text -> text.replace('\'', '"'))));
+        return stallAnswer(stallRequests);
+    }
+
+    /** With a price in money, in the smallest coin. */
+    Component stallMoney(int id, long mark, ItemStack item, int amount, long money) {
+        return stallMoney(id, mark, item, amount, List.of(), amount(money), false);
+    }
+
+    Component stallMoney(int id, long mark, ItemStack item, int amount, List<ItemStack> price, List<Chosen> money, boolean same) {
+        packet(StallSave.STREAM_CODEC, new StallSave(containerId(), ++stallRequests, id, mark, item, amount, price, java.util.Optional.empty(), money, same));
+        return stallAnswer(stallRequests);
+    }
+
+    /** Money into a row or out of it, 0: as much as possible. */
+    Component stallPay(boolean in, int row, long money) {
+        return stallPay(containerId(), in, row, amount(money));
+    }
+
+    Component stallPay(int containerId, boolean in, int row, List<Chosen> money) {
+        packet(StallRequest.STREAM_CODEC, new StallRequest(containerId, ++stallRequests, in ? StallRequest.Action.PAY_IN : StallRequest.Action.PAY_OUT, row, java.util.Optional.empty(), money));
         return stallAnswer(stallRequests);
     }
 

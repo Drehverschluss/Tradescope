@@ -33,15 +33,15 @@ import net.minecraft.world.level.storage.LevelResource;
  * <p>Items and villagers stay as they were saved: what cannot be read right now, because a mod is missing, simply goes on waiting.
  */
 final class KeptStalls {
-    /** @param market its marketplace, empty if it stood somewhere else */
-    record Bundle(String market, List<CompoundTag> items, List<CompoundTag> villagers) {
+    /** @param market its marketplace, empty if it stood somewhere else, @param money in the smallest coin */
+    record Bundle(String market, List<CompoundTag> items, List<CompoundTag> villagers, long money) {
         Bundle {
             items = List.copyOf(items);
             villagers = List.copyOf(villagers);
         }
 
         boolean isEmpty() {
-            return items.isEmpty() && villagers.isEmpty();
+            return items.isEmpty() && villagers.isEmpty() && money == 0;
         }
 
         private CompoundTag save() {
@@ -49,11 +49,12 @@ final class KeptStalls {
             tag.putString("market", market);
             tag.put("items", list(items));
             tag.put("villagers", list(villagers));
+            if (money > 0) tag.putLong("money", money);
             return tag;
         }
 
         private static Bundle load(CompoundTag tag) {
-            return new Bundle(tag.getString("market"), tags(tag, "items"), tags(tag, "villagers"));
+            return new Bundle(tag.getString("market"), tags(tag, "items"), tags(tag, "villagers"), Math.max(0, tag.getLong("money")));
         }
     }
 

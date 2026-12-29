@@ -342,6 +342,7 @@ public final class Stalls {
                 then.accept(turned);
             } catch (RuntimeException e) { // another mod that listens: whatever happens to the blocks, nothing real gets lost
                 Clearing.keep(stall, stall.shop().lost());
+                Clearing.keep(stall, stall.shop().money());
                 drop(level, front, stall.shop().takeAll());
                 StallStaff.setFree(stall);
                 throw e;
@@ -433,6 +434,7 @@ public final class Stalls {
             StallEntity stall = level.getBlockEntity(main) instanceof StallEntity found && found.facing() == facing && !found.isStale() ? found : null;
             ItemStack left = stall == null ? ItemStack.EMPTY : toItem(stall);
             List<CompoundTag> lost = stall == null ? List.of() : stall.shop().lost();
+            long money = stall == null ? 0 : stall.shop().money();
             List<ItemStack> content = stall == null ? List.of() : stall.shop().takeAll();
             if (stall != null) StallList.forget(stall);
             if (stall != null) StallStaff.sendCustomerAway(stall);
@@ -445,6 +447,7 @@ public final class Stalls {
             drop(level, pos, List.of(left));
             drop(level, pos, content); // never into the item
             if (stall != null) Clearing.keep(stall, lost);
+            if (stall != null) Clearing.keep(stall, money);
             if (stall != null) StallStaff.setFree(stall);
         } finally {
             working = false;
@@ -463,7 +466,7 @@ public final class Stalls {
     }
 
     /** Not like the drop of a block: a server without such drops would swallow everything. */
-    private static void drop(Level level, BlockPos pos, List<ItemStack> stacks) {
+    static void drop(Level level, BlockPos pos, List<ItemStack> stacks) {
         for (ItemStack stack : stacks) {
             if (stack.isEmpty()) continue;
             ItemEntity dropped = new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 0.25, pos.getZ() + 0.5, stack);

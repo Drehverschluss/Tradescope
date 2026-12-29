@@ -10,6 +10,8 @@ import com.drehverschluss.tradescope.swap.Swaps;
 import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.Currency.Coin;
 import com.drehverschluss.tradescope.trade.Wallet;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.LongSupplier;
@@ -46,6 +48,12 @@ public final class Purses {
         return Math.addExact(Services.CONFIG.purseLimit(), 1L) * currency.coins().getFirst().value() - currency.step();
     }
 
+    /** The same for the money in the stall of a player. 0 without coins. */
+    public static long most() {
+        Currency currency = Currency.current();
+        return currency.hasPurse() ? most(currency) : 0;
+    }
+
     /** For one calculation. Without coins there is none, whatever is in the purse stays there. */
     public static Wallet wallet(ServerPlayer player) {
         Currency currency = Currency.current();
@@ -74,14 +82,33 @@ public final class Purses {
 
     /** Money that is there already in any case: what has no room in the purse comes as coins, and those fall to the ground if there is no room for them either. */
     public static void earned(ServerPlayer player, long units) {
-        long rest = units - give(player, units);
-        long[] counts = Currency.current().split(rest);
+        for (ItemStack stack : asCoins(units - give(player, units))) player.getInventory().placeItemBackInInventory(stack);
+    }
+
+    /** As items, stack by stack. What is less than the smallest coin is not in there. */
+    public static List<ItemStack> asCoins(long units) {
+        List<ItemStack> stacks = new ArrayList<>();
+        long[] counts = Currency.current().split(units);
         for (int i = 0; i < counts.length; i++) for (long open = counts[i]; open > 0; ) {
             ItemStack stack = new ItemStack(Currency.current().coins().get(i).item());
             stack.setCount((int) Math.min(open, stack.getMaxStackSize()));
             open -= stack.getCount();
-            player.getInventory().placeItemBackInInventory(stack);
+            stacks.add(stack);
         }
+        return stacks;
+    }
+
+    /** What a player has written in the small window, named by the coins: the currency may be another one by now. 0 for no coins at all, below 0 if nobody can write that. */
+    public static long written(List<PurseRequest.Chosen> coins) {
+        Currency currency = Currency.current();
+        if (coins.isEmpty()) return 0;
+        long all = 0;
+        for (PurseRequest.Chosen chosen : coins) {
+            Coin coin = currency.coin(new ItemStack(chosen.item()));
+            if (coin == null || chosen.count() < 0 || chosen.count() > currency.mostWritten() / coin.value()) return -1;
+            all += coin.value() * chosen.count();
+        }
+        return currency.isWritten(all) ? all : -1;
     }
 
     /** All of it or nothing. */

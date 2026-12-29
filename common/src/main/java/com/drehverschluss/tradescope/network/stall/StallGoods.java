@@ -24,15 +24,17 @@ import net.minecraft.world.item.ItemStack;
 public record StallGoods(int containerId, int revision, TradeReason reason, List<Shown> rows, boolean mayKeep, boolean update, Optional<ResourceLocation> skin) implements CustomPacketPayload {
     private static final StreamCodec<RegistryFriendlyByteBuf, Optional<WantedInfo>> WANTED = ByteBufCodecs.optional(WantedInfo.STREAM_CODEC);
 
-    /** The item came with {@link StallItem}. {@code closed}: why nobody can trade here right now, or OK. {@code wanted}: the row is for everything with certain properties. */
-    public record Shown(long mark, boolean buys, int amount, List<ItemStack> price, int uses, TradeReason closed, Optional<WantedInfo> wanted) {
+    /** The item came with {@link StallItem}. {@code closed}: why nobody can trade here right now, or OK. {@code wanted}: the row is for everything with certain properties.
+     * {@code money}: the price in the smallest coin, 0 if it is {@code price}. */
+    public record Shown(long mark, boolean buys, int amount, List<ItemStack> price, int uses, TradeReason closed, Optional<WantedInfo> wanted, long money) {
         static final StreamCodec<RegistryFriendlyByteBuf, Shown> STREAM_CODEC = StreamCodec.of((buffer, row) -> {
             buffer.writeVarLong(row.mark).writeBoolean(row.buys).writeVarInt(row.amount);
             ItemStack.LIST_STREAM_CODEC.encode(buffer, row.price);
             buffer.writeVarInt(row.uses);
             TradeReason.STREAM_CODEC.encode(buffer, row.closed);
             WANTED.encode(buffer, row.wanted);
-        }, buffer -> new Shown(buffer.readVarLong(), buffer.readBoolean(), buffer.readVarInt(), ItemStack.LIST_STREAM_CODEC.decode(buffer), buffer.readVarInt(), TradeReason.STREAM_CODEC.decode(buffer), WANTED.decode(buffer)));
+            buffer.writeVarLong(row.money);
+        }, buffer -> new Shown(buffer.readVarLong(), buffer.readBoolean(), buffer.readVarInt(), ItemStack.LIST_STREAM_CODEC.decode(buffer), buffer.readVarInt(), TradeReason.STREAM_CODEC.decode(buffer), WANTED.decode(buffer), buffer.readVarLong()));
     }
 
     public static final Type<StallGoods> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "stall_goods"));

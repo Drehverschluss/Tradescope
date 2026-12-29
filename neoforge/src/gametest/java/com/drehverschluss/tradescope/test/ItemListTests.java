@@ -58,6 +58,7 @@ final class ItemListTests {
         parts.put("leaving", () -> { ready(false); interrupted(); });
         parts.put("conditions", () -> { ready(false); conditions(); });
         parts.put("stall", ItemListTests::stall);
+        parts.put("money", ItemListTests::money);
         parts.put("gambler", ItemListTests::gambler);
         parts.put("coins", ItemListTests::coins);
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
@@ -77,6 +78,46 @@ final class ItemListTests {
 
     private static ItemStack stallHeld() {
         return (ItemStack) Mods.get(StallClientTests.sellPage(), "held");
+    }
+
+    /** A coin out of the list becomes an amount in the price of the own shop. It never is a real coin, and never money in the purse. */
+    private static void money() {
+        StallClientTests.with(s);
+        s.act("coins", () -> server(player -> { CoinTests.on(player.server); return null; }));
+        StallClientTests.place(5, null);
+        s.act("goods", () -> server(player -> { player.getInventory().setItem(9, new ItemStack(Items.IRON_INGOT, 50)); CoinTests.purse(player, 1234); return null; }));
+        s.pause(20);
+        StallClientTests.sellMyself();
+        waitFor("the list is loaded", ItemListTests::loaded);
+        s.pause(60);
+        s.act("cheat mode", () -> cheat(false));
+        search("coin");
+        StallClientTests.carry(9, StallClientTests.line("goods"));
+        String[] real = new String[1];
+        Supplier<String> all = () -> StallClientTests.everything() + server(player -> CoinTests.purse(player));
+        s.act("count", () -> real[0] = all.get());
+        Supplier<String> price = () -> server(player -> { var row = StallClientTests.stall(player).shop().rows().getFirst(); return row.money() + " " + row.price(); });
+        drag(inList(CoinTests.coin(com.drehverschluss.tradescope.coin.Coins.GOLD)), StallClientTests.PRICE);
+        StallClientTests.press(StallClientTests.SAVE);
+        s.pause(5);
+        see("a gold coin out of the list", price::get, "100 []");
+        drag(inList(CoinTests.coin(com.drehverschluss.tradescope.coin.Coins.SILVER)), StallClientTests.PRICE);
+        StallClientTests.press(StallClientTests.SAVE);
+        s.pause(5);
+        see("a silver coin on top or instead", () -> price.get().equals("110 []") || price.get().equals("10 []"), true);
+        for (var place : List.of(StallClientTests.line("goods"), StallClientTests.line(0), StallClientTests.GOODS)) drag(inList(CoinTests.coin(com.drehverschluss.tradescope.coin.Coins.GOLD)), place);
+        shot("list_money_" + mod);
+        s.act("cheat mode", () -> cheat(true));
+        s.act("remember", () -> window = MC.screen);
+        at(inList(CoinTests.coin(com.drehverschluss.tradescope.coin.Coins.GOLD)));
+        s.act("cheat", () -> click(0));
+        s.pause(2);
+        clickAt(StallClientTests.line("goods"), 0);
+        s.act("empty hand", () -> { if (!stallHeld().isEmpty()) key(GLFW.GLFW_KEY_ESCAPE); });
+        quiet(20);
+        s.act("nothing real", () -> s.same("everything real, and the purse", all.get(), real[0]));
+        s.act("off", () -> { cheat(false); server(player -> { CoinTests.off(player.server); return null; }); });
+        search("");
     }
 
     /** Wanted items and prices come out of the list, goods never do. */

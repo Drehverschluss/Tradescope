@@ -37,6 +37,8 @@ public final class InventoryPurse {
     /** Does the small window of a purse lie here? Then there is no slot for anybody, also not for other mods. */
     public static boolean covers(Screen screen, double mouseX, double mouseY) {
         if (screen instanceof TradeScreen trade) return trade.isPurseAt(mouseX, mouseY);
+        if (screen instanceof StallScreen stall) return stall.isPurseAt(mouseX, mouseY);
+        if (screen instanceof SwapScreen swap) return swap.isPurseAt(mouseX, mouseY);
         return isShown(screen) && WINDOW.covers(mouseX, mouseY);
     }
 
@@ -104,10 +106,8 @@ public final class InventoryPurse {
         return true;
     }
 
-    /** Escape only closes the small window. */
-    public static boolean escape(Screen screen) {
-        if (!isShown(screen) || !WINDOW.isOpen()) return false;
-        WINDOW.close();
-        return true;
+    /** Digits go into the small window, and Escape only closes that. */
+    public static boolean key(Screen screen, int keyCode) {
+        return isShown(screen) && WINDOW.key(keyCode);
     }
 }

@@ -33,13 +33,14 @@ public record Style(ResourceLocation id, Component name, @Nullable Component des
      * @param match  the editor with the page for the properties of items, null if the style has none: then a panel lies over the usual one
      * @param matchHotbar the same with the hotbar
      * @param players the window for trading with another player, with eight rows for the chat; null if the style has none: then the vanilla style is used
+     * @param playersMoney the same with a place for the money of both, used with coins; null: then the vanilla style is used there
      * @param stalls the pages of the window for the own market stall, by the names in {@link #STALL_PAGES}; without all of them the vanilla style is used
      * @param linear smooth it when it is scaled (paintings), or keep hard pixels (pixel art)
      * @param margin how far the picture extends beyond the window on every side
      */
     public record Picture(ResourceLocation texture, @Nullable ResourceLocation editor, @Nullable ResourceLocation hotbar, @Nullable ResourceLocation editorHotbar,
                           @Nullable ResourceLocation match, @Nullable ResourceLocation matchHotbar,
-                          @Nullable ResourceLocation players, Map<String, ResourceLocation> stalls, boolean linear, int margin) {
+                          @Nullable ResourceLocation players, @Nullable ResourceLocation playersMoney, Map<String, ResourceLocation> stalls, boolean linear, int margin) {
         public boolean hasStalls() {
             return stalls.keySet().containsAll(STALL_PAGES);
         }
@@ -55,7 +56,7 @@ public record Style(ResourceLocation id, Component name, @Nullable Component des
 
     /** Used if not even the file of the vanilla style can be read. Its values also fill the gaps in other style files. */
     static final Style VANILLA = new Style(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "vanilla"), Component.translatable("tradescope.style.vanilla"), null, 10,
-        new Picture(own("background"), own("editor"), own("hotbar"), own("editor_hotbar"), own("editor_match"), own("editor_match_hotbar"), own("players"), STALL_PAGES.stream().collect(Collectors.toMap(page -> page, Style::own)), false, 0), false, Offsets.NONE, StyleSprite.withDefaults(Map.of()), Map.of());
+        new Picture(own("background"), own("editor"), own("hotbar"), own("editor_hotbar"), own("editor_match"), own("editor_match_hotbar"), own("players"), own("players_money"), STALL_PAGES.stream().collect(Collectors.toMap(page -> page, Style::own)), false, 0), false, Offsets.NONE, StyleSprite.withDefaults(Map.of()), Map.of());
 
     public Style {
         Map<StyleColor, Integer> allColors = new EnumMap<>(StyleColor.class);

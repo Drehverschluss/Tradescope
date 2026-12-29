@@ -189,7 +189,7 @@ Tradescope counts four things of its own, they are under **General** too:
 | Name | What it counts |
 |---|---|
 | `tradescope:shop_sales` | Sales at the own shops, also while the owner is offline |
-| `tradescope:shop_emeralds` | Emeralds earned with them |
+| `tradescope:shop_emeralds` | Emeralds earned with them. With [coins](coins.md) the money counts as what it is worth in emeralds, and players read it as an amount in coins |
 | `tradescope:shop_purchases` | Purchases at shops of other players |
 | `tradescope:player_trades` | Trades with other players |
 

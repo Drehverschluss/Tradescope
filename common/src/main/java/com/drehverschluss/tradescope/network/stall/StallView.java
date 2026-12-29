@@ -36,11 +36,13 @@ import net.minecraft.world.item.ItemStack;
  * @param worker   the villager behind the counter
  * @param lost     items in the earnings that belong to a mod that is not there
  * @param filters  what the stall can ask for on its level
+ * @param income  the money in the earnings, in the smallest coin
+ * @param room    how much more money the stall can hold
  * @param templates how many templates the player can have here, below 0 without an end
  */
 public record StallView(int containerId, int answered, Optional<Component> problem, StallData data, boolean own, boolean empty, Level level, Stalls stalls, List<Shown> rows, List<ItemStack> earnings, int lost,
                         List<StallStaff.Nearby> nearby, boolean takesIn, boolean forOwners, boolean pausing, boolean operator, boolean hires, Optional<Worker> worker,
-                        StallFilters filters, int templates)
+                        StallFilters filters, int templates, long income, long room)
     implements CustomPacketPayload {
     private static final StreamCodec<RegistryFriendlyByteBuf, StallWorker.Shown> SHOWN = StreamCodec.composite(
         UUIDUtil.STREAM_CODEC, StallWorker.Shown::id, VillagerData.STREAM_CODEC, StallWorker.Shown::data, ComponentSerialization.OPTIONAL_STREAM_CODEC, StallWorker.Shown::name, ByteBufCodecs.optional(ByteBufCodecs.fromCodec(OwnTrader.Look.CODEC)), StallWorker.Shown::own, StallWorker.Shown::new);
@@ -84,8 +86,8 @@ public record StallView(int containerId, int answered, Optional<Component> probl
 
     /** The item came with {@link StallItem}. {@code paidIn}: real items for buying, {@code count}: pieces of the goods, {@code locked}: a box in it is not empty.
      * {@code wish}: buys everything with certain properties, see {@link com.drehverschluss.tradescope.stall.Wish}. {@code trouble}: why the row stands still. {@code lost}: items in
-     * it that belong to a mod that is not there. */
-    public record Shown(int id, long mark, boolean buys, int amount, List<ItemStack> price, int count, List<ItemStack> paidIn, boolean locked, Optional<String> wish, Optional<Component> trouble, int lost) {
+     * it that belong to a mod that is not there. {@code money}: the price in the smallest coin, 0 if it is {@code price}. {@code paid}: what was paid in of it. */
+    public record Shown(int id, long mark, boolean buys, int amount, List<ItemStack> price, int count, List<ItemStack> paidIn, boolean locked, Optional<String> wish, Optional<Component> trouble, int lost, long money, long paid) {
         static final StreamCodec<RegistryFriendlyByteBuf, Shown> STREAM_CODEC = StreamCodec.ofMember(Shown::write, Shown::read);
 
         private void write(RegistryFriendlyByteBuf buffer) {
@@ -94,7 +96,7 @@ public record StallView(int containerId, int answered, Optional<Component> probl
             ItemStack.LIST_STREAM_CODEC.encode(buffer, paidIn);
             WISH.encode(buffer, wish);
             ComponentSerialization.OPTIONAL_STREAM_CODEC.encode(buffer, trouble);
-            buffer.writeVarInt(lost);
+            buffer.writeVarInt(lost).writeVarLong(money).writeVarLong(paid);
         }
 
         private static Shown read(RegistryFriendlyByteBuf buffer) {
@@ -103,7 +105,7 @@ public record StallView(int containerId, int answered, Optional<Component> probl
             boolean buys = buffer.readBoolean();
             int amount = buffer.readVarInt(), count = buffer.readVarInt();
             boolean locked = buffer.readBoolean();
-            return new Shown(id, mark, buys, amount, ItemStack.LIST_STREAM_CODEC.decode(buffer), count, ItemStack.LIST_STREAM_CODEC.decode(buffer), locked, WISH.decode(buffer), ComponentSerialization.OPTIONAL_STREAM_CODEC.decode(buffer), buffer.readVarInt());
+            return new Shown(id, mark, buys, amount, ItemStack.LIST_STREAM_CODEC.decode(buffer), count, ItemStack.LIST_STREAM_CODEC.decode(buffer), locked, WISH.decode(buffer), ComponentSerialization.OPTIONAL_STREAM_CODEC.decode(buffer), buffer.readVarInt(), buffer.readVarLong(), buffer.readVarLong());
         }
     }
 
@@ -125,14 +127,14 @@ public record StallView(int containerId, int answered, Optional<Component> probl
         buffer.writeBoolean(takesIn).writeBoolean(forOwners).writeBoolean(pausing).writeBoolean(operator).writeBoolean(hires);
         buffer.writeOptional(worker, (to, one) -> Worker.STREAM_CODEC.encode(buffer, one));
         StallFilters.STREAM_CODEC.encode(buffer, filters);
-        buffer.writeVarInt(templates);
+        buffer.writeVarInt(templates).writeVarLong(income).writeVarLong(room);
     }
 
     private static StallView read(RegistryFriendlyByteBuf buffer) {
         return new StallView(buffer.readVarInt(), buffer.readVarInt(), ComponentSerialization.OPTIONAL_STREAM_CODEC.decode(buffer), StallData.STREAM_CODEC.decode(buffer), buffer.readBoolean(), buffer.readBoolean(),
             Level.STREAM_CODEC.decode(buffer), Stalls.STREAM_CODEC.decode(buffer), ROWS.decode(buffer), ItemStack.LIST_STREAM_CODEC.decode(buffer), buffer.readVarInt(),
             NEARBY.decode(buffer), buffer.readBoolean(), buffer.readBoolean(), buffer.readBoolean(), buffer.readBoolean(), buffer.readBoolean(), buffer.readOptional(from -> Worker.STREAM_CODEC.decode(buffer)),
-            StallFilters.STREAM_CODEC.decode(buffer), buffer.readVarInt());
+            StallFilters.STREAM_CODEC.decode(buffer), buffer.readVarInt(), buffer.readVarLong(), buffer.readVarLong());
     }
 
     @Override

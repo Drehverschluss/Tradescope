@@ -206,11 +206,10 @@ final class Hints {
         return lines;
     }
 
-    /** Where the money is, only what there is any of. */
+    /** Where the money is. If all of it is in the purse, the line above has said it already. */
     private static List<Component> purse(TradeTable table) {
-        List<Component> lines = new ArrayList<>(List.of(muted(text("purse.in_purse", Coins.text(table.currency(), table.wallet().money())))));
-        if (table.coins().signum() > 0) lines.add(muted(text("purse.in_inventory", amount(table, table.coins()))));
-        return lines;
+        if (table.coins().signum() <= 0) return List.of();
+        return List.of(muted(text("purse.in_purse", Coins.text(table.currency(), table.wallet().money()))), muted(text("purse.in_inventory", amount(table, table.coins()))));
     }
 
     /** At the purse itself. */
@@ -257,6 +256,7 @@ final class Hints {
         OfferTerms terms = table.terms(attempt.offer());
         PriceComparison price = PriceComparison.of(offer);
         List<Component> lines = new ArrayList<>(sale(table, attempt.offer(), price));
+        if (OfferRow.money(table, offer) > 0) lines.add(text(terms.kind() == OfferTerms.Kind.SELL ? "shop.hint.pays" : "shop.hint.costs", Coins.text(table.currency(), OfferRow.money(table, offer))));
         if (terms.kind() == OfferTerms.Kind.SELL && terms.itemsA() > 0 && price.now() != price.base()) lines.add(text("hint.pieces", price.now(), price.base()));
         lines.addAll(reasons(reasons, withoutSale(table, attempt.offer())));
         if (table.info(attempt.offer()).stopped() > 0) lines.add(stopped(table.info(attempt.offer()).stopped()));

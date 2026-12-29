@@ -58,6 +58,8 @@ NeoForge 1.21.1 · client & server
 - What you earn goes right into your purse, so there is always room for it in your inventory. The bag in the trade window gets fuller with your money. Click it, or the one in your inventory, to take out coins or put them in.
 - Buy and sell single pieces: a right click takes 1 bread for 2 bronze instead of 6 for 1 silver. Many small trades never bring more than a large one.
 - Your purse is safe when you die, and nobody else sees how much is in it.
+- Offer money to other players: click the bag in the window for trading, type the amount, and it is swapped together with the items. After every change of an amount the five seconds start again.
+- Set prices in money at your own shop, for example 2 gold 5 silver for a sword. What you sell lands in the shop and goes into your purse when you collect it, and for what you want to buy you pay money in before. Prices in items still work.
 - Emeralds are something to sell then: clerics buy them for 5 bronze each, 16 a day.
 - Sales also work for goods that cost only 1 silver, and what you find brings bronze too.
 
@@ -112,7 +114,7 @@ NeoForge 1.21.1 · client & server
 - Click the cranks, brakes, sluices and the steam whistle of the Create skin. Everybody nearby sees and hears the same. You decide whether everybody can use them at your shop or only you.
 - Skins are only for shops where players sell their own goods. Make your own ones: change the colors with one small file, or build a model in Blockbench, with moving parts and parts to click. See [docs/shop-skins.md](docs/shop-skins.md).
 - Skins can be unlocked by everything the statistics of the game count: defeat 10,000 zombies, mine 1,000 diamond ores, ride 5 km or play for 10 hours. What you did before counts too, and the window shows how far you are. When several players defeat a boss together, it counts for everybody who has hurt it.
-- The statistics of the game show your sales at your own shops, the emeralds earned with them, your purchases at shops of others and your trades with other players. Sales count while you are offline too.
+- The statistics of the game show your sales at your own shops, the emeralds or coins earned with them, your purchases at shops of others and your trades with other players. Sales count while you are offline too.
 - Operators change how players get a skin with one command, `/tradescope skin condition`, without a file and without `/reload`. Skins can be turned off in the server config, shops with one show the Market skin until it is allowed again.
 - `/tradescope skin pack` makes one resource pack out of all your own skins, for servers without a modpack. Whoever does not have the pictures of a skin sees the Market skin, and the window says why.
 
