@@ -185,6 +185,24 @@ neoForge {
             if (project.hasProperty('tradescope.frames')) systemProperty 'tradescope.frames', project.property('tradescope.frames')
             programArguments.addAll('--username', 'Dev1', '--width', '940', '--height', '480')
         }
+        // The purse in the window of Gearscope. Each run has folders, notes and a port of its own, so several can run beside each other. See gearscopeWire below.
+        def gearscopeFolder = project.findProperty('tradescope.folder') ?: 'gearscope'
+        testGearscopeServer {
+            server()
+            gameDirectory = rootProject.file("run/tests/${gearscopeFolder}_server")
+            systemProperty 'tradescope.test', 'gearscopeserver'
+            programArgument '--nogui'
+        }
+        testGearscopeClient {
+            client()
+            gameDirectory = rootProject.file("run/tests/${gearscopeFolder}_client")
+            systemProperty 'tradescope.test', 'gearscopewire'
+            programArguments.addAll('--username', 'Dev1', '--width', '940', '--height', '480')
+        }
+        [testGearscopeServer, testGearscopeClient].each {
+            it.systemProperty 'tradescope.window', project.findProperty('tradescope.window') ?: '0'
+            it.systemProperty 'tradescope.notes', rootProject.file("run/tests/${gearscopeFolder}_notes").absolutePath
+        }
         [testMysteryServer, testMysteryClient].each { it.systemProperty 'tradescope.notes', rootProject.file('run/tests/mysterynotes').absolutePath }
         [testSkinServer, testSkinServerAgain, testSkinClient].each { it.systemProperty 'tradescope.notes', rootProject.file('run/tests/skinnotes').absolutePath }
         [testMarketServer, testMarketClient1, testMarketClient2].each { it.systemProperty 'tradescope.notes', rootProject.file('run/tests/marketnotes').absolutePath }
@@ -280,17 +298,7 @@ version = "${mod_version}+${minecraft_version}"
 // ./gradlew :neoforge:runGameTestServer                 without a window
 // -PtestMods=none                                       without the mods in libs/test; -PtestMods=quark,zeta only with these
 // -Ptradescope.short                                    leaves out the slow connections of runTestWindow
-def prepareTestServer = tasks.register('prepareTestServer') {
-    def folder = rootProject.file('run/tests'), eula = rootProject.file('run/eula.txt')
-    doLast {
-        ['notes', 'swapnotes', 'stallnotes', 'marketnotes', 'skinnotes', 'mysterynotes', 'skinserver/config/tradescope'].each { new File(folder, it).deleteDir() }
-        [server: 25599, swapserver: 25598, stallserver: 25597, marketserver: 25596, skinserver: 25595, mysteryserver: 25593].each { name, port ->
-            def home = new File(folder, name)
-            new File(home, 'world').deleteDir()
-            home.mkdirs()
-            if (eula.exists()) new File(home, 'eula.txt').text = eula.text
-            def protection = name == 'marketserver' ? 6 : 0
-            new File(home, 'server.properties').text = "server-port=${port}\nspawn-protection=${protection}\n" + '''\
+def testServerProperties = '''\
 server-ip=127.0.0.1
 online-mode=false
 enforce-secure-profile=false
@@ -302,6 +310,17 @@ difficulty=peaceful
 allow-flight=true
 view-distance=4
 '''
+def prepareTestServer = tasks.register('prepareTestServer') {
+    def folder = rootProject.file('run/tests'), eula = rootProject.file('run/eula.txt'), common = testServerProperties
+    doLast {
+        ['notes', 'swapnotes', 'stallnotes', 'marketnotes', 'skinnotes', 'mysterynotes', 'skinserver/config/tradescope'].each { new File(folder, it).deleteDir() }
+        [server: 25599, swapserver: 25598, stallserver: 25597, marketserver: 25596, skinserver: 25595, mysteryserver: 25593].each { name, port ->
+            def home = new File(folder, name)
+            new File(home, 'world').deleteDir()
+            home.mkdirs()
+            if (eula.exists()) new File(home, 'eula.txt').text = eula.text
+            def protection = name == 'marketserver' ? 6 : 0
+            new File(home, 'server.properties').text = "server-port=${port}\nspawn-protection=${protection}\n" + common
         }
     }
 }
@@ -336,6 +355,27 @@ tasks.register('mysteryWire') {
 }
 afterEvaluate {
     ['runTestMysteryServer', 'runTestMysteryClient'].each { name -> tasks.named(name) { dependsOn prepareTestServer } }
+}
+// ./gradlew :neoforge:gearscopeWire --parallel -PtestMods=none -PextraMods=<folder with Gearscope and Accessories>     the purse in the window of Gearscope
+def prepareGearscope = tasks.register('prepareGearscope') {
+    def folder = rootProject.file('run/tests'), eula = rootProject.file('run/eula.txt'), common = testServerProperties
+    def name = project.findProperty('tradescope.folder') ?: 'gearscope', port = 25592 - ((project.findProperty('tradescope.window') ?: '0') as int)
+    doLast {
+        new File(folder, "${name}_notes").deleteDir()
+        def home = new File(folder, "${name}_server")
+        new File(home, 'world').deleteDir()
+        home.mkdirs()
+        if (eula.exists()) new File(home, 'eula.txt').text = eula.text
+        new File(home, 'server.properties').text = "server-port=${port}\nspawn-protection=0\n" + common
+    }
+}
+tasks.register('gearscopeWire') {
+    group = 'verification'
+    description = 'A real client uses the purse in the window of Gearscope on a dedicated server.'
+    dependsOn 'runTestGearscopeServer', 'runTestGearscopeClient'
+}
+afterEvaluate {
+    ['runTestGearscopeServer', 'runTestGearscopeClient'].each { name -> tasks.named(name) { dependsOn prepareGearscope } }
 }
 // ./gradlew :neoforge:skinWire --parallel               a real client gets the pictures of skins from a server, says no and yes, leaves and comes back
 tasks.register('skinWire') {

@@ -26,6 +26,8 @@ public final class ClientInput {
     /** Container packets and packets of mods sent since the last {@link #watch}. */
     private static final List<String> SENT = new ArrayList<>();
     private static int pressed = -1;
+    /** Hints drawn so far. */
+    public static int hints;
 
     private ClientInput() {}
 

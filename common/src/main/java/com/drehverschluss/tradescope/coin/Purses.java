@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -24,6 +25,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.ItemStack;
 
@@ -33,6 +35,9 @@ import net.minecraft.world.item.ItemStack;
 public final class Purses {
     /** What this client knows about the own purse. Set by the client. */
     public static LongSupplier onClient = () -> 0;
+
+    /** The one menu of another mod that shows the purse as well, see its part in compat. */
+    public static Predicate<AbstractContainerMenu> alsoIn = menu -> false;
 
     /** What a client knows. */
     private record Told(Currency currency, long money, long most) {}
@@ -176,7 +181,7 @@ public final class Purses {
 
     /** While two players trade the slots are part of their trade, and other menus may have rules of their own. */
     private static boolean isFree(ServerPlayer player) {
-        return !Swaps.isTrading(player) && (player.containerMenu == player.inventoryMenu || player.containerMenu instanceof MerchantMenu);
+        return !Swaps.isTrading(player) && (player.containerMenu == player.inventoryMenu || player.containerMenu instanceof MerchantMenu || alsoIn.test(player.containerMenu));
     }
 
     /** Out of the small window of the purse, or a click on coins in a trade window. */

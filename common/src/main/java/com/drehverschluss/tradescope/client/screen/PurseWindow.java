@@ -370,6 +370,16 @@ public final class PurseWindow {
         graphics.blitSprite(BAGS.get(fullness(Currency.current().coins(), money())), x, y, 16, 16);
     }
 
+    /** The same picture without its empty edges, for the button of another mod. It fills the height. */
+    static void bag(GuiGraphics graphics, int x, int y, int size) {
+        float scale = size / 14F; // the thickest one is 14 pixels high, from 2 to 13 and from 1 to 15
+        graphics.pose().pushPose();
+        graphics.pose().translate(x + size / 2F - 7.5F * scale, y - scale, 0);
+        graphics.pose().scale(scale, scale, 1);
+        graphics.blitSprite(BAGS.get(fullness(Currency.current().coins(), money())), 0, 0, 16, 16);
+        graphics.pose().popPose();
+    }
+
     /** Only what is in the purse counts, not the coins beside it. @param coins the most valuable first */
     static int fullness(List<Coin> coins, long money) {
         if (money >= coins.getFirst().value()) return 2;

@@ -50,6 +50,7 @@ public final class TestMod {
         if (System.getProperty("tradescope.test", "").equals("marketserver")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> MarketWireServer.tick(event.getServer()));
         if (System.getProperty("tradescope.test", "").equals("skinserver")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> SkinWireServer.tick(event.getServer()));
         if (System.getProperty("tradescope.test", "").equals("mysteryserver")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> MysteryWireServer.tick(event.getServer()));
+        if (System.getProperty("tradescope.test", "").equals("gearscopeserver")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> GearscopeWireServer.tick(event.getServer()));
         if (System.getProperty("tradescope.test", "").equals("swapserver")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> { if (System.getProperty("tradescope.only", "").equals("money")) MoneyWireServer.tick(event.getServer()); else SwapWireServer.tick(event.getServer()); });
     }
 }

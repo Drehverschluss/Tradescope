@@ -45,12 +45,15 @@ import com.drehverschluss.tradescope.client.stall.StallSparks;
 import com.drehverschluss.tradescope.client.stall.StallVillagers;
 import com.drehverschluss.tradescope.client.stall.VillagerFigures;
 import com.drehverschluss.tradescope.client.style.StyleLoader;
+import com.drehverschluss.tradescope.compat.gearscope.GearscopeCompat;
+import com.drehverschluss.tradescope.compat.gearscope.GearscopePurse;
 import com.drehverschluss.tradescope.config.ClientConfig;
 import com.drehverschluss.tradescope.gambler.Gambler;
 import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.skin.model.SkinImport;
 import com.drehverschluss.tradescope.market.MarketRules;
 import com.drehverschluss.tradescope.network.NeoForgeNetwork;
+import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.stall.NeoForgeStalls;
 import com.drehverschluss.tradescope.stall.OwnStallMenu;
 import com.drehverschluss.tradescope.stall.StallMenu;
@@ -191,6 +194,10 @@ public class TradescopeNeoForgeClient {
         return screen instanceof AbstractContainerScreen<?> window ? StallToasts.area(window, area(window)) : Optional.empty();
     }
 
+    private static boolean hasPurse(Screen screen) {
+        return screen instanceof InventoryScreen || InventoryPurse.isHosted(screen);
+    }
+
     private static void purse(IEventBus modEventBus) {
         Purses.onClient = () -> ClientPurse.wallet().money();
         modEventBus.addListener(FMLClientSetupEvent.class, event -> event.enqueueWork(() -> {
@@ -201,10 +208,10 @@ public class TradescopeNeoForgeClient {
         NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> ClientPurse.clear());
         // First of all: whatever lies below the small window is out of reach for every other mod.
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ScreenEvent.MouseButtonPressed.Pre.class, event -> {
-            if (event.getScreen() instanceof InventoryScreen screen && InventoryPurse.clicked(screen, area(screen), event.getMouseX(), event.getMouseY(), event.getButton())) event.setCanceled(true);
+            if (event.getScreen() instanceof AbstractContainerScreen<?> screen && hasPurse(screen) && InventoryPurse.clicked(screen, area(screen), event.getMouseX(), event.getMouseY(), event.getButton())) event.setCanceled(true);
         });
-        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ScreenEvent.MouseButtonReleased.Pre.class, event -> { if (event.getScreen() instanceof InventoryScreen && InventoryPurse.released()) event.setCanceled(true); });
-        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ScreenEvent.MouseDragged.Pre.class, event -> { if (event.getScreen() instanceof InventoryScreen && InventoryPurse.isPressed()) event.setCanceled(true); });
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ScreenEvent.MouseButtonReleased.Pre.class, event -> { if (hasPurse(event.getScreen()) && InventoryPurse.released()) event.setCanceled(true); });
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ScreenEvent.MouseDragged.Pre.class, event -> { if (hasPurse(event.getScreen()) && InventoryPurse.isPressed()) event.setCanceled(true); });
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ScreenEvent.MouseScrolled.Pre.class, event -> {
             if (InventoryPurse.scrolled(event.getScreen(), event.getMouseX(), event.getMouseY(), event.getScrollDeltaY())) event.setCanceled(true);
         });
@@ -213,6 +220,7 @@ public class TradescopeNeoForgeClient {
         NeoForge.EVENT_BUS.addListener(ScreenEvent.Render.Post.class, event -> {
             if (event.getScreen() instanceof InventoryScreen screen) InventoryPurse.render(event.getGuiGraphics(), screen, area(screen), event.getMouseX(), event.getMouseY(), event.getPartialTick());
         });
+        if (Services.PLATFORM.isModLoaded("gearscope") && GearscopeCompat.isSupported()) GearscopePurse.init();
     }
 
     private static void toasts(IEventBus modEventBus) {

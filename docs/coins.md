@@ -19,7 +19,7 @@ You can switch at any time, also while players have a window open. The money in 
 ## What changes for players
 
 - **The same prices:** 10 bronze are 1 silver, 10 silver are 1 gold, and an emerald in an offer is 1 silver.
-- **The purse:** everything traders pay goes into it. A player pays with the purse first and then with coins from the inventory. A click on the bag in the trade window or in the inventory opens a small window to take coins out or put them in. A right click with coins in the hand puts them in as well, while sneaking all of them.
+- **The purse:** everything traders pay goes into it. A player pays with the purse first and then with coins from the inventory. A click on the bag in the trade window or in the inventory opens a small window to take coins out or put them in. With [Gearscope](https://github.com/Drehverschluss/Gearscope) 0.6.0 or newer the bag is at the upper right of its window as well. A right click with coins in the hand puts them in as well, while sneaking all of them.
 - **Single pieces:** 6 bread for 1 silver are also 1 bread for 2 bronze. Everything is added up first and rounded once at the end, in favor of the trader. Stock and limits count every piece. Experience only comes when a whole trade is full, so many small trades never bring more than a large one.
 - **Finer prices:** sales also work for goods that cost a single emerald, and found items bring bronze.
 - **Nobody sees the money of others.** Another player only learns the amount that is on the table right now.
@@ -203,4 +203,4 @@ The class `com.drehverschluss.tradescope.api.TradescopeMoney`, its names and met
 | `take(player, amount)` | Takes all of it, or returns `false` and takes nothing. |
 | `coins()` | The coins and what each one is worth, the most valuable first. |
 | `emeraldValue()` | What an emerald in the offers of the traders costs. |
-| `showElsewhere(shown)` | For a mod that shows the purse in its own window: as long as this says yes, there is no bag in the inventory of the game. |
+| `showElsewhere(shown)` | For a mod that shows the purse in its own window: as long as this says yes, there is no bag in the inventory of the game. The bag in Gearscope stays. |

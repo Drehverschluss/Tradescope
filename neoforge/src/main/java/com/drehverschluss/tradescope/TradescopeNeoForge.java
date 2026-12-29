@@ -4,6 +4,7 @@ import com.drehverschluss.tradescope.coin.CurrencyFile;
 import com.drehverschluss.tradescope.coin.NeoForgeCoins;
 import com.drehverschluss.tradescope.coin.Purses;
 import com.drehverschluss.tradescope.compat.create.CreateCannon;
+import com.drehverschluss.tradescope.compat.gearscope.GearscopeCompat;
 import com.drehverschluss.tradescope.config.ServerConfig;
 import com.drehverschluss.tradescope.gambler.GamblerSpawner;
 import com.drehverschluss.tradescope.gambler.NeoForgeGambler;
@@ -93,6 +94,7 @@ public class TradescopeNeoForge {
         NeoForgeStalls.register(modEventBus);
         NeoForgeCoins.register(modEventBus);
         NeoForgeGambler.register(modEventBus);
+        if (Services.PLATFORM.isModLoaded("gearscope")) GearscopeCompat.init();
         modEventBus.addListener(FMLCommonSetupEvent.class, event -> event.enqueueWork(() -> {
             for (ResourceLocation what : StallStatistics.ALL) Stats.CUSTOM.get(what, what.equals(StallStatistics.EMERALDS) ? StallStatistics.MONEY : StatFormatter.DEFAULT); // only those somebody has asked for are in the list of the game
             if (Services.PLATFORM.isModLoaded("create")) CreateCannon.leaveOutStalls();

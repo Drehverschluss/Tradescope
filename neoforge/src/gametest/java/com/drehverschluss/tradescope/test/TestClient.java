@@ -77,6 +77,7 @@ public final class TestClient {
             else if (MODE.equals("marketwire")) MarketWire.script(SCRIPT);
             else if (MODE.equals("skinwire")) SkinWire.script(SCRIPT);
             else if (MODE.equals("mysterywire")) MysteryWire.script(SCRIPT);
+            else if (MODE.equals("gearscopewire")) GearscopeWire.script(SCRIPT);
             else ClientWire.script(SCRIPT);
         }
         SCRIPT.run();

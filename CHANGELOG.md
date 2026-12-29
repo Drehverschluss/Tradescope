@@ -55,7 +55,7 @@ NeoForge 1.21.1 · client & server
 **Coins and a purse** (off by default)
 
 - Pay with bronze, silver and gold instead of emeralds. All prices stay the same: 1 emerald is 1 silver, 10 bronze are 1 silver and 10 silver are 1 gold.
-- What you earn goes right into your purse, so there is always room for it in your inventory. The bag in the trade window gets fuller with your money. Click it, or the one in your inventory, to take out coins or put them in.
+- What you earn goes right into your purse, so there is always room for it in your inventory. The bag in the trade window gets fuller with your money. Click it, or the one in your inventory, to take out coins or put them in. With Gearscope 0.6.0 or newer it is in that window as well.
 - Buy and sell single pieces: a right click takes 1 bread for 2 bronze instead of 6 for 1 silver. Many small trades never bring more than a large one.
 - Your purse is safe when you die, and nobody else sees how much is in it.
 - Offer money to other players: click the bag in the window for trading, type the amount, and it is swapped together with the items. After every change of an amount the five seconds start again.
