@@ -696,12 +696,12 @@ final class FundsTests {
     private static void settings(Scene scene) {
         ServerConfig.FUNDS.set(Extra.AUTOMATIC);
         check(!com.drehverschluss.tradescope.platform.Services.CONFIG.hasFunds(), "off in the usual preset");
-        ServerConfig.PRESET.set(Preset.RPG);
+        CoinTests.preset(Preset.RPG);
         check(com.drehverschluss.tradescope.platform.Services.CONFIG.hasFunds(), "on in the other one");
         ServerConfig.FUNDS.set(Extra.OFF);
         ServerConfig.DAILY_LIMIT.set(Extra.AUTOMATIC);
         check(!com.drehverschluss.tradescope.platform.Services.CONFIG.hasFunds() && Limits.countsDays(), "a single setting wins");
-        ServerConfig.PRESET.set(Preset.VANILLA);
+        CoinTests.preset(Preset.VANILLA);
         ServerConfig.FUNDS.set(Extra.ON);
         ServerConfig.DAILY_LIMIT.set(Extra.OFF);
         // Only the funds: the stock of the merchant counts like in the game.

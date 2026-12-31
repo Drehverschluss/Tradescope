@@ -136,7 +136,7 @@ final class LimitTests {
     /** @param scene null if there is no test any more */
     static void off(Scene scene) {
         for (var one : List.of(ServerConfig.DAILY_LIMIT, ServerConfig.STEADY_PRICES, ServerConfig.DISCOUNT_LIMIT)) one.set(Extra.AUTOMATIC);
-        ServerConfig.PRESET.set(Preset.VANILLA);
+        CoinTests.preset(Preset.VANILLA);
         SaleTests.off();
         ServerConfig.FUNDS.set(Extra.AUTOMATIC);
         ServerConfig.FUNDS_BY_LEVEL.set(List.of(16, 24, 32, 48, 64));
@@ -328,7 +328,7 @@ final class LimitTests {
         same(TradeDay.current(), 0, "days");
         check(bot.client.state.refill().isEmpty() && bot.client.state.infos().isEmpty(), "the client hears nothing about limits");
         // The preset turns everything on, single settings win.
-        ServerConfig.PRESET.set(Preset.RPG);
+        CoinTests.preset(Preset.RPG);
         check(com.drehverschluss.tradescope.platform.Services.CONFIG.limitsTrades() && com.drehverschluss.tradescope.platform.Services.CONFIG.steadyPrices() && com.drehverschluss.tradescope.platform.Services.CONFIG.limitsDiscounts(), "rpg");
         ServerConfig.DAILY_LIMIT.set(Extra.OFF);
         check(!com.drehverschluss.tradescope.platform.Services.CONFIG.limitsTrades() && com.drehverschluss.tradescope.platform.Services.CONFIG.steadyPrices(), "only the limit is off");

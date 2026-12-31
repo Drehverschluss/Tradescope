@@ -91,7 +91,7 @@ public final class StallTrading {
         TradeReason reason = Stalls.reason(player, menu.stall());
         if (reason != TradeReason.OK) return reason;
         if (menu.stall().seller() == null || !menu.stillValid(player)) return TradeReason.TRADER_GONE;
-        return menu.revision() == request.revision() && menu.knowsCurrency() ? TradeReason.OK : TradeReason.OUTDATED;
+        return menu.revision() == request.revision() ? TradeReason.OK : TradeReason.OUTDATED;
     }
 
     public static TradeReason execute(ServerPlayer player, StallTrade request) {

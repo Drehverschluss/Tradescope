@@ -41,7 +41,7 @@ public final class Purses {
     public static Predicate<AbstractContainerMenu> alsoIn = menu -> false;
 
     /** What a client knows. */
-    private record Told(Currency currency, long money, long most) {}
+    private record Told(long money, long most) {}
 
     private static final Map<ServerPlayer, Told> TOLD = new WeakHashMap<>();
 
@@ -270,13 +270,10 @@ public final class Purses {
     public static void tell(ServerPlayer player, @Nullable Component problem) {
         Currency currency = Currency.current();
         Told before = TOLD.get(player);
-        if (!currency.hasPurse()) {
-            if (before != null && Services.NETWORK.sendToPlayer(player, CurrencyNews.of(currency))) TOLD.remove(player);
-            return;
-        }
-        Told now = new Told(currency, Purse.of(player).money(), most(currency));
+        if (!currency.hasPurse()) return;
+        Told now = new Told(Purse.of(player).money(), most(currency));
         if (now.equals(before) && problem == null) return;
-        if ((before == null || !before.currency.equals(currency)) && !Services.NETWORK.sendToPlayer(player, CurrencyNews.of(currency))) return;
+        if (before == null && !Services.NETWORK.sendToPlayer(player, CurrencyNews.of(currency))) return;
         if (Services.NETWORK.sendToPlayer(player, new PurseNews(now.money, now.most, java.util.Optional.ofNullable(problem)))) TOLD.put(player, now);
     }
 }

@@ -623,7 +623,7 @@ final class GamblerTests {
     /** 1000 days with a player in the overworld, every single tick of them. More of them hold up the server for so long that it is late with everything afterwards. */
     private static void never(Stand stand) {
         MinecraftServer server = stand.level.getServer();
-        same(ServerConfig.PRESET.get(), ServerConfig.Preset.VANILLA, "preset");
+        same(ServerConfig.PRESET.getRaw(), ServerConfig.Preset.VANILLA, "preset");
         var spawning = stand.level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING); // off in all tests
         boolean usual = spawning.get();
         spawning.set(true, server);
@@ -829,11 +829,11 @@ final class GamblerTests {
         }
         spawning.set(usual, server);
         ServerConfig.GAMBLER.set(ServerConfig.Extra.AUTOMATIC);
-        ServerConfig.PRESET.set(ServerConfig.Preset.RPG);
+        CoinTests.preset(ServerConfig.Preset.RPG);
         check(com.drehverschluss.tradescope.platform.Services.CONFIG.gamblerAppears(), "not with the preset rpg");
         ServerConfig.GAMBLER.set(ServerConfig.Extra.OFF);
         check(!com.drehverschluss.tradescope.platform.Services.CONFIG.gamblerAppears(), "off does not count");
-        ServerConfig.PRESET.set(ServerConfig.Preset.VANILLA);
+        CoinTests.preset(ServerConfig.Preset.VANILLA);
     }
 
     private static void claims(Stand stand) {

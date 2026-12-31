@@ -298,11 +298,13 @@ final class RandomStalls {
         return switch (random.nextInt(8)) { case 0 -> 1; case 1 -> Math.min(99_999, most()); case 2 -> 100L * (1 + random.nextInt(9)); default -> 1 + random.nextInt(400); };
     }
 
+    /** The server starts again with the other money, nobody has a window open then. */
     private void turnCoins() {
+        for (Bot bot : scene.bots) if (bot.player().containerMenu != bot.player().inventoryMenu) bot.close();
         boolean now = !com.drehverschluss.tradescope.trade.Currency.current().hasPurse();
         if (now) ServerConfig.CURRENCY.set(ServerConfig.Money.COINS);
         else ServerConfig.CURRENCY.set(ServerConfig.Money.EMERALDS);
-        com.drehverschluss.tradescope.coin.CurrencyFile.tick(scene.level.getServer());
+        CoinTests.restart(scene.level.getServer());
         switched++;
         log.add(now ? "coins are turned on" : "coins are turned off");
     }

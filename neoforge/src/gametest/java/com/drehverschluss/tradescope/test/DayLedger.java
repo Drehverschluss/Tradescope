@@ -41,7 +41,7 @@ final class DayLedger {
     int fileFunds = -1;
 
     static boolean hasFunds() {
-        return ServerConfig.FUNDS.get().isOn(ServerConfig.PRESET.get());
+        return ServerConfig.FUNDS.get().isOn(ServerConfig.PRESET.getRaw());
     }
 
     static boolean hasSales() {

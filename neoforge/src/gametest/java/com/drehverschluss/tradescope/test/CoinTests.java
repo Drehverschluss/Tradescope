@@ -15,6 +15,7 @@ import com.drehverschluss.tradescope.network.PurseNews;
 import com.drehverschluss.tradescope.network.PurseRequest;
 import com.drehverschluss.tradescope.network.PurseRequest.Action;
 import com.drehverschluss.tradescope.network.PurseRequest.Chosen;
+import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.trade.SlotUse;
@@ -75,9 +76,66 @@ final class CoinTests {
 
     // ---------------------------------------------------------------- helpers
 
+    /** The currency of a pack, null: the coins of Tradescope. */
+    static Object pack;
+
+    static void preset(ServerConfig.Preset preset) {
+        ServerConfig.PRESET.set(preset);
+        Services.CONFIG.worldStarts();
+    }
+
+    /**
+     * What a start of the server makes of the settings, without one. Players who are there hear of it like after joining. Nobody has a window open when a server starts, so close
+     * them before.
+     */
+    static void restart(MinecraftServer server) {
+        Currency before = Currency.current();
+        Services.CONFIG.worldStarts();
+        Object content = pack == null ? Mods.call(CurrencyFile.class, "own") : pack;
+        for (String field : new String[] {"content", "next"}) Mods.set(null, CurrencyFile.class, field, content);
+        Mods.call(CurrencyFile.class, "use");
+        if (before.equals(Currency.current())) return;
+        Purses.stopped();
+        if (!Currency.current().hasPurse()) for (ServerPlayer player : server.getPlayerList().getPlayers()) Services.NETWORK.sendToPlayer(player, CurrencyNews.of(Currency.EMERALDS));
+        Purses.tick(server);
+        com.drehverschluss.tradescope.trader.TraderFiles.apply(server);
+        if (com.drehverschluss.tradescope.value.Values.isReady()) com.drehverschluss.tradescope.value.Values.reload(server);
+        com.drehverschluss.tradescope.value.Resale.clear();
+    }
+
+    /** Changes the file with the settings like somebody with an editor would, for example "currency=COINS". */
+    static void inFile(String... settings) {
+        java.nio.file.Path file = net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("tradescope-server.toml");
+        try {
+            String text = java.nio.file.Files.readString(file);
+            for (String setting : settings) {
+                String next = text.replaceAll("(?m)^(\\s*" + setting.split("=")[0] + " = )\"\\w+\"", "$1\"" + setting.split("=")[1] + "\"");
+                if (next.equals(text)) throw new IllegalStateException("nothing to change for " + setting);
+                text = next;
+            }
+            java.nio.file.Files.writeString(file, text);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * For servers that die again and again: with -Ptradescope.flips the file decides about the money, and every start changes it for the next one while everybody trades. Returns
+     * false if there are emeralds this time, then there is nothing to do but to look whether all the money waits.
+     */
+    static boolean flips(MinecraftServer server) {
+        if (!TestMod.FLIPS) {
+            on(server);
+            return true;
+        }
+        boolean coins = Currency.current().hasPurse();
+        inFile("currency=" + (coins ? "EMERALDS" : "COINS"));
+        return coins;
+    }
+
     static void on(MinecraftServer server) {
         ServerConfig.CURRENCY.set(ServerConfig.Money.COINS);
-        CurrencyFile.tick(server);
+        restart(server);
     }
 
     /** All other tests are about emeralds, also those with the preset for packs. */
@@ -85,7 +143,8 @@ final class CoinTests {
         ServerConfig.CURRENCY.set(ServerConfig.Money.EMERALDS);
         ServerConfig.PURSE_LIMIT.set(99_999);
         ServerConfig.PURSE_LOSS.set(0);
-        if (server != null) CurrencyFile.tick(server);
+        if (server != null) restart(server);
+        else Services.CONFIG.worldStarts();
     }
 
     static MinecraftServer server(Scene scene) {
@@ -529,7 +588,7 @@ final class CoinTests {
     static List<String> read(String json) {
         List<String> problems = new ArrayList<>();
         Object content = Mods.call(CurrencyFile.class, "read", JsonParser.parseString(json.replace('\'', '"')), problems);
-        Mods.set(null, CurrencyFile.class, "content", problems.isEmpty() ? content : null);
+        pack = problems.isEmpty() ? content : null;
         return problems;
     }
 
@@ -538,7 +597,7 @@ final class CoinTests {
         try {
             // One coin for 2 emeralds: everything is rounded to it.
             same(read("{'emerald_value': 1, 'coins': [{'item': 'minecraft:gold_nugget', 'value': 2}]}"), List.of(), "one coin");
-            CurrencyFile.tick(server(scene));
+            restart(server(scene));
             bot.tick();
             purse(bot.player(), 100);
             trade("a loaf for a whole coin", bot, TradeReason.OK, pieces(bot, Deals.BUY_BREAD, 1));
@@ -548,7 +607,7 @@ final class CoinTests {
             same(purse(bot.player()), 100L, "rounded down");
             // Two coins, 100 to 1.
             same(read("{'emerald_value': 100, 'coins': [{'item': 'minecraft:gold_ingot', 'value': 100, 'name': 'Crowns'}, {'item': 'minecraft:gold_nugget', 'value': 1, 'name': 'Pennies'}]}"), List.of(), "two coins");
-            CurrencyFile.tick(server(scene));
+            restart(server(scene));
             bot.tick();
             purse(bot.player(), 0);
             bot.set(9, new ItemStack(Items.GOLD_INGOT, 1)).set(10, new ItemStack(Items.GOLD_NUGGET, 5));
@@ -566,11 +625,11 @@ final class CoinTests {
                 {"{'emerald_value': 1, 'coins': [{}, {}, {}, {}]}", "one to 3 coins"}}) {
                 List<String> problems = read(wrong[0]);
                 check(problems.stream().anyMatch(problem -> problem.contains(wrong[1])), wrong[0] + ": " + problems);
-                CurrencyFile.tick(server(scene));
+                restart(server(scene));
                 same(Currency.current().coins().size() + " " + Currency.current().emeraldValue(), "3 10", "the coins of Tradescope instead");
             }
         } finally {
-            Mods.set(null, CurrencyFile.class, "content", null);
+            pack = null;
         }
     }
 
@@ -603,34 +662,37 @@ final class CoinTests {
         same(bot.item(0).getCount(), 5, "a right click does nothing");
     }
 
-    /** To and fro, with a window open and trades that are only started. */
+    /** To and fro over several starts, with trades that are only started. */
     private static void changing(Scene scene) {
         Bot bot = customer(scene);
         purse(bot.player(), 500);
         trade("a loaf", bot, TradeReason.OK, pieces(bot, Deals.BUY_BREAD, 1));
         bot.set(9, new ItemStack(Items.EMERALD, 5));
         check(bot.client.state.infos().get(Deals.BUY_BREAD).started().signum() > 0, "started");
+        bot.close();
         off(server(scene));
-        bot.tick();
-        check(bot.client.currency.coins().isEmpty(), "the open window hears of it");
+        scene.open(bot);
+        check(bot.client.currency.coins().isEmpty(), "the client hears of it");
         same(bot.trade(pieces(bot, Deals.BUY_BREAD, 1)), TradeReason.WHOLE_BUNDLES, "only whole ones with emeralds");
         same(bot.trade(pieces(bot, Deals.BUY_BREAD, 6)), TradeReason.OK, "6 for an emerald");
         same(bot.player().getInventory().countItem(Items.EMERALD) + " " + purse(bot.player()) + " " + Started.of(bot.offers().get(Deals.BUY_BREAD)), "4 498 1/6", "the purse and the started trade wait");
+        bot.close();
         on(server(scene));
+        scene.open(bot);
         bot.tick();
         same(bot.client.purse.money() + " " + bot.client.currency.coins().size() + " " + bot.client.state.infos().get(Deals.BUY_BREAD).started(), "498 3 1/6", "and are back");
         trade("5 loaves", bot, TradeReason.OK, pieces(bot, Deals.BUY_BREAD, 5));
         same(bot.offers().get(Deals.BUY_BREAD).getUses() + " " + Started.of(bot.offers().get(Deals.BUY_BREAD)), "2 0", "finished");
         // The preset decides as long as nobody else does.
         ServerConfig.CURRENCY.set(ServerConfig.Money.AUTOMATIC);
-        CurrencyFile.tick(server(scene));
+        restart(server(scene));
         check(!Currency.current().hasPurse(), "vanilla: emeralds");
-        ServerConfig.PRESET.set(ServerConfig.Preset.RPG);
-        CurrencyFile.tick(server(scene));
+        preset(ServerConfig.Preset.RPG);
+        restart(server(scene));
         check(Currency.current().hasPurse(), "rpg: coins");
-        ServerConfig.PRESET.set(ServerConfig.Preset.VANILLA);
+        preset(ServerConfig.Preset.VANILLA);
         ServerConfig.CURRENCY.set(ServerConfig.Money.COINS);
-        CurrencyFile.tick(server(scene));
+        restart(server(scene));
         check(Currency.current().hasPurse() && !Currency.current().pays(new ItemStack(Items.EMERALD)), "coins alone: the same");
     }
 

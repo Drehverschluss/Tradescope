@@ -14,7 +14,8 @@ import org.lwjgl.glfw.GLFW;
 
 /** One of the two real clients of {@link MoneyWireServer}. Real clicks and digits over a slow connection. */
 final class MoneyWire {
-    private static final Supplier<int[]> BAG = () -> new int[] {192, 223 + down()}, TRADE = () -> new int[] {215, 242 + down()};
+    private static final Supplier<int[]> BAG = () -> new int[] {192, 223 + down()};
+    static final Supplier<int[]> TRADE = () -> new int[] {215, 242 + down()};
     private static Script s;
     private static boolean first;
 

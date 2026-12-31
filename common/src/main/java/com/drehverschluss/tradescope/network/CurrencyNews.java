@@ -12,7 +12,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Server to client: what players pay with. Only sent if there are coins, or not any more.
+ * Server to client: what players pay with, once after joining. Only sent if there are coins.
  *
  * @param emerald worth of an emerald in the unit of the coins
  * @param coins   empty: emeralds, like in the game

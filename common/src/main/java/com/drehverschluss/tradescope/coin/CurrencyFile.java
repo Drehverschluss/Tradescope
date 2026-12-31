@@ -1,9 +1,5 @@
 package com.drehverschluss.tradescope.coin;
 
-import com.drehverschluss.tradescope.trader.OfferLocks;
-import com.drehverschluss.tradescope.value.Values;
-import com.drehverschluss.tradescope.value.Resale;
-import com.drehverschluss.tradescope.trader.TraderFiles;
 import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.trade.Currency;
@@ -35,23 +31,22 @@ import net.minecraft.world.item.Items;
 /**
  * What the coins are: one file of a data pack, {@code data/tradescope/tradescope/currency.json}. The highest pack that has it wins. With any mistake in it the coins of Tradescope are used,
  * so nobody ever pays with half a currency. Whether there are coins at all is a setting of the server.
+ * All of it is decided when the server starts and stays until it stops, so no money ever changes while somebody trades.
  */
 public final class CurrencyFile {
     public static final ResourceLocation PLACE = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "tradescope/currency.json");
     private static final Set<String> KEYS = Set.of("emerald_value", "coins"), COIN = Set.of("item", "value", "name");
     private static final int MOST_COINS = 3, MOST_VALUE = 1_000_000_000, MOST_EMERALD = 1_000_000, PROBLEMS_IN_CHAT = 3;
+    /** While somebody writes the file it can be empty or half done for a moment. */
+    private static final int TICKS_UNTIL_TOLD = 20;
 
     /** @param coins the smallest first */
     private record Content(long emerald, List<Coin> coins) {}
 
-    private record Setting(boolean coins, Content content) {}
-
-    @Nullable
-    private static Content content;
-    @Nullable
-    private static Setting used;
-    /** Something has changed that open windows do not show yet. */
-    private static boolean news;
+    /** What counts until the server stops, and what the file says by now. */
+    private static Content content = own(), next = content;
+    /** For so many ticks the settings have been others than those in use. */
+    private static int waiting;
 
     private CurrencyFile() {}
 
@@ -64,25 +59,50 @@ public final class CurrencyFile {
         return new Coin(BuiltInRegistries.ITEM.get(item), value, true, "tradescope.coin." + name);
     }
 
-    /** Reads the file. Returns what is wrong, the coins of Tradescope are used then. */
-    public static List<String> apply(MinecraftServer server) {
+    /** Decides what everybody pays with. Before anything else that asks for it. */
+    public static void start(MinecraftServer server) {
+        Services.CONFIG.worldStarts();
         List<String> problems = new ArrayList<>();
-        content = null;
-        Optional<Resource> file = server.getResourceManager().getResource(PLACE);
-        String name = "data/" + PLACE.getNamespace() + "/" + PLACE.getPath() + file.map(found -> " (" + found.sourcePackId() + ")").orElse("");
-        if (file.isPresent()) {
-            try (Reader reader = file.get().openAsReader()) {
-                content = read(JsonParser.parseReader(reader), problems);
-            } catch (IOException | JsonParseException e) {
-                problems.add("is no valid JSON: " + (e.getCause() == null ? e : e.getCause()).getMessage());
-            }
-        }
-        if (content == null || !problems.isEmpty()) content = own();
-        problems.replaceAll(problem -> name + (problem.startsWith("is ") ? " " : ", ") + problem);
-        if (!problems.isEmpty()) problems.add("The coins of Tradescope are used instead.");
-        problems.forEach(problem -> Constants.LOG.warn("Currency: {}", problem));
-        news |= update();
+        Content found = load(server, problems);
+        content = next = found == null ? own() : found;
+        if (found == null) problems.add("The coins of Tradescope are used instead.");
+        warn(problems);
+        use();
+    }
+
+    private static void use() {
+        waiting = 0;
+        Currency.use(Services.CONFIG.usesCoins() ? Currency.ofCoins(content.emerald, content.coins) : Currency.EMERALDS);
+    }
+
+    /** After /reload: only looks at the file, it counts from the next start. Returns what is wrong. */
+    public static List<String> check(MinecraftServer server) {
+        List<String> problems = new ArrayList<>();
+        Content found = load(server, problems);
+        next = found == null ? content : found;
+        if (found == null) problems.add("Nothing changes for now, but with this file the next start uses the coins of Tradescope.");
+        warn(problems);
         return problems;
+    }
+
+    private static void warn(List<String> problems) {
+        problems.forEach(problem -> Constants.LOG.warn("Currency: {}", problem));
+    }
+
+    /** Null if anything is wrong with the file. Without one there are the coins of Tradescope. */
+    @Nullable
+    private static Content load(MinecraftServer server, List<String> problems) {
+        Optional<Resource> file = server.getResourceManager().getResource(PLACE);
+        if (file.isEmpty()) return own();
+        Content found = null;
+        try (Reader reader = file.get().openAsReader()) {
+            found = read(JsonParser.parseReader(reader), problems);
+        } catch (IOException | JsonParseException e) {
+            problems.add("is no valid JSON: " + (e.getCause() == null ? e : e.getCause()).getMessage());
+        }
+        String name = "data/" + PLACE.getNamespace() + "/" + PLACE.getPath() + " (" + file.get().sourcePackId() + ")";
+        problems.replaceAll(problem -> name + (problem.startsWith("is ") ? " " : ", ") + problem);
+        return problems.isEmpty() ? found : null;
     }
 
     @Nullable
@@ -137,34 +157,27 @@ public final class CurrencyFile {
         return 0;
     }
 
-    /** Whenever the settings may have changed. True if something else counts now. */
-    private static boolean update() {
-        Setting now = new Setting(Services.CONFIG.usesCoins(), content == null ? own() : content);
-        if (now.equals(used)) return false;
-        used = now;
-        Currency before = Currency.current();
-        Currency.use(now.coins ? Currency.ofCoins(now.content.emerald, now.content.coins) : Currency.EMERALDS);
-        return !before.equals(Currency.current());
+    /** Would the next start change what players pay with, or the preset? */
+    private static boolean isWaiting() {
+        boolean coins = Services.CONFIG.usesCoinsNext();
+        return Services.CONFIG.presetChangesNext() || coins != Services.CONFIG.usesCoins() || coins && !next.equals(content);
     }
 
-    /** An operator can change it at any time, windows that are open show it at once. */
+    /** Whoever changes the settings while the server runs hears once why nothing happens. If it is taken back, the next change is told again. */
     public static void tick(MinecraftServer server) {
-        boolean changed = update();
-        if (changed || news) {
-            news = false;
-            Purses.tick(server); // first the currency, then what is counted in it
-            if (changed) { // some offers are only there with coins, and prices are finer
-                TraderFiles.apply(server);
-                if (Values.isReady()) Values.reload(server);
-                Resale.clear();
-            } else OfferLocks.refreshOpenMenus(server);
+        if (!isWaiting()) waiting = 0;
+        else if (waiting <= TICKS_UNTIL_TOLD && waiting++ == TICKS_UNTIL_TOLD) {
+            boolean own = server.isSingleplayer();
+            Constants.LOG.info("The currency and the preset only change when {}.", own ? "the world is opened again" : "the server restarts");
+            Component text = Component.translatable(own ? "tradescope.next_start.world" : "tradescope.next_start.server").withStyle(ChatFormatting.YELLOW);
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) if (player.hasPermissions(2) || server.isSingleplayerOwner(player.getGameProfile())) player.sendSystemMessage(text);
         }
     }
 
     public static void stopped() {
-        used = null;
-        content = null;
-        news = false;
+        Services.CONFIG.worldStopped();
+        content = next = own();
+        waiting = 0;
         Currency.use(Currency.EMERALDS);
     }
 

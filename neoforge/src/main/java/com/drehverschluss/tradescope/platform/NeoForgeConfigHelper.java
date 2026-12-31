@@ -1,14 +1,56 @@
 package com.drehverschluss.tradescope.platform;
 
 import com.drehverschluss.tradescope.config.ServerConfig;
+import com.drehverschluss.tradescope.config.ServerConfig.Preset;
 import com.drehverschluss.tradescope.platform.services.IConfigHelper;
 import com.drehverschluss.tradescope.server.ClaimRule;
 import java.util.List;
+import javax.annotation.Nullable;
 
 public class NeoForgeConfigHelper implements IConfigHelper {
+    /** What was in the file when the world started. NeoForge keeps such values as well, but only from the first time somebody asks, and it forgets them before the server has stopped. */
+    private record Start(Preset preset, boolean coins) {
+        private static Start now() {
+            Preset preset = ServerConfig.PRESET.getRaw();
+            return new Start(preset, ServerConfig.CURRENCY.getRaw().hasCoins(preset));
+        }
+    }
+
+    @Nullable
+    private volatile Start start;
+
+    private Start start() {
+        Start start = this.start;
+        return start == null ? Start.now() : start;
+    }
+
+    private Preset preset() {
+        return start().preset;
+    }
+
+    @Override
+    public void worldStarts() {
+        start = Start.now();
+    }
+
+    @Override
+    public void worldStopped() {
+        start = null;
+    }
+
     @Override
     public boolean usesCoins() {
-        return ServerConfig.CURRENCY.get().hasCoins(ServerConfig.PRESET.get());
+        return start().coins;
+    }
+
+    @Override
+    public boolean usesCoinsNext() {
+        return Start.now().coins;
+    }
+
+    @Override
+    public boolean presetChangesNext() {
+        return Start.now().preset != preset();
     }
 
     @Override
@@ -23,12 +65,12 @@ public class NeoForgeConfigHelper implements IConfigHelper {
 
     @Override
     public boolean buysFoundItems() {
-        return ServerConfig.BUY_FOUND_ITEMS.get().isOn(ServerConfig.PRESET.get());
+        return ServerConfig.BUY_FOUND_ITEMS.get().isOn(preset());
     }
 
     @Override
     public boolean limitsTrades() {
-        return ServerConfig.DAILY_LIMIT.get().isOn(ServerConfig.PRESET.get());
+        return ServerConfig.DAILY_LIMIT.get().isOn(preset());
     }
 
     @Override
@@ -53,7 +95,7 @@ public class NeoForgeConfigHelper implements IConfigHelper {
 
     @Override
     public boolean hasFunds() {
-        return ServerConfig.FUNDS.get().isOn(ServerConfig.PRESET.get());
+        return ServerConfig.FUNDS.get().isOn(preset());
     }
 
     @Override
@@ -73,12 +115,12 @@ public class NeoForgeConfigHelper implements IConfigHelper {
 
     @Override
     public boolean steadyPrices() {
-        return ServerConfig.STEADY_PRICES.get().isOn(ServerConfig.PRESET.get());
+        return ServerConfig.STEADY_PRICES.get().isOn(preset());
     }
 
     @Override
     public boolean limitsDiscounts() {
-        return ServerConfig.DISCOUNT_LIMIT.get().isOn(ServerConfig.PRESET.get());
+        return ServerConfig.DISCOUNT_LIMIT.get().isOn(preset());
     }
 
     @Override
@@ -93,7 +135,7 @@ public class NeoForgeConfigHelper implements IConfigHelper {
 
     @Override
     public boolean hasSales() {
-        return ServerConfig.SALES.get().isOn(ServerConfig.PRESET.get());
+        return ServerConfig.SALES.get().isOn(preset());
     }
 
     @Override
@@ -123,7 +165,7 @@ public class NeoForgeConfigHelper implements IConfigHelper {
 
     @Override
     public boolean hasRegularSales() {
-        return ServerConfig.REGULAR_SALES.get().isOn(ServerConfig.PRESET.get());
+        return ServerConfig.REGULAR_SALES.get().isOn(preset());
     }
 
     @Override
@@ -133,7 +175,7 @@ public class NeoForgeConfigHelper implements IConfigHelper {
 
     @Override
     public boolean hasDemand() {
-        return buysFoundItems() && ServerConfig.DEMAND.get().isOn(ServerConfig.PRESET.get());
+        return buysFoundItems() && ServerConfig.DEMAND.get().isOn(preset());
     }
 
     @Override
@@ -148,7 +190,7 @@ public class NeoForgeConfigHelper implements IConfigHelper {
 
     @Override
     public boolean gamblerAppears() {
-        return ServerConfig.GAMBLER.get().isOn(ServerConfig.PRESET.get());
+        return ServerConfig.GAMBLER.get().isOn(preset());
     }
 
     @Override

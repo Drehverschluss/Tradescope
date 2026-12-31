@@ -261,9 +261,9 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
         return style().color(color) & 0xFFFFFF;
     }
 
-    /** Whoever turns the coins off or takes other ones: nobody can say any more how much it was. */
+    /** Right after leaving the server there are no coins any more, and the window may still be there for one frame. */
     private static Component money(long units) {
-        return units == SwapTalk.ALL_MONEY || !Currency.current().hasPurse() ? text("swap.money") : Coins.text(Currency.current(), units);
+        return !Currency.current().hasPurse() ? text("swap.money") : Coins.text(Currency.current(), units);
     }
 
     private MutableComponent change(SwapTalk line, String what) {
@@ -533,7 +533,6 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        if (coins != Currency.current().hasPurse()) rebuildWidgets(); // somebody has turned them on or off
         followStyle();
         update();
         hover(targetAt(mouseX - left, mouseY - top));
@@ -631,7 +630,7 @@ public final class SwapScreen extends ItemWindow<InventoryMenu> {
     /** The money of the other one is only there to look at, the own one has the purse as a button. */
     private void money(GuiGraphics graphics, Style style, int x, int y) {
         Currency currency = Currency.current();
-        if (!currency.hasPurse()) return; // for one frame
+        if (!currency.hasPurse()) return; // for one frame after leaving
         Component name = text("swap.money");
         int label = LEFT_X + 3, given = below(GIVE_MONEY_Y);
         graphics.drawString(font, name, label, MONEY_Y + 3, style.color(StyleColor.FIELD_TEXT));

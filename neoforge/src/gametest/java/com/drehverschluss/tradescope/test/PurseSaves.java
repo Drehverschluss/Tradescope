@@ -43,7 +43,7 @@ final class PurseSaves {
         ServerConfig.SELL_PER_DAY.set(1000.0);
         ServerConfig.BUY_PER_DAY.set(1000.0);
         com.drehverschluss.tradescope.limit.TradeDay.tick(server); // the limits are only on since this very tick
-        CoinTests.on(server);
+        boolean trades = CoinTests.flips(server);
         Bot bot = new Bot(level, "Saver", place.getBottomCenter(), true);
         if (first) {
             bot.player().getInventory().clearContent();
@@ -59,6 +59,10 @@ final class PurseSaves {
         }
         check(bot, "after the start");
         TestMod.LOG.info("[INFO] purse {} bronze, {} wheat, {} bread", CoinTests.purse(bot.player()), bot.player().getInventory().countItem(Items.WHEAT), bot.player().getInventory().countItem(Items.BREAD));
+        if (!trades) {
+            TestMod.LOG.info("[RESULT] purse with emeralds: {} checks, {} failures", checks, failures);
+            Runtime.getRuntime().halt(0);
+        }
         level.getEntitiesOfClass(Villager.class, new net.minecraft.world.phys.AABB(place).inflate(20)).forEach(Villager::discard);
         Villager villager = EntityType.VILLAGER.create(level);
         villager.setVillagerData(new VillagerData(VillagerType.PLAINS, BuiltInRegistries.VILLAGER_PROFESSION.get(ResourceLocation.parse("minecraft:farmer")), 1));

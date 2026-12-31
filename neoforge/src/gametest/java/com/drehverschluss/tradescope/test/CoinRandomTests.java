@@ -123,7 +123,7 @@ final class CoinRandomTests {
             same(FoundTests.on(scene, "{'values': {'minecraft:trident': 0.77, 'minecraft:mace': 2.35}, 'buyers': {'minecraft:farmer': ['#minecraft:enchantable/trident', '#minecraft:enchantable/mace']}}"), List.of(), "values");
             Files.use(scene, "butcher", FILE);
         }
-        ServerConfig.PRESET.set(run.rpg ? ServerConfig.Preset.RPG : ServerConfig.Preset.VANILLA); // the helper above may have set another one
+        CoinTests.preset(run.rpg ? ServerConfig.Preset.RPG : ServerConfig.Preset.VANILLA); // the helper above may have set another one
         if (run.rpg) {
             for (var one : List.of(ServerConfig.DAILY_LIMIT, ServerConfig.STEADY_PRICES, ServerConfig.DISCOUNT_LIMIT)) one.set(Extra.AUTOMATIC);
             ServerConfig.SALE_CHANCE.set(80.0);
@@ -134,7 +134,7 @@ final class CoinRandomTests {
             ServerConfig.FUNDS_BY_LEVEL.set(List.of(funds, funds, funds, funds, funds));
         } else for (var one : List.of(ServerConfig.DAILY_LIMIT, ServerConfig.STEADY_PRICES, ServerConfig.DISCOUNT_LIMIT)) one.set(Extra.AUTOMATIC);
         ServerConfig.CURRENCY.set(run.rpg ? ServerConfig.Money.AUTOMATIC : ServerConfig.Money.COINS);
-        com.drehverschluss.tradescope.coin.CurrencyFile.tick(server(scene));
+        CoinTests.restart(server(scene));
         for (var one : List.of(ServerConfig.BUY_FOUND_ITEMS, ServerConfig.SALES, ServerConfig.REGULAR_SALES)) one.set(Extra.AUTOMATIC); // the test of found items turns them off
         SaleTests.oldVillage(scene, 1, 0);
         SaleTests.ready(scene);
@@ -216,11 +216,13 @@ final class CoinRandomTests {
         } else if (kind == 19) {
             Villager next = run.villagers.get(random.nextInt(2));
             open(run, bot, next);
-        } else if (kind == 20) { // to emeralds and back while windows are open
+        } else if (kind == 20) { // a start with emeralds and another one with coins
+            end(run);
+            run.open.clear();
             CoinTests.off(server(run.scene));
             for (Bot one : run.bots) one.tick();
             ServerConfig.CURRENCY.set(run.rpg ? ServerConfig.Money.AUTOMATIC : ServerConfig.Money.COINS);
-            com.drehverschluss.tradescope.coin.CurrencyFile.tick(server(run.scene));
+            CoinTests.restart(server(run.scene));
             SaleTests.ready(run.scene);
             for (Bot one : run.bots) one.tick();
         } else if (kind == 21) { // out of the file of the player

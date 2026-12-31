@@ -29,6 +29,10 @@ public final class TestMod {
     /** Trades with a lower price because of a sale, and found items somebody has paid more for. */
     static int onSale, inDemand, mysteries;
 
+    /** For tests about the settings in the file: nobody changes them when a world starts. */
+    static final boolean FLIPS = Boolean.getBoolean("tradescope.flips");
+    static boolean keepsMoney = FLIPS || System.getProperty("tradescope.test", "").equals("startserver");
+
     /** Plays another mod that does something on every booked bundle. */
     static Consumer<TradeWithVillagerEvent> onTrade = event -> {};
 
@@ -42,11 +46,12 @@ public final class TestMod {
             if (event.getPackType() == PackType.SERVER_DATA) event.addPackFinders(ResourceLocation.fromNamespaceAndPath(ID, "skin_pack"), PackType.SERVER_DATA, Component.literal("Skins for tests"), PackSource.BUILT_IN, true, Pack.Position.TOP);
         });
         // Everything that is older than the coins is about emeralds, also with the preset for packs.
-        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.server.ServerStartingEvent.class, event -> CoinTests.off(event.getServer()));
+        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.server.ServerStartingEvent.class, event -> { if (!keepsMoney) CoinTests.off(event.getServer()); });
         NeoForge.EVENT_BUS.addListener(TradeWithVillagerEvent.class, event -> onTrade.accept(event));
         if (System.getProperty("tradescope.test", "").equals("server")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> WireServer.tick(event.getServer()));
         if (System.getProperty("tradescope.test", "").equals("stallserver")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> StallWireServer.tick(event.getServer()));
         if (System.getProperty("tradescope.test", "").equals("saves")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> { if (List.of("staff", "release", "gamblers", "gamblers_release").contains(System.getProperty("tradescope.only", ""))) StaffSaves.tick(event.getServer()); else if (System.getProperty("tradescope.only", "").equals("statistics")) StatisticSaves.tick(event.getServer()); else if (System.getProperty("tradescope.only", "").equals("purse")) PurseSaves.tick(event.getServer()); else if (System.getProperty("tradescope.only", "").equals("money")) MoneySaves.tick(event.getServer()); else if (System.getProperty("tradescope.only", "").equals("hand")) HandSaves.tick(event.getServer()); else if (System.getProperty("tradescope.only", "").equals("note")) NoteSaves.tick(event.getServer()); else if (System.getProperty("tradescope.only", "").equals("swaps")) SwapSaves.tick(event.getServer()); else if (System.getProperty("tradescope.only", "").equals("mystery")) MysterySaves.tick(event.getServer()); else if (System.getProperty("tradescope.only", "").equals("clearing")) ClearingSaves.tick(event.getServer()); else StallSaves.tick(event.getServer()); });
+        if (System.getProperty("tradescope.test", "").equals("startserver")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> StartWireServer.tick(event.getServer()));
         if (System.getProperty("tradescope.test", "").equals("marketserver")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> MarketWireServer.tick(event.getServer()));
         if (System.getProperty("tradescope.test", "").equals("skinserver")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> SkinWireServer.tick(event.getServer()));
         if (System.getProperty("tradescope.test", "").equals("mysteryserver")) NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> MysteryWireServer.tick(event.getServer()));

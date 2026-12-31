@@ -43,7 +43,7 @@ public final class ValueCommand {
 
     private static boolean isOff(CommandContext<CommandSourceStack> context) {
         if (Values.isReady()) return false;
-        context.getSource().sendFailure(text("off", "Traders don't buy found items on this server. Turn it on in tradescope-server.toml: preset or buyFoundItems."));
+        context.getSource().sendFailure(text("off", "Traders don't buy found items on this server. Set buyFoundItems = \"on\" in tradescope-server.toml, or preset = \"rpg\" and restart the server."));
         return true;
     }
 

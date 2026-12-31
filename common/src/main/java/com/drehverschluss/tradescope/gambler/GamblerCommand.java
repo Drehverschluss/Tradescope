@@ -70,7 +70,7 @@ public final class GamblerCommand {
         int failures = spawner.failures(kind);
         Component attempts = failures == 1 ? text("attempts.one", "%s: one attempt since he came the last time.", trader.look().title()) : text("attempts", "%2$s: %1$s attempts since he came the last time.", failures, trader.look().title());
         return attempts.copy().append(" ").append(appears != null ? text("next", "Next attempt in %s min, with a chance of %s%%.", Mth.positiveCeilDiv(spawner.ticksToNext(kind, appears), 1200), appears.after(failures))
-            : trader.look().isGambler() ? text("off", "The gambler doesn't show up on this server. Set preset = \"rpg\" or gambler = \"on\" in tradescope-server.toml.") : text("never", "Never shows up on its own. Its file doesn't allow it."));
+            : trader.look().isGambler() ? text("off", "The gambler doesn't show up on this server. Set gambler = \"on\" in tradescope-server.toml, or preset = \"rpg\" and restart the server.") : text("never", "Never shows up on its own. Its file doesn't allow it."));
     }
 
     /** Returns how many attempts have failed since he came the last time. */

@@ -75,7 +75,7 @@ Tradescope needs no other mods.
 | [Sales](https://github.com/Drehverschluss/Tradescope/wiki/Extras#sales) | Some goods are cheaper on some days, and regular customers get a sale of their own | `sales`, `regularSales` |
 | [Gambler](https://github.com/Drehverschluss/Tradescope/wiki/The-Gambler) | A hooded trader turns up now and then and sells goods nobody knows until they are bought | `gambler` |
 
-`preset = "RPG"` in `config/tradescope-server.toml` turns on all of them at once.
+`preset = "RPG"` in `config/tradescope-server.toml` turns on all of them at once. `preset` and `currency` only change when the server restarts, in singleplayer when you open the world again.
 
 ## Configuration
 

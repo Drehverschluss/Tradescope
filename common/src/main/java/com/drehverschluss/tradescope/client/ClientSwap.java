@@ -181,7 +181,7 @@ public final class ClientSwap {
         SwapTalk last = lines.isEmpty() ? null : lines.getLast();
         boolean again = last != null && last.kind() == line.kind() && last.own() == line.own();
         // Sixteen clicks on iron are one line.
-        if (again && line.money() > 0 && last.money() > 0 && line.money() != SwapTalk.ALL_MONEY && last.money() != SwapTalk.ALL_MONEY) {
+        if (again && line.money() > 0 && last.money() > 0) {
             lines.set(lines.size() - 1, new SwapTalk(id, line.kind(), line.own(), "", line.item(), 0, -1, last.money() + line.money()));
         } else if (again && line.money() == 0 && last.money() == 0 && (line.kind() == SwapTalk.Kind.ADDED || line.kind() == SwapTalk.Kind.REMOVED) && ItemStack.isSameItemSameComponents(last.item(), line.item())) {
             lines.set(lines.size() - 1, new SwapTalk(id, line.kind(), line.own(), "", line.item(), last.count() + line.count(), -1));

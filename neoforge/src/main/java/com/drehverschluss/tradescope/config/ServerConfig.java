@@ -105,8 +105,9 @@ public final class ServerConfig {
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
         builder.comment("How much Tradescope changes about traders").push("extras");
-        PRESET = builder
-            .comment("\"vanilla\": trading works exactly like in the game, only the window is new. \"rpg\": turns on all extras below, for packs with a lot of loot.")
+        PRESET = builder.worldRestart()
+            .comment("\"vanilla\": trading works exactly like in the game, only the window is new. \"rpg\": turns on all extras below, for packs with a lot of loot. Only changes when the server",
+                "restarts, in singleplayer when you open the world again.")
             .defineEnum("preset", Preset.VANILLA);
         BUY_FOUND_ITEMS = builder
             .comment("Weaponsmiths, armorers, toolsmiths, fletchers and clerics buy the gear players find, even items no trader wants in the game. What an item is worth depends on its",
@@ -117,9 +118,10 @@ public final class ServerConfig {
             .defineEnum("steadyPrices", Extra.AUTOMATIC);
         builder.pop();
         builder.comment("What players pay with").push("money");
-        CURRENCY = builder
+        CURRENCY = builder.worldRestart()
             .comment("\"emeralds\": like in the game. \"coins\": players pay with bronze, silver and gold from a purse, and can trade single pieces. All prices stay the same, 1 emerald is 1",
-                "silver. Emeralds become goods. A data pack can use other coins, see docs/coins.md. \"automatic\": emeralds, or coins with the preset \"rpg\".")
+                "silver. Emeralds become goods. A data pack can use other coins, see docs/coins.md. \"automatic\": emeralds, or coins with the preset \"rpg\". Only",
+                "changes when the server restarts, in singleplayer when you open the world again. Money in purses and shops waits until there are coins again.")
             .defineEnum("currency", Money.AUTOMATIC);
         PURSE_LIMIT = builder
             .comment("How many of the largest coin fit into a purse, plus all smaller ones. If a player already has more, nothing is lost, there's just no room for more.")

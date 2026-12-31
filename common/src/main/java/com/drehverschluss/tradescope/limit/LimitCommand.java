@@ -45,7 +45,7 @@ import net.minecraft.world.phys.AABB;
 /** For operators: what a player has traded today and how much money there was for it, giving everything back, and the village somebody stands in. Players may be offline. */
 public final class LimitCommand {
     private static final int LINES = 30;
-    private static final SimpleCommandExceptionType OFF = new SimpleCommandExceptionType(text("off", "Nothing is limited here. Set preset = \"rpg\", or dailyLimit or funds = \"on\", in tradescope-server.toml."));
+    private static final SimpleCommandExceptionType OFF = new SimpleCommandExceptionType(text("off", "Nothing is limited here. Set dailyLimit or funds = \"on\" in tradescope-server.toml, or preset = \"rpg\" and restart the server."));
 
     private LimitCommand() {}
 

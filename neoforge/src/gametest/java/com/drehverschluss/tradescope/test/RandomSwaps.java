@@ -135,16 +135,17 @@ final class RandomSwaps {
         return count;
     }
 
-    /** What nobody has asked for: another purse, or other coins. */
+    /** What nobody has asked for: another purse, or a start of the server with the other money, which ends every trade. */
     private void surprise() {
         Bot bot = bots[random.nextInt(2)];
         if (random.nextInt(3) > 0) {
             CoinTests.purse(bot.player(), random.nextInt(3) == 0 ? 0 : random.nextInt(2100));
             log.add(name(bot) + " has " + CoinTests.purse(bot.player()) + " bronze now");
         } else {
+            for (Bot one : bots) if (one.swapId() >= 0) one.leave();
             boolean now = !Currency.current().hasPurse();
             ServerConfig.CURRENCY.set(now ? ServerConfig.Money.COINS : ServerConfig.Money.EMERALDS);
-            com.drehverschluss.tradescope.coin.CurrencyFile.tick(scene.level.getServer());
+            CoinTests.restart(scene.level.getServer());
             log.add(now ? "coins are turned on" : "coins are turned off");
         }
         if (random.nextBoolean()) step("a tick", () -> scene.pass(1));

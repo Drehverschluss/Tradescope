@@ -928,7 +928,7 @@ final class SaleTests {
         same(home(villager) + " " + villages(scene.level.getServer()).size(), "0 0", "no village");
         same(bought(bot).save(), new CompoundTag(), "nothing about the player");
         // The preset turns all three on.
-        ServerConfig.PRESET.set(ServerConfig.Preset.RPG);
+        CoinTests.preset(ServerConfig.Preset.RPG);
         check(com.drehverschluss.tradescope.platform.Services.CONFIG.hasSales() && com.drehverschluss.tradescope.platform.Services.CONFIG.hasRegularSales() && com.drehverschluss.tradescope.platform.Services.CONFIG.hasDemand(), "the preset");
     }
 

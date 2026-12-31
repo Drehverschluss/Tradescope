@@ -15,7 +15,6 @@ import com.drehverschluss.tradescope.network.swap.SwapView;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.stall.PlayerFile;
 import com.drehverschluss.tradescope.stall.StallStatistics;
-import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.SlotUse;
 import java.util.List;
 import java.util.Map;
@@ -52,8 +51,6 @@ public final class Swap {
     /** The time has just stopped or begun to run: the players should see that at once. */
     private boolean urgent;
     private boolean over;
-    /** The offered money is an amount in it. */
-    private Currency currency = Currency.current();
 
     Swap(int id, ServerPlayer a, ServerPlayer b) {
         this.id = id;
@@ -170,14 +167,6 @@ public final class Swap {
         for (SwapSide side : new SwapSide[] {a, b}) {
             Follow now = side.follow();
             change(side, now.offer(), now.changed());
-        }
-        if (!currency.equals(Currency.current())) { // another amount than both have seen
-            for (SwapSide side : new SwapSide[] {a, b}) if (side.money > 0) {
-                side.money = 0;
-                tellMoney(side, Kind.REMOVED, SwapTalk.ALL_MONEY); // the old amount means nothing any more
-            }
-            currency = Currency.current();
-            changed();
         }
         // The other one only reads that it is gone. Why is nobody's business.
         for (SwapSide side : new SwapSide[] {a, b}) if (side.money > 0 && side.money > side.affordable()) changeMoney(side, 0);

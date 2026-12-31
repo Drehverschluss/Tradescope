@@ -83,7 +83,7 @@ final class CoinMoreClientTests {
     /** Everything is on, and the first price of the redstone is on sale. */
     private static void prepare(ServerPlayer player) {
         CoinTests.on(player.server);
-        ServerConfig.PRESET.set(ServerConfig.Preset.RPG);
+        CoinTests.preset(ServerConfig.Preset.RPG);
         for (var one : List.of(ServerConfig.DAILY_LIMIT, ServerConfig.STEADY_PRICES, ServerConfig.DISCOUNT_LIMIT, ServerConfig.FUNDS)) one.set(ServerConfig.Extra.ON);
         com.drehverschluss.tradescope.limit.PriceRules.update();
         FoundTests.on(player.server, "{'values': {'minecraft:trident': 0.77, 'minecraft:mace': 3.45, 'minecraft:elytra': 27.5}, 'buyers': {'minecraft:cleric': ['#minecraft:enchantable/trident', '#minecraft:enchantable/mace', '#minecraft:enchantable/equippable']}}");

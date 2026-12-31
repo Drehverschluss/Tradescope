@@ -326,19 +326,11 @@ final class StallMoneyTests {
         long mark = now(market, row).mark();
         same(a.stallTrade(line(mark, 7)) + " " + b.stallTrade(line(mark, 7)), TradeReason.OK + " " + TradeReason.NOT_ENOUGH_STOCK, "two want the same goods in one tick");
         same(purse(a.player()) + " " + purse(b.player()) + " " + market.shop().income(), "580 1000 420", "only one has paid");
-        // The same number in other coins is another price.
-        Currency usual = Currency.current();
-        try {
-            Currency.use(Currency.ofCoins(10, List.of(new Currency.Coin(coin(Coins.BRONZE), 1, true), new Currency.Coin(coin(Coins.GOLD), 20, true))));
-            same(b.stallTrade(line(mark, 1)), TradeReason.OUTDATED, "coins the customer has not seen");
-            CoinTests.off(server(market));
-            same(b.stallTrade(line(mark, 1)).ok(), false, "no coins at all");
-        } finally {
-            Currency.use(usual);
-        }
-        on(server(market));
-        b.player().containerMenu.broadcastChanges();
-        same(b.stallTrade(line(mark, 1)), TradeReason.OK, "now the customer has seen them");
+        // Somebody writes into the settings right now: that is for the next start.
+        ServerConfig.CURRENCY.set(ServerConfig.Money.EMERALDS);
+        for (int i = 0; i < 40; i++) com.drehverschluss.tradescope.coin.CurrencyFile.tick(server(market));
+        same(b.stallTrade(line(mark, 1)), TradeReason.OK, "for the price the customer has seen");
+        same(purse(b.player()) + " " + market.shop().income(), "940 480", "paid in coins");
     }
 
     private static void turnedOff(Market market) {
@@ -348,8 +340,9 @@ final class StallMoneyTests {
         bot.set(20, of(Items.EMERALD, 10)).set(21, of(Items.BOW, 1));
         trades(market, bot, TradeReason.OK, "with coins", line(bread, 3), line(pearl, 1, 20, 2));
         CompoundTag before = CopyTests.saved(market.stall());
+        bot.close();
         CoinTests.off(server(market));
-        bot.player().containerMenu.broadcastChanges();
+        bot.openStall(market.stall());
         bot.read();
         same(bot.client.goods.rows().size(), 1, "customers only see what they can pay");
         check(!bot.stallTrade(line(now(market, bread), 1)).ok() && !bot.stallTrade(line(now(market, bow), 1, 21, 1)).ok(), "a trade for money without coins");
@@ -383,9 +376,10 @@ final class StallMoneyTests {
         Row odd = market.sellFor(of(Items.BREAD, 20), 1, 7), tiny = market.sellFor(of(Items.APPLE, 20), 1, 3), bow = market.buyFor(of(Items.BOW, 1), 25, 57);
         Currency usual = Currency.current();
         Bot bot = customer(market, 103);
+        bot.close();
         try {
             Currency.use(Currency.ofCoins(10, List.of(new Currency.Coin(coin(Coins.BRONZE), 5, true), new Currency.Coin(coin(Coins.GOLD), 100, true))));
-            bot.player().containerMenu.broadcastChanges();
+            bot.openStall(market.stall());
             bot.read();
             same(now(market, odd).cost() + " " + now(market, tiny).cost() + " " + now(market, bow).uses(), "5 0 2", "the same numbers in whole coins");
             same(bot.client.goods.rows().size(), 2, "nothing is ever for free");

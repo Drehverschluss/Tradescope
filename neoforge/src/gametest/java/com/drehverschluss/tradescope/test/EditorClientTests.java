@@ -1131,7 +1131,7 @@ final class EditorClientTests {
     // ---------------------------------------------------------------- the connection ends
 
     /** With some mods the game asks about experimental settings before it opens a world again. Goes on without a backup. */
-    private static boolean confirmed() {
+    static boolean confirmed() {
         if (MC.screen instanceof BackupConfirmScreen screen) {
             screen.children().stream().filter(child -> child instanceof Button button && button.getMessage().equals(Component.translatable("selectWorld.backupJoinSkipButton"))).findFirst().ifPresent(button -> ((Button) button).onPress());
         }
@@ -1144,7 +1144,11 @@ final class EditorClientTests {
     }
 
     static void comeBack() {
-        s.step("come back", 60_000, () -> MC.createWorldOpenFlows().openWorld("tests", () -> {}), () -> confirmed() && MC.player != null && MC.level != null && MC.screen == null && MC.getSingleplayerServer() != null && !MC.getSingleplayerServer().getPlayerList().getPlayers().isEmpty());
+        comeBack("tests");
+    }
+
+    static void comeBack(String world) {
+        s.step("come back to " + world, 60_000, () -> MC.createWorldOpenFlows().openWorld(world, () -> {}), () -> confirmed() && MC.player != null && MC.level != null && MC.screen == null && MC.getSingleplayerServer() != null && !MC.getSingleplayerServer().getPlayerList().getPlayers().isEmpty());
         s.pause(100);
     }
 

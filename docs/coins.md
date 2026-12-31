@@ -14,7 +14,9 @@ In `tradescope-server.toml` of the world:
 
 There are only these two ways. With emeralds nothing of all this exists: no purse, no coins in the lists, and every price is the one of the game. With coins emeralds are goods like everything else.
 
-You can switch at any time, also while players have a window open. The money in the purses and in the shops of players waits until coins are back. Rows of a shop with a price in money stop as long as there are none, and rows with a price in items go on.
+Emeralds or coins is decided when the server starts and stays that way until it stops, so no money ever changes in the middle of a trade. If you change `currency` or `preset` while the server is running, it counts from the next start, and operators read that in the chat. In singleplayer, close the world and open it again. The other settings here count at once.
+
+You can go back whenever you like. The money in the purses and in the shops of players waits until coins are back. Rows of a shop with a price in money stop as long as there are none, and rows with a price in items go on.
 
 ## What changes for players
 
@@ -82,7 +84,7 @@ Everything about the coins stands in one file of a data pack, `data/tradescope/t
 - `value`: how much the coin is worth. Every value has to be a multiple of the smallest one.
 - `emerald_value`: what an emerald in the offers of the traders is worth, in the same unit. Here a price of 3 emeralds is 1 crown 50 pennies.
 - `name`: what amounts call it, a text or a translation key. Without it the item has its usual name.
-- `/reload` is enough. If something in the file is wrong, the log and operators read what it is, and the coins of Tradescope count.
+- Changes count from the next start of the server. `/reload` already checks the file: if something in it is wrong, the log and operators read what it is. A server that starts with a wrong file uses the coins of Tradescope.
 - What is in the purses is a number in the smallest coin. With other values the same number is worth something else.
 - Renamed coins, or coins with any other data on them, are keepsakes and no money.
 

@@ -337,30 +337,20 @@ final class CoinClientTests {
         shot(name);
     }
 
-    /** An operator changes the currency while the window is open. */
+    /** An operator changes the currency while the window is open: the table stays, it only counts when the world is opened again. */
     private static void switching() {
         talk(324, false, CoinClientTests::things);
         clickAt(() -> ClientInput.offer(BREAD), 1);
-        clickAt(BAG, 0);
-        onServer("emeralds", player -> CoinTests.off(player.server));
-        waitFor("emeralds", () -> !Currency.current().hasPurse());
-        s.pause(4);
-        s.act("emeralds", () -> s.same("the table is empty, the purse closed", onTable() + isOpen() + FundsClientTests.hint(MONEY), "[] 0 NOTHING_ON_TABLEfalse12 emeralds | Emeralds and blocks, including the hotbar."));
-        clickAt(() -> ClientInput.offer(BREAD), 1);
-        s.act("no pieces", () -> s.check("a right click does nothing", table().isEmpty()));
-        onServer("coins", player -> CoinTests.on(player.server));
-        waitFor("coins", () -> Currency.current().hasPurse() && table().wallet().money() == 324);
-        clickAt(() -> ClientInput.offer(BREAD), 1);
-        s.act("pieces", () -> s.same("and pieces again", onTable(), "[1x0] -1/5 OK"));
-        // Off and on so fast that the client only hears about it afterwards. Both sides share the currency here, old news once took the coins away from the server as well.
-        s.act("old news", () -> Mods.call(com.drehverschluss.tradescope.client.ClientPurse.class, "receive", com.drehverschluss.tradescope.network.CurrencyNews.of(Currency.EMERALDS)));
+        s.act("pieces", () -> s.same("a single piece", onTable(), "[1x0] -1/5 OK"));
+        onServer("settings", player -> { ServerConfig.CURRENCY.set(ServerConfig.Money.EMERALDS); ServerConfig.PRESET.set(ServerConfig.Preset.RPG); });
+        long[] end = new long[1];
+        s.step("a while", () -> end[0] = System.currentTimeMillis() + 2500, () -> System.currentTimeMillis() > end[0]);
+        s.act("nothing", () -> s.same("nothing has changed", onTable() + " " + Currency.current().hasPurse(), "[1x0] -1/5 OK true"));
+        onServer("as before", player -> { ServerConfig.CURRENCY.set(ServerConfig.Money.COINS); ServerConfig.PRESET.set(ServerConfig.Preset.VANILLA); });
+        // Both sides share the currency here, so what the server says about it must never set it.
+        s.act("news", () -> Mods.call(com.drehverschluss.tradescope.client.ClientPurse.class, "receive", com.drehverschluss.tradescope.network.CurrencyNews.of(Currency.EMERALDS)));
         s.pause(10);
-        s.act("still coins", () -> s.check("old news change nothing", Currency.current().hasPurse()));
-        for (int i = 0; i < 5; i++) {
-            onServer("off and on", player -> { CoinTests.off(player.server); CoinTests.on(player.server); });
-            s.pause(3);
-        }
-        waitFor("coins after all of it", () -> Currency.current().hasPurse() && table().wallet().money() == 324);
+        s.act("still coins", () -> s.check("the server has set it already", Currency.current().hasPurse()));
     }
 
     /** The largest amounts have room, in both languages, and the own money is never more than there is. */
@@ -433,7 +423,7 @@ final class CoinClientTests {
                 shotAt(name + "amounts_" + one[0] + (funds ? "_funds" : ""), AWAY);
             }
             talk(99_999, false, CoinClientTests::things);
-            onServer("another currency", player -> { CoinTests.read("{'emerald_value': 100, 'coins': [{'item': 'minecraft:gold_ingot', 'value': 100, 'name': 'Crowns'}, {'item': 'minecraft:gold_nugget', 'value': 1, 'name': 'Pennies'}]}"); CurrencyFile.tick(player.server); });
+            onServer("another currency", player -> { CoinTests.read("{'emerald_value': 100, 'coins': [{'item': 'minecraft:gold_ingot', 'value': 100, 'name': 'Crowns'}, {'item': 'minecraft:gold_nugget', 'value': 1, 'name': 'Pennies'}]}"); CoinTests.restart(player.server); });
             waitFor("two coins", () -> Currency.current().coins().size() == 2 && table().currency().equals(Currency.current()));
             put(BREAD, 5);
             put(COOKIES, 40);
@@ -442,7 +432,7 @@ final class CoinClientTests {
             shotAt(name + "hundred_purse", purseAt(0, true));
             close();
             s.step("inventory", () -> MC.setScreen(new InventoryScreen(MC.player)), () -> MC.screen instanceof InventoryScreen);
-            onServer("the usual one", player -> { Mods.set(null, CurrencyFile.class, "content", null); CurrencyFile.tick(player.server); });
+            onServer("the usual one", player -> { CoinTests.pack = null; CoinTests.restart(player.server); });
         }
         waitFor("three coins", () -> Currency.current().coins().size() == 3);
         clickAt(() -> new int[] {159, 70}, 0);

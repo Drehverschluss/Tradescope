@@ -5,8 +5,19 @@ import java.util.List;
 
 /** The server config. Only valid while a world is loaded. */
 public interface IConfigHelper {
-    /** Do players pay with coins out of a purse, and not with emeralds? */
+    /** From now on the preset and the currency stay as they are in the file right now, whatever anybody writes into it. All other settings always count at once. */
+    void worldStarts();
+
+    void worldStopped();
+
+    /** Do players pay with coins out of a purse, and not with emeralds? Stays the same until the world stops. */
     boolean usesCoins();
+
+    /** The same as the file says it by now, for the next start. */
+    boolean usesCoinsNext();
+
+    /** Does the file name another preset by now than the one in use? */
+    boolean presetChangesNext();
 
     /** How many of the largest coin fit into a purse, with all smaller ones on top. */
     int purseLimit();

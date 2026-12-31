@@ -97,6 +97,7 @@ neoForge {
             gameDirectory = rootProject.file('run/tests/' + (project.findProperty('tradescope.folder') ?: 'saves'))
             systemProperty 'tradescope.test', 'saves'
             if (project.hasProperty('tradescope.only')) systemProperty 'tradescope.only', project.property('tradescope.only') // statistics: sales while the owner is away, staff: villagers going in and out, release: /tradescope stalls release all
+            if (project.hasProperty('tradescope.flips')) systemProperty 'tradescope.flips', 'true' // purse, money: the file says the other money after every start
             programArgument '--nogui'
         }
 
@@ -137,6 +138,25 @@ neoForge {
             }
         }
         [testStallServer, testStallServerAgain, testStallClient1, testStallClient2].each { it.systemProperty 'tradescope.notes', rootProject.file('run/tests/stallnotes').absolutePath }
+        // Emeralds or coins and the preset only change when the server starts: four starts, the first one dies, and two real clients that come back every time. See startWire below.
+        (1..4).each { number ->
+            create("testStartServer${number}") {
+                server()
+                gameDirectory = rootProject.file('run/tests/startserver')
+                systemProperty 'tradescope.test', 'startserver'
+                programArgument '--nogui'
+            }
+        }
+        [1, 2].each { number ->
+            create("testStartClient${number}") {
+                client()
+                gameDirectory = rootProject.file("run/tests/startclient${number}")
+                systemProperty 'tradescope.test', 'startwire'
+                systemProperty 'tradescope.window', "${number - 1}"
+                programArguments.addAll('--username', "Dev${number}", '--width', '940', '--height', '480')
+            }
+        }
+        [testStartServer1, testStartServer2, testStartServer3, testStartServer4, testStartClient1, testStartClient2].each { it.systemProperty 'tradescope.notes', rootProject.file('run/tests/startnotes').absolutePath }
         // Where stalls can be placed, two real clients on a dedicated server with a protected spawn, see marketWire below.
         testMarketServer {
             server()
@@ -340,6 +360,27 @@ tasks.register('stallWire') {
     group = 'verification'
     description = 'Two real clients at a market stall over a slow connection, and a server that dies in the middle of a trade.'
     dependsOn 'runTestStallServerAgain', 'runTestStallClient1', 'runTestStallClient2'
+}
+// ./gradlew :neoforge:startWire --parallel              what players pay with only changes when the server starts, four starts with a real file and two real clients
+def prepareStart = tasks.register('prepareStart') {
+    def folder = rootProject.file('run/tests'), eula = rootProject.file('run/eula.txt'), common = testServerProperties
+    doLast {
+        def home = new File(folder, 'startserver')
+        [new File(folder, 'startnotes'), new File(home, 'world')].each { it.deleteDir() }
+        new File(home, 'config').mkdirs()
+        if (eula.exists()) new File(home, 'eula.txt').text = eula.text
+        new File(home, 'server.properties').text = "server-port=25588\nspawn-protection=0\n" + common
+        new File(home, 'config/tradescope-server.toml').text = '[extras]\n\tpreset = "VANILLA"\n[money]\n\tcurrency = "COINS"\n'
+    }
+}
+tasks.register('startWire') {
+    group = 'verification'
+    description = 'Two real clients trade while somebody changes what players pay with, on a server that starts four times.'
+    dependsOn 'runTestStartServer4', 'runTestStartClient1', 'runTestStartClient2'
+}
+afterEvaluate {
+    ['runTestStartServer1', 'runTestStartClient1', 'runTestStartClient2'].each { name -> tasks.named(name) { dependsOn prepareStart } }
+    (2..4).each { number -> tasks.named("runTestStartServer${number}") { dependsOn "runTestStartServer${number - 1}" } }
 }
 // ./gradlew :neoforge:marketWire --parallel             two real clients and where they can place stalls; with claims: -PtestMods=architectury -PextraMods=test-ftb
 tasks.register('marketWire') {

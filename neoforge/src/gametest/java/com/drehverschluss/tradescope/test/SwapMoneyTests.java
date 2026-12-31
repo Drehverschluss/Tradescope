@@ -250,32 +250,23 @@ final class SwapMoneyTests {
         bots[1].offerMoney(700);
         scene.pass(QUIET);
         bots[0].confirm();
-        CoinTests.off(server(scene));
+        // Somebody writes into the settings right now: that is for the next start.
+        ServerConfig.CURRENCY.set(ServerConfig.Money.EMERALDS);
+        for (int i = 0; i < 40; i++) com.drehverschluss.tradescope.coin.CurrencyFile.tick(server(scene));
         bots[1].confirm();
-        same(trades(bots[0]) + " " + money(bots), "0 50 1000", "turned off in the same tick");
-        scene.pass(1);
-        same(bots[0].client.view.money() + " " + bots[0].client.view.theirMoney() + " " + bots[0].client.view.ready() + " " + bots[0].client.view.own().size(), "0 0 false 1", "only the sword is left on the table");
-        check(lines(bots[0]).contains("REMOVED other " + SwapTalk.ALL_MONEY), "both read it, without an amount nobody can write any more: " + lines(bots[0]));
+        same(trades(bots[0]) + " " + money(bots), "1 740 310", "traded for the money both have seen");
+        bots[0].leave();
+        CoinTests.off(server(scene));
+        open(scene, bots[0], bots[1]);
         bots[1].offerMoney(List.of(), List.of(new Chosen(coin(Coins.GOLD), 3)));
         bots[1].read();
-        same(bots[1].client.view.money(), 0L, "money without coins");
+        same(bots[1].client.view.money() + " " + money(bots), "0 740 310", "no money without coins, and the purses wait");
+        bots[0].leave();
         on(server(scene));
-        scene.pass(1);
-        // The same number in other coins is another amount.
-        bots[1].offerMoney(700);
-        scene.pass(QUIET);
-        bots[0].confirm();
-        Currency usual = Currency.current();
-        try {
-            Currency.use(Currency.ofCoins(50, List.of(new Currency.Coin(coin(Coins.BRONZE), 1, true), new Currency.Coin(coin(Coins.GOLD), 100, true))));
-            bots[1].confirm();
-            same(trades(bots[0]) + " " + money(bots), "0 50 1000", "other coins in the same tick");
-            scene.pass(1);
-            same(bots[0].client.view.theirMoney() + " " + bots[0].client.view.ready(), "0 false", "nothing is left of it");
-        } finally {
-            Currency.use(usual);
-        }
-        scene.pass(1);
+        open(scene, bots[0], bots[1]);
+        bots[1].offerMoney(300);
+        agree(scene, bots);
+        same(trades(bots[0]) + " " + money(bots), "1 1040 10", "coins are back");
     }
 
     /** Whatever happens: no packet to the other one says how much there is, or lets anybody work it out. */

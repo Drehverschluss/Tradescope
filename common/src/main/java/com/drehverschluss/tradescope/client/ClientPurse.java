@@ -25,7 +25,7 @@ public final class ClientPurse {
         return Currency.current().hasPurse() ? wallet : Wallet.NONE;
     }
 
-    /** In singleplayer the server has set it already, for both sides. If it was changed again since then, this news is old, and nobody would ever correct it. */
+    /** In singleplayer the server has set it already, for both sides. */
     static void receive(CurrencyNews news) {
         if (!Minecraft.getInstance().hasSingleplayerServer()) Currency.use(news.currency());
         shownChanged(Coins.listed());

@@ -63,6 +63,7 @@ final class ItemListTests {
         parts.put("money", ItemListTests::money);
         parts.put("gambler", ItemListTests::gambler);
         parts.put("coins", ItemListTests::coins);
+        parts.put("worlds", ItemListTests::worlds);
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
         parts.forEach((name, part) -> { if (only.stream().anyMatch(name::startsWith)) part.run(); });
     }
@@ -368,6 +369,124 @@ final class ItemListTests {
         }
         s.act("usual", () -> server(player -> { com.drehverschluss.tradescope.config.ServerConfig.GAMBLER.set(com.drehverschluss.tradescope.config.ServerConfig.Extra.AUTOMATIC); return null; }));
         search("");
+    }
+
+    private static java.nio.file.Path ofTheWorld(String world) {
+        return MC.gameDirectory.toPath().resolve("saves").resolve(world).resolve("serverconfig/tradescope-server.toml");
+    }
+
+    /** The money of a world as its own file says it. */
+    private static void write(String world, String money) {
+        try {
+            java.nio.file.Files.createDirectories(ofTheWorld(world).getParent());
+            java.nio.file.Files.writeString(ofTheWorld(world), "[extras]\n\tpreset = \"VANILLA\"\n[money]\n\tcurrency = \"" + money + "\"\n");
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    private static void inTheList(String where, boolean coins) {
+        s.act("money", () -> s.same(where + ", coins", com.drehverschluss.tradescope.trade.Currency.current().hasPurse(), coins));
+        trade(1, "farmer", FARMER);
+        waitFor("the list is loaded", ItemListTests::loaded);
+        s.pause(100);
+        search("");
+        search("coin");
+        for (var id : List.of(com.drehverschluss.tradescope.coin.Coins.BRONZE, com.drehverschluss.tradescope.coin.Coins.SILVER, com.drehverschluss.tradescope.coin.Coins.GOLD))
+            s.act("" + id, () -> s.same(where + ", " + id + " is in the list", find(stack -> stack.is(CoinTests.coin(id)), 0) != null, coins));
+        s.act("the window", () -> s.same(where + ", the window pays with", ((com.drehverschluss.tradescope.client.TradeTable) Mods.get(MC.screen, "table")).currency().hasPurse(), coins));
+        search("");
+        s.step("no window", () -> { for (int i = 0; i < 8 && MC.screen != null; i++) MC.screen.onClose(); }, () -> MC.screen == null);
+    }
+
+    private static long told() {
+        return ((List<?>) Mods.get(MC.gui.getChat(), "allMessages")).stream().filter(line -> ((net.minecraft.client.GuiMessage) line).content().getString().equals("Tradescope: The currency and the preset only change when you open the world again.")).count();
+    }
+
+    /** One click on the button beside a name of the settings of NeoForge. */
+    private static void change(String setting) {
+        s.act("change " + setting, () -> {
+            var list = Mods.get(MC.screen, "list");
+            for (Object child : ((net.minecraft.client.gui.components.ContainerObjectSelectionList<?>) list).children()) {
+                var parts = ((net.minecraft.client.gui.components.events.ContainerEventHandler) child).children();
+                if (parts.size() < 2 || !List.of(setting, setting + "...").contains(((net.minecraft.client.gui.components.AbstractWidget) parts.get(0)).getMessage().getString())) continue; // a section has the dots
+                var button = (net.minecraft.client.gui.components.AbstractWidget) parts.get(1);
+                button.onClick(button.getX() + 3, button.getY() + 3);
+                return;
+            }
+            s.check("there is no setting " + setting, false);
+        });
+        s.pause(3);
+    }
+
+    /** The settings are changed in an open world, then the world is closed and opened, and after that one with the other money. All of it in the same game, with the same list. */
+    private static void worlds() {
+        s.act("the file decides", () -> TestMod.keepsMoney = true);
+        leave();
+        s.act("two worlds", () -> {
+            try {
+                org.apache.commons.io.FileUtils.deleteDirectory(MC.gameDirectory.toPath().resolve("saves/other").toFile());
+                org.apache.commons.io.FileUtils.copyDirectory(MC.gameDirectory.toPath().resolve("saves/tests").toFile(), MC.gameDirectory.toPath().resolve("saves/other").toFile(), file -> !file.getName().equals("session.lock"));
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+            write("tests", "AUTOMATIC");
+            write("other", "EMERALDS");
+        });
+        comeBack("tests");
+        inTheList("emeralds at first", false);
+        s.act("empty chat", () -> MC.gui.getChat().clearMessages(false));
+        // The way everybody goes: Mods, Tradescope, Config, All settings, Server Settings
+        s.act("size", () -> GLFW.glfwSetWindowSize(MC.getWindow().getWindow(), 940, 480));
+        s.step("all settings", () -> MC.setScreen(new com.drehverschluss.tradescope.platform.NeoForgeClientHelper().allSettings(null)), () -> MC.screen instanceof net.neoforged.neoforge.client.gui.ConfigurationScreen);
+        s.act("server settings", () -> {
+            var mod = net.neoforged.fml.ModList.get().getModContainerById(com.drehverschluss.tradescope.Constants.MOD_ID).orElseThrow();
+            var config = net.neoforged.fml.config.ModConfigs.getConfigSet(net.neoforged.fml.config.ModConfig.Type.SERVER).stream().filter(one -> one.getModId().equals(com.drehverschluss.tradescope.Constants.MOD_ID)).findFirst().orElseThrow();
+            MC.setScreen(new net.neoforged.neoforge.client.gui.ConfigurationScreen.ConfigurationSectionScreen(MC.screen, net.neoforged.fml.config.ModConfig.Type.SERVER, config, net.minecraft.network.chat.Component.literal("Tradescope: Server Settings")));
+        });
+        s.pause(10);
+        change(net.minecraft.network.chat.Component.translatable("tradescope.configuration.money").getString());
+        s.pause(10);
+        change(net.minecraft.network.chat.Component.translatable("tradescope.configuration.currency").getString());
+        change(net.minecraft.network.chat.Component.translatable("tradescope.configuration.currency").getString());
+        s.act("the hint", () -> { // over the name of the setting
+            for (Object child : ((net.minecraft.client.gui.components.ContainerObjectSelectionList<?>) Mods.get(MC.screen, "list")).children()) {
+                var name = (net.minecraft.client.gui.components.AbstractWidget) ((net.minecraft.client.gui.components.events.ContainerEventHandler) child).children().getFirst();
+                if (name.getMessage().getString().equals("Currency")) move((name.getX() + 20), name.getY() + 8);
+            }
+        });
+        s.pause(60);
+        shot("next_start_setting");
+        for (int i = 0; i < 3; i++) {
+            s.act("back", () -> { if (MC.screen instanceof net.neoforged.neoforge.client.gui.ConfigurationScreen || MC.screen instanceof net.neoforged.neoforge.client.gui.ConfigurationScreen.ConfigurationSectionScreen) MC.screen.onClose(); });
+            s.pause(5);
+        }
+        s.act("the question of NeoForge", () -> s.same("NeoForge says that the world has to be opened again", MC.screen == null ? "nothing" : MC.screen.getTitle().getString(), "World needs to be reloaded"));
+        shot("next_start_neoforge");
+        s.act("stay", () -> { // the other button
+            var buttons = MC.screen.children().stream().filter(part -> part instanceof net.minecraft.client.gui.components.Button).toList();
+            ((net.minecraft.client.gui.components.Button) buttons.getLast()).onPress();
+        });
+        s.step("in the world", () -> { for (int i = 0; i < 8 && MC.screen != null; i++) MC.screen.onClose(); }, () -> MC.screen == null);
+        waitFor("the message", () -> told() == 1);
+        s.pause(200);
+        shot("next_start_message");
+        inTheList("while the world is open", false);
+        s.act("once", () -> s.same("told once", told(), 1L));
+        leave();
+        s.act("nothing left", () -> s.check("no coins in the menu", !com.drehverschluss.tradescope.trade.Currency.current().hasPurse()));
+        comeBack("tests");
+        inTheList("opened again", true);
+        s.act("no message", () -> s.same("nothing waits any more", told(), 0L));
+        leave();
+        comeBack("other");
+        inTheList("the other world", false);
+        leave();
+        comeBack("tests");
+        inTheList("and back", true);
+        leave();
+        s.act("as for all others", () -> { TestMod.keepsMoney = false; });
+        comeBack("tests");
     }
 
     /** The three coins, as long as players pay with them. A click on one in the list gives nobody any money. */

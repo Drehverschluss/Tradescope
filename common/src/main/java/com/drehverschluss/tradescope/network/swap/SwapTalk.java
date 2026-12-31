@@ -15,13 +15,10 @@ import net.minecraft.world.item.ItemStack;
  * @param text what was said, otherwise empty
  * @param item what it is about, otherwise empty
  * @param count how many of it
- * @param money an amount in the smallest coin that was added or removed, then there is no item, or {@link #ALL_MONEY}; otherwise 0
+ * @param money an amount in the smallest coin that was added or removed, then there is no item; otherwise 0
  * @param slot where it is, in the inventory of the one who did not point or of the one who shows it; -1 for none, or if this player must not know it
  */
 public record SwapTalk(int swap, Kind kind, boolean own, String text, ItemStack item, int count, int slot, long money) implements CustomPacketPayload {
-    /** All of it without an amount: there are other coins now, or none. */
-    public static final long ALL_MONEY = Long.MAX_VALUE;
-
     public enum Kind {
         SAID,
         /** Somebody means an item in the inventory of the other one. */

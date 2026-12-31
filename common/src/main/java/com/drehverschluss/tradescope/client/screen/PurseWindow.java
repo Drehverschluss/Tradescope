@@ -115,7 +115,7 @@ public final class PurseWindow {
     }
 
     public boolean isOpen() {
-        // An operator has turned the coins off, or there are other ones: the numbers would mean something else.
+        // Right after leaving the server there are no coins any more, or other ones: the numbers would mean something else.
         if (open && (!ClientPurse.isThere() || question != null && !currency.equals(Currency.current()))) open = false;
         return open;
     }

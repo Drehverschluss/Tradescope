@@ -104,6 +104,7 @@ public final class TestList {
         FundsTests.register();
         SaleTests.register();
         CoinTests.register();
+        MoneyStartTests.register();
         CoinWorldTests.register();
         CoinRandomTests.register();
         MysteryTests.register();

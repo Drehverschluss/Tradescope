@@ -13,7 +13,7 @@ In `tradescope-server.toml`:
 | `preset = "rpg"` | All extras are on. `"vanilla"` is the default. |
 | `buyFoundItems` | `"automatic"` follows the preset, `"on"` and `"off"` do not. |
 
-It works at once, no restart needed.
+`buyFoundItems` works at once. `preset` only changes when the server restarts, in singleplayer when you open the world again.
 
 ## Who buys what
 

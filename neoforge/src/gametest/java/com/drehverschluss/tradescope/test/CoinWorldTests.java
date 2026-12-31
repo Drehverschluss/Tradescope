@@ -605,14 +605,14 @@ final class CoinWorldTests {
         same(shown.get(0).getCostA() + " " + shown.get(1).getResult() + " " + shown.get(2).getCostB() + " " + shown.get(3).getCostA(), "2 tradescope:silver_coin 3 tradescope:silver_coin 6 tradescope:silver_coin 9 minecraft:emerald", "coins instead of emeralds");
         // Other coins: 1 emerald is 50, the coins are worth 100 and 1.
         try {
-            Mods.set(null, CurrencyFile.class, "content", null);
+            CoinTests.pack = null;
             same(CoinTests.read("{'emerald_value': 50, 'coins': [{'item': 'minecraft:gold_ingot', 'value': 100}, {'item': 'minecraft:gold_nugget', 'value': 1}]}"), List.of(), "own currency");
-            CurrencyFile.tick(server(scene));
+            CoinTests.restart(server(scene));
             MerchantOffers other = com.drehverschluss.tradescope.trade.CoinOffer.all(of(costs(4, Items.CAKE, 1), costs(3, Items.CAKE, 1), offer(new ItemCost(Items.EMERALD, 3), new ItemCost(Items.STICK, 1), new ItemStack(Items.CAKE), 1, 1)));
             same(other.get(0).getCostA() + ", " + other.get(1).getCostA() + " " + other.get(1).getCostB() + ", " + other.get(2).isOutOfStock(), "2 minecraft:gold_ingot, 1 minecraft:gold_ingot 50 minecraft:gold_nugget, true", "as few stacks as possible, or not at all");
         } finally {
-            Mods.set(null, CurrencyFile.class, "content", null);
-            CurrencyFile.tick(server(scene));
+            CoinTests.pack = null;
+            CoinTests.restart(server(scene));
         }
     }
 
@@ -715,7 +715,7 @@ final class CoinWorldTests {
         // Own coins that do not end in decimals.
         try {
             same(CoinTests.read("{'emerald_value': 3, 'coins': [{'item': 'minecraft:gold_nugget', 'value': 1}]}"), List.of(), "thirds");
-            CurrencyFile.tick(server(scene));
+            CoinTests.restart(server(scene));
             for (boolean buys : new boolean[] {false, true}) for (int units = 1; units < 40; units++) {
                 DraftEntry one = draft.pools().getFirst().add(buys, new ItemStack(Items.CAKE));
                 one.setMoney(new Fraction(units, 3));
@@ -723,8 +723,8 @@ final class CoinWorldTests {
                 same(currency.units(buys ? currency.roundedDown(one.money()) : currency.roundedUp(one.money())), (long) units, "still " + units + " coins as " + one.priceText());
             }
         } finally {
-            Mods.set(null, CurrencyFile.class, "content", null);
-            CurrencyFile.tick(server(scene));
+            CoinTests.pack = null;
+            CoinTests.restart(server(scene));
         }
     }
 
@@ -775,11 +775,11 @@ final class CoinWorldTests {
                 currencies++;
                 try {
                     same(CoinTests.read(block.toString()), List.of(), "problems in " + block);
-                    CurrencyFile.tick(server(scene));
+                    CoinTests.restart(server(scene));
                     same(Coins.text(Currency.current(), Fraction.of(3)).getString(), "1 Crowns 50 Pennies", "3 emeralds");
                 } finally {
-                    Mods.set(null, CurrencyFile.class, "content", null);
-                    CurrencyFile.tick(server(scene));
+                    CoinTests.pack = null;
+                    CoinTests.restart(server(scene));
                 }
             } else if (block.has("pools")) {
                 tables++;

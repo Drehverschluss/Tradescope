@@ -49,7 +49,7 @@ final class MoneySaves {
     static void tick(MinecraftServer server) {
         if (++tick != 40) return;
         ServerLevel level = server.overworld();
-        CoinTests.on(server);
+        boolean trades = CoinTests.flips(server);
         Path marker = Path.of("begun.txt");
         boolean first = !Files.exists(marker);
         BlockPos front = MAIN.relative(Direction.NORTH, 2);
@@ -79,6 +79,10 @@ final class MoneySaves {
         check(level, owner, customer, "after the start");
         int diamonds = count(owner, Items.DIAMOND) + count(customer, Items.DIAMOND);
         TestMod.LOG.info("[INFO] money: owner {}, customer {}, shop {} and {} paid in; {} diamonds in both files instead of {}", CoinTests.owned(owner.player()), CoinTests.owned(customer.player()), stall(level).shop().income(), stall(level).shop().money() - stall(level).shop().income(), diamonds, DIAMONDS);
+        if (!trades) {
+            TestMod.LOG.info("[RESULT] money with emeralds: {} checks, {} failures", checks, failures);
+            Runtime.getRuntime().halt(0);
+        }
         int wait = ThreadLocalRandom.current().nextInt(first ? 400 : 1200);
         Thread killer = new Thread(() -> {
             try {

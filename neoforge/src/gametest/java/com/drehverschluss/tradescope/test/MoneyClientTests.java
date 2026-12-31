@@ -177,19 +177,15 @@ final class MoneyClientTests {
         waitFor("traded", () -> swap().view().isEmpty() && swap().money() == 0);
         see("both purses", () -> server(player -> purse(player) + " " + purse(alex.player()) + " " + player.getInventory().countItem(Items.DIAMOND_SWORD)), "1186 639 1");
         waitFor("the own purse", () -> com.drehverschluss.tradescope.client.ClientPurse.wallet().money() == 1186);
-        // Coins go while the window is open: it is the usual one at once.
+        // An operator changes the currency while the window is open: that is for the next start.
         clickAt(BAG, 0);
         digits("3");
         clickAt(DONE, 0);
         waitFor("offered", () -> !swap().isWaiting() && swap().view().money() == 300);
-        onServer("off", player -> CoinTests.off(player.server));
-        waitFor("no money any more", () -> !Currency.current().hasPurse() && swap().view().money() == 0);
-        s.pause(5);
-        see("the window without money", () -> Mods.get(MC.screen, "coins") + " " + ((net.minecraft.client.gui.components.AbstractWidget) Mods.get(MC.screen, "trade")).getWidth(), "false 90");
-        onServer("on", player -> CoinTests.on(player.server));
-        waitFor("coins again", () -> Currency.current().hasPurse());
-        s.pause(5);
-        see("and with it", () -> Mods.get(MC.screen, "coins"), true);
+        onServer("settings", player -> ServerConfig.CURRENCY.set(ServerConfig.Money.EMERALDS));
+        long[] end = new long[1];
+        s.step("a while", () -> end[0] = System.currentTimeMillis() + 2500, () -> System.currentTimeMillis() > end[0]);
+        see("nothing has changed", () -> Mods.get(MC.screen, "coins") + " " + swap().view().money(), "true 300");
         clickAt(CANCEL, 0);
         waitFor("closed", () -> MC.screen == null);
         onServer("off", player -> CoinTests.off(player.server));
@@ -244,15 +240,17 @@ final class MoneyClientTests {
             clickAt(TRADE, 0);
             waitFor("waiting", () -> swap().view().ready());
             shot(name + "swap_waiting");
-            onServer("own currency", player -> { CoinTests.read("{'emerald_value': 100, 'coins': [{'item': 'minecraft:gold_ingot', 'value': 100, 'name': 'Crowns'}, {'item': 'minecraft:gold_nugget', 'value': 1, 'name': 'Pennies'}]}"); CurrencyFile.tick(player.server); });
-            waitFor("two coins", () -> Currency.current().coins().size() == 2 && swap().view().money() == 0);
+            leave();
+            onServer("own currency", player -> { CoinTests.read("{'emerald_value': 100, 'coins': [{'item': 'minecraft:gold_ingot', 'value': 100, 'name': 'Crowns'}, {'item': 'minecraft:gold_nugget', 'value': 1, 'name': 'Pennies'}]}"); CoinTests.restart(player.server); });
+            openSwap(9_999_999, 9_999_999);
+            waitFor("two coins", () -> Currency.current().coins().size() == 2);
             s.act("crowns", () -> swap().offerMoney(99_999));
             withAlex("alex offers crowns", bot -> bot.offerMoney(1_234, 1, 1));
             waitFor("both", () -> swap().view().theirMoney() == 1_234 && !swap().isWaiting());
             clickAt(BAG, 0);
             shot(name + "swap_crowns");
             leave();
-            onServer("the usual one", player -> { Mods.set(null, CurrencyFile.class, "content", null); CurrencyFile.tick(player.server); });
+            onServer("the usual one", player -> { CoinTests.pack = null; CoinTests.restart(player.server); });
             waitFor("three coins", () -> Currency.current().coins().size() == 3);
         }
         s.act("usual language", () -> Language.inject(before[0]));
@@ -464,20 +462,25 @@ final class MoneyClientTests {
             clickAt(line(3), 0);
             at(AWAY);
             shot(name + "shop_most");
+            leave();
             onServer("coins are off", player -> CoinTests.off(player.server));
+            StallClientTests.sellMyself();
             waitFor("no coins", () -> !Currency.current().hasPurse() && ((com.drehverschluss.tradescope.network.stall.StallView) Mods.get(MC.screen, "view")).rows().getFirst().trouble().isPresent());
             s.pause(5);
             at(() -> new int[] {60, line(0).get()[1]});
             shot(name + "shop_halted");
+            leave();
             onServer("coins", player -> CoinTests.on(player.server));
             waitFor("coins", () -> Currency.current().hasPurse());
-            onServer("own currency", player -> { CoinTests.read("{'emerald_value': 100, 'coins': [{'item': 'minecraft:gold_ingot', 'value': 100, 'name': 'Crowns'}, {'item': 'minecraft:gold_nugget', 'value': 1, 'name': 'Pennies'}]}"); CurrencyFile.tick(player.server); });
+            onServer("own currency", player -> { CoinTests.read("{'emerald_value': 100, 'coins': [{'item': 'minecraft:gold_ingot', 'value': 100, 'name': 'Crowns'}, {'item': 'minecraft:gold_nugget', 'value': 1, 'name': 'Pennies'}]}"); CoinTests.restart(player.server); });
             waitFor("two coins", () -> Currency.current().coins().size() == 2);
+            StallClientTests.sellMyself();
+            clickAt(line(3), 0);
             s.pause(10);
             clickAt(PRICE, 0);
             shot(name + "shop_crowns");
             leave();
-            onServer("the usual one", player -> { Mods.set(null, CurrencyFile.class, "content", null); CurrencyFile.tick(player.server); });
+            onServer("the usual one", player -> { CoinTests.pack = null; CoinTests.restart(player.server); });
             waitFor("three coins", () -> Currency.current().coins().size() == 3);
             for (boolean most : new boolean[] {false, true}) {
                 StallClientTests.place(5, "Alex");

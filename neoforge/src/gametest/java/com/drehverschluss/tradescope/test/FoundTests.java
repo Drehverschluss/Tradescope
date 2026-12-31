@@ -111,13 +111,13 @@ final class FoundTests {
     static List<String> on(net.minecraft.server.MinecraftServer server, String custom) {
         off();
         write("custom.json", custom);
-        ServerConfig.PRESET.set(Preset.RPG);
+        CoinTests.preset(Preset.RPG);
         for (var one : List.of(ServerConfig.SALES, ServerConfig.REGULAR_SALES, ServerConfig.DEMAND)) one.set(Extra.OFF); // some days would have other prices and values, see SaleTests
         return Values.apply(server, false);
     }
 
     static void off() {
-        ServerConfig.PRESET.set(Preset.VANILLA);
+        CoinTests.preset(Preset.VANILLA);
         ServerConfig.BUY_FOUND_ITEMS.set(Extra.AUTOMATIC);
         for (var one : List.of(ServerConfig.SALES, ServerConfig.REGULAR_SALES, ServerConfig.DEMAND)) one.set(Extra.AUTOMATIC);
         Values.clear();
@@ -399,7 +399,7 @@ final class FoundTests {
         ServerConfig.BUY_FOUND_ITEMS.set(Extra.ON);
         Values.tick(scene.level.getServer());
         check(Values.isReady(), "turned on alone");
-        ServerConfig.PRESET.set(Preset.RPG);
+        CoinTests.preset(Preset.RPG);
         ServerConfig.BUY_FOUND_ITEMS.set(Extra.OFF);
         Values.tick(scene.level.getServer());
         check(!Values.isReady(), "turned off although the preset has it");

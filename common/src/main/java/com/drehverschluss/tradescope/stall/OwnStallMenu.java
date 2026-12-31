@@ -2,7 +2,6 @@ package com.drehverschluss.tradescope.stall;
 
 import com.drehverschluss.tradescope.network.stall.StallNetwork;
 import com.drehverschluss.tradescope.server.BoxWatch;
-import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.wanted.PropertyFiles;
 import com.drehverschluss.tradescope.wanted.StallFilters;
 import com.drehverschluss.tradescope.trade.TradeReason;
@@ -35,8 +34,6 @@ public final class OwnStallMenu extends AbstractContainerMenu {
     /** What the window shows as possible. It also changes with the settings of the server and the game mode. */
     @Nullable
     private StallFilters sentFilters;
-    /** The prices are amounts in it. */
-    private Currency sentCurrency = Currency.EMERALDS;
     /** Ticks between two looks at what stands beside the stall. */
     private static final int LOOK_AROUND = 10;
     /** Where villagers stand, and whether the player may build there. */
@@ -82,7 +79,7 @@ public final class OwnStallMenu extends AbstractContainerMenu {
         super.broadcastChanges();
         if (stall == null || !(player instanceof ServerPlayer owner) || owner.containerMenu != this) return;
         boxes.update(owner, containerId);
-        if (sentVersion != stall.version() || sentProperties != PropertyFiles.version() || !filters(owner).equals(sentFilters) || !sentCurrency.equals(Currency.current()) || around != null && around.pausing() != stall.isPausing() || owner.serverLevel().getGameTime() % LOOK_AROUND == 0 && !StallKeeping.around(owner, this).equals(around)) StallNetwork.update(owner, this);
+        if (sentVersion != stall.version() || sentProperties != PropertyFiles.version() || !filters(owner).equals(sentFilters) || around != null && around.pausing() != stall.isPausing() || owner.serverLevel().getGameTime() % LOOK_AROUND == 0 && !StallKeeping.around(owner, this).equals(around)) StallNetwork.update(owner, this);
     }
 
     /** Number of the last request that was dealt with. */
@@ -98,7 +95,6 @@ public final class OwnStallMenu extends AbstractContainerMenu {
         sentVersion = stall.version();
         sentProperties = PropertyFiles.version(); // a row can stand still from now on, or go on
         sentFilters = filters((ServerPlayer) player);
-        sentCurrency = Currency.current();
         this.around = around;
     }
 

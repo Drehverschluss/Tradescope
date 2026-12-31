@@ -104,8 +104,8 @@ public class TradescopeNeoForge {
         addPlayers();
         // Trader files: before the first merchant of the world loads, and again when /reload is done.
         NeoForge.EVENT_BUS.addListener(ServerAboutToStartEvent.class, event -> {
+            CurrencyFile.start(event.getServer());
             PriceRules.update();
-            CurrencyFile.apply(event.getServer());
             PropertyFiles.apply(event.getServer());
             TemplateFiles.apply();
             MysteryFiles.apply(event.getServer());
@@ -149,7 +149,7 @@ public class TradescopeNeoForge {
                 MysteryEditing.tell(event.getPlayer());
                 return;
             }
-            CurrencyFile.tell(server, CurrencyFile.apply(server));
+            CurrencyFile.tell(server, CurrencyFile.check(server));
             PropertyFiles.tell(server, PropertyFiles.apply(server));
             TemplateFiles.apply();
             MysteryFiles.tell(server, MysteryFiles.apply(server));
