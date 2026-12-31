@@ -20,8 +20,6 @@ Your villagers stay exactly as they are: same offers, same prices, same discount
 
 **[Wiki](https://github.com/Drehverschluss/Tradescope/wiki)** | [Getting started](https://github.com/Drehverschluss/Tradescope/wiki/Getting-Started) | [FAQ](https://github.com/Drehverschluss/Tradescope/wiki/FAQ) | [Report a bug](https://github.com/Drehverschluss/Tradescope/issues)
 
-<!-- The pictures follow, then this comment goes away:
-
 ## Screenshots
 
 ![The same farmer, first in the trade window of the game, then with Tradescope](docs/images/vanilla-vs-tradescope.gif)
@@ -40,7 +38,7 @@ Your villagers stay exactly as they are: same offers, same prices, same discount
 
 *Vanilla, Ashen and Hudscope.*
 
--->
+**About the pictures:** the ones from the world use Complementary shaders, Fresh Animations and Distant Horizons. None of them is needed or comes with Tradescope.
 
 ## How it works
 
