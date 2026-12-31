@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.mystery;
 
+import com.drehverschluss.tradescope.Percent;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.drehverschluss.tradescope.wanted.Rarities;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -115,7 +116,7 @@ public final class MysteryCommand {
         return all;
     }
 
-    private static String percent(int part, int all) {
-        return all == 0 ? "0 %" : String.format(Locale.ROOT, "%.2f %%", 100.0 * part / all);
+    private static Component percent(int part, int all) {
+        return Percent.of(all == 0 ? "0" : String.format(Locale.ROOT, "%.2f", 100.0 * part / all));
     }
 }

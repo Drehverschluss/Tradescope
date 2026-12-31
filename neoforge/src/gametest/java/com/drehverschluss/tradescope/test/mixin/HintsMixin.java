@@ -18,6 +18,9 @@ abstract class HintsMixin {
         if (!lines.isEmpty() && !ClientInput.isTipOfTrashSlot(lines)) {
             ClientInput.hints++;
             ClientInput.lastHint = lines;
+            int width = lines.stream().mapToInt(line -> line.getWidth(font)).max().orElse(0), height = lines.stream().mapToInt(ClientTooltipComponent::getHeight).sum() - (lines.size() == 1 ? 2 : 0);
+            var place = positioner.positionTooltip(((GuiGraphics) (Object) this).guiWidth(), ((GuiGraphics) (Object) this).guiHeight(), mouseX, mouseY, width, height);
+            ClientInput.lastBox = new int[] {place.x(), place.y(), width, height};
         }
         draw.call(font, lines, mouseX, mouseY, positioner);
     }

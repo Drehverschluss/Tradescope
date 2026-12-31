@@ -25,6 +25,8 @@ import org.lwjgl.glfw.GLFW;
  */
 final class Dropdown {
     private static final int CROSS = 11, LINE = 12, SHOWN = 5, SEARCH = 14, FOOTER = 16, PADDING = 3, SEARCH_FROM = 8, DEPTH = 380, STEPPER = 40;
+    /** A cross the mouse is not near. */
+    private static final int FAINT = 0x59000000;
 
     /**
      * @param id     never seen
@@ -72,12 +74,17 @@ final class Dropdown {
 
         default void stepLeast(int by) {}
 
-        /** Has this option a cross to throw it away? Only the second click counts. */
+        /** Has this option a cross to throw it away? */
         default boolean canRemove(String id) {
             return false;
         }
 
         default void remove(String id) {}
+
+        /** Is the second click the question? Otherwise {@link #remove} asks in its own way, and the list closes. */
+        default boolean asksInList() {
+            return true;
+        }
 
         /** Why this option cannot be chosen yet, in tiny letters behind it. Empty if it can. */
         default String lock(String id) {
@@ -218,6 +225,19 @@ final class Dropdown {
         return ItemWindow.inside(mouseX, mouseY, x, y, width, height());
     }
 
+    int top() {
+        return y;
+    }
+
+    int bottom() {
+        return y + height();
+    }
+
+    /** Is the mouse on a row that can be thrown away? */
+    boolean hasCross(double mouseX, double mouseY) {
+        return at(mouseX, mouseY) instanceof Option option && choice.canRemove(option.id);
+    }
+
     boolean isOnAnchor(double mouseX, double mouseY) {
         return ItemWindow.inside(mouseX, mouseY, anchorX, anchorY, anchorWidth, LINE);
     }
@@ -256,6 +276,10 @@ final class Dropdown {
         Option option = at(mouseX, mouseY);
         if (option == null) return true;
         if (choice.canRemove(option.id) && (option.id.equals(removing) || mouseX >= end() - CROSS)) {
+            if (!choice.asksInList()) {
+                choice.remove(option.id);
+                return false;
+            }
             if (option.id.equals(removing)) choice.remove(option.id);
             removing = option.id.equals(removing) ? null : option.id;
             return true;
@@ -349,13 +373,15 @@ final class Dropdown {
         for (int row = 0; row < shown() && row + scroll < options.size(); row++) {
             Option option = options.get(row + scroll);
             int rowTop = rowsTop() + row * line, rowY = rowTop + (line - LINE) / 2, textX = x + (choice.ticks() ? 16 : 5), end = x + width - (mostScroll(options.size()) > 0 ? 9 : 4);
-            boolean on = choice.isOn(option.id);
+            boolean on = choice.isOn(option.id), goes = option.id.equals(removing), pointed = hovered != null && option.id.equals(hovered.id); // most lists make new options every time
             if (option.more && row + scroll > 0) graphics.fill(x + 3, rowTop, end - 1, rowTop + 1, style.color(StyleColor.FIELD_MUTED));
-            if (on || option == hovered) graphics.fill(x + 2, rowTop, end, rowTop + line, style.color(on ? StyleColor.FIELD_CHOSEN : StyleColor.FIELD_ROW));
+            if (on || pointed) graphics.fill(x + 2, rowTop, end, rowTop + line, style.color(on ? StyleColor.FIELD_CHOSEN : StyleColor.FIELD_ROW));
             if (choice.hasPictures()) {
                 graphics.renderItem(choice.picture(option.id), textX - 2, rowTop + 1);
                 textX += 17;
             }
+            // Always there, or nobody knows that it can be done.
+            if (choice.canRemove(option.id)) cross(graphics, end -= CROSS, rowY + 3, !pointed ? style.color(StyleColor.FIELD_TEXT) & 0xFFFFFF | FAINT : style.color(goes || mouseX >= end ? StyleColor.FIELD_PROBLEM : StyleColor.FIELD_TEXT));
             String lock = choice.lock(option.id);
             if (!lock.isEmpty()) {
                 textX = x + 16;
@@ -365,12 +391,12 @@ final class Dropdown {
                     TinyFont.draw(graphics, lock, end + 1, rowY + 4, style.color(StyleColor.MORE));
                 }
             } else if (option.more) textX = x + 5;
-            else if (choice.ticks()) FieldParts.check(graphics, style, x + 4, rowY + 1, on, option == hovered);
+            else if (choice.ticks()) FieldParts.check(graphics, style, x + 4, rowY + 1, on, pointed);
             String number = on && choice.ticks() ? choice.number(option.id) : null;
             if (number != null) {
                 int right = x + width - 9;
-                FieldParts.small(graphics, style, StyleSprite.ICON_MINUS, right - STEPPER, rowY, hovered == option && mouseX >= right - STEPPER && mouseX < right - STEPPER + FieldParts.SMALL);
-                FieldParts.small(graphics, style, StyleSprite.ICON_PLUS, right - FieldParts.SMALL, rowY, hovered == option && mouseX >= right - FieldParts.SMALL);
+                FieldParts.small(graphics, style, StyleSprite.ICON_MINUS, right - STEPPER, rowY, pointed && mouseX >= right - STEPPER && mouseX < right - STEPPER + FieldParts.SMALL);
+                FieldParts.small(graphics, style, StyleSprite.ICON_PLUS, right - FieldParts.SMALL, rowY, pointed && mouseX >= right - FieldParts.SMALL);
                 String from = text("editor.match.from").getString();
                 end = right - STEPPER;
                 boolean room = font.width(option.name.getString()) + font.width(from) + 6 <= end - textX;
@@ -380,8 +406,6 @@ final class Dropdown {
                 end -= TinyFont.width(option.small) + 3;
                 TinyFont.draw(graphics, option.small, end + 1, rowY + 4, style.color(option.first ? StyleColor.MORE : StyleColor.FIELD_MUTED));
             }
-            boolean goes = option.id.equals(removing);
-            if (option == hovered && choice.canRemove(option.id)) cross(graphics, end -= CROSS, rowY + 3, style.color(goes || mouseX >= end ? StyleColor.FIELD_PROBLEM : StyleColor.FIELD_MUTED));
             String name = goes ? text("editor.match.template.delete").getString() : option.name.getString().replace("[", "").replace("]", "");
             if (font.width(name) > end - textX - 1) name = font.plainSubstrByWidth(name, end - textX - 1 - font.width("...")) + "...";
             graphics.drawString(font, name, textX, rowY + 2, style.color(goes ? StyleColor.FIELD_PROBLEM : lock.isEmpty() && (!option.aside || on) ? StyleColor.FIELD_TEXT : StyleColor.FIELD_MUTED));

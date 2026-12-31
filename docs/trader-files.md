@@ -257,7 +257,7 @@ In `buys` a trader can want everything with certain properties. This weaponsmith
 | `with` | What each item has to have, everything in it has to fit. All properties and every way to write a condition are in [properties.md](properties.md). |
 | `icon` | The picture of the row: `{ "item": "minecraft:diamond_sword", "style": "veiled" }`. The style is `"cycling"` (the items that fit, one after the other), `"fixed"` (always the same item) or `"veiled"` (in violet with a question mark). Without it several items cycle, a single one is fixed and a filter is veiled. The picture never changes what is wanted. |
 
-- Players see one row. With the mouse on it, everything in their inventory that fits is framed and the hint lists all conditions. Nothing goes on the table by itself: they click every single piece.
+- Players see one row. With the mouse on it, everything in their inventory that fits is framed and the hint lists the conditions, up to five of them and how many more there are. Nothing goes on the table by itself: they click every single piece.
 - With a `count` above 1 the pieces can all be different. `extra` can be one usual item besides them, without conditions.
 - The price is always the same, no discount and no demand changes it. `price_multiplier` is not possible.
 - What is completely broken does not count unless `durability` says so.
@@ -319,11 +319,11 @@ You need no file for this. In creative mode, everything is at the item itself:
 You can put the same item into quests, chests and loot.
 
 - **On the left** you see everything that can come out. Click an item to switch it off or on, click the list with an item from your inventory or Shift-click it to add more (you keep it), and change its tier with Shift and the wheel (with RarityCore that mod decides the tier). For books it is a list of enchantments.
-- **Chances:** "For all" changes them for all mystery goods, "Only this" just here. The last tier always gets what is left to 100 percent. You can type `8`, `0.05 %` or `1:2000`.
+- **Chances:** "For all" changes them for all mystery goods, "Only this" just here. The last tier always gets what is left to 100 percent. You can type `8`, `0.05%` or `1:2000`.
 - **Try it** opens 1000 of them and shows what came out, for books also how many had three matching enchantments and how many were perfect. Nothing of it is real.
 - **More:** the text of the tooltip and a loot table.
 - **The list at the top** shows all mystery goods there are. Look at one, change something and press "Save as...", then it was only the start for your own.
-- **Saving counts everywhere:** also for pieces that traders already offer and that lie closed in chests, because the content never stands on the item. "Reset" takes a ready-made kind back to how it came. Own ones can be deleted. A copy of every file that is replaced or deleted goes to `config/tradescope/backup/mystery/`.
+- **Saving counts everywhere:** also for pieces that traders already offer and that lie closed in chests, because the content never stands on the item. "Reset" takes a ready-made kind back to how it came. Own ones can be deleted: here, or with the cross behind their name in this list and in the one of the trader editor. A question tells you first which traders sell them. A copy of every file that is replaced or deleted goes to `config/tradescope/backup/mystery/`.
 - **Who may do this:** everybody in creative mode, or only operators with `editorOperatorsOnly` in `tradescope-server.toml`. In survival mode the right click does nothing.
 
 The files below are the same goods, written by hand. After changing one of them use `/reload`.

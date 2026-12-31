@@ -79,6 +79,18 @@ abstract class StallPage {
     @Nullable
     abstract List<Component> hint(int x, int y);
 
+    /** The same for something with a price, comes first. */
+    @Nullable
+    PriceTag tag(int x, int y) {
+        return null;
+    }
+
+    /** The list that lies over this page. */
+    @Nullable
+    Dropdown openList() {
+        return null;
+    }
+
     /** A slot of the inventory, or a place outside of the window: the game deals with a click there. */
     boolean leavesToGame(double x, double y) {
         return false;

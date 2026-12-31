@@ -66,6 +66,8 @@ final class ClientTests {
         parts.put("coinmore", () -> CoinMoreClientTests.script(s));
         if (System.getProperty("tradescope.only", "").contains("coinview")) for (String style : List.of("vanilla", "ashen", "hudscope")) parts.put("coinview_" + style, () -> CoinMoreClientTests.pictures(s, style));
         if (System.getProperty("tradescope.only", "").contains("coinpics")) for (String style : List.of("vanilla", "ashen", "hudscope")) parts.put("coinpics_" + style, () -> CoinClientTests.pictures(s, style));
+        for (String style : List.of("vanilla", "ashen", "hudscope")) parts.put("pricetags_" + style, () -> PriceTagClientTests.merchant(s, style));
+        for (String style : List.of("vanilla", "ashen", "hudscope")) parts.put("saletag_" + style, () -> SaleClientTests.tag(s, style));
         parts.put("signs", () -> SaleClientTests.world(s));
         parts.put("mystery", () -> MysteryClientTests.script(s));
         if (System.getProperty("tradescope.sound") != null) parts.put("sounds", () -> MysteryClientTests.sounds(s));

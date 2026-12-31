@@ -249,7 +249,7 @@ final class MysteryTests {
     /** What really comes out, beside what is set. Five standard deviations are far more than chance ever does. */
     static void near(String what, long times, Fraction share, long all) {
         double wanted = (double) share.numerator() / share.denominator(), sigma = Math.sqrt(all * wanted * (1 - wanted));
-        TestMod.LOG.info("[INFO] {}: {} of {} = {} %, set to {}", what, times, all, String.format(java.util.Locale.ROOT, "%.3f", 100.0 * times / all), Odds.text(share));
+        TestMod.LOG.info("[INFO] {}: {} of {} = {} %, set to {}", what, times, all, String.format(java.util.Locale.ROOT, "%.3f", 100.0 * times / all), Odds.text(share).getString());
         check(Math.abs(times - all * wanted) <= 5 * sigma + 1e-9, what + ": " + times + " of " + all + ", expected " + all * wanted);
     }
 

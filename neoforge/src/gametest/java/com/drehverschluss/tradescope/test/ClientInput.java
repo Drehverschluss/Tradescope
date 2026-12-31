@@ -35,6 +35,8 @@ public final class ClientInput {
 
     /** The parts of the last one. */
     public static List<?> lastHint = List.of();
+    /** Its place on the screen without the frame: x, y, width, height. */
+    public static int[] lastBox;
 
     private ClientInput() {}
 

@@ -519,6 +519,18 @@ public final class StallScreen extends ItemWindow<OwnStallMenu> implements ItemT
 
     @Nullable
     @Override
+    Dropdown openList() {
+        return page.openList();
+    }
+
+    @Nullable
+    @Override
+    PriceTag tagAt(int x, int y) {
+        return page.tag(x, y);
+    }
+
+    @Nullable
+    @Override
     List<Component> hintInHand(int x, int y) {
         return page.hintInHand(x, y);
     }

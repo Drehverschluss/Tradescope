@@ -44,6 +44,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -57,6 +58,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.locale.Language;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -176,6 +178,11 @@ final class StallSellPage extends StallPage {
     private List<Row> rows = List.of();
     private int divider, height, scroll;
     private boolean scrolling, saving;
+    /** The last tag of a row, and everything it was made of. */
+    @Nullable
+    private PriceTag tag;
+    private List<Object> tagAbout = List.of();
+    private Note tagNote;
     /** By the key of the row. */
     private final Map<Integer, Meaning> meanings = new HashMap<>();
     /** The conditions of a wish, in the place of its numbers. Null if they are not open. */
@@ -1353,7 +1360,7 @@ final class StallSellPage extends StallPage {
         if (page != null && page.hint(x, y) instanceof List<Component> lines) return lines;
         if (covers(x, y)) return null;
         Row row = rowAt(x, y);
-        if (row != null) return rowHint(row);
+        if (row != null) return row.entry == null ? rowHint(row) : null;
         StallView.Level level = window.view.level();
         if (level.to() > 0 && inside(x, y, experienceX(name()), EXPERIENCE_Y - 1, EXPERIENCE_WIDTH, EXPERIENCE_HEIGHT + 2)) return List.of(text("hint.experience", level.experience() - level.from(), level.to() - level.from()));
         if (inside(x, y, COUNT_END - 40, window.headings() - 1, 40, 10)) return List.of(text("shop.window.hint.places", used(), places()));
@@ -1378,8 +1385,7 @@ final class StallSellPage extends StallPage {
         if (isOnMoney(x, y)) return pattern(text("shop.window.hint.money"), muted(text("shop.window.hint.money.items")), muted(text("shop.window.hint.only_price")));
         if (entry.buys && entry.note.cost() > 0 && inside(x, y, GOODS_X, WISH_STOCK_Y - 1, BUTTON_WIDTH, 10)) return List.of(text("shop.window.hint.paid", Coins.text(Currency.current(), entry.paid())));
         if (top && x >= PRICE_X && x < FIELD_X + FIELD_WIDTH) return pattern(text(entry.buys ? "shop.window.hint.you_pay" : "shop.window.hint.price"), text("shop.window.hint.only_price"), muted(text("editor.hint.extra_use")));
-        if (top && x >= FIELD_X && x < GOODS_X + 28 && entry.note.wish != null) return conditions(entry, true);
-        if (top && x >= FIELD_X && x < GOODS_X + 28) return entry.buys ? pattern(text("shop.window.hint.wanted"), text("shop.window.hint.only_pattern"), muted(text("shop.window.hint.wheel"))) : List.of(text("shop.window.hint.amount"), muted(text("shop.window.hint.wheel")), muted(text("shop.window.hint.goods")), muted(text("shop.window.hint.goods.shift")));
+        if (top && x >= FIELD_X && x < GOODS_X + 28 && entry.note.wish == null) return entry.buys ? pattern(text("shop.window.hint.wanted"), text("shop.window.hint.only_pattern"), muted(text("shop.window.hint.wheel"))) : List.of(text("shop.window.hint.amount"), muted(text("shop.window.hint.wheel")), muted(text("shop.window.hint.goods")), muted(text("shop.window.hint.goods.shift")));
         if (entry.isUnknown() && top && x >= GOODS_X && x < GOODS_X + 18) return List.of(text("shop.window.hint.lost_earnings.one"));
         if (match.visible && inside(x, y, BUTTON_X, WISH_MATCH_Y, BUTTON_WIDTH, WISH_HEIGHT)) return List.of(text("shop.window.hint.match"));
         if (inside(x, y, BUTTON_X, entry.buys ? WISH_FILL_Y : FILL_Y, BUTTON_WIDTH, fill.getHeight())) {
@@ -1398,21 +1404,49 @@ final class StallSellPage extends StallPage {
         return all;
     }
 
-    /** Everything a wish asks for. */
-    private List<Component> conditions(Entry entry, boolean wheel) {
-        Meaning meaning = meaning(entry);
-        List<Component> lines = new ArrayList<>();
-        if (meaning == null || meaning.wanted == null) lines.add(text("shop.window.wanted"));
-        else lines.addAll(Hints.wanted(new WantedInfo(entry.uses(), meaning.wanted.group(), meaning.wanted.conditions(), meaning.icon), entry.note.amount));
-        if (wheel) lines.add(muted(text("shop.window.hint.wheel")));
-        return lines;
+    @Nullable
+    @Override
+    Dropdown openList() {
+        return page == null ? null : page.openList();
     }
 
-    private List<Component> rowHint(Row row) {
-        if (row.tier > 0) return List.of(text("shop.window.hint.tier", row.tier));
-        Entry entry = row.entry;
-        if (entry == null) return row.buys ? pattern(text("shop.window.hint.new_wish")) : List.of(text("shop.window.hint.new_goods"));
-        List<Component> lines = new ArrayList<>(entry.note.wish != null ? conditions(entry, false) : List.of(entry.isUnknown() ? text("shop.window.hint.lost_earnings.one") : entry.note.item.getHoverName()));
+    /** A row looks here like it does for customers, with whatever is wrong with it below. The place of a wish says how its number is changed. */
+    @Nullable
+    @Override
+    PriceTag tag(int x, int y) {
+        if (covers(x, y) || page != null && page.hint(x, y) != null) return null;
+        Row row = rowAt(x, y);
+        if (row != null) return row.entry == null ? null : tag(row.entry, false);
+        Entry entry = page != null ? null : entry();
+        return entry != null && entry.note.wish != null && y >= ITEM_Y - 14 && y < ITEM_Y + 18 && x >= FIELD_X && x < GOODS_X + 28 ? tag(entry, true) : null;
+    }
+
+    /** Only made anew if anything on it could be different. */
+    private PriceTag tag(Entry entry, boolean number) {
+        Meaning meaning = meaning(entry);
+        List<Object> about = Arrays.asList(entry.key, entry.real, entry.changed, entry.note.amount, entry.note.money, meaning, isLocked(entry), number, Currency.current(), Language.getInstance());
+        if (tag == null || !about.equals(tagAbout) || !entry.note.sameAs(tagNote)) {
+            tag = tag(entry, meaning, number);
+            tagAbout = about;
+            tagNote = entry.note;
+        }
+        return tag;
+    }
+
+    private PriceTag tag(Entry entry, @Nullable Meaning meaning, boolean number) {
+        Note note = entry.note;
+        WantedInfo wanted = meaning == null || meaning.wanted == null ? null : new WantedInfo(entry.uses(), meaning.wanted.group(), meaning.wanted.conditions(), meaning.icon);
+        boolean broken = entry.lost() > 0 && entry.trouble() != null; // everything else is not the reason
+        Component name = entry.isUnknown() ? text("shop.window.hint.lost_earnings.one") : wanted != null ? TagNames.of(wanted.group()) : note.wish != null ? text("shop.window.wanted") : OfferTag.name(note.item);
+        if (entry.isUnknown() || note.wish != null && wanted == null) return new PriceTag(window).name(name).section().lines(problems(entry, broken));
+        PriceTag tag = OfferTag.own(window, name, wanted, note.item, note.amount, entry.buys, note.cost(), broken || note.money > 0 ? List.of() : note.price, broken ? 0 : entry.buys ? (long) entry.uses() * note.amount : entry.count());
+        if (number) return tag.line(muted(text("shop.window.hint.wheel")));
+        return tag.lines(problems(entry, broken));
+    }
+
+    /** Why nobody can buy it or sell it to the shop. */
+    private List<Component> problems(Entry entry, boolean broken) {
+        List<Component> lines = new ArrayList<>();
         if (entry.trouble() != null) lines.add(bad(TagNames.of(entry.trouble())));
         if (entry.trouble() != null && entry.lost() == 0) lines.add(bad(text(entry.note.money > 0 && !Currency.current().hasPurse() ? "shop.window.hint.halted.money" : "shop.window.hint.halted")));
         if (entry.lost() > 0) {
@@ -1421,13 +1455,18 @@ final class StallSellPage extends StallPage {
         }
         if (isLocked(entry)) lines.add(bad(text("shop.window.hint.locked")));
         if (hasFullBox(entry)) lines.add(bad(text("shop.window.hint.full_box")));
-        if (entry.lost() > 0 && entry.trouble() != null) return lines; // everything else is not the reason
-        if (entry.note.cost() > 0) lines.add(muted(text(entry.buys ? "shop.window.hint.pays" : "shop.window.hint.costs", Coins.text(Currency.current(), entry.note.cost()))));
+        if (broken) return lines;
         if (!entry.note.hasPrice()) lines.add(bad(text(entry.buys ? "shop.window.hint.no_payment" : "shop.window.hint.no_price")));
         else if (entry.buys && entry.uses() == 0) lines.add(bad(text("shop.window.hint.nothing_paid_in")));
         else if (!entry.buys && entry.count() == 0) lines.add(bad(text("shop.window.hint.empty")));
         else if (!entry.buys && entry.count() < entry.note.amount) lines.add(bad(text("shop.window.hint.too_few")));
         if (entry.changed) lines.add(muted(text("shop.window.hint.not_saved")));
         return lines;
+    }
+
+    /** An empty place. */
+    private static List<Component> rowHint(Row row) {
+        if (row.tier > 0) return List.of(text("shop.window.hint.tier", row.tier));
+        return row.buys ? pattern(text("shop.window.hint.new_wish")) : List.of(text("shop.window.hint.new_goods"));
     }
 }

@@ -180,8 +180,7 @@ final class SaleClientTests {
 
     @SuppressWarnings("unchecked")
     private static String offerHint(int offer) {
-        List<Component> lines = (List<Component>) Mods.call(Mods.type("com.drehverschluss.tradescope.client.screen.Hints"), "offer", table(), Mods.get(MC.screen, "hoverAttempt"), Mods.call(MC.screen, "priceReasons"));
-        return String.join(" | ", lines.stream().map(Component::getString).toList());
+        return PriceTagClientTests.tag(offer, (com.drehverschluss.tradescope.client.TradeTable.Attempt) Mods.get(MC.screen, "hoverAttempt"), (java.util.Set<com.drehverschluss.tradescope.trade.PriceReason>) Mods.call(MC.screen, "priceReasons"));
     }
 
     private static Object header() {
@@ -221,14 +220,14 @@ final class SaleClientTests {
         s.act("on sale", () -> {
             s.check("the sign is golden", (boolean) Mods.call(row(CAKE), "sale") && !(boolean) Mods.call(row(BREAD), "sale"));
             s.same("what it says", Mods.call(row(CAKE), "percent"), -33);
-            s.same("the hint", offerHint(CAKE), "Sale: 33% less | Usually 3, today 2 | Until sunrise | Click: once · Shift: as many as possible | 48 per day, 48 left today. Shared by all Farmers in this village.");
+            s.same("the hint", offerHint(CAKE), "Cake | [cake] 1 for 2 emerald ~3 emerald~ (sale -33%) | Sale: 33% less | Until sunrise | Left today: 48 of 48 | Click: 1× · Shift: max");
             s.check("no sign at the settlement yet", !table().hasSale());
         });
         clickAt(() -> offer(CAKE), 0);
         s.act("on the table", () -> {
             s.check("golden behind Buying", table().hasSale());
             s.same("the settlement", table().plan().bought() + " instead of " + table().usual().bought(), "2 instead of 3");
-            s.same("its hint", FundsClientTests.hint(BOUGHT), "-33%: 2 instead of 3 emeralds | Includes goods on sale");
+            s.same("its hint", Mods.call(MC.screen, "tagAt", BOUGHT.get()[0], BOUGHT.get()[1]).toString(), "Buying | 2 minecraft:emerald ~3 minecraft:emerald~ (sale -33%) | Includes goods on sale");
         });
         clickAt(TRADE, 0);
         waitFor("answer", ClientTests::ready);
@@ -241,6 +240,32 @@ final class SaleClientTests {
         onServer("no sale from now on", player -> { ServerConfig.SALE_CHANCE.set(0.0); Sales.changed(); });
         waitFor("the window knows it", () -> table().info(CAKE).sale().isEmpty());
         s.act("over", () -> { s.same("the usual price", table().offers().get(CAKE).getCostA().getCount(), 3); s.check("nothing is on the table", table().isEmpty()); s.check("and the window says why", Mods.get(MC.screen, "refusal") != null); });
+    }
+
+    /** The hint of goods on sale as a price tag, for the sheet of pictures. */
+    static void tag(Script script, String style) {
+        s = script;
+        PriceTagClientTests.use(script);
+        boolean coins = !style.equals("vanilla");
+        ClientTests.style(style);
+        farmer(4, true, player -> {
+            if (coins) CoinTests.on(player.server);
+            ServerConfig.SALE_GOODS.set(100); // with coins a price of one emerald can be lower as well, so any of them could be drawn
+            Resale.tick(player.server);
+            Sales.tick(player.server);
+        });
+        s.act("on sale", () -> {
+            String hint = PriceTagClientTests.tag(CAKE);
+            s.check(hint, hint.matches("Cake \\| \\[cake\\] 1 for " + (coins ? "\\d silver_coin( \\d bronze_coin)? ~3 silver_coin~" : "2 emerald ~3 emerald~") + " \\(sale -\\d+%\\) \\| Sale: \\d+% less \\| Until sunrise \\| Left today: .*"));
+        });
+        for (String language : new String[] {"en_us", "de_de"}) {
+            PriceTagClientTests.language(language);
+            PriceTagClientTests.show("tag_" + style + "_" + language.substring(0, 2) + "_17_sale", text(CAKE));
+        }
+        PriceTagClientTests.language("");
+        close();
+        onServer("off", player -> { CoinTests.off(player.server); off(player); });
+        ClientTests.style("vanilla");
     }
 
     private static void days() {
@@ -264,7 +289,7 @@ final class SaleClientTests {
             s.check("on the cake", table().info(CAKE).sale().orElseThrow().regular());
         });
         at(text(CAKE));
-        s.act("hint", () -> s.check("whose it is: " + offerHint(CAKE), offerHint(CAKE).startsWith("Your own sale: 33% less | Usually 3, today 2 | Until sunrise")));
+        s.act("hint", () -> s.check("whose it is: " + offerHint(CAKE), offerHint(CAKE).startsWith("Cake | [cake] 1 for 2 emerald ~3 emerald~ (sale -33%) | Your own sale: 33% less | Until sunrise")));
         farmer(1, false, regular(5, true));
         at(SaleClientTests::dots);
         s.act("a novice", () -> s.check("it waits: " + FundsClientTests.hint(SaleClientTests::dots), FundsClientTests.hint(SaleClientTests::dots).contains("Your own sale is waiting at another trader")));
@@ -323,7 +348,7 @@ final class SaleClientTests {
         at(() -> text(onSale()).get());
         s.act("a trader that leaves again", () -> {
             String hint = offerHint(onSale());
-            s.check("until it goes: " + hint, hint.matches("Sale: \\d+% less \\| Usually \\d+, now \\d+ \\| As long as this trader is here.*") && (table().offers().size() > goods().size() || hint.startsWith("Sale: 33% less | Usually 3, now 2 |")));
+            s.check("until it goes: " + hint, hint.matches(".* \\(sale -\\d+%\\) \\| Sale: \\d+% less \\| As long as this trader is here.*") && (table().offers().size() > goods().size() || hint.startsWith("Cake | [cake] 1 for 2 emerald ~3 emerald~ (sale -33%) | Sale: 33% less |")));
             s.check("no dots", (int) Mods.call(header(), "width") == 0);
         });
     }

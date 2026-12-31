@@ -73,13 +73,17 @@ final class Money {
     static void coin(GuiGraphics graphics, Coin coin, int x, int y) {
         Picture picture = picture(coin);
         int top = y + Math.floorDiv(LINE - picture.height, 2);
-        if (picture.whole) {
-            graphics.pose().pushPose();
-            graphics.pose().translate(x, top, 0);
-            graphics.pose().scale(0.5F, 0.5F, 0.02F); // flat, or it would stick out in front of the hints
-            graphics.renderItem(new ItemStack(coin.item()), 0, 0);
-            graphics.pose().popPose();
-        } else graphics.blit(x - picture.x, top - picture.y, 0, 16, 16, picture.sprite);
+        if (picture.whole) flat(graphics, new ItemStack(coin.item()), x, top);
+        else graphics.blit(x - picture.x, top - picture.y, 0, 16, 16, picture.sprite);
+    }
+
+    /** Any item with half its size and nearly without depth, or it would stick out in front of the hints. */
+    static void flat(GuiGraphics graphics, ItemStack stack, int x, int y) {
+        graphics.pose().pushPose();
+        graphics.pose().translate(x, y, 0);
+        graphics.pose().scale(0.5F, 0.5F, 0.02F);
+        graphics.renderItem(stack, 0, 0);
+        graphics.pose().popPose();
     }
 
     // ---------------------------------------------------------------- what is written

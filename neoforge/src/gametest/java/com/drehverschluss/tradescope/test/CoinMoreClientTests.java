@@ -123,9 +123,8 @@ final class CoinMoreClientTests {
         return table().lines().stream().map(line -> line.pieces() + "x" + line.offer()).toList() + " " + table().plan().balance() + " " + table().plan().reason();
     }
 
-    @SuppressWarnings("unchecked")
     private static String offerHint(int offer) {
-        return String.join(" | ", ((List<Component>) Mods.call(Mods.type("com.drehverschluss.tradescope.client.screen.Hints"), "offer", table(), table().one(offer, null), java.util.Set.of())).stream().map(Component::getString).toList());
+        return PriceTagClientTests.tag(offer);
     }
 
     private static void language(String language) {
@@ -178,7 +177,7 @@ final class CoinMoreClientTests {
         s.act("13 bronze", () -> s.same("the exact price", onTable(), "[4x" + BOTTLES + "] -13/10 OK"));
         s.act("one", () -> { table().clear(); table().put(table().pieces(BOTTLES, null, 1)); });
         s.act("4 bronze", () -> s.same("rounded once", onTable(), "[1x" + BOTTLES + "] -2/5 OK"));
-        s.act("hint", () -> s.check("in coins: " + offerHint(BOTTLES), offerHint(BOTTLES).contains("1 piece costs 4 Bronze.")));
+        s.act("hint", () -> s.check("in coins: " + offerHint(BOTTLES), offerHint(BOTTLES).contains(" | Single pieces: 1 for 4 bronze_coin | ")));
         clickAt(TRADE, 0);
         waitFor("bought", () -> ClientTests.ready() && table().isEmpty() && table().wallet().money() == 4397);
         step(13);

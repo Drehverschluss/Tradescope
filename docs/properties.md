@@ -157,7 +157,7 @@ Each template is a small file on the server, `config/tradescope/templates/<name>
 }
 ```
 
-Everybody who may use the editor sees the same ones. To pass one on, copy the file and type `/reload`. A replaced or deleted template goes to `config/tradescope/backup/templates/`. A file that cannot be read is skipped, with a line in the log, and never overwritten.
+Everybody who may use the editor sees the same ones. The cross behind a name deletes a template, only the second click counts. To pass one on, copy the file and type `/reload`. A replaced or deleted template goes to `config/tradescope/backup/templates/`. A file that cannot be read is skipped, with a line in the log, and never overwritten.
 
 ## Shorter lists
 

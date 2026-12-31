@@ -4,6 +4,7 @@ import static com.drehverschluss.tradescope.client.screen.Hints.bad;
 import static com.drehverschluss.tradescope.client.screen.Hints.muted;
 import static com.drehverschluss.tradescope.client.screen.Hints.text;
 
+import com.drehverschluss.tradescope.Percent;
 import com.drehverschluss.tradescope.client.editor.MatchDraft;
 import com.drehverschluss.tradescope.client.editor.TemplateStore;
 import com.drehverschluss.tradescope.client.editor.MatchDraft.Filter;
@@ -202,7 +203,7 @@ final class ConditionPage {
     }
 
     private static String shown(Row row, @Nullable Double number) {
-        return number == null ? text("editor.match.open").getString() : MatchDraft.text(number) + (row.property.isDurability() ? " %" : "");
+        return number == null ? text("editor.match.open").getString() : row.property.isDurability() ? Percent.of(MatchDraft.text(number)).getString() : MatchDraft.text(number);
     }
 
     // ---------------------------------------------------------------- choosing
@@ -941,6 +942,11 @@ final class ConditionPage {
     /** A question covers all of the window. */
     boolean covers(int x, int y) {
         return naming != null || open != null && open.contains(x, y) || picker && ItemWindow.inside(x, y, PICKER_X, PICKER_Y, PICKER_WIDTH, PICKER_HEIGHT);
+    }
+
+    @Nullable
+    Dropdown openList() {
+        return open;
     }
 
     @Nullable

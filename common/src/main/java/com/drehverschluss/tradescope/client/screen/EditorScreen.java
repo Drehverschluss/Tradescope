@@ -25,6 +25,7 @@ import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
 import com.drehverschluss.tradescope.client.style.Styles;
 import com.drehverschluss.tradescope.mystery.Mystery;
+import com.drehverschluss.tradescope.network.MysteryAnswer;
 import com.drehverschluss.tradescope.trader.EditorFile;
 import com.drehverschluss.tradescope.trader.EditorFiles.Kind;
 import com.drehverschluss.tradescope.trader.EditorFiles.Result;
@@ -109,6 +110,9 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
     /** The list of mystery goods. */
     @Nullable
     private Dropdown open;
+    /** Some that somebody wants to delete out of that list. */
+    @Nullable
+    private MysteryRemoval removal;
 
     private final PatternHand pointer = new PatternHand(this);
     private boolean scrolling;
@@ -615,7 +619,27 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
             public void click(String id) {
                 create(false, ClientMysteries.item(ClientMysteries.find(id)), Amount.ALL);
             }
+
+            @Override
+            public boolean canRemove(String id) {
+                return MysteryRemoval.isOwn(id);
+            }
+
+            @Override
+            public boolean asksInList() {
+                return false;
+            }
+
+            @Override
+            public void remove(String id) {
+                removal = new MysteryRemoval(id, EditorScreen.this, EditorScreen.this::ask, EditorScreen.this::closeDialog);
+            }
         };
+    }
+
+    /** True: the answer was about goods that are deleted out of the list here. */
+    public boolean receive(MysteryAnswer answer) {
+        return removal != null && removal.receive(answer);
     }
 
     /** Somebody has given a value of a mod a name. */
@@ -1324,6 +1348,12 @@ public class EditorScreen extends MerchantWindow implements ItemTargetScreen {
     List<Component> hintInHand(int x, int y) {
         if (isBelow(x, y) || itemTargets().stream().noneMatch(target -> target.contains(x + left, y + top))) return null;
         return page != null ? List.of(text("editor.hint.keep")) : List.of(text("editor.hint.keep"), muted(text("shop.window.hint.only_price.clicks")));
+    }
+
+    @Nullable
+    @Override
+    Dropdown openList() {
+        return page != null ? page.openList() : open;
     }
 
     @Nullable

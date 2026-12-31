@@ -40,6 +40,7 @@
     "client.ClientSideMerchantMixin",
     "client.ClientLanguageAccessor",
     "client.EntityRendererMixin",
+    "client.GuiGraphicsAccessor",
     "client.GuiGraphicsMixin",
     "client.RenderSectionMixin",
     "client.StatsScreenMixin",

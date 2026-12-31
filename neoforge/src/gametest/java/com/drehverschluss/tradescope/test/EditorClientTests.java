@@ -75,6 +75,7 @@ final class EditorClientTests {
         parts.put("texts", () -> TextFitTests.script(s));
         parts.put("funds", () -> FundsClientTests.editor(s));
         for (String style : List.of("vanilla", "ashen", "hudscope")) parts.put("hints_" + style, () -> HintClientTests.script(s, style));
+        for (String style : List.of("vanilla", "ashen", "hudscope")) parts.put("removing_" + style, () -> PriceTagClientTests.removing(s, style));
         parts.put("mystery_use", () -> MysteryWindowTests.use(s));
         parts.put("mystery_looks", () -> MysteryWindowTests.looks(s, false));
         parts.put("mystery_small", () -> MysteryWindowTests.looks(s, true));

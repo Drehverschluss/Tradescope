@@ -129,10 +129,8 @@ final class LimitClientTests {
     }
 
     /** What stands at the mouse on the text of a row. */
-    @SuppressWarnings("unchecked")
     private static String hint(int offer) {
-        List<Component> lines = (List<Component>) Mods.call(Mods.type("com.drehverschluss.tradescope.client.screen.Hints"), "offer", table(), table().one(offer, null), java.util.Set.of(com.drehverschluss.tradescope.trade.PriceReason.HERO_OF_THE_VILLAGE));
-        return String.join(" | ", lines.stream().map(Component::getString).toList());
+        return PriceTagClientTests.tag(offer, com.drehverschluss.tradescope.trade.PriceReason.HERO_OF_THE_VILLAGE);
     }
 
     private static Supplier<int[]> text(int offer) {
@@ -180,7 +178,7 @@ final class LimitClientTests {
         talk();
         rows("what a day allows", "12 left", "2 left");
         s.act("hint", () -> {
-            s.same("hint of the bread", hint(BREAD), "Click: once · Shift: as many as possible | 12 per day, 12 left today. Shared by all Farmers in this village.");
+            s.same("hint of the bread", hint(BREAD), "Bread | [bread] 6 for 1 emerald | Left today: 12 of 12 | Click: 1× · Shift: max");
             s.check("a discount that is stopped says so: " + hint(CAKE), hint(CAKE).contains("The limit is 50%."));
             s.same("offers about other goods", table().info(CAKE).limit().orElseThrow().left(), 48);
         });
@@ -188,11 +186,11 @@ final class LimitClientTests {
         s.act("table", () -> {
             s.same("as many as a day allows", table().received().getFirst().count(), 72L);
             s.same("one more", table().one(BREAD, null).reason(), TradeReason.NOT_ENOUGH_STOCK);
-            s.check("and why not: " + hint(BREAD), hint(BREAD).contains("You can't trade any more of this right now."));
+            s.check("and why not: " + hint(BREAD), hint(BREAD).endsWith(" | You can't trade any more of this | right now."));
         });
         trade("after buying everything");
         rows("used up", "Back tomorrow", "2 left");
-        s.act("hint", () -> s.same("hint", hint(BREAD), "That's all for today. More after sunrise. | 12 per day, 0 left today. Shared by all Farmers in this village."));
+        s.act("hint", () -> s.same("hint", hint(BREAD), "Bread | [bread] 6 for 1 emerald | Left today: 0 of 12 | Shared by all Farmers here | More after sunrise."));
         clickAt(text(BREAD), 0);
         s.act("click", () -> s.check("a click puts nothing on the table and says why: " + Mods.get(MC.screen, "clickProblem"), table().isEmpty() && ((Component) Mods.get(MC.screen, "clickProblem")).getString().startsWith("That's all for today")));
         // Wheat, which the merchant pays for.
@@ -212,7 +210,7 @@ final class LimitClientTests {
         close();
         onServer("late", player -> { player.server.overworld().setDayTime(24_000L * 30 + 18_000); Mods.set(TradeDay.of(player.server), TradeDay.class, "awake", 5000.0); });
         talk();
-        s.act("second sunrise", () -> s.check("the sunrise after next: " + hint(BREAD), hint(BREAD).startsWith("That's all for now. More after the second sunrise.")));
+        s.act("second sunrise", () -> s.check("the sunrise after next: " + hint(BREAD), hint(BREAD).endsWith(" | More after the second sunrise.")));
         clickAt(() -> ClientInput.offer(BOOK), 0);
         s.act("table", () -> s.check("a book is on the table", !table().isEmpty()));
         sunrise();
@@ -226,7 +224,7 @@ final class LimitClientTests {
         talk();
         everything(BREAD);
         trade("everything once more");
-        s.act("no sun", () -> { s.same("row", status(BREAD), "Back later"); s.check("in minutes: " + hint(BREAD), hint(BREAD).startsWith("That's all for now. More in about 20 minutes.")); });
+        s.act("no sun", () -> { s.same("row", status(BREAD), "Back later"); s.check("in minutes: " + hint(BREAD), hint(BREAD).endsWith(" | More in about 20 minutes.")); });
         close();
     }
 
@@ -235,10 +233,10 @@ final class LimitClientTests {
         waitFor("it has lived for some ticks", () -> ((Mob) merchant).tickCount > 5); // a pause only counts pictures, and there can be a thousand of them in a second
         onServer("only our offers", player -> offers()); // Quark puts a quill first in the first tick of every wandering trader
         talk();
-        s.act("hint", () -> s.same("for the whole stay", hint(BREAD), "Click: once · Shift: as many as possible | 3 for you, 3 left."));
+        s.act("hint", () -> s.same("for the whole stay", hint(BREAD), "Bread | [bread] 6 for 1 emerald | Left: 3 of 3 | Click: 1× · Shift: max"));
         everything(BREAD);
         trade("everything it has");
-        s.act("used up", () -> { s.same("row", status(BREAD), "Used up"); s.check("hint: " + hint(BREAD), hint(BREAD).startsWith("This trader won't trade any more of this with you. | 3 for you, 0 left.")); });
+        s.act("used up", () -> { s.same("row", status(BREAD), "Used up"); s.check("hint: " + hint(BREAD), hint(BREAD).endsWith(" | Left: 0 of 3 | This trader won't trade any more | of this with you.")); });
         at(text(BREAD));
         shot("limit_visitor");
         close();

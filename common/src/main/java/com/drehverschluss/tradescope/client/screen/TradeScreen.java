@@ -42,11 +42,13 @@ import com.drehverschluss.tradescope.trade.PriceReason;
 import com.drehverschluss.tradescope.trade.TradePlan;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -54,6 +56,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
@@ -135,6 +138,10 @@ public class TradeScreen extends MerchantWindow {
     /** What a simple click on an offer would do. Holding a key changes nothing, other mods use Shift, Ctrl and Alt for their tooltips. */
     @Nullable
     private Attempt hoverAttempt;
+    /** The last tag of an offer or an amount, and everything it was made of. */
+    @Nullable
+    private PriceTag tag;
+    private List<Object> tagAbout = List.of();
     private int hoverVersion;
     /** Where the mouse was when the last trade was done, as long as it has not moved. */
     @Nullable
@@ -1083,28 +1090,46 @@ public class TradeScreen extends MerchantWindow {
         switch (hoverTarget) {
             case Target.Stack stack -> renderTooltip(graphics, mouseX, mouseY); // the one of the game
             case Target.Offer offer when table.isWanted(offer.index()) -> wantedHint(graphics, offer.index(), mouseX, mouseY);
-            case Target.Offer offer when !onItem(x) -> hint(graphics, Hints.offer(table, hoverAttempt, priceReasons()), mouseX, mouseY);
+            case Target.Offer offer when !onItem(x) -> priceTag(graphics, offerTag(offer.index()), mouseX, mouseY, height);
             case Target.Offer offer -> itemTooltip(graphics, displaySlot, shownItemAt(mouseX, mouseY).orElse(null), mouseX, mouseY);
             case Target.OnTable onTable -> itemTooltip(graphics, displaySlot, shownItemAt(mouseX, mouseY).orElse(null), mouseX, mouseY);
             case Target.More more -> hint(graphics, Hints.more(more.hidden()), mouseX, mouseY);
             case Target.Found found -> foundHint(graphics, mouseX, mouseY);
-            case null -> hint(graphics, fieldHint(x, y, mouseX, mouseY), mouseX, mouseY);
+            case null -> {
+                if (tagAt(x, y) instanceof PriceTag amount) priceTag(graphics, amount, mouseX, mouseY, height);
+                else hint(graphics, fieldHint(x, y, mouseX, mouseY), mouseX, mouseY);
+            }
         }
     }
 
+    /** Above the inventory, there the player sees which items fit. */
     private void wantedHint(GuiGraphics graphics, int offer, int mouseX, int mouseY) {
-        List<Component> lines = new ArrayList<>(Hints.wanted(table.info(offer).wanted().get(), table.terms(offer).itemsA()));
-        lines.addAll(table.info(offer).lines());
-        Attempt attempt = hoverAttempt;
-        long left = table.available(offer) / table.terms(offer).bundle();
-        if (table.info(offer).isLocked()) lines.add(bad(table.info(offer).lock().get()));
-        else if (table.available(offer) <= 0) lines.add(bad(Hints.message(table, TradeReason.SOLD_OUT)));
-        else {
-            if (table.info(offer).limit().isEmpty()) lines.add(muted(text("screen.stock", number(left))));
-            lines.add(attempt != null && !attempt.reason().ok() ? bad(Hints.refused(table, attempt)) : muted(text(attempt != null ? "hint.click" : wantedPinned == offer ? "hint.wanted.hide" : "hint.wanted.show")));
+        priceTag(graphics, offerTag(offer), mouseX, mouseY, Math.min(mouseY - 12, top + INVENTORY_Y - 14));
+    }
+
+    /** Only made anew if anything on it could be different. */
+    private PriceTag offerTag(int offer) {
+        return tag(Arrays.asList(offer, table.version(), hoverAttempt, priceReasons(), wantedPinned == offer, table.refill(), table.sales(), table.trader(), Language.getInstance()),
+            () -> OfferTag.of(this, table, offer, hoverAttempt, priceReasons(), wantedPinned == offer));
+    }
+
+    @Nullable
+    private PriceTag tag(List<Object> about, Supplier<PriceTag> made) {
+        if (!about.equals(tagAbout)) {
+            tag = made.get();
+            tagAbout = about;
         }
-        if (!table.info(offer).isLocked()) lines.addAll(Hints.limit(table, offer));
-        aboveInventory(graphics, lines, mouseX, mouseY);
+        return tag;
+    }
+
+    /** At the two amounts of the settlement that can be higher or lower than usual. */
+    @Nullable
+    @Override
+    PriceTag tagAt(int x, int y) {
+        for (boolean buying : new boolean[] {true, false}) {
+            if (inside(x, y, SUM_X, (buying ? BOUGHT_Y : SOLD_Y) - 2, SUM_WIDTH, 12)) return tag(Arrays.asList(buying, table.version(), priceReasons(), Language.getInstance()), () -> OfferTag.change(this, table, buying, priceReasons()));
+        }
+        return null;
     }
 
     private void foundHint(GuiGraphics graphics, int mouseX, int mouseY) {
@@ -1173,8 +1198,6 @@ public class TradeScreen extends MerchantWindow {
                 case EDIT -> "editor.open.hint";
             })));
         }
-        if (inside(x, y, SUM_X, BOUGHT_Y - 2, SUM_WIDTH, 12)) return Hints.change(table, true, priceReasons());
-        if (inside(x, y, SUM_X, SOLD_Y - 2, SUM_WIDTH, 12)) return Hints.change(table, false, priceReasons());
         if (inside(x, y, SUM_X, BALANCE_Y - 2, SUM_WIDTH, 12) && table.plan().reason().ok() && !table.foundUses().isEmpty() && table.plan().sold().denominator() != 1) return List.of(muted(text("hint.found_rounded")));
         if (onBag(x, y)) return Hints.bag();
         if (isOnGiven(x, y)) return List.of(muted(text(hand.isEmpty() ? "hint.give" : "hint.give.all")), muted(text(hand.isEmpty() ? "hint.give.drop" : "hint.give.step")));

@@ -53,6 +53,7 @@ final class StallClientTests {
         parts.put("large", () -> ModCompareTests.large(script, "own"));
         parts.put("hand", () -> ShopHandClientTests.script(script));
         for (String style : new String[] {"vanilla", "ashen", "hudscope"}) parts.put("tags_" + style, () -> ShopHandClientTests.pictures(script, style));
+        for (String style : new String[] {"vanilla", "ashen", "hudscope"}) parts.put("pricetags_" + style, () -> PriceTagClientTests.shop(script, style));
         parts.put("plain", () -> PlainInventoryTests.script(script, "own"));
         parts.put("owner", () -> { selling(); buying(); leaving(); });
         parts.put("setup", StallClientTests::settingUp);

@@ -5,6 +5,7 @@ import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
 import com.drehverschluss.tradescope.client.style.StyleSprite;
+import com.drehverschluss.tradescope.mixin.client.GuiGraphicsAccessor;
 import com.drehverschluss.tradescope.platform.Services;
 import com.drehverschluss.tradescope.server.Boxes;
 import com.drehverschluss.tradescope.trade.WantedIcon;
@@ -24,6 +25,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
@@ -37,6 +39,7 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import org.joml.Vector2ic;
 
 /**
  * What all windows of Tradescope have in common: frame, texts and how items are drawn. All places are relative to the window and the
@@ -477,7 +480,9 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
         ShownItem shown = shownItemAt(mouseX, mouseY).orElse(null);
         if (shown == null) {
             standIn = null;
-            if (hand.isEmpty()) hint(graphics, hintAt(mouseX - left, mouseY - top), mouseX, mouseY);
+            if (hand.isEmpty() && tagAt(mouseX - left, mouseY - top) instanceof PriceTag tag) priceTag(graphics, tag, mouseX, mouseY, height);
+            else if (hand.isEmpty() && openList() instanceof Dropdown list && list.hasCross(mouseX - left, mouseY - top)) hintBeside(graphics, hintAt(mouseX - left, mouseY - top), mouseX, list);
+            else if (hand.isEmpty()) hint(graphics, hintAt(mouseX - left, mouseY - top), mouseX, mouseY);
             else hint(graphics, hintInHand(mouseX - left, mouseY - top), mouseX + HALF, mouseY); // only what helps to put it down, and not under the item
             return;
         }
@@ -492,6 +497,12 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
         return null;
     }
 
+    /** The same for something with a price, comes first. */
+    @Nullable
+    PriceTag tagAt(int x, int y) {
+        return null;
+    }
+
     /** The same with an item at the mouse. */
     @Nullable
     List<Component> hintInHand(int x, int y) {
@@ -501,6 +512,28 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
     /** Plain text without an item. */
     final void hint(GuiGraphics graphics, @Nullable List<Component> lines, int mouseX, int mouseY) {
         if (lines != null && !lines.isEmpty()) graphics.renderComponentTooltip(font, Hints.wrap(lines, mouseX, width), mouseX, mouseY);
+    }
+
+    /** The list that lies over this window, null if none is open. */
+    @Nullable
+    Dropdown openList() {
+        return null;
+    }
+
+    /** Below the list, or above it if there is no room: beside the mouse it would lie on the cross that belongs to the row. */
+    private void hintBeside(GuiGraphics graphics, @Nullable List<Component> lines, int mouseX, Dropdown list) {
+        if (lines == null || lines.isEmpty()) return;
+        List<Component> text = Hints.wrap(lines, mouseX, width);
+        int space = 5, high = text.size() * 10, below = top + list.bottom() + space;
+        graphics.renderComponentTooltip(font, text, mouseX, 12 + (below + high + space <= height ? below : Math.max(space, top + list.top() - space - high)));
+    }
+
+    /** @param bottom what is below it on the screen stays free */
+    final void priceTag(GuiGraphics graphics, PriceTag tag, int mouseX, int mouseY, int bottom) {
+        ClientTooltipPositioner place = tag.place(bottom);
+        Vector2ic corner = place.positionTooltip(width, height, mouseX, mouseY, tag.getWidth(font), tag.getHeight());
+        // As if the mouse were there: Tooltip Overhaul only asks for the mouse and works out the place itself.
+        ((GuiGraphicsAccessor) graphics).tradescope$tooltip(font, List.of(tag), corner.x() - 12, corner.y() + 12, place);
     }
 
     /** The whole name if the mouse is on one that did not fit. */

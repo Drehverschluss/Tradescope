@@ -191,7 +191,7 @@ final class MysteryWindowTests {
             s.act("typed", () -> s.same("unique", MysteryDraftShare.of(draft(), 7), "1:2000"));
             at(() -> row(7, 190));
             s.act("wheel", () -> wheel(1));
-            s.act("affixes", () -> s.same("affixes", com.drehverschluss.tradescope.mystery.Odds.text(draft().odds().affixes()), "31 %"));
+            s.act("affixes", () -> s.same("affixes", com.drehverschluss.tradescope.mystery.Odds.text(draft().odds().affixes()).getString(), "31%"));
             clickAt(NEW, 0);
             s.act("back to default", () -> s.check("as they came: " + draft().oddsText(), draft().isUsualOdds() && !draft().isChanged()));
             clickAt(BACK, 0);
@@ -702,7 +702,7 @@ final class MysteryWindowTests {
     /** The way a number is shown in the window. */
     private static final class MysteryDraftShare {
         static String of(MysteryDraft draft, int tier) {
-            return com.drehverschluss.tradescope.mystery.Odds.text(draft.odds().share(tier)).replace(" %", "");
+            return com.drehverschluss.tradescope.mystery.Odds.number(draft.odds().share(tier));
         }
     }
 }

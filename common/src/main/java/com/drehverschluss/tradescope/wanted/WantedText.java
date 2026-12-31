@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.wanted;
 
+import com.drehverschluss.tradescope.Percent;
 import com.drehverschluss.tradescope.wanted.Condition.AtLeast;
 import com.drehverschluss.tradescope.wanted.Condition.Exactly;
 import com.drehverschluss.tradescope.wanted.Condition.Is;
@@ -62,9 +63,13 @@ final class WantedText {
     }
 
     private static Component range(Range range, boolean percent) {
-        String min = Value.text(range.min()) + (percent ? " %" : "");
+        Component min = number(range.min(), percent);
         if (range.max() == null) return text("from", min);
-        return range.min() == range.max() ? Component.literal(min) : text("range", percent ? Value.text(range.min()) : min, Value.text(range.max()) + (percent ? " %" : ""));
+        return range.min() == range.max() ? min : text("range", Value.text(range.min()), number(range.max(), percent));
+    }
+
+    private static Component number(double number, boolean percent) {
+        return percent ? Percent.of(Value.text(number)) : Component.literal(Value.text(number));
     }
 
     private static Component text(String key, Object... args) {

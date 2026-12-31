@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.mystery;
 
+import com.drehverschluss.tradescope.Percent;
 import com.drehverschluss.tradescope.trade.Fraction;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -13,6 +14,7 @@ import java.util.TreeMap;
 import java.util.function.BiConsumer;
 import javax.annotation.Nullable;
 import net.minecraft.util.RandomSource;
+import net.minecraft.network.chat.Component;
 
 /**
  * How likely everything is. All shares are exact: 1:1000 is one of a thousand, not some rounded percent. Never sent to anybody but whoever edits a trader.
@@ -279,8 +281,14 @@ public record Odds(Map<Integer, Fraction> tiers, int rest, Fraction enchanted, F
     }
 
     /** Rare things as "1:1000", nobody can read such small percent well. */
-    public static String text(Fraction share) {
+    public static Component text(Fraction share) {
+        String number = number(share);
+        return number.indexOf(':') >= 0 ? Component.literal(number) : Percent.of(number);
+    }
+
+    /** The same without a sign for percent. */
+    public static String number(Fraction share) {
         if (share.numerator() == 1 && share.denominator() >= 100) return "1:" + share.denominator();
-        return new BigDecimal(share.numerator()).multiply(BigDecimal.valueOf(100)).divide(new BigDecimal(share.denominator()), 4, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() + " %";
+        return new BigDecimal(share.numerator()).multiply(BigDecimal.valueOf(100)).divide(new BigDecimal(share.denominator()), 4, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
     }
 }

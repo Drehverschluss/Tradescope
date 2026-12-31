@@ -147,9 +147,8 @@ final class CoinClientTests {
         ClientTests.agree(what);
     }
 
-    @SuppressWarnings("unchecked")
     private static String offerHint(int offer) {
-        return String.join(" | ", ((List<Component>) Mods.call(Mods.type("com.drehverschluss.tradescope.client.screen.Hints"), "offer", table(), table().one(offer, null), java.util.Set.of())).stream().map(Component::getString).toList());
+        return PriceTagClientTests.tag(offer);
     }
 
     /** A place of the small window: {@code row} -1 for "Take out", -2 for "Put in". */
@@ -198,9 +197,9 @@ final class CoinClientTests {
             s.act("only wheat", () -> { if (MC.player.getInventory().getItem(at).is(Items.WHEAT)) click(0); hold(); });
         }
         s.act("all wheat", () -> s.same("nothing stays behind", onTable(), "[95x5] 26/5 OK"));
-        s.act("hint", () -> s.same("what a piece costs", offerHint(BREAD), "1 piece costs 2 Bronze. | Click: once · Shift: as many as possible | Right-click: 1 piece"));
-        s.act("hint", () -> s.check("the usual price: " + offerHint(COOKIES), offerHint(COOKIES).contains("2 Silver instead of 3 Silver")));
-        s.act("hint", () -> s.check("what pieces bring: " + offerHint(WHEAT), offerHint(WHEAT).contains("2 pieces bring 1 Bronze.")));
+        s.act("hint", () -> s.same("what a piece costs", offerHint(BREAD), "Bread | [bread] 6 for 1 silver_coin | Single pieces: 1 for 2 bronze_coin | Click: 1× · Shift: max | Right-click: single pieces"));
+        s.act("hint", () -> s.check("the usual price: " + offerHint(COOKIES), offerHint(COOKIES).contains("[cookie] 18 for 2 silver_coin ~3 silver_coin~ (good -33%)")));
+        s.act("hint", () -> s.check("what pieces bring: " + offerHint(WHEAT), offerHint(WHEAT).contains("[wheat] 18 ~20~ -> 1 silver_coin (good +11%) | Single pieces: 2 for 1 bronze_coin | ")));
         trade("95 wheat");
         s.act("sold", () -> s.same("52 bronze", server(CoinClientTests::purse), 376L));
         // One piece of wheat alone is worth nothing.

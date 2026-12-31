@@ -110,6 +110,7 @@ public final class ClientMysteries {
             window.receive(answer);
             return;
         }
+        if (minecraft.screen instanceof EditorScreen window && window.receive(answer)) return;
         if (MysteryScreen.receiveBehind(answer)) return;
         if (!answer.hand()) asked = null;
         if (minecraft.player == null || answer.kind() != Kind.OPENED && answer.kind() != Kind.REFUSED) return;

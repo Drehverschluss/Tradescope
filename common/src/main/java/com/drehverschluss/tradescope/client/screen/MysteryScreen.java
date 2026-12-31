@@ -5,6 +5,7 @@ import static com.drehverschluss.tradescope.client.screen.Hints.good;
 import static com.drehverschluss.tradescope.client.screen.Hints.muted;
 import static com.drehverschluss.tradescope.client.screen.Hints.text;
 
+import com.drehverschluss.tradescope.Percent;
 import com.drehverschluss.tradescope.client.ClientMysteries;
 import com.drehverschluss.tradescope.client.editor.MysteryDraft;
 import com.drehverschluss.tradescope.client.editor.MysteryDraft.Item;
@@ -102,6 +103,9 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
     /** The server has not answered yet, and what it was asked for. */
     @Nullable
     private Action waiting;
+    /** Other goods that somebody wants to delete out of the list. */
+    @Nullable
+    private MysteryRemoval removal;
     /** The name new goods were sent with. */
     private String named = "";
     private boolean leaveWhenSaved, leaving, scrolling, told;
@@ -198,7 +202,7 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
     }
 
     private boolean isBusy() {
-        return waiting != null;
+        return waiting != null || removal != null && removal.isWaiting();
     }
 
     /** Everything that depends on the draft. */
@@ -270,17 +274,20 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
     }
 
     private void askDelete() {
-        boolean own = draft.view.origin() == Origin.OWN;
-        int sold = draft.view.sold().size();
-        Component more = !own ? text("mystery.window.ask.restore") : sold == 0 ? text("mystery.window.ask.delete") : text(sold == 1 ? "mystery.window.ask.delete_sold_one" : "mystery.window.ask.delete_sold", sold);
-        ask(text("editor.roll.sure").withStyle(ChatFormatting.BOLD).append(Component.literal("\n").append(more).withStyle(style -> style.withBold(false))),
-            new Choice(text(own ? "editor.delete" : "mystery.window.restore"), () -> { closeDialog(); ask(Action.DELETE, ""); }), new Choice(text("editor.cancel"), this::closeDialog));
+        ask(MysteryRemoval.question(draft.view), new Choice(text(draft.view.origin() == Origin.OWN ? "editor.delete" : "mystery.window.restore"), () -> { closeDialog(); ask(Action.DELETE, ""); }), new Choice(text("editor.cancel"), this::closeDialog));
+    }
+
+    /** The cross in the list. What this window is about has its own way, it closes then. */
+    private void remove(String id) {
+        if (isBusy()) return;
+        if (id.equals(draft.view.id())) askDelete();
+        else removal = new MysteryRemoval(id, this, this::ask, this::closeDialog);
     }
 
     /** An answer that comes while recipes are in front of the window. */
     public static boolean receiveBehind(MysteryAnswer answer) {
         MysteryScreen window = last.get();
-        if (window == null || !window.isBehind() || window.waiting == null) return false;
+        if (window == null || !window.isBehind() || !window.isBusy()) return false;
         window.missed = answer;
         return true;
     }
@@ -295,6 +302,7 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
     }
 
     public void receive(MysteryAnswer answer) {
+        if (removal != null && removal.receive(answer)) return;
         Action before = waiting;
         waiting = null;
         switch (answer.kind()) {
@@ -508,6 +516,21 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
             @Override
             public void click(String id) {
                 if (!id.equals(draft.view.id())) look(id);
+            }
+
+            @Override
+            public boolean canRemove(String id) {
+                return MysteryRemoval.isOwn(id);
+            }
+
+            @Override
+            public boolean asksInList() {
+                return false;
+            }
+
+            @Override
+            public void remove(String id) {
+                MysteryScreen.this.remove(id);
             }
         };
     }
@@ -751,9 +774,9 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
         graphics.drawString(font, fit(Component.literal(example), VALUES_X, EXAMPLE_Y, WIDE), VALUES_X, EXAMPLE_Y, style.color(StyleColor.FIELD_MUTED));
     }
 
-    /** "3,2 %", or "1:127" for something very rare. */
+    /** "3.2%", or "1:127" for something very rare. */
     private static String rounded(Fraction share) {
-        return share.numerator() == 1 && share.denominator() >= 100 ? share(share) : share(new Fraction(share.times(1000).plus(new Fraction(1, 2)).floor(), 1000)) + " %";
+        return share.numerator() == 1 && share.denominator() >= 100 ? share(share) : Percent.of(share(new Fraction(share.times(1000).plus(new Fraction(1, 2)).floor(), 1000))).getString();
     }
 
     /** What came out of a try, one line for each level. */
@@ -869,7 +892,7 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
 
     /** "8", "0,5" or "1:1000", in the way of the language and without a sign for percent. */
     static String share(Fraction share) {
-        String text = Odds.text(share).replace(" %", "");
+        String text = Odds.number(share);
         int point = text.indexOf('.');
         return point < 0 ? text : Component.translatable("tradescope.number.tenths", text.substring(0, point), text.substring(point + 1)).getString();
     }
@@ -1334,6 +1357,12 @@ public final class MysteryScreen extends ItemWindow<AbstractContainerMenu> imple
     @Override
     List<Component> hintInHand(int x, int y) {
         return itemTargets().stream().anyMatch(target -> target.contains(x + left, y + top)) ? List.of(text("editor.hint.keep")) : null;
+    }
+
+    @Nullable
+    @Override
+    Dropdown openList() {
+        return open;
     }
 
     @Nullable

@@ -320,9 +320,7 @@ final class StallWishClientTests {
 
     /** The lines below the mouse. */
     private static String hints() {
-        Object entry = Mods.call(sellPage(), "entry"), row = ((List<?>) Mods.get(sellPage(), "rows")).stream().filter(one -> Mods.call(one, "entry") == entry).findFirst().orElseThrow();
-        List<?> lines = (List<?>) Mods.call(sellPage(), "rowHint", row);
-        return lines.stream().map(line -> ((net.minecraft.network.chat.Component) line).getString()).toList().toString();
+        return Mods.call(sellPage(), "tag", Mods.call(sellPage(), "entry"), false).toString().replace(" | ", " "); // long sentences go over several lines
     }
 
     /** Goods and earnings of a mod that is not there: the owner sees them, collects the rest and throws them away only after a question. */
