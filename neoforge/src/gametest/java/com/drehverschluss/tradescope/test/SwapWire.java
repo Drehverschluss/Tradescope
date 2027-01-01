@@ -58,7 +58,7 @@ final class SwapWire {
         s.step("the server is done", 120_000, () -> {}, () -> Wire.has("done"));
     }
 
-    private static void join() {
+    static void join() {
         s.step("join", 240_000, () -> nextTry = 0, () -> {
             if (MC.player != null && MC.level != null && MC.getConnection() != null) return true;
             boolean idle = MC.screen instanceof TitleScreen || MC.screen instanceof DisconnectedScreen;

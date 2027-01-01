@@ -86,8 +86,35 @@ final class ClientTests {
         parts.put("mods", ClientTests::mods);
         parts.put("files", () -> { lockedGoods(); otherFilesWithFullTable(); vanillaWindow(); overview(); });
         if (!Boolean.getBoolean("tradescope.short")) for (int delay : new int[] {0, 200, 1000}) parts.put("slow" + delay, () -> slowConnection(delay));
+        if (System.getProperty("tradescope.only", "").contains("endurance")) parts.put("endurance", ClientTests::endurance); // takes minutes, only if somebody asks for it
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
         parts.forEach((name, part) -> { if (only.stream().anyMatch(name::startsWith)) part.run(); });
+    }
+
+    private static final int WINDOWS = 2000;
+
+    private static long memory() {
+        for (int i = 0; i < 4; i++) System.gc();
+        return (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1024 / 1024;
+    }
+
+    /** Opens and closes the window again and again, with another style every ten times. Whatever is not let go adds up. */
+    private static void endurance() {
+        long[] used = new long[2], started = new long[1];
+        open(player -> player.getInventory().setItem(9, new ItemStack(Items.WHEAT, 64)));
+        close();
+        for (int i = 1; i <= WINDOWS; i++) {
+            int number = i;
+            if (i % 10 == 0) style(List.of("vanilla", "ashen", "hudscope").get(i / 10 % 3));
+            again();
+            s.pause(2);
+            close();
+            if (i == 100) s.act("memory", () -> { used[0] = memory(); started[0] = System.nanoTime(); TestMod.LOG.info("[INFO] endurance: {} MB in use after 100 windows", used[0]); });
+            else if (i % 250 == 0) s.act("memory", () -> TestMod.LOG.info("[INFO] endurance: {} MB in use after {} windows, {} ms for each", used[1] = memory(), number, (System.nanoTime() - started[0]) / 1_000_000 / (number - 100)));
+        }
+        s.act("memory", () -> s.check("the memory stays the same: " + used[0] + " MB after 100 windows, " + used[1] + " MB after " + WINDOWS, used[1] < used[0] + 60));
+        agree("nothing lost");
+        style("vanilla");
     }
 
     private static void styles() {

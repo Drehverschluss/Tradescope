@@ -423,6 +423,13 @@ final class Bot {
         return stallAnswer(stallRequests);
     }
 
+    /** Sent, but the window is closed before anything comes back. */
+    void stallAndClose(StallRequest.Action action, int row, int slot, int count) {
+        packet(StallRequest.STREAM_CODEC, new StallRequest(containerId(), ++stallRequests, action, row, slot < 0 ? java.util.Optional.empty()
+            : java.util.Optional.of(com.drehverschluss.tradescope.network.swap.OfferedItem.of(List.of(new SlotUse(slot, count, item(slot).copyWithCount(1))), level.registryAccess()).getFirst())));
+        close();
+    }
+
     Component stallSave(int id, long mark, ItemStack item, int amount, ItemStack... price) {
         return stallWish(id, mark, item, amount, null, price);
     }

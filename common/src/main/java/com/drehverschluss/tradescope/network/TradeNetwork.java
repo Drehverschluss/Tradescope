@@ -6,6 +6,7 @@ import com.drehverschluss.tradescope.server.MerchantSession;
 import com.drehverschluss.tradescope.server.Reroll;
 import com.drehverschluss.tradescope.server.TradeExecutor;
 import com.drehverschluss.tradescope.server.TraderEditing;
+import com.drehverschluss.tradescope.stall.OwnStallMenu;
 import com.drehverschluss.tradescope.stall.StallMenu;
 import com.drehverschluss.tradescope.trade.TradeReason;
 import com.drehverschluss.tradescope.trader.EditorFiles.Kind;
@@ -97,6 +98,11 @@ public final class TradeNetwork {
     public static void onClosed(ServerPlayer player, MerchantMenu menu) {
         TraderEditing.closed(menu);
         if (MerchantSession.closed(menu) || menu instanceof StallMenu stall && stall.revision() > 0) player.inventoryMenu.sendAllDataToRemote();
+    }
+
+    /** The same for the owner of a shop, who has put something in or taken something out. */
+    public static void onClosed(ServerPlayer player, OwnStallMenu menu) {
+        if (menu.answered() > 0) player.inventoryMenu.sendAllDataToRemote();
     }
 
     /** Something about the offers has changed without a request of the player. */

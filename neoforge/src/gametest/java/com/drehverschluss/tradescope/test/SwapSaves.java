@@ -122,11 +122,13 @@ final class SwapSaves {
         boolean holds = ThreadLocalRandom.current().nextInt(3) == 0;
         int held = other == 0 ? 1 : 0;
         a.confirm();
+        ItemStack had = b.item(held).copy();
         if (holds) b.click(held < 9 ? 36 + held : held, 0, net.minecraft.world.inventory.ClickType.PICKUP);
+        ItemStack seen = b.player().containerMenu.getCarried().copy(); // an empty slot has nothing for the mouse, then they can trade
         b.confirm();
         if (holds) {
             for (int i = 0; i < 3; i++) Swaps.tick();
-            if (SwapTests.traded(a)) check("exchanged with something at the mouse", false);
+            if (SwapTests.traded(a)) { boolean empty = seen.isEmpty(); TestMod.LOG.info("[INFO] traded, at the mouse was {}, slot {} had {}", seen, held, had); check("exchanged with something at the mouse: " + seen, empty); }
             b.click(held < 9 ? 36 + held : held, 0, net.minecraft.world.inventory.ClickType.PICKUP);
             b.confirm();
             Swaps.tick();

@@ -323,7 +323,8 @@ final class LandTests {
         done(one.stall(Action.TAKE_DOWN, 0, -1, 0), "taking down");
         one.close();
         // On the claim of somebody else FTB Chunks stops the click, but this reason comes first.
-        claim(other.player(), new ChunkPos(market.main));
+        // All chunks the stall would stand on: if one of them was free, "claim it first" would be the right answer.
+        java.util.stream.Stream.of(market.main.offset(-3, 0, -3), market.main.offset(3, 0, -3), market.main.offset(-3, 0, 3), market.main.offset(3, 0, 3)).map(ChunkPos::new).distinct().forEach(chunk -> claim(other.player(), chunk));
         one.client.messages.clear();
         one.client.aboveHotbar.clear();
         com.drehverschluss.tradescope.server.ChatNotes.clear();
@@ -379,7 +380,8 @@ final class LandTests {
         buys(market, stranger, bread, ItemStack.EMPTY, "after leaving the party");
         member.close();
         member.openStall(market.stall());
-        done(member.stall(Action.TURN, 0, -1, 0), "turning after leaving");
+        // With a border between two chunks under it, a part would stand in the wilderness afterwards: then "claim it first" is right.
+        if (new ChunkPos(market.main.offset(-3, 0, -3)).equals(new ChunkPos(market.main.offset(3, 0, 3)))) done(member.stall(Action.TURN, 0, -1, 0), "turning after leaving");
     }
 
     /** The town belongs to somebody, its marketplace is for everybody. */
@@ -388,6 +390,8 @@ final class LandTests {
         claim(town.player(), new ChunkPos(spot(market, 0).main()), new ChunkPos(spot(market, 1).main()));
         ServerLevel level = market.scene.level;
         BlockPos ground = market.main.offset(5, -1, 0);
+        ChunkPos beside = new ChunkPos(ground.north()); // tests stand anywhere: the block next to the marketplace can be in another chunk
+        if (beside.z != new ChunkPos(market.main).z) claim(town.player(), beside);
         Markets.of(level.getServer()).add("Town", Area.of(level.dimension(), ground, ground));
         StallTests.place(visitor, ground.above(), Stalls.toItem(StallData.NEW));
         same(StallTests.parts(level, market.main), 2 * StallSpace.PARTS, "parts with the one on the marketplace");

@@ -2,8 +2,6 @@
 
 ## 0.1.0
 
-*In development, not released yet.*
-
 NeoForge 1.21.1 · client & server
 
 **Initial release**

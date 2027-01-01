@@ -44,6 +44,7 @@ final class ModCompareTests {
         s = script;
         ClientTests.use(script);
         PlainInventoryTests.use(script);
+        s.act("nothing seen yet", SEEN::clear); // there can be another window before this one in the same run
         for (String one : new String[] {"chest", here}) {
             if (Mods.loaded("mousetweaks")) mouseTweaks(one, here);
             if (Mods.loaded("trashslot")) trashSlot(one);

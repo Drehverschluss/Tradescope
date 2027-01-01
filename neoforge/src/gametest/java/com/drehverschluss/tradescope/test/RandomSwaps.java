@@ -53,6 +53,7 @@ final class RandomSwaps {
     private static void register(String name, boolean coins) {
         TestList.add(name, scene -> {
             if (coins) CoinTests.on(scene.level.getServer());
+            if (coins && "rpg".equals(System.getenv("PRESET"))) CoinTests.preset(ServerConfig.Preset.RPG); // PRESET=rpg in the environment: with everything else a pack has
             ServerConfig.LOG_TRADES.set(false); // thousands of lines would be the slowest part
             try {
                 new RandomSwaps(scene, coins).run();
@@ -147,6 +148,8 @@ final class RandomSwaps {
             ServerConfig.CURRENCY.set(now ? ServerConfig.Money.COINS : ServerConfig.Money.EMERALDS);
             CoinTests.restart(scene.level.getServer());
             log.add(now ? "coins are turned on" : "coins are turned off");
+            // The item at the mouse went back past the menu: without this the server would not notice if somebody took it away again within the same tick. A chest is the same.
+            for (Bot one : bots) { one.player().containerMenu.broadcastChanges(); one.read(); }
         }
         if (random.nextBoolean()) step("a tick", () -> scene.pass(1));
     }

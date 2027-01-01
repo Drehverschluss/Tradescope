@@ -32,6 +32,7 @@ import com.drehverschluss.tradescope.server.MerchantSession;
 import com.drehverschluss.tradescope.server.TradescopeCommand;
 import com.drehverschluss.tradescope.stall.Clearing;
 import com.drehverschluss.tradescope.stall.NeoForgeStalls;
+import com.drehverschluss.tradescope.stall.OwnStallMenu;
 import com.drehverschluss.tradescope.stall.StallNews;
 import com.drehverschluss.tradescope.stall.StallRelease;
 import com.drehverschluss.tradescope.stall.StallStaff;
@@ -252,6 +253,7 @@ public class TradescopeNeoForge {
 
     private static void onMenuClosed(PlayerContainerEvent.Close event) {
         if (event.getEntity() instanceof ServerPlayer player && event.getContainer() instanceof MerchantMenu menu) TradeNetwork.onClosed(player, menu);
+        if (event.getEntity() instanceof ServerPlayer player && event.getContainer() instanceof OwnStallMenu menu) TradeNetwork.onClosed(player, menu);
         if (event.getEntity() instanceof ServerPlayer player) MysteryEditing.closed(player);
     }
 }

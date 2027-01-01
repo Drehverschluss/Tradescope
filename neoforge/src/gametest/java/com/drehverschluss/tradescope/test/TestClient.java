@@ -72,6 +72,7 @@ public final class TestClient {
                 world();
                 StallClientTests.script(SCRIPT);
             } else if (MODE.equals("swapwire") && System.getProperty("tradescope.only", "").equals("money")) MoneyWire.script(SCRIPT);
+            else if (MODE.equals("swapwire") && System.getProperty("tradescope.only", "").equals("together")) TogetherWire.script(SCRIPT);
             else if (MODE.equals("swapwire")) SwapWire.script(SCRIPT);
             else if (MODE.equals("stallwire")) StallWire.script(SCRIPT);
             else if (MODE.equals("startwire")) StartWire.script(SCRIPT);

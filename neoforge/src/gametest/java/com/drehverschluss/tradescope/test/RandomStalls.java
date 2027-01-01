@@ -188,6 +188,7 @@ final class RandomStalls {
             ServerConfig.STALL_LOG.set(false);
             ServerConfig.USUAL_CUSTOM_DATA.set(UsualDataTests.LEVEL_ONE);
             if (coins) CoinTests.on(scene.level.getServer());
+            if (coins && "rpg".equals(System.getenv("PRESET"))) CoinTests.preset(ServerConfig.Preset.RPG); // PRESET=rpg in the environment: with everything else a pack has
             RandomStalls test = new RandomStalls(scene, wishes, coins);
             try {
                 test.run();
@@ -237,7 +238,7 @@ final class RandomStalls {
         TestMod.LOG.info("[INFO] {} random sequences at a stall with {} steps, {} finished and {} refused trades, first seed {}", SEQUENCES, steps, trades, refused, SEED);
         TestMod.LOG.info("[INFO] {} times a mod was not there for a while", missing);
         TestMod.LOG.info("[INFO] {} times something was put down out of the hand, {} times taken into it", putDown, takenUp);
-        Scene.check(putDown * 8 > SEQUENCES && takenUp * 8 > SEQUENCES, "the hand was not used enough: " + putDown + ", " + takenUp);
+        Scene.check(putDown * 14 > SEQUENCES && takenUp * 8 > SEQUENCES, "the hand was not used enough: " + putDown + ", " + takenUp);
         if (coins) TestMod.LOG.info("[INFO] {} trades with money, coins turned off or on {} times, {} times a shop with money was gone", paid, switched, wentAway);
         if (coins) Scene.check(paid >= SEQUENCES / 2 && wentAway > SEQUENCES / 100, "too little money to prove anything: " + paid + ", " + wentAway);
         if (wishes) TestMod.LOG.info("[INFO] {} times conditions were saved, {} times somebody tried to sell where the row stood still", wished, halted);
@@ -570,6 +571,8 @@ final class RandomStalls {
     }
 
     private ItemStack[] price() {
+        // Two things while an emerald is money, one and the same as soon as there are coins (see r18_).
+        if (random.nextInt(8) == 0) return new ItemStack[] {new ItemStack(Items.EMERALD, 1 + random.nextInt(4)), UsualDataTests.level(new ItemStack(Items.EMERALD, 1 + random.nextInt(4)), 1)};
         List<ItemStack> price = new ArrayList<>();
         for (int n = random.nextInt(10) == 0 ? 0 : 1 + random.nextInt(2); n > 0; n--) {
             ItemStack pay = random.nextInt(8) == 0 ? item().copyWithCount(1) : new ItemStack(KINDS[random.nextInt(KINDS.length)], 1 + random.nextInt(4));

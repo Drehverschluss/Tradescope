@@ -109,7 +109,8 @@ final class MysteryTests {
         add("mystery16_files", MysteryTests::files);
         TestList.addWith("easy_villagers", "mystery17_auto_trader", with(MysteryTests::autoTrader));
         TestList.addWith("easy_villagers", "mystery17_auto_trader_for_a_long_time", with(MysteryTests::machine));
-        add("mystery18_random", MysteryTests::random);
+        add("mystery18_random", scene -> random(scene, false));
+        add("mystery18_random_with_the_preset", scene -> random(scene, true));
         add("mystery19_examples_of_the_docs", MysteryTests::docs);
     }
 
@@ -1301,8 +1302,10 @@ final class MysteryTests {
     }
 
     /** Everything in any order: bought, sent again, moved, thrown away, picked up, put away, opened. Nothing appears and nothing is lost: every closed item becomes one item. */
-    private static void random(Scene scene) {
+    /** @param rpg with coins, a limit for each day, funds and sales */
+    private static void random(Scene scene, boolean rpg) {
         int steps = 40, runs = Integer.getInteger("tradescope.sequences", 1000) / 5;
+        long sold = 0;
         long seed = Long.getLong("tradescope.seed", System.nanoTime());
         TestMod.LOG.info("[INFO] mystery18_random begins with {}", seed);
         Bot[] bots = {rich(scene), rich(scene)};
@@ -1310,14 +1313,23 @@ final class MysteryTests {
         for (int run = 0; run < runs; run++) {
             Random random = new Random(new java.util.SplittableRandom(seed + run).nextLong());
             long bought = 0;
+            if (rpg) { // a new day for everybody
+                for (Bot bot : bots) bot.close();
+                LimitTests.on(scene);
+                com.drehverschluss.tradescope.config.ServerConfig.CURRENCY.set(com.drehverschluss.tradescope.config.ServerConfig.Money.AUTOMATIC);
+                CoinTests.preset(com.drehverschluss.tradescope.config.ServerConfig.Preset.RPG);
+                CoinTests.restart(scene.level.getServer());
+                check(com.drehverschluss.tradescope.platform.Services.CONFIG.limitsTrades() && com.drehverschluss.tradescope.platform.Services.CONFIG.hasFunds() && com.drehverschluss.tradescope.trade.Currency.current().hasPurse(), "not with the preset");
+            }
             for (Bot bot : bots) {
                 bot.player().getInventory().clearContent();
-                for (int i = 9; i < 12; i++) bot.set(i, new ItemStack(Items.EMERALD, 64));
+                for (int i = 9; i < 12; i++) bot.set(i, rpg ? CoinTests.coins(com.drehverschluss.tradescope.coin.Coins.SILVER, 64) : new ItemStack(Items.EMERALD, 64));
+                if (rpg) CoinTests.purse(bot.player(), random.nextInt(2000));
                 if (random.nextBoolean()) for (int i = 14; i < 36; i++) if (random.nextInt(3) > 0) bot.set(i, new ItemStack(Items.COBBLESTONE, 64));
             }
             villager.restock();
             scene.clearGround();
-            long finds = 0, money = 2 * 3 * 64, spent = 0;
+            long finds = 0, money = rpg ? 2 * 3 * 640 + CoinTests.purse(bots[0].player()) + CoinTests.purse(bots[1].player()) : 2 * 3 * 64, spent = 0, worth = rpg ? 10 : 1;
             for (int step = 0; step < steps; step++) {
                 Bot bot = bots[random.nextInt(2)];
                 String what = "seed " + (seed + run) + ", step " + step;
@@ -1337,20 +1349,23 @@ final class MysteryTests {
                     case 5, 6 -> {
                         int price = villager.getOffers().get(index).getItemCostA().count();
                         var request = bot.request(List.of(Deals.line(bot, index, count)));
-                        int used = villager.getOffers().get(index).getUses();
+                        int used = booked(villager, index);
                         for (int again = random.nextInt(3); again >= 0; again--) bot.send(request);
-                        int more = villager.getOffers().get(index).getUses() - used;
+                        int more = booked(villager, index) - used;
                         check(more == 0 || more == count, what + ": bought " + more + " of " + count);
                         bought += more;
-                        spent += (long) more * price;
+                        spent += more * price * worth;
                     }
                     default -> {
-                        int used = villager.getOffers().get(index).getUses();
+                        // Shift and a click on the first offer goes on with any other goods of the same item the rest of the money is enough for, so does the game with books.
+                        int[] used = new int[5];
+                        for (int i = 0; i < 5; i++) used[i] = booked(villager, i);
                         bot.selectOffer(index);
                         bot.click(2, random.nextInt(9), random.nextBoolean() ? ClickType.QUICK_MOVE : ClickType.SWAP);
-                        int more = villager.getOffers().get(index).getUses() - used;
-                        bought += more;
-                        spent += (long) more * villager.getOffers().get(index).getItemCostA().count();
+                        for (int i = 0; i < 5; i++) {
+                            bought += booked(villager, i) - used[i];
+                            spent += (booked(villager, i) - used[i]) * worth * villager.getOffers().get(i).getItemCostA().count();
+                        }
                     }
                 }
                 bot.player().containerMenu.broadcastChanges(); // what comes back at closing is sent past the menu: nobody may touch the slots before this
@@ -1362,12 +1377,13 @@ final class MysteryTests {
                     if (one.player().containerMenu instanceof net.minecraft.world.inventory.MerchantMenu menu) for (int i = 0; i < 2; i++) all.add(menu.getSlot(i).getItem());
                     for (ItemStack stack : all) {
                         if (Mystery.isMystery(stack) || isLucky(stack)) there += stack.getCount();
-                        coins += Ledger.worth(stack);
+                        coins += rpg ? CoinTests.worth(stack) : Ledger.worth(stack);
                     }
+                    if (rpg) coins += CoinTests.purse(one.player());
                 }
                 for (ItemEntity lying : scene.ground()) {
                     if (Mystery.isMystery(lying.getItem()) || isLucky(lying.getItem())) there += lying.getItem().getCount();
-                    coins += Ledger.worth(lying.getItem());
+                    coins += rpg ? CoinTests.worth(lying.getItem()) : Ledger.worth(lying.getItem());
                 }
                 same(there, bought, what + ": mystery goods and finds");
                 same(coins, money - spent, what + ": money");
@@ -1380,6 +1396,13 @@ final class MysteryTests {
             }
             long left = scene.ground().stream().filter(one -> Mystery.isMystery(one.getItem())).count();
             same(finds + left, bought, "seed " + (seed + run) + ": every closed one became exactly one item");
+            sold += bought;
         }
+        TestMod.LOG.info("[INFO] {} random sequences of mystery goods with {} steps, {} bought, preset {}, first seed {}", runs, (long) runs * steps, sold, rpg ? "rpg" : "vanilla", seed);
+        check(sold > runs, "too few were bought to prove anything: " + sold);
+    }
+
+    private static int booked(Villager villager, int index) {
+        return ((Booked) (Object) villager.getOffers().get(index)).tests$booked();
     }
 }

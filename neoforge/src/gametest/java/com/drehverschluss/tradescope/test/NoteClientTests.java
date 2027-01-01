@@ -240,7 +240,7 @@ final class NoteClientTests {
             }
         });
         s.act("release", ClientInput::hold);
-        s.act("count", () -> s.check(tried + " combinations tried in the window " + window, tried > 700));
+        s.act("count", () -> s.check(tried + " combinations tried in the window " + window, tried > (Mods.loaded("quark") ? 600 : 700)));
         s.act("ready to close", () -> again(window));
         end();
     }

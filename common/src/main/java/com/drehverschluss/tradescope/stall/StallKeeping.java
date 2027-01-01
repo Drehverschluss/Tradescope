@@ -269,7 +269,8 @@ public final class StallKeeping {
         ItemStack mouse = player.containerMenu.getCarried().copy();
         boolean full = true, found = false, fromMouse = only != null && only.slot() == StallRequest.MOUSE;
         for (ItemStack like : wanted) {
-            int room = like.getMaxStackSize() - row.count(like), moved = 0;
+            // Counted anew for each part: two parts of a price can have become the same thing since, and together they are still one stack.
+            int room = like.getMaxStackSize() - row.holding(held).count(like), moved = 0;
             if (room <= 0) continue;
             full = false;
             List<Integer> slots = only != null ? List.of(only.slot()) : IntStream.range(Inventory.getSelectionSize(), draft.size()).boxed().toList();

@@ -48,10 +48,12 @@ final class UsualDataTests {
         stall("r16_wanted_and_paid_with_usual_data", UsualDataTests::wanted);
         stall("r16_a_stall_hands_out_what_lies_there", UsualDataTests::realItems);
         stall("r16_the_list_changes_meanwhile", UsualDataTests::listChanges);
+        stall("r18_two_parts_of_a_price_become_one", UsualDataTests::twoBecomeOne);
         stall("r17_two_rings_of_a_kind_are_two_goods", market -> rings(market, ring(5, 0.7878, 11), ring(5, -0.3127, 9), ring(1, 0.7878, 0), ring(1, -0.3127, 0)));
         if (Mods.loaded("apotheosis")) stall("r17_goods_with_affixes", market -> rings(market, affixes(market, "sockets=1,apotheosis:rarity=\"apotheosis:mythic\"", 5), affixes(market, "sockets=1,apotheosis:rarity=\"apotheosis:epic\"", 5),
             affixes(market, "affixes={\"apotheosis:sword/attribute/violent\":0.5f}", 5), affixes(market, "affixes={\"apotheosis:sword/attribute/violent\":0.6f}", 5)));
         else TestMod.LOG.warn("[SKIPPED] r17_goods_with_affixes: apotheosis is not there");
+        stall("r19_closed_before_the_answer", UsualDataTests::closedEarly);
         if (Mods.loaded("quark")) stall("r16_a_carried_compass_for_a_pattern_from_a_list", UsualDataTests::wantedCompass);
         else TestMod.LOG.warn("[SKIPPED] r16_a_carried_compass_for_a_pattern_from_a_list: quark is not there");
     }
@@ -309,6 +311,40 @@ final class UsualDataTests {
             market.owner.stall(Action.FILL, wheat.id(), -1, 0);
             Market.compare(market.total(), before, "filled with " + list);
         }
+    }
+
+    /** Found by the random sequences: both parts of a price were different things once. Each of them was filled up on its own, so up to 128 lay in one stack, and the game saves at most 99. */
+    private static void twoBecomeOne(Market market) {
+        ServerConfig.USUAL_CUSTOM_DATA.set(List.of());
+        Row wheat = market.buy(new ItemStack(Items.WHEAT, 2), List.of(new ItemStack(Items.GOLD_INGOT, 1), level(new ItemStack(Items.GOLD_INGOT, 3), 1)));
+        ServerConfig.USUAL_CUSTOM_DATA.set(LEVEL_ONE);
+        for (int i = 9; i < 13; i++) market.owner.set(i, new ItemStack(Items.GOLD_INGOT, 64));
+        market.step("filling up", () -> done(market.owner.stall(Action.FILL, wheat.id(), -1, 0), "filling up"));
+        same(market.shop().row(wheat.id()).count(), 64, "one stack");
+        check(market.owner.stall(Action.FILL, wheat.id(), 10, 64) != null, "it is full");
+        market.step("the world is closed and opened again", () -> StallWishTests.replace(market, CopyTests.saved(market.stall())));
+        Row now = market.shop().row(wheat.id());
+        same(now.count() + " " + now.uses(), "64 16", "everything is still there");
+        Bot bot = customer(market);
+        bot.set(9, new ItemStack(Items.WHEAT, 64));
+        market.step("trading", () -> same(bot.stallTrade(line(now, 16, 9, 32)), TradeReason.OK, "all of it"));
+        same(market.shop().row(wheat.id()).count(), 0, "nothing is left");
+    }
+
+    /** Found by two real clients with a slow connection: the game throws away what it hears about slots of a window that is closed already, and the owner saw goods that lay in the shop. */
+    private static void closedEarly(Market market) {
+        Bot owner = market.owner;
+        owner.set(9, new ItemStack(Items.ARROW, 64));
+        market.step("goods put in", () -> owner.stallAndClose(Action.PUT, 0, 9, 64));
+        Row arrows = market.shop().rows().getLast();
+        same(arrows.count() + " " + owner.item(9).getCount(), "64 0", "they lie in the shop");
+        owner.openStall(market.stall());
+        market.step("taken out", () -> owner.stallAndClose(Action.TAKE_OUT, arrows.id(), -1, 0));
+        same(market.shop().row(arrows.id()).count(), 0, "they are back");
+        owner.openStall(market.stall());
+        market.step("filled up", () -> owner.stallAndClose(Action.FILL, arrows.id(), -1, 0));
+        same(market.shop().row(arrows.id()).count(), 64, "in the shop again");
+        owner.openStall(market.stall());
     }
 
     /** Jewelry as Dungeon Difficulty makes it: the level, a hidden roll, and other values on the item. */

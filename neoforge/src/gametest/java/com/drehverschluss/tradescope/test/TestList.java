@@ -80,6 +80,8 @@ public final class TestList {
         NoteTests.register();
         PickupTests.register();
         ForgeryTests.register();
+        PacketTests.register();
+        WikiTests.register();
         MerchantTests.register();
         ItemTests.register();
         ModTests.register();

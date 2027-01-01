@@ -142,6 +142,22 @@ final class RandomTests {
         scene.step("leave the stall", () -> { if (bot.player().containerMenu != bot.player().inventoryMenu) bot.close(); });
     }
 
+    /** EXTRA=SALES in the environment: only this one is on, EXTRA=ALL: all of them. */
+    static void only(@javax.annotation.Nullable String extra) {
+        if (extra == null) return;
+        int found = 0;
+        for (var field : com.drehverschluss.tradescope.config.ServerConfig.class.getFields()) try {
+            if (!(field.get(null) instanceof net.neoforged.neoforge.common.ModConfigSpec.EnumValue<?> value) || !(value.get() instanceof com.drehverschluss.tradescope.config.ServerConfig.Extra)) continue;
+            boolean on = extra.equals("ALL") || extra.equals(field.getName());
+            if (on) found++;
+            Mods.call(value, "set", on ? com.drehverschluss.tradescope.config.ServerConfig.Extra.ON : com.drehverschluss.tradescope.config.ServerConfig.Extra.OFF);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
+        Scene.check(found > 0, "there is no extra " + extra);
+        com.drehverschluss.tradescope.limit.PriceRules.update();
+    }
+
     private void run() {
         scene.level.getGameRules().getRule(GameRules.RULE_KEEPINVENTORY).set(true, null);
         FoundTests.on(scene, FoundTests.RULES);
@@ -162,6 +178,11 @@ final class RandomTests {
             if ((i & 16) != 0) FundsTests.little(random.nextInt(4));
             // And for sales, far more often than on any server, with own ones and things in demand.
             if ((i & 32) != 0) SaleTests.always(scene, random);
+            only(System.getenv("EXTRA"));
+            if (System.getenv("EXTRA") != null) { // the same players go on, and they remember what they have got today
+                for (Bot bot : bots) LimitTests.bought(bot).load(new CompoundTag());
+                scene.day.clear();
+            }
             try {
                 prepare();
                 for (int n = 0; n < STEPS; n++) step();

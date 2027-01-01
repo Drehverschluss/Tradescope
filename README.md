@@ -18,7 +18,7 @@ Your villagers stay exactly as they are: same offers, same prices, same discount
 >
 > **Everybody on a server needs it.** A client without Tradescope can't join a server that has it, because it doesn't know the shop block. The other way round works: on a server without it you simply get the trade window of the game.
 
-**[Wiki](https://github.com/Drehverschluss/Tradescope/wiki)** | [Getting started](https://github.com/Drehverschluss/Tradescope/wiki/Getting-Started) | [FAQ](https://github.com/Drehverschluss/Tradescope/wiki/FAQ) | [Report a bug](https://github.com/Drehverschluss/Tradescope/issues)
+**[Download](https://www.curseforge.com/minecraft/mc-mods/tradescope-trading-reimagined)** | **[Wiki](https://github.com/Drehverschluss/Tradescope/wiki)** | [Getting started](https://github.com/Drehverschluss/Tradescope/wiki/Getting-Started) | [FAQ](https://github.com/Drehverschluss/Tradescope/wiki/FAQ) | [Report a bug](https://github.com/Drehverschluss/Tradescope/issues)
 
 ## Screenshots
 
@@ -50,7 +50,8 @@ Your villagers stay exactly as they are: same offers, same prices, same discount
 ## Installation
 
 1. Install NeoForge `21.1.265` or newer for Minecraft `1.21.1`.
-2. Put `tradescope-neoforge-<version>+1.21.1.jar` into the `mods` folder of the **server and of every client**.
+2. Download Tradescope from [CurseForge](https://www.curseforge.com/minecraft/mc-mods/tradescope-trading-reimagined).
+3. Put `tradescope-neoforge-<version>+1.21.1.jar` into the `mods` folder of the **server and of every client**.
 
 Tradescope needs no other mods.
 

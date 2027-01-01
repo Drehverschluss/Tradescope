@@ -43,7 +43,7 @@ final class StaffSaves {
     private static final Path BUILT = Path.of("built.txt"), STOPPED = Path.of("stopped.txt");
     private static final boolean RELEASE = System.getProperty("tradescope.only", "").endsWith("release"), GAMBLERS = System.getProperty("tradescope.only", "").startsWith("gamblers");
     private static final Map<String, Integer> refusals = new TreeMap<>();
-    private static int tick, moved, into, refused, deathTick, pause = 1, released;
+    private static int waited, tick, moved, into, refused, deathTick, pause = 1, released;
     private static Bot owner;
 
     private StaffSaves() {}
@@ -60,7 +60,10 @@ final class StaffSaves {
     static void tick(MinecraftServer server) {
         ServerLevel level = server.overworld();
         ThreadLocalRandom random = ThreadLocalRandom.current();
+        // The game reads villagers in another thread. On a busy computer they come later than their chunk, and somebody who looks too early believes that they are gone.
+        if (tick == 39 && waited++ < 1200) for (int i = 0; i < STALLS; i++) for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) if (!level.areEntitiesLoaded(ChunkPos.asLong((main(i).getX() >> 4) + x, (main(i).getZ() >> 4) + z))) return;
         tick++;
+        level.setDayTime(18_000); // always night: at noon whoever stands in a shop gets new stock, and after enough starts it would be noon
         if (tick == 1) {
             for (int i = 0; i < STALLS; i++) for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) level.setChunkForced((main(i).getX() >> 4) + x, (main(i).getZ() >> 4) + z, true);
             deathTick = random.nextInt(65, 640);
@@ -172,7 +175,7 @@ final class StaffSaves {
             boolean inside = stall != null && stall.worker() != null;
             AbstractVillager one = inside ? stall.worker().merchant() : (AbstractVillager) level.getEntity(number(number));
             String result = stall == null ? "THE STALL IS GONE" : inside && outside > 0 ? "TWICE" : outside > 1 ? "TWICE OUTSIDE" : !inside && outside == 0 ? "GONE" : inside ? "ok, inside" : "ok, outside";
-            if (result.startsWith("ok") && (one == null || !one.getName().getString().equals(name) || !isSame(one, i))) result = "ANOTHER ONE " + one;
+            if (result.startsWith("ok") && (one == null || !one.getName().getString().equals(name) || !isSame(one, i))) result = "ANOTHER ONE " + one + (one == null ? "" : ", uses " + one.getOffers().getFirst().getUses());
             results.merge(result, 1, Integer::sum);
             if (!result.startsWith("ok")) TestMod.LOG.error("[FAIL] staff, villager {}: {}", i, result);
         }

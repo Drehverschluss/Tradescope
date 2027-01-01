@@ -138,7 +138,8 @@ final class ClearingSaves {
                 Mods.call(stall, "employ", Mods.create("com.drehverschluss.tradescope.stall.StallWorker", stall, villager.saveWithoutId(new CompoundTag()), StallData.MARKET, false));
             }
             level.getServer().saveAllChunks(true, true, true);
-            ((PlayerListAccessor) level.getServer().getPlayerList()).tradescope$save(owner.player());
+            // Fast Async World Save writes the file of a player a moment later: without waiting for it a crash right now would bring back what was collected before.
+            com.drehverschluss.tradescope.stall.PlayerFile.save(owner.player());
         } finally {
             BUILDING.unlock();
         }
