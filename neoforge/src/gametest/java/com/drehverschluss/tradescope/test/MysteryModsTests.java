@@ -137,7 +137,10 @@ final class MysteryModsTests {
             for (int i = 0; i < 1500; i++) {
                 RandomSource random = MysteryDice.of(20261228L, new UUID(7, 9), "tradescope:" + kind, i);
                 Find find = MysteryDice.open(MysteryFiles.find("tradescope:" + kind), random, scene.level, null);
-                all.putString(sorted(ItemStack.CODEC.encodeStart(ops, find.stack()).getOrThrow()) + " " + find.drawn() + " " + find.tier() + " " + find.isNews() + " " + find.grade() + " " + random.nextLong() + "\n", StandardCharsets.UTF_8);
+                // The mark was a component of its own then. Nothing else may be different.
+                ItemStack then = Mystery.unmarked(find.stack());
+                if (isLucky(find.stack())) then.set(Mystery.LUCKY, net.minecraft.util.Unit.INSTANCE);
+                all.putString(sorted(ItemStack.CODEC.encodeStart(ops, then).getOrThrow()) + " " + find.drawn() + " " + find.tier() + " " + find.isNews() + " " + find.grade() + " " + random.nextLong() + "\n", StandardCharsets.UTF_8);
             }
             now.put(kind, all.hash().toString().substring(0, 24));
         }
@@ -396,7 +399,7 @@ final class MysteryModsTests {
     }
 
     /** What a smithing table makes out of it. Empty if there is no recipe. */
-    private static ItemStack smith(ServerPlayer player, ItemStack template, ItemStack base, ItemStack addition) {
+    static ItemStack smith(ServerPlayer player, ItemStack template, ItemStack base, ItemStack addition) {
         SmithingMenu menu = new SmithingMenu(93, player.getInventory(), net.minecraft.world.inventory.ContainerLevelAccess.create(player.level(), player.blockPosition()));
         menu.getSlot(0).set(template.copy());
         menu.getSlot(1).set(base.copy());
@@ -438,7 +441,7 @@ final class MysteryModsTests {
         for (String upgrade : List.of("minecraft:netherite", "apotheosis:diamond")) {
             boolean netherite = upgrade.endsWith("netherite");
             ItemStack base = new ItemStack(netherite ? Items.DIAMOND_SWORD : Items.GOLDEN_SWORD), result;
-            base.set(Mystery.LUCKY, net.minecraft.util.Unit.INSTANCE);
+            Mystery.mark(base);
             result = smith(player, new ItemStack(Mods.item(upgrade + "_upgrade_smithing_template")), base, new ItemStack(netherite ? Items.NETHERITE_INGOT : Items.DIAMOND, 4));
             check(isLucky(result), upgrade + " upgrade: " + result);
         }
@@ -656,7 +659,7 @@ final class MysteryModsTests {
                 put("null", event -> event.setItem(null));
                 put("shrunk", event -> event.getItem().setCount(0));
                 put("many", event -> event.getItem().setCount(5));
-                put("no mark", event -> event.getItem().remove(Mystery.LUCKY));
+                put("no mark", event -> Mystery.unmark(event.getItem()));
                 put("closed again", event -> event.setItem(MysteryTests.closed("tool")));
                 put("a mistake", event -> { throw new IllegalStateException("on purpose"); });
                 put("something of the player", event -> event.setItem(event.getEntity().getInventory().getItem(20)));

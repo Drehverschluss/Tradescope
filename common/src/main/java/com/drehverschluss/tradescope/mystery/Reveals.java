@@ -54,6 +54,7 @@ public final class Reveals {
 
     public static void tick(ServerPlayer player) {
         Inventory inventory = player.getInventory();
+        for (int i = 0; i < inventory.getContainerSize(); i++) Mystery.renew(inventory.getItem(i));
         List<Shown> shown = null;
         // The slots for armor are left out: only a command puts anything in there that is no armor.
         for (int i = 0; i <= inventory.items.size(); i++) {

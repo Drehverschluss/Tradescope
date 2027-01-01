@@ -29,6 +29,7 @@
     "ServerGamePacketListenerImplMixin",
     "ServerLevelAccessor",
     "ServerPlayerMixin",
+    "SmithingTransformRecipeMixin",
     "StructureSearchMixin",
     "TagNetworkSerializationMixin",
     "VillagerAccessor",

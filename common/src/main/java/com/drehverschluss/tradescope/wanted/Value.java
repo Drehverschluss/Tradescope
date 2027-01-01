@@ -1,5 +1,6 @@
 package com.drehverschluss.tradescope.wanted;
 
+import com.drehverschluss.tradescope.mystery.Mystery;
 import com.mojang.serialization.DynamicOps;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -65,11 +66,16 @@ public sealed interface Value {
     /** What a data component of the item says, also one every item of its kind has. Null if it does not have it, or if its mod does not tell. */
     @Nullable
     static <T> Value of(ItemStack stack, DataComponentType<T> type, List<String> path, DynamicOps<Tag> ops) {
-        T value = stack.get(type);
+        T value = type == Mystery.LUCKY ? null : stack.get(type);
         if (value == null) return null;
         Tag tag;
-        if (value instanceof CustomData data) tag = data.getUnsafe(); // only for reading: copying it every time would be slow
-        else if (type.codec() == null) return new Mark();
+        if (value instanceof CustomData data) {
+            if (data.contains(Mystery.MARK)) { // a note of Tradescope, no property anybody can ask for
+                data = data.update(all -> all.remove(Mystery.MARK));
+                if (data.isEmpty()) return null;
+            }
+            tag = data.getUnsafe(); // only for reading: copying it every time would be slow
+        } else if (type.codec() == null) return new Mark();
         else {
             try {
                 tag = type.codec().encodeStart(ops, value).result().orElse(null);

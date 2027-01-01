@@ -27,7 +27,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
-import net.minecraft.util.Unit;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
@@ -172,7 +171,7 @@ public class NeoForgePlatformHelper implements IPlatformHelper {
         }
         if (after != found) after = after.copy(); // it may lie somewhere else as well
         after.setCount(Math.min(after.getCount(), Math.min(before.getCount(), after.getMaxStackSize())));
-        after.set(Mystery.LUCKY, Unit.INSTANCE);
+        Mystery.mark(after);
         return after;
     }
 

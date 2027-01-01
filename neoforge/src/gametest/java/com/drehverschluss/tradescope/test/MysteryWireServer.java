@@ -84,7 +84,7 @@ final class MysteryWireServer {
         SCRIPT.act("count", () -> {
             var items = player().getInventory().items;
             int paid = villager.getOffers().stream().mapToInt(offer -> offer.getUses() * (offer.getCostA().getCount() + offer.getCostB().getCount())).sum();
-            SCRIPT.same("found", items.stream().filter(stack -> stack.has(Mystery.LUCKY)).count(), 4L);
+            SCRIPT.same("found", items.stream().filter(stack -> Mystery.isLucky(stack)).count(), 4L);
             SCRIPT.same("trades", villager.getOffers().stream().mapToInt(offer -> offer.getUses()).sum(), 4);
             SCRIPT.same("still closed", items.stream().filter(Mystery::isMystery).count(), 0L);
             SCRIPT.same("emeralds", items.stream().filter(stack -> stack.is(Items.EMERALD)).mapToInt(ItemStack::getCount).sum(), 128 - paid);

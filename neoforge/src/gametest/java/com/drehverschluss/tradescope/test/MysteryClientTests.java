@@ -22,7 +22,6 @@ import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.Unit;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.decoration.ItemFrame;
@@ -63,7 +62,7 @@ final class MysteryClientTests {
 
     private static ItemStack lucky(net.minecraft.world.level.ItemLike item) {
         ItemStack stack = new ItemStack(item);
-        stack.set(Mystery.LUCKY, Unit.INSTANCE);
+        Mystery.mark(stack);
         return stack;
     }
 
@@ -95,7 +94,7 @@ final class MysteryClientTests {
     }
 
     private static long found() {
-        return MC.player.getInventory().items.stream().filter(stack -> stack.has(Mystery.LUCKY)).count();
+        return MC.player.getInventory().items.stream().filter(stack -> Mystery.isLucky(stack)).count();
     }
 
     private static void window(String style) {
@@ -129,9 +128,9 @@ final class MysteryClientTests {
             s.same("sound of buying", heard.stream().filter("block.vault.insert_item"::equals).count(), 1L);
             s.same("sound of opening, once for all", heard.stream().filter("block.vault.eject_item"::equals).count(), 1L);
         });
-        at(() -> slot(MC.player.getInventory().items.indexOf(MC.player.getInventory().items.stream().filter(stack -> stack.has(Mystery.LUCKY)).findFirst().orElseThrow())));
+        at(() -> slot(MC.player.getInventory().items.indexOf(MC.player.getInventory().items.stream().filter(stack -> Mystery.isLucky(stack)).findFirst().orElseThrow())));
         s.act("tooltip of a find", () -> {
-            ItemStack stack = MC.player.getInventory().items.stream().filter(one -> one.has(Mystery.LUCKY)).findFirst().orElseThrow();
+            ItemStack stack = MC.player.getInventory().items.stream().filter(one -> Mystery.isLucky(one)).findFirst().orElseThrow();
             List<String> lines = net.minecraft.client.gui.screens.Screen.getTooltipFromItem(MC, stack).stream().map(Component::getString).toList();
             s.same("one line about it", lines.stream().filter(Component.translatable("tradescope.tooltip.lucky").getString()::equals).count(), 1L);
         });
@@ -204,7 +203,7 @@ final class MysteryClientTests {
             s.act("style", () -> ClientConfig.STYLE.set("tradescope:" + style));
             open(VillagerProfession.WEAPONSMITH, "{'trader':'minecraft:weaponsmith','levels':{'1':{'buys':[{'item':'minecraft:iron_sword','price':3},{'item':'minecraft:trident','price':20}]}}}");
             onServer("a lucky sword", player -> { player.getInventory().setItem(20, lucky(Items.IRON_SWORD)); player.getInventory().setItem(21, new ItemStack(Items.TRIDENT)); });
-            waitFor("arrived", () -> MC.player.getInventory().getItem(20).has(Mystery.LUCKY));
+            waitFor("arrived", () -> Mystery.isLucky(MC.player.getInventory().getItem(20)));
             s.pause(3);
             offerAll(20);
             s.act("reason", () -> {
@@ -238,7 +237,7 @@ final class MysteryClientTests {
             enchantments.set(all.getHolderOrThrow(net.minecraft.world.item.enchantment.Enchantments.LOOTING), 3);
             enchantments.set(all.getHolderOrThrow(net.minecraft.world.item.enchantment.Enchantments.UNBREAKING), 3);
             book.set(net.minecraft.core.component.DataComponents.STORED_ENCHANTMENTS, enchantments.toImmutable());
-            book.set(Mystery.LUCKY, Unit.INSTANCE);
+            Mystery.mark(book);
             ClientPackets.receive(new MysteryNews(Component.literal("Alex"), book, true));
             s.same("lines in the chat", lines() - before[0], 2);
             ClientConfig.MYSTERY_NEWS.set(false);

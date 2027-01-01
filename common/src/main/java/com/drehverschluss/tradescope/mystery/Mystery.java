@@ -5,12 +5,14 @@ import com.mojang.serialization.Codec;
 import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Unit;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.trading.MerchantOffer;
 
 /**
@@ -22,7 +24,12 @@ public final class Mystery {
         LUCKY_ID = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "lucky");
     /** Registered by the loader as tradescope:mystery. */
     public static final DataComponentType<MysteryData> DATA = DataComponentType.<MysteryData>builder().persistent(MysteryData.CODEC).networkSynchronized(MysteryData.STREAM_CODEC).cacheEncoding().build();
-    /** Registered by the loader as tradescope:lucky: this very item came out of mystery goods. */
+    /**
+     * The key in minecraft:custom_data that says: this very item came out of mystery goods. It lies there and not in a component of its own, because the game takes every component off an item it
+     * does not know: after one start without Tradescope the mark would be gone for ever, and traders would buy the item.
+     */
+    public static final String MARK = Constants.MOD_ID + ":lucky";
+    /** Registered by the loader as tradescope:lucky: the same mark in worlds from before the first release. Nothing gets it any more, see {@link #renew}. */
     public static final DataComponentType<Unit> LUCKY = DataComponentType.<Unit>builder().persistent(Codec.unit(Unit.INSTANCE)).networkSynchronized(StreamCodec.unit(Unit.INSTANCE)).build();
     /** Set by the loader. */
     public static Item item;
@@ -46,19 +53,45 @@ public final class Mystery {
 
     /** No trader takes this, in neither window: neither what came out of mystery goods, nor what is still closed. */
     public static boolean isRefused(ItemStack stack) {
-        return stack.has(LUCKY) || isMystery(stack);
+        return isLucky(stack) || isMystery(stack);
+    }
+
+    /** Did it come out of mystery goods? */
+    public static boolean isLucky(ItemStack stack) {
+        CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+        return data != null && data.contains(MARK) || stack.has(LUCKY);
+    }
+
+    /** From now on this item came out of mystery goods. Whatever else other mods keep in the same place stays. */
+    public static void mark(ItemStack stack) {
+        if (stack.isEmpty()) return;
+        stack.remove(LUCKY);
+        CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+        if (data == null || !data.contains(MARK)) CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putBoolean(MARK, true));
+    }
+
+    /** Takes only the mark away. */
+    public static void unmark(ItemStack stack) {
+        stack.remove(LUCKY);
+        CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+        if (data != null && data.contains(MARK)) CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.remove(MARK));
+    }
+
+    /** Puts the mark where it is today if this item still has the old one. */
+    public static void renew(ItemStack stack) {
+        if (stack.has(LUCKY)) mark(stack);
     }
 
     /** The same item as if it had come from anywhere else. Only for comparing. */
     public static ItemStack unmarked(ItemStack stack) {
         ItemStack plain = stack.copy();
-        plain.remove(LUCKY);
+        unmark(plain);
         return plain;
     }
 
     /** Two items become one: the mark never gets lost that way. */
     public static ItemStack marked(ItemStack result, ItemStack... from) {
-        if (!result.isEmpty()) for (ItemStack one : from) if (one.has(LUCKY)) result.set(LUCKY, Unit.INSTANCE);
+        for (ItemStack one : from) if (isLucky(one)) mark(result);
         return result;
     }
 

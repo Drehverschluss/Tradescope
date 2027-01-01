@@ -78,7 +78,7 @@ final class MysterySaves {
             });
             killer.start();
             for (int round = 0; round < 100_000; round++) {
-                for (int i = 0; i < 36; i++) if (bot.item(i).has(Mystery.LUCKY)) bot.set(i, ItemStack.EMPTY); // counted by its number already
+                for (int i = 0; i < 36; i++) if (Mystery.isLucky(bot.item(i))) bot.set(i, ItemStack.EMPTY); // counted by its number already
                 villager.restock();
                 int count = 1 + round % 3;
                 TradeReason reason = bot.trade(Deals.line(bot, 1, count));

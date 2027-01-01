@@ -246,7 +246,7 @@ public final class MysteryDraft {
     /** Puts a picture in. As long as nobody has decided about the content it follows: a sword means weapons. */
     public void setPicture(ItemStack stack) {
         ItemStack picture = plain(stack);
-        picture.remove(Mystery.LUCKY);
+        Mystery.unmark(picture);
         JsonObject written = new JsonObject();
         boolean data = DraftReader.writeItem(registries, picture, written) && written.has("components");
         String name = BuiltInRegistries.ITEM.getKey(picture.getItem()).toString();
@@ -561,7 +561,7 @@ public final class MysteryDraft {
     @Nullable
     public Component add(ItemStack stack) {
         ItemStack one = plain(stack);
-        one.remove(Mystery.LUCKY);
+        Mystery.unmark(one);
         if (way() == Way.TABLE) return Component.translatable("tradescope.mystery.window.refuse.table");
         if (Mystery.isMystery(one)) return Component.translatable("tradescope.mystery.window.refuse.mystery");
         if (FtbFilter.isFilter(one)) return setFilter(one);

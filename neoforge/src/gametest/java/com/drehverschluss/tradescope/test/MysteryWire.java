@@ -52,7 +52,7 @@ final class MysteryWire {
         for (int offer : new int[] {0, 1, 2, 0}) ClientTests.clickAt(() -> ClientInput.offer(offer), 0);
         shot("wire_table");
         ClientTests.clickAt(() -> new int[] {229, 80}, 0);
-        s.step("everything is open", 60_000, () -> {}, () -> MC.player.getInventory().items.stream().filter(stack -> stack.has(Mystery.LUCKY)).count() == 4);
+        s.step("everything is open", 60_000, () -> {}, () -> MC.player.getInventory().items.stream().filter(stack -> Mystery.isLucky(stack)).count() == 4);
         s.pause(30);
         shot("wire_bought");
         s.act("tell", () -> Wire.write("bought", WireServer.inventory(MC.player)));

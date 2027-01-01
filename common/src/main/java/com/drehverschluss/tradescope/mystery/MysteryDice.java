@@ -24,7 +24,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.util.RandomSource;
-import net.minecraft.util.Unit;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -81,7 +80,7 @@ public final class MysteryDice {
             }
         };
         if (find != null && find.book() == BookLuck.NONE) find = withPower(find, goods.odds().power().with(MysteryFiles.mods()), random, player);
-        if (find != null) find.stack().set(Mystery.LUCKY, Unit.INSTANCE);
+        if (find != null) Mystery.mark(find.stack());
         return find;
     }
 

@@ -43,7 +43,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagNetworkSerialization;
 import net.minecraft.util.RandomSource;
-import net.minecraft.util.Unit;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.player.Inventory;
@@ -112,6 +111,10 @@ final class MysteryTests {
         add("mystery18_random", scene -> random(scene, false));
         add("mystery18_random_with_the_preset", scene -> random(scene, true));
         add("mystery19_examples_of_the_docs", MysteryTests::docs);
+        add("mystery42_nothing_the_game_does_not_know", MysteryTests::withoutTheMod);
+        add("mystery42_data_of_other_mods_stays", MysteryTests::otherData);
+        add("mystery42_mark_from_before", MysteryTests::oldMark);
+        add("mystery42_never_an_ordinary_item", MysteryTests::neverOrdinary);
     }
 
     private static Consumer<Scene> with(Consumer<Scene> test) {
@@ -177,7 +180,7 @@ final class MysteryTests {
     }
 
     static boolean isLucky(ItemStack stack) {
-        return stack.has(Mystery.LUCKY);
+        return Mystery.isLucky(stack);
     }
 
     /** What the end of a tick does. Exactly the closed items in the inventory change, each into one item in the same slot. */
@@ -343,6 +346,13 @@ final class MysteryTests {
         bot.player().getInventory().clearContent();
         List<MysteryRevealed> lights = new ArrayList<>();
         bot.wire = packet -> { if (packet instanceof ClientboundCustomPayloadPacket payload && payload.payload() instanceof MysteryRevealed now) lights.add(now); };
+        if (RARITY) { // right after the start it may say something new about the items, then everybody waits for one tick
+            bot.set(0, closed("weapon"));
+            for (int i = 0; i < 3; i++) Reveals.tick(bot.player());
+            bot.set(0, ItemStack.EMPTY);
+            bot.read();
+            lights.clear();
+        }
         for (int slot : new int[] {0, 8, 9, 35, Inventory.SLOT_OFFHAND}) {
             bot.player().getInventory().setItem(slot, closed("weapon"));
             same(open("slot " + slot, bot).size(), 1, "opened in slot " + slot);
@@ -521,7 +531,7 @@ final class MysteryTests {
         // What came out goes back into the slots for the payment: nothing is offered for it.
         villager.getOffers().add(new MerchantOffer(new net.minecraft.world.item.trading.ItemCost(Items.IRON_SWORD), new ItemStack(Items.EMERALD, 5), 10, 1, 0));
         ItemStack sword = new ItemStack(Items.IRON_SWORD);
-        sword.set(Mystery.LUCKY, Unit.INSTANCE);
+        Mystery.mark(sword);
         bot.set(30, sword);
         bot.tick();
         scene.vanillaStep("choose", () -> bot.selectOffer(5));
@@ -648,7 +658,7 @@ final class MysteryTests {
 
     private static ItemStack lucky(net.minecraft.world.level.ItemLike item) {
         ItemStack stack = new ItemStack(item);
-        stack.set(Mystery.LUCKY, Unit.INSTANCE);
+        Mystery.mark(stack);
         return stack;
     }
 
@@ -795,7 +805,7 @@ final class MysteryTests {
         sharp.set(scene.level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.SHARPNESS), 3);
         book.set(DataComponents.STORED_ENCHANTMENTS, sharp.toImmutable());
         ItemStack luckyBook = book.copy();
-        luckyBook.set(Mystery.LUCKY, Unit.INSTANCE);
+        Mystery.mark(luckyBook);
         same(anvil(anvil, worn, book), true, "anvil: lucky sword and usual book");
         same(anvil(anvil, worn, new ItemStack(Items.IRON_INGOT, 2)), true, "anvil: repaired with iron");
         same(anvil(anvil, plain, luckyBook), false, "anvil: usual sword and lucky book");
@@ -828,6 +838,116 @@ final class MysteryTests {
             ItemStack.STREAM_CODEC.encode(buffer, stack);
             check(ItemStack.matches(ItemStack.STREAM_CODEC.decode(buffer), stack), "over the wire");
             check(ItemStack.matches(ItemStack.parse(scene.level.registryAccess(), stack.save(scene.level.registryAccess())).orElseThrow(), stack), "saved");
+        }
+    }
+
+    /** The game takes every component off an item that it does not know, and complains in the log. So nothing on an item that is not of Tradescope may be known only to Tradescope. */
+    private static void withoutTheMod(Scene scene) {
+        for (String kind : KINDS) for (int i = 0; i < 200; i++) {
+            Find find = MysteryDice.open(goods(kind), MysteryDice.of(12, new java.util.UUID(3, 3), kind, i), scene.level, null);
+            CompoundTag saved = (CompoundTag) find.stack().save(scene.level.registryAccess());
+            CompoundTag components = saved.getCompound("components");
+            check(!saved.getString("id").startsWith("tradescope:") && components.getAllKeys().stream().noneMatch(key -> key.contains("tradescope")), kind + ": " + saved);
+            check(components.getCompound("minecraft:custom_data").getBoolean("tradescope:lucky"), kind + " without the mark: " + saved);
+        }
+        // Whoever adds one has to make sure that it only ever lies on items of Tradescope. Otherwise it belongs into minecraft:custom_data.
+        same(BuiltInRegistries.DATA_COMPONENT_TYPE.keySet().stream().filter(id -> id.getNamespace().equals("tradescope")).map(ResourceLocation::getPath).sorted().toList().toString(), "[lucky, mystery, shop, shop_progress]", "components");
+    }
+
+    private static CompoundTag custom(ItemStack stack) {
+        return stack.getOrDefault(DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.EMPTY).copyTag();
+    }
+
+    private static void otherData(Scene scene) {
+        ItemStack before = UsualDataTests.level(new ItemStack(Items.DIAMOND_SWORD), 3), sword = before.copy();
+        Mystery.mark(sword);
+        check(isLucky(sword) && custom(sword).getInt("dd.rsf") == 3 && custom(sword).size() == 3, "marked: " + custom(sword));
+        ItemStack again = sword.copy();
+        Mystery.mark(again);
+        check(ItemStack.matches(again, sword), "marked twice");
+        check(ItemStack.matches(Mystery.unmarked(sword), before) && isLucky(sword), "the mark off again");
+        check(Mystery.unmarked(lucky(Items.IRON_SWORD)).getComponentsPatch().isEmpty(), "something is left: " + Mystery.unmarked(lucky(Items.IRON_SWORD)).getComponentsPatch());
+        ItemStack plain = before.copy();
+        Mystery.unmark(plain);
+        check(ItemStack.matches(plain, before), "there was no mark");
+        Mystery.mark(ItemStack.EMPTY);
+        check(!isLucky(ItemStack.EMPTY) && !isLucky(new ItemStack(Items.STONE)), "nothing and a stone");
+        check(!ItemStack.isSameItemSameComponents(lucky(Items.BREAD), new ItemStack(Items.BREAD)) && ItemStack.isSameItemSameComponents(lucky(Items.BREAD), lucky(Items.BREAD)), "stacks");
+        // Level 5 over level 3, like a mod does it, and an upgrade with data of its own that replaces everything there was
+        check(isLucky(UsualDataTests.level(sword.copy(), 5)), "another level");
+        ItemStack made = UsualDataTests.level(new ItemStack(Items.NETHERITE_SWORD), 9);
+        var recipe = new net.minecraft.world.item.crafting.SmithingTransformRecipe(net.minecraft.world.item.crafting.Ingredient.of(Items.STICK), net.minecraft.world.item.crafting.Ingredient.of(Items.DIAMOND_SWORD), net.minecraft.world.item.crafting.Ingredient.of(Items.DIAMOND), made);
+        for (ItemStack base : List.of(sword, before)) {
+            ItemStack result = recipe.assemble(new net.minecraft.world.item.crafting.SmithingRecipeInput(new ItemStack(Items.STICK), base, new ItemStack(Items.DIAMOND)), scene.level.registryAccess());
+            check(result.is(Items.NETHERITE_SWORD) && custom(result).getInt("dd.rsf") == 9 && isLucky(result) == isLucky(base), "upgraded: " + custom(result));
+        }
+        // No property anybody can ask for: neither in the editor nor in a file
+        sword.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Biter"));
+        var registries = scene.level.registryAccess();
+        for (ItemStack one : List.of(sword, lucky(Items.DIAMOND_SWORD), old(Items.DIAMOND_SWORD))) {
+            var rows = new com.drehverschluss.tradescope.client.editor.MatchDraft(registries, new com.google.gson.JsonObject(), one, ItemStack.EMPTY, null).rows().stream().filter(com.drehverschluss.tradescope.client.editor.MatchDraft.Row::isRaw).map(com.drehverschluss.tradescope.client.editor.MatchDraft.Row::where).toList();
+            check(rows.stream().noneMatch(row -> row.contains("lucky")) && (one != sword || rows.stream().anyMatch(row -> row.contains("custom_data"))), "rows: " + rows);
+        }
+        var set = com.drehverschluss.tradescope.wanted.PropertyFiles.current();
+        var property = set.find("minecraft:custom_data");
+        check(property.read(lucky(Items.DIAMOND_SWORD), set) == null && property.read(new ItemStack(Items.DIAMOND_SWORD), set) == null, "only the mark is no data");
+        same("" + property.read(sword, set), "" + property.read(before, set), "the same as without the mark");
+    }
+
+    /** As it was before the first release: a component of its own. */
+    private static ItemStack old(net.minecraft.world.level.ItemLike item) {
+        ItemStack stack = new ItemStack(item);
+        stack.set(Mystery.LUCKY, net.minecraft.util.Unit.INSTANCE);
+        return stack;
+    }
+
+    private static void oldMark(Scene scene) {
+        check(isLucky(old(Items.BOW)) && Mystery.isRefused(old(Items.BOW)) && Mystery.unmarked(old(Items.BOW)).getComponentsPatch().isEmpty(), "still known");
+        Bot bot = scene.bot();
+        Inventory inventory = bot.player().getInventory();
+        for (GameType mode : List.of(GameType.SURVIVAL, GameType.CREATIVE)) {
+            bot.player().setGameMode(mode);
+            for (int i = 0; i < inventory.getContainerSize(); i++) inventory.setItem(i, i >= 36 && i < 40 ? old(List.of(Items.IRON_BOOTS, Items.IRON_LEGGINGS, Items.IRON_CHESTPLATE, Items.IRON_HELMET).get(i - 36)) : i % 3 == 0 ? UsualDataTests.level(old(Items.BOW), 2) : i % 3 == 1 ? old(Items.ARROW).copyWithCount(7) : new ItemStack(Items.STONE, 9));
+            bot.player().inventoryMenu.sendAllDataToRemote();
+            bot.read();
+            ItemStack stone = inventory.getItem(2);
+            Reveals.tick(bot.player());
+            bot.player().containerMenu.broadcastChanges();
+            bot.read();
+            for (int i = 0; i < inventory.getContainerSize(); i++) {
+                ItemStack now = inventory.getItem(i);
+                check(!now.has(Mystery.LUCKY), mode + ", slot " + i + " still has the old one: " + now.getComponentsPatch());
+                same(isLucky(now), i % 3 != 2 || i >= 36 && i < 40, mode + ", slot " + i);
+                if (i < 36) same(now.getCount() + " " + custom(now).getInt("dd.rsf"), i % 3 == 0 ? "1 2" : i % 3 == 1 ? "7 0" : "9 0", mode + ", slot " + i);
+            }
+            check(inventory.getItem(2) == stone && stone.getComponentsPatch().isEmpty(), "a stone is left alone");
+            check(ItemStack.isSameItemSameComponents(inventory.getItem(1), lucky(Items.ARROW)), "it stacks with new ones");
+            String ghost = bot.client.difference(bot.player());
+            if (ghost != null) fail("the client shows something else: " + ghost);
+        }
+        inventory.clearContent();
+    }
+
+    /** Whatever a pack writes into its settings or tags: a trader never takes it, and the window never takes it by itself. */
+    private static void neverOrdinary(Scene scene) {
+        ItemStack sword = UsualDataTests.level(lucky(Items.IRON_SWORD), 1), plain = new ItemStack(Items.IRON_SWORD);
+        for (List<String> list : List.of(List.<String>of(), List.of("dd.rsf=1", "dungeon_difficulty_addition.formula_revision"), List.of("dd.rsf=1", "dungeon_difficulty_addition.formula_revision", "tradescope:lucky", " tradescope:lucky ", "tradescope:lucky=1")))
+            UsualDataTests.with(list, () -> {
+                check(!com.drehverschluss.tradescope.trade.UsualData.isSame(sword, plain), "like a new one with " + list);
+                same(com.drehverschluss.tradescope.trade.UsualData.isSame(sword, lucky(Items.IRON_SWORD)), !list.isEmpty(), "only the level does not count with " + list);
+            });
+        var registry = BuiltInRegistries.DATA_COMPONENT_TYPE;
+        Map<net.minecraft.tags.TagKey<net.minecraft.core.component.DataComponentType<?>>, List<Holder<net.minecraft.core.component.DataComponentType<?>>>> before = new HashMap<>(), with;
+        registry.getTags().forEach(one -> before.put(one.getFirst(), one.getSecond().stream().toList()));
+        with = new HashMap<>(before);
+        with.put(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.DATA_COMPONENT_TYPE, ResourceLocation.parse("tradescope:usual_data")), List.of(registry.wrapAsHolder(DataComponents.CUSTOM_DATA)));
+        registry.bindTags(with);
+        try {
+            check(com.drehverschluss.tradescope.trade.UsualData.isSame(UsualDataTests.level(plain.copy(), 7), plain), "the tag counts");
+            check(!com.drehverschluss.tradescope.trade.UsualData.isSame(sword, plain), "like a new one with the tag");
+            check(com.drehverschluss.tradescope.trade.UsualData.isSame(sword, lucky(Items.IRON_SWORD)), "only the mark counts");
+        } finally {
+            registry.bindTags(before);
         }
     }
 

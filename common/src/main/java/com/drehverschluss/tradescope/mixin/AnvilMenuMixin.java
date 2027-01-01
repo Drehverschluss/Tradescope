@@ -22,6 +22,6 @@ abstract class AnvilMenuMixin extends ItemCombinerMenu {
     @Inject(method = "createResult", at = @At("RETURN"))
     private void tradescope$keepLucky(CallbackInfo info) {
         ItemStack result = resultSlots.getItem(0), left = inputSlots.getItem(0), right = inputSlots.getItem(1);
-        if (!result.isEmpty() && result.isDamageableItem() && right.is(result.getItem()) && right.has(Mystery.LUCKY) && !result.has(Mystery.LUCKY)) resultSlots.setItem(0, Mystery.marked(result.copy(), left, right));
+        if (!result.isEmpty() && result.isDamageableItem() && right.is(result.getItem()) && Mystery.isLucky(right) && !Mystery.isLucky(result)) resultSlots.setItem(0, Mystery.marked(result.copy(), left, right));
     }
 }

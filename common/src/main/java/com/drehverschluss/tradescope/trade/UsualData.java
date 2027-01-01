@@ -1,6 +1,7 @@
 package com.drehverschluss.tradescope.trade;
 
 import com.drehverschluss.tradescope.Constants;
+import com.drehverschluss.tradescope.mystery.Mystery;
 import com.drehverschluss.tradescope.platform.Services;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,6 +32,9 @@ public final class UsualData {
     /** Data components that never make an item special. */
     private static final TagKey<DataComponentType<?>> USUAL = TagKey.create(Registries.DATA_COMPONENT_TYPE, ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "usual_data"));
 
+    /** All that is left of custom_data if nothing in there counts: the mark of mystery goods always does. */
+    private static final CustomData ONLY_MARK = CustomData.EMPTY.update(tag -> tag.putBoolean(Mystery.MARK, true));
+
     /** A key in custom_data, with a value only that one does not count. */
     private record Entry(String key, @Nullable String value) {
         boolean matches(CompoundTag data) {
@@ -58,7 +62,8 @@ public final class UsualData {
             List<Entry> entries = new ArrayList<>();
             for (String text : from) {
                 int equals = text.indexOf('=');
-                entries.add(equals < 0 ? new Entry(text.trim(), null) : new Entry(text.substring(0, equals).trim(), text.substring(equals + 1).trim()));
+                Entry entry = equals < 0 ? new Entry(text.trim(), null) : new Entry(text.substring(0, equals).trim(), text.substring(equals + 1).trim());
+                if (!entry.key.equals(Mystery.MARK)) entries.add(entry); // whatever a pack writes, such an item is never an ordinary one
             }
             known = now = new Entries(from, List.copyOf(entries));
         }
@@ -71,7 +76,10 @@ public final class UsualData {
         Map<DataComponentType<?>, Optional<?>> special = new HashMap<>();
         for (Map.Entry<DataComponentType<?>, Optional<?>> entry : patch.entrySet()) {
             Object value = entry.getValue().orElse(null);
-            if (BuiltInRegistries.DATA_COMPONENT_TYPE.wrapAsHolder(entry.getKey()).is(USUAL)) continue;
+            if (BuiltInRegistries.DATA_COMPONENT_TYPE.wrapAsHolder(entry.getKey()).is(USUAL)) {
+                if (value instanceof CustomData data && data.contains(Mystery.MARK)) special.put(entry.getKey(), Optional.of(ONLY_MARK));
+                continue;
+            }
             if (entry.getKey() == DataComponents.ATTRIBUTE_MODIFIERS && isUsual(item, value)) continue;
             if (value instanceof CustomData data) value = rest(data);
             if (value != null || entry.getValue().isEmpty()) special.put(entry.getKey(), Optional.ofNullable(value));

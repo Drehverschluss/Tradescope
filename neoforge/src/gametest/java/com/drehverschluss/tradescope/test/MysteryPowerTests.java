@@ -65,6 +65,7 @@ final class MysteryPowerTests {
         TestList.addWith(DD, "mystery40_same_as_the_mod", with(MysteryPowerTests::sameAsTheMod));
         TestList.addWith(DD, "mystery40_item_stays_whole", with(MysteryPowerTests::staysWhole));
         TestList.addWith(DD, "mystery40_level_of_a_table_stays", with(MysteryPowerTests::ownLevel));
+        TestList.addWith(DD, "mystery43_mark_and_level", with(MysteryPowerTests::markAndLevel));
         add("mystery40_window", MysteryPowerTests::window);
         TestList.addWith("apotheosis", "mystery41_one_item_fails", with(MysteryPowerTests::oneFails));
         TestList.addWith("apotheosis", "mystery41_world_tier_fails_once", with(MysteryPowerTests::tierFails));
@@ -210,6 +211,56 @@ final class MysteryPowerTests {
             seen.add(level(bot.item(7)));
         }
         same(seen.stream().distinct().count(), 1L, "after a crash: " + seen);
+    }
+
+    /** Both lie in the same place, minecraft:custom_data: whatever changes the level keeps the mark, and the mark never changes the level. */
+    private static void markAndLevel(Scene scene) {
+        own(scene, Map.of("mystery/two.json", "{'template':'tradescope:weapon','power_level':2}"));
+        Bot bot = scene.bot();
+        ServerPlayer player = bot.player();
+        if (AFFIXES) MysteryModsTests.tier(player, "PINNACLE");
+        boolean gems = ModList.get().isLoaded("dungeon_difficulty_addition");
+        int upgraded = 0, smithed = 0;
+        for (int i = 0; i < 300; i++) {
+            ItemStack found = MysteryDice.open(MysteryFiles.find("config:two"), MysteryDice.of(43, new UUID(4, 3), "two", i), scene.level, player).stack();
+            check(isLucky(found) && level(found) == 2, "found " + found + " on level " + level(found));
+            same(level(com.drehverschluss.tradescope.mystery.Mystery.unmarked(found)), 2, "without the mark");
+            var keys = found.get(DataComponents.CUSTOM_DATA).copyTag().getAllKeys();
+            for (int level : new int[] {5, 1, 7}) {
+                ItemStack other = found.copy();
+                Mods.call(Mods.type("net.dungeon_difficulty.logic.ItemScaling"), "rescale", other, level);
+                check(isLucky(other) && level(other) == level, "rescaled to " + level + ": " + other.get(DataComponents.CUSTOM_DATA));
+                check(other.get(DataComponents.CUSTOM_DATA).copyTag().getAllKeys().containsAll(keys), "something is missing: " + other.get(DataComponents.CUSTOM_DATA) + ", was " + keys);
+                other = Services.PLATFORM.withPowerLevel(found, level);
+                check(isLucky(other) && level(other) == level, "like the command: " + other.get(DataComponents.CUSTOM_DATA));
+            }
+            if (gems) { // the next level with a gem in the anvil
+                Object kind = Mods.call(Mods.type("com.miki.dungeondifficultyaddition.forge.SalvageEquipment"), "kind", found);
+                var anvil = new net.minecraft.world.inventory.AnvilMenu(94, player.getInventory(), net.minecraft.world.inventory.ContainerLevelAccess.create(scene.level, player.blockPosition()));
+                for (int level = 1; kind != null && level < 6; level++) {
+                    anvil.getSlot(0).set(found.copy());
+                    anvil.getSlot(1).set((ItemStack) Mods.call(Mods.type("com.miki.dungeondifficultyaddition.forge.LevelGemItem"), "create", kind, level, 1));
+                    ItemStack result = anvil.getSlot(2).getItem();
+                    if (result.isEmpty()) continue;
+                    upgraded++;
+                    check(isLucky(result) && level(result) > 2, "out of the anvil: " + result.get(DataComponents.CUSTOM_DATA));
+                }
+            }
+            if (found.is(Items.DIAMOND_SWORD)) {
+                ItemStack result = MysteryModsTests.smith(player, new ItemStack(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE), found, new ItemStack(Items.NETHERITE_INGOT));
+                check(result.is(Items.NETHERITE_SWORD) && isLucky(result) && level(result) >= 1, "netherite: " + result.get(DataComponents.CUSTOM_DATA));
+                smithed++;
+            }
+        }
+        // Carried around: the mods look at it every now and then
+        player.getInventory().clearContent();
+        ItemStack carried = MysteryDice.open(MysteryFiles.find("config:two"), MysteryDice.of(43, new UUID(4, 3), "two", 1), scene.level, player).stack();
+        for (int slot : new int[] {0, 20, 40}) bot.set(slot, carried.copy());
+        for (int i = 0; i < 100; i++) player.doTick();
+        for (int slot : new int[] {0, 20, 40}) check(isLucky(bot.item(slot)) && level(bot.item(slot)) == 2, "carried: " + bot.item(slot).get(DataComponents.CUSTOM_DATA));
+        player.getInventory().clearContent();
+        TestMod.LOG.info("[INFO] the mark stays: {} upgrades in the anvil, {} at the smithing table", upgraded, smithed);
+        check(!gems || upgraded > 0, "no gem fits");
     }
 
     private static ItemStack byTheMod(ItemStack stack, int level) {

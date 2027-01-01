@@ -254,7 +254,7 @@ public class TradescopeNeoForgeClient {
         modEventBus.addListener(BuildCreativeModeTabContentsEvent.class, event -> { if (event.getTabKey() == ClientMysteries.TAB) event.acceptAll(ClientMysteries.items()); });
         // The one line about items out of mystery goods, wherever they are shown. After everything else, so it stands at the end.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, ItemTooltipEvent.class, event -> {
-            if (event.getItemStack().has(Mystery.LUCKY)) event.getToolTip().add(Component.translatable("tradescope.tooltip.lucky").withColor(0xA98AE0));
+            if (Mystery.isLucky(event.getItemStack())) event.getToolTip().add(Component.translatable("tradescope.tooltip.lucky").withColor(0xA98AE0));
         });
     }
 

@@ -243,7 +243,7 @@ final class MysteryEditTests {
         scene.open(bot);
         scene.trade("buy it", bot, TradeReason.OK, Deals.line(bot, 0, 2));
         Reveals.tick(bot.player());
-        same(bot.player().getInventory().items.stream().filter(stack -> stack.has(Mystery.LUCKY)).count(), 2L, "two finds");
+        same(bot.player().getInventory().items.stream().filter(stack -> Mystery.isLucky(stack)).count(), 2L, "two finds");
         same(Ledger.of(bot.player()).money(), 2L, "paid 18");
         // Deleted: only own ones can be, and the trader has nothing any more.
         bot.close();
@@ -334,7 +334,7 @@ final class MysteryEditTests {
         // Bought and closed in a chest while everything about it changes: it opens as what it is now.
         ItemStack chest = bot.player().getInventory().items.stream().filter(Mystery::isMystery).findFirst().orElseThrow().copy();
         Reveals.tick(bot.player());
-        check(bot.player().getInventory().items.stream().filter(stack -> stack.has(Mystery.LUCKY)).allMatch(stack -> stack.is(net.minecraft.tags.ItemTags.HEAD_ARMOR) || stack.is(net.minecraft.tags.ItemTags.CHEST_ARMOR) || stack.is(net.minecraft.tags.ItemTags.LEG_ARMOR) || stack.is(net.minecraft.tags.ItemTags.FOOT_ARMOR)), "armor");
+        check(bot.player().getInventory().items.stream().filter(stack -> Mystery.isLucky(stack)).allMatch(stack -> stack.is(net.minecraft.tags.ItemTags.HEAD_ARMOR) || stack.is(net.minecraft.tags.ItemTags.CHEST_ARMOR) || stack.is(net.minecraft.tags.ItemTags.LEG_ARMOR) || stack.is(net.minecraft.tags.ItemTags.FOOT_ARMOR)), "armor");
         MysteryDraft again = open(scene, editor, "config:mine");
         again.choose(kind(again, "ranged"));
         for (Item one : again.items()) if (one.on() && one.choice().thing().item().value() != Items.BOW) again.toggle(one);
