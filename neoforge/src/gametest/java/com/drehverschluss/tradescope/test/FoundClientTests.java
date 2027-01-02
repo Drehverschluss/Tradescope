@@ -308,6 +308,7 @@ final class FoundClientTests {
         open(VillagerProfession.WEAPONSMITH, player -> { player.getInventory().setItem(9, with(new ItemStack(Items.DRAGON_EGG), true, true)); player.getInventory().setItem(10, new ItemStack(Items.DRAGON_EGG)); });
         step(9);
         at(TRADE);
+        ClientTests.still();
         s.act("double click", () -> { watch(); click(0); click(0); });
         s.pause(2);
         s.act("asked", () -> {
@@ -343,6 +344,7 @@ final class FoundClientTests {
         for (int slot = 9; slot <= 11; slot++) { int at = slot; step(at); }
         clickAt(() -> offer(Deals.BUY_CAKE), 0);
         at(TRADE);
+        ClientTests.still();
         s.act("first click", () -> { watch(); click(0); });
         s.pause(2);
         s.act("one question", () -> s.check("it names both, and only them: " + hint(TRADE.get()) + " " + sent(), sent().isEmpty() && button().getMessage().getString().equals("Sure?") && hint(TRADE.get()).contains("Fork")

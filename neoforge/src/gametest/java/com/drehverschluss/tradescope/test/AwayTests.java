@@ -41,6 +41,8 @@ import net.minecraft.world.phys.Vec3;
 
 /** V16: the mod of a profession is away for a while. V17: before Tradescope is taken out of a world, all merchants go out of their stalls. */
 final class AwayTests {
+    /** For one chunk, in nanoseconds. */
+    private static final long PATIENCE = 120_000_000_000L;
     private static final String GONE = "a_mod_that_is_gone:baker";
 
     private AwayTests() {}
@@ -322,7 +324,8 @@ final class AwayTests {
 
     /**
      * Waits for the chunks around a place, with everything that stands in them. Tests lie at random places, so one of them can still be on its way, and within one tick
-     * nothing arrives by itself: whoever stands there is not found until then.
+     * nothing arrives by itself: whoever stands there is not found until then. With several runs beside each other the whole computer can wait for its disk for more than 20 seconds, all of
+     * them at the same moment, so this has a lot of patience.
      */
     static void around(ServerLevel level, BlockPos place) {
         ChunkPos middle = new ChunkPos(place);
@@ -330,7 +333,7 @@ final class AwayTests {
         for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
             ChunkPos near = new ChunkPos(middle.x + x, middle.z + z);
             level.getChunk(near.x, near.z);
-            long end = System.nanoTime() + 20_000_000_000L;
+            long start = System.nanoTime(), end = start + PATIENCE;
             // The entities of a chunk that is only being read now come in as a task of the server, not of the chunks. It does not run in the middle of a tick, only while the server waits for something.
             level.getServer().managedBlock(() -> {
                 level.getChunkSource().pollTask();
@@ -338,6 +341,7 @@ final class AwayTests {
                 return level.getChunkSource().getChunkNow(near.x, near.z) != null && level.areEntitiesLoaded(near.toLong()) || System.nanoTime() > end;
             });
             check(level.getChunkSource().getChunkNow(near.x, near.z) != null && level.areEntitiesLoaded(near.toLong()), "the chunk " + near + " never gets ready: chunk " + (level.getChunkSource().getChunkNow(near.x, near.z) != null) + ", entities " + level.areEntitiesLoaded(near.toLong()));
+            if (System.nanoTime() - start > PATIENCE / 24) TestMod.LOG.info("[INFO] the chunk {} took {} ms", near, (System.nanoTime() - start) / 1_000_000);
         }
     }
 

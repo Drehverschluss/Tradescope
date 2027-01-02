@@ -107,14 +107,16 @@ final class EditorList {
         graphics.enableScissor(window.left + X, window.top + Y, window.left + X + WIDTH, window.top + Y + visible);
         graphics.pose().pushPose();
         graphics.pose().translate(0, -scroll, 0);
-        for (Row row : rows) {
-            if (row.y() - scroll > Y + visible || row.y() - scroll + ROW_HEIGHT < Y) continue;
-            if (row.entry() != null && row.entry() == selected) graphics.fill(ROW_X + 18, row.y(), ROW_X + ROW_WIDTH, row.y() + ROW_HEIGHT, style.color(StyleColor.ROW_POINTED));
-            ItemWindow.tag(graphics, style, ROW_X, row.y(), row.entry() != null);
-            if (row.entry() == null) empty(graphics, style, row);
-            else entry(window, graphics, style, pool, row, row.equals(hovered) && isOnPencil(row, mouseX));
-            if (row.equals(hovered)) TradeScreen.highlight(graphics, ROW_X + 1, row.y() + 1);
+        List<Row> shown = rows.stream().filter(row -> row.y() - scroll <= Y + visible && row.y() - scroll + ROW_HEIGHT >= Y).toList();
+        for (Row row : shown) if (row.entry() != null && row.entry() == selected) graphics.fill(ROW_X + 18, row.y(), ROW_X + ROW_WIDTH, row.y() + ROW_HEIGHT, style.color(StyleColor.ROW_POINTED));
+        Bundle.pictures(graphics, together -> shown.forEach(row -> ItemWindow.place(together, style, row.entry() != null ? StyleSprite.TAG : StyleSprite.TAG_EMPTY, ROW_X, row.y())));
+        Bundle bundle = new Bundle();
+        for (Row row : shown) {
+            if (row.entry() == null) empty(graphics, bundle, style, row);
+            else entry(window, graphics, bundle, style, pool, row, row.equals(hovered) && isOnPencil(row, mouseX));
+            if (row.equals(hovered)) bundle.area(() -> TradeScreen.highlight(graphics, ROW_X + 1, row.y() + 1));
         }
+        bundle.draw(graphics);
         graphics.fill(8, divider, 94, divider + 1, style.color(StyleColor.LINE_DARK));
         graphics.fill(8, divider + 1, 94, divider + 2, style.color(StyleColor.LINE_LIGHT));
         window.label(graphics, style, Hints.text("screen.wants"), 8, divider + 4, 86);
@@ -129,12 +131,12 @@ final class EditorList {
         graphics.fill(slotX + 8, slotY + 5, slotX + 9, slotY + 12, style.color(StyleColor.ICON));
     }
 
-    private static void empty(GuiGraphics graphics, Style style, Row row) {
-        plus(graphics, style, ROW_X, row.y());
-        graphics.drawString(Minecraft.getInstance().font, Hints.text(row.buys() ? "editor.new_wish" : "editor.new_goods"), ROW_X + TEXT_X, row.y() + 5, style.color(StyleColor.STOCK), style.textShadow());
+    private static void empty(GuiGraphics graphics, Bundle bundle, Style style, Row row) {
+        bundle.area(() -> plus(graphics, style, ROW_X, row.y()));
+        bundle.text(() -> graphics.drawString(Minecraft.getInstance().font, Hints.text(row.buys() ? "editor.new_wish" : "editor.new_goods"), ROW_X + TEXT_X, row.y() + 5, style.color(StyleColor.STOCK), style.textShadow()));
     }
 
-    private static void entry(EditorScreen window, GuiGraphics graphics, Style style, DraftPool pool, Row row, boolean pencil) {
+    private static void entry(EditorScreen window, GuiGraphics graphics, Bundle bundle, Style style, DraftPool pool, Row row, boolean pencil) {
         Font font = Minecraft.getInstance().font;
         DraftEntry entry = row.entry();
         int x = ROW_X + 1, y = row.y() + 1;
@@ -145,20 +147,20 @@ final class EditorList {
         int left = ROW_X + TEXT_X;
         String status;
         if (entry.kind() == DraftEntry.Kind.BROKEN) {
-            graphics.drawString(font, "?", left, y + 1, style.color(StyleColor.PRICE_WORSE), style.textShadow());
+            bundle.text(graphics, font, "?", left, y + 1, style.color(StyleColor.PRICE_WORSE), style.textShadow());
             status = "editor.tiny.error";
         } else {
             Integer price = entry.price();
             List<ItemStack> extras = entry.extras();
             boolean free = price != null && price == 0;
-            if (entry.buys()) for (ItemStack extra : extras) left = amount(graphics, font, style, "+", extra, "" + extra.getCount(), StyleColor.PRICE, left, y);
+            if (entry.buys()) for (ItemStack extra : extras) left = amount(graphics, bundle, font, style, "+", extra, "" + extra.getCount(), StyleColor.PRICE, left, y);
             if (!free || extras.isEmpty()) {
                 String prefix = entry.buys() && !extras.isEmpty() ? "=" : "";
                 StyleColor color = entry.missing() != null ? StyleColor.PRICE_WORSE : StyleColor.PRICE;
-                if (Currency.current().hasPurse() && entry.money() != null) left = coins(graphics, font, style, prefix, entry, color, left, y);
-                else left = amount(graphics, font, style, prefix, Money.emerald(), entry.priceText(), color, left, y);
+                if (Currency.current().hasPurse() && entry.money() != null) left = coins(graphics, bundle, font, style, prefix, entry, color, left, y);
+                else left = amount(graphics, bundle, font, style, prefix, Money.emerald(), entry.priceText(), color, left, y);
             }
-            if (!entry.buys()) for (ItemStack extra : extras) left = amount(graphics, font, style, "", extra, "" + extra.getCount(), StyleColor.PRICE, left, y);
+            if (!entry.buys()) for (ItemStack extra : extras) left = amount(graphics, bundle, font, style, "", extra, "" + extra.getCount(), StyleColor.PRICE, left, y);
             status = switch (entry.kind()) {
                 case ORIGINAL -> entry.limit() > 0 ? "editor.tiny.random_stock" : "editor.tiny.random"; // nobody knows the stock of a map that was never drawn
                 case TAG -> "editor.tiny.tag";
@@ -166,10 +168,10 @@ final class EditorList {
             };
         }
         String text = entry.wanted() == null ? "" : OfferRow.brief(entry.wanted().conditions(), DOT_X - TEXT_X - 2);
-        if (text.isEmpty()) text = Hints.text(status, TradeScreen.number(entry.limit())).getString();
-        if (TinyFont.canWrite(text)) TinyFont.draw(graphics, text, ROW_X + TEXT_X, y + 11, style.color(entry.kind() == DraftEntry.Kind.BROKEN ? StyleColor.PRICE_WORSE : StyleColor.STOCK));
+        String small = text.isEmpty() ? Hints.text(status, TradeScreen.number(entry.limit())).getString() : text;
+        if (TinyFont.canWrite(small)) bundle.area(() -> TinyFont.draw(graphics, small, ROW_X + TEXT_X, y + 11, style.color(entry.kind() == DraftEntry.Kind.BROKEN ? StyleColor.PRICE_WORSE : StyleColor.STOCK)));
         if (entry.kind() == DraftEntry.Kind.MYSTERY) FieldParts.icon(graphics, style, StyleSprite.ICON_EDIT, ROW_X + PENCIL_X, row.y() + 5, PENCIL, pencil ? StyleColor.TEXT : StyleColor.STOCK);
-        if (pool.isChanged(entry)) dot(graphics, style, ROW_X + DOT_X, row.y() + 7);
+        if (pool.isChanged(entry)) bundle.area(() -> dot(graphics, style, ROW_X + DOT_X, row.y() + 7));
     }
 
     /** What stands for an entry in a slot. */
@@ -177,21 +179,21 @@ final class EditorList {
         return entry.stack().isEmpty() ? UNREADABLE : entry.stack();
     }
 
-    private static int coins(GuiGraphics graphics, Font font, Style style, String prefix, DraftEntry entry, StyleColor color, int x, int y) {
+    private static int coins(GuiGraphics graphics, Bundle bundle, Font font, Style style, String prefix, DraftEntry entry, StyleColor color, int x, int y) {
         if (!prefix.isEmpty()) {
-            graphics.drawString(font, prefix, x, y + 1, style.color(StyleColor.PRICE), style.textShadow());
+            bundle.text(graphics, font, prefix, x, y + 1, style.color(StyleColor.PRICE), style.textShadow());
             x += font.width(prefix) + 1;
         }
-        return Money.left(graphics, font, Money.price(entry.money(), entry.buys()), x, y + 1, style.color(color), style.textShadow()) + GAP;
+        return Money.left(graphics, bundle, font, Money.price(entry.money(), entry.buys()), x, y + 1, style.color(color), style.textShadow()) + GAP;
     }
 
-    private static int amount(GuiGraphics graphics, Font font, Style style, String prefix, ItemStack icon, String amount, StyleColor color, int x, int y) {
+    private static int amount(GuiGraphics graphics, Bundle bundle, Font font, Style style, String prefix, ItemStack icon, String amount, StyleColor color, int x, int y) {
         if (!prefix.isEmpty()) {
-            graphics.drawString(font, prefix, x, y + 1, style.color(StyleColor.PRICE), style.textShadow());
+            bundle.text(graphics, font, prefix, x, y + 1, style.color(StyleColor.PRICE), style.textShadow());
             x += font.width(prefix) + 1;
         }
         TradeScreen.smallItem(graphics, icon, x, y);
-        graphics.drawString(font, amount, x + 9, y + 1, style.color(color), style.textShadow());
+        bundle.text(graphics, font, amount, x + 9, y + 1, style.color(color), style.textShadow());
         return x + 9 + font.width(amount) - 1 + GAP;
     }
 

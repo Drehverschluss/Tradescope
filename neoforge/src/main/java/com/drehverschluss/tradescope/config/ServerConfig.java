@@ -190,7 +190,7 @@ public final class ServerConfig {
             .comment("The smallest discount, in percent. Emerald prices are whole numbers, so goods that cost 1 or 2 emeralds never go on sale at 20 to 40 percent.")
             .defineInRange("leastSale", 20, 1, 90);
         MOST_SALE = builder
-            .comment("The largest discount, in percent. All discounts together still end at mostDiscount.")
+            .comment("The largest discount, in percent. With discountLimit on, all discounts together still end at mostDiscount.")
             .defineInRange("mostSale", 40, 1, 90);
         SALE_GOODS = builder
             .comment("How many different goods a trader can have on sale at the same time.")

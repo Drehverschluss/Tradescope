@@ -46,7 +46,7 @@ final class StyledButton extends AbstractButton {
     @Override
     protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         Style style = this.style.get();
-        graphics.blitSprite(style.sprite(!active ? StyleSprite.BUTTON_DISABLED : selected || isHoveredOrFocused() ? StyleSprite.BUTTON_HOVER : StyleSprite.BUTTON), getX(), getY(), width, height);
+        Bundle.pictures(graphics, together -> together.blitSprite(style.sprite(!active ? StyleSprite.BUTTON_DISABLED : selected || isHoveredOrFocused() ? StyleSprite.BUTTON_HOVER : StyleSprite.BUTTON), getX(), getY(), width, height));
         if (danger) graphics.fill(getX() + 1, getY() + 1, getX() + width - 1, getY() + height - 1, active ? isHoveredOrFocused() ? 0xFFC03A32 : 0xFF9C2A24 : 0xFF4E2624);
         if (active && tint != null) graphics.fill(getX(), getY(), getX() + width, getY() + height, style.color(tint));
         if (icon == null) {

@@ -538,6 +538,7 @@ final class NoteClientTests {
             shot(name + "_editor_in_hand");
             at(EditorClientTests.EXTRA);
             shot(name + "_editor_extra");
+            s.act("not twice", () -> Mods.set(MC.screen, net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class, "lastClickTime", 0L)); // with many frames per second both clicks are one double click
             clickAt(() -> slot(9), 0);
             at(EditorClientTests.row(2));
             shot(name + "_editor_hint");

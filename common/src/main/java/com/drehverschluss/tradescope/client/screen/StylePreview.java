@@ -5,15 +5,15 @@ import com.drehverschluss.tradescope.client.style.StyleSprite;
 import net.minecraft.client.gui.GuiGraphics;
 
 /** The empty trade window of a style as a small picture. */
-final class StylePreview {
+public final class StylePreview {
     private StylePreview() {}
 
-    static int height(Style style, int width) {
+    public static int height(Style style, int width) {
         int frame = 2 * style.background().margin();
         return Math.round(width * (TradeScreen.HEIGHT + frame) / (float) (TradeScreen.WIDTH + frame));
     }
 
-    static void draw(GuiGraphics graphics, Style style, int x, int y, int width) {
+    public static void draw(GuiGraphics graphics, Style style, int x, int y, int width) {
         int margin = style.background().margin();
         float scale = width / (float) (TradeScreen.WIDTH + 2 * margin);
         graphics.pose().pushPose();

@@ -1079,23 +1079,25 @@ final class StallSellPage extends StallPage {
         graphics.enableScissor(window.left + X, window.top + Y, window.left + X + WIDTH, window.top + Y + visible());
         graphics.pose().pushPose();
         graphics.pose().translate(0, -scroll, 0);
-        for (int i = 0; i < rows.size(); i++) {
-            Row row = rows.get(i);
-            if (row.y - scroll > Y + visible() || row.y - scroll + ROW_HEIGHT < Y) continue;
-            if (row.entry != null && row.entry.key == selected) graphics.fill(ROW_X + 18, row.y, ROW_X + ROW_WIDTH, row.y + ROW_HEIGHT, style.color(StyleColor.ROW_POINTED));
-            if (row.buys && row.tier == 0) StallScreen.tag(graphics, style, ROW_X, row.y, row.entry != null);
-            else StallScreen.slot(graphics, style, ROW_X, row.y);
-            if (row.entry != null) entry(graphics, style, row);
+        List<Row> shown = rows.stream().filter(row -> row.y - scroll <= Y + visible() && row.y - scroll + ROW_HEIGHT >= Y).toList();
+        for (Row row : shown) if (row.entry != null && row.entry.key == selected) graphics.fill(ROW_X + 18, row.y, ROW_X + ROW_WIDTH, row.y + ROW_HEIGHT, style.color(StyleColor.ROW_POINTED));
+        Bundle.pictures(graphics, together -> {
+            for (Row row : shown) ItemWindow.place(together, style, !row.buys || row.tier != 0 ? StyleSprite.SLOT_LIST : row.entry != null ? StyleSprite.TAG : StyleSprite.TAG_EMPTY, ROW_X, row.y);
+        });
+        Bundle bundle = new Bundle();
+        for (Row row : shown) {
+            if (row.entry != null) entry(graphics, bundle, style, row);
             else if (row.tier > 0) {
                 ItemWindow.dim(graphics, style, ROW_X + 1, row.y + 1);
                 ItemWindow.lock(graphics, style, ROW_X + 5, row.y - 3);
-                graphics.drawString(font(), text("shop.window.tier", row.tier), ROW_X + TEXT_X, row.y + 5, style.color(StyleColor.STOCK), style.textShadow());
+                bundle.text(() -> graphics.drawString(font(), text("shop.window.tier", row.tier), ROW_X + TEXT_X, row.y + 5, style.color(StyleColor.STOCK), style.textShadow()));
             } else {
-                EditorList.plus(graphics, style, ROW_X, row.y);
-                graphics.drawString(font(), text(row.buys ? "editor.new_wish" : "editor.new_goods"), ROW_X + TEXT_X, row.y + 5, style.color(StyleColor.STOCK), style.textShadow());
+                bundle.area(() -> EditorList.plus(graphics, style, ROW_X, row.y));
+                bundle.text(() -> graphics.drawString(font(), text(row.buys ? "editor.new_wish" : "editor.new_goods"), ROW_X + TEXT_X, row.y + 5, style.color(StyleColor.STOCK), style.textShadow()));
             }
-            if (row == hovered && row.tier == 0) ItemWindow.highlight(graphics, ROW_X + 1, row.y + 1);
+            if (row == hovered && row.tier == 0) bundle.area(() -> ItemWindow.highlight(graphics, ROW_X + 1, row.y + 1));
         }
+        bundle.draw(graphics);
         graphics.fill(8, divider, 94, divider + 1, style.color(StyleColor.LINE_DARK));
         graphics.fill(8, divider + 1, 94, divider + 2, style.color(StyleColor.LINE_LIGHT));
         window.label(graphics, style, text("screen.wants"), 8, divider + 4, 86);
@@ -1115,28 +1117,28 @@ final class StallSellPage extends StallPage {
         return entry.real != null && entry.real.locked();
     }
 
-    private void entry(GuiGraphics graphics, Style style, Row row) {
+    private void entry(GuiGraphics graphics, Bundle bundle, Style style, Row row) {
         Entry entry = row.entry;
         Note note = entry.note;
         int x = ROW_X + 1, y = row.y + 1, left = ROW_X + TEXT_X;
         Meaning meaning = meaning(entry);
         picture(graphics, note, meaning, x, y);
-        if (note.cost() > 0) Money.left(graphics, font(), Money.written(font(), Currency.current(), note.cost(), (entry.changed ? DOT_X - 2 : ROW_WIDTH) - TEXT_X), left, y + 1, style.color(StyleColor.PRICE), style.textShadow());
-        else if (note.money > 0) graphics.drawString(font(), "?", left, y + 1, style.color(StyleColor.PRICE_OLD), style.textShadow());
+        if (note.cost() > 0) Money.left(graphics, bundle, font(), Money.written(font(), Currency.current(), note.cost(), (entry.changed ? DOT_X - 2 : ROW_WIDTH) - TEXT_X), left, y + 1, style.color(StyleColor.PRICE), style.textShadow());
+        else if (note.money > 0) bundle.text(graphics, font(), "?", left, y + 1, style.color(StyleColor.PRICE_OLD), style.textShadow());
         for (ItemStack pay : note.price) {
             ItemWindow.smallItem(graphics, pay, left, y);
-            graphics.drawString(font(), "" + pay.getCount(), left + 9, y + 1, style.color(StyleColor.PRICE), style.textShadow());
+            bundle.text(graphics, font(), "" + pay.getCount(), left + 9, y + 1, style.color(StyleColor.PRICE), style.textShadow());
             left += 9 + font().width("" + pay.getCount()) - 1 + GAP;
         }
         boolean halted = entry.trouble() != null, closed = isLocked(entry) || hasFullBox(entry), problem = !note.hasPrice() || !entry.isFilled() || closed || halted;
         // What is asked for matters more than how often it can be paid, as long as nothing is wrong.
         String asked = problem || entry.uses() == 0 || meaning == null || meaning.wanted == null ? "" : OfferRow.brief(meaning.wanted.conditions(), (entry.changed ? DOT_X - 2 : ROW_WIDTH) - TEXT_X);
-        if (halted) graphics.renderOutline(ROW_X, row.y, ROW_WIDTH, ROW_HEIGHT, style.color(StyleColor.PRICE_WORSE));
+        if (halted) bundle.area(() -> graphics.renderOutline(ROW_X, row.y, ROW_WIDTH, ROW_HEIGHT, style.color(StyleColor.PRICE_WORSE)));
         Component status = halted ? text("shop.window.tiny.halted") : !asked.isEmpty() ? Component.literal(asked) : closed ? text("screen.locked") : !note.hasPrice() ? text("shop.window.tiny.no_price") : entry.buys ? text("screen.stock", entry.uses() < 1000 ? "" + entry.uses() : ItemWindow.number(entry.uses()))
             : entry.count() == 0 ? text("shop.window.tiny.empty") : text("shop.window.tiny.stock", entry.count());
         if (closed) ItemWindow.locked(graphics, style, x, y);
-        tiny(graphics, status, ROW_X + TEXT_X, !note.hasPrice() ? y + 6 : halted ? y + 10 : y + 11, style.color(problem || entry.buys && entry.uses() == 0 ? StyleColor.PRICE_WORSE : asked.isEmpty() ? StyleColor.STOCK : StyleColor.CONDITION));
-        if (entry.changed) EditorList.dot(graphics, style, ROW_X + DOT_X, row.y + 7);
+        bundle.area(() -> tiny(graphics, status, ROW_X + TEXT_X, !note.hasPrice() ? y + 6 : halted ? y + 10 : y + 11, style.color(problem || entry.buys && entry.uses() == 0 ? StyleColor.PRICE_WORSE : asked.isEmpty() ? StyleColor.STOCK : StyleColor.CONDITION)));
+        if (entry.changed) bundle.area(() -> EditorList.dot(graphics, style, ROW_X + DOT_X, row.y + 7));
     }
 
     /** Of a wish with conditions only a sign for everything that fits. */

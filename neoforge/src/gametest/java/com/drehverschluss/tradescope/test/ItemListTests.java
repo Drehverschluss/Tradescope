@@ -403,22 +403,6 @@ final class ItemListTests {
         return ((List<?>) Mods.get(MC.gui.getChat(), "allMessages")).stream().filter(line -> ((net.minecraft.client.GuiMessage) line).content().getString().equals("Tradescope: The currency and the preset only change when you open the world again.")).count();
     }
 
-    /** One click on the button beside a name of the settings of NeoForge. */
-    private static void change(String setting) {
-        s.act("change " + setting, () -> {
-            var list = Mods.get(MC.screen, "list");
-            for (Object child : ((net.minecraft.client.gui.components.ContainerObjectSelectionList<?>) list).children()) {
-                var parts = ((net.minecraft.client.gui.components.events.ContainerEventHandler) child).children();
-                if (parts.size() < 2 || !List.of(setting, setting + "...").contains(((net.minecraft.client.gui.components.AbstractWidget) parts.get(0)).getMessage().getString())) continue; // a section has the dots
-                var button = (net.minecraft.client.gui.components.AbstractWidget) parts.get(1);
-                button.onClick(button.getX() + 3, button.getY() + 3);
-                return;
-            }
-            s.check("there is no setting " + setting, false);
-        });
-        s.pause(3);
-    }
-
     /** The settings are changed in an open world, then the world is closed and opened, and after that one with the other money. All of it in the same game, with the same list. */
     private static void worlds() {
         s.act("the file decides", () -> TestMod.keepsMoney = true);
@@ -436,33 +420,18 @@ final class ItemListTests {
         comeBack("tests");
         inTheList("emeralds at first", false);
         s.act("empty chat", () -> MC.gui.getChat().clearMessages(false));
-        // The way everybody goes: Mods, Tradescope, Config, All settings, Server Settings
+        // The way everybody goes: Mods, Tradescope, Config, Money. The screen itself: see SettingsClientTests
         s.act("size", () -> GLFW.glfwSetWindowSize(MC.getWindow().getWindow(), 940, 480));
-        s.step("all settings", () -> MC.setScreen(new com.drehverschluss.tradescope.platform.NeoForgeClientHelper().allSettings(null)), () -> MC.screen instanceof net.neoforged.neoforge.client.gui.ConfigurationScreen);
-        s.act("server settings", () -> {
-            var mod = net.neoforged.fml.ModList.get().getModContainerById(com.drehverschluss.tradescope.Constants.MOD_ID).orElseThrow();
-            var config = net.neoforged.fml.config.ModConfigs.getConfigSet(net.neoforged.fml.config.ModConfig.Type.SERVER).stream().filter(one -> one.getModId().equals(com.drehverschluss.tradescope.Constants.MOD_ID)).findFirst().orElseThrow();
-            MC.setScreen(new net.neoforged.neoforge.client.gui.ConfigurationScreen.ConfigurationSectionScreen(MC.screen, net.neoforged.fml.config.ModConfig.Type.SERVER, config, net.minecraft.network.chat.Component.literal("Tradescope: Server Settings")));
-        });
-        s.pause(10);
-        change(net.minecraft.network.chat.Component.translatable("tradescope.configuration.money").getString());
-        s.pause(10);
-        change(net.minecraft.network.chat.Component.translatable("tradescope.configuration.currency").getString());
-        change(net.minecraft.network.chat.Component.translatable("tradescope.configuration.currency").getString());
-        s.act("the hint", () -> { // over the name of the setting
-            for (Object child : ((net.minecraft.client.gui.components.ContainerObjectSelectionList<?>) Mods.get(MC.screen, "list")).children()) {
-                var name = (net.minecraft.client.gui.components.AbstractWidget) ((net.minecraft.client.gui.components.events.ContainerEventHandler) child).children().getFirst();
-                if (name.getMessage().getString().equals("Currency")) move((name.getX() + 20), name.getY() + 8);
-            }
+        s.step("settings", () -> MC.setScreen(new com.drehverschluss.tradescope.client.TradescopeSettings(null)), () -> MC.screen instanceof com.drehverschluss.tradescope.client.TradescopeSettings);
+        s.act("coins", () -> {
+            @SuppressWarnings("unchecked") var settings = (java.util.Map<String, com.drehverschluss.tradescope.client.config.Setting<Object>>) Mods.get(MC.screen, "settings");
+            settings.get("currency").change(com.drehverschluss.tradescope.config.ServerConfig.Money.COINS);
         });
         s.pause(60);
         shot("next_start_setting");
-        for (int i = 0; i < 3; i++) {
-            s.act("back", () -> { if (MC.screen instanceof net.neoforged.neoforge.client.gui.ConfigurationScreen || MC.screen instanceof net.neoforged.neoforge.client.gui.ConfigurationScreen.ConfigurationSectionScreen) MC.screen.onClose(); });
-            s.pause(5);
-        }
-        s.act("the question of NeoForge", () -> s.same("NeoForge says that the world has to be opened again", MC.screen == null ? "nothing" : MC.screen.getTitle().getString(), "World needs to be reloaded"));
-        shot("next_start_neoforge");
+        s.act("done", () -> Mods.call(MC.screen, "done"));
+        s.act("the question", () -> s.same("it says that the world has to be opened again", MC.screen == null ? "nothing" : MC.screen.getTitle().getString(), "Open the world again?"));
+        shot("next_start_question");
         s.act("stay", () -> { // the other button
             var buttons = MC.screen.children().stream().filter(part -> part instanceof net.minecraft.client.gui.components.Button).toList();
             ((net.minecraft.client.gui.components.Button) buttons.getLast()).onPress();

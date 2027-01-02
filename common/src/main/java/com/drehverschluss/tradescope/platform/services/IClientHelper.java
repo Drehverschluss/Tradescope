@@ -3,7 +3,6 @@ package com.drehverschluss.tradescope.platform.services;
 import com.drehverschluss.tradescope.stall.StallData;
 import com.drehverschluss.tradescope.stall.StallForm;
 import java.util.List;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.core.Direction;
@@ -19,23 +18,14 @@ public interface IClientHelper {
     /** Show the hotbar below the inventory in the trade window and the editor? */
     boolean hotbarShown();
 
-    /** Saves it as well. */
-    void setHotbarShown(boolean shown);
-
     /** Show the purse in the inventory of the game? */
     boolean purseButton();
 
     /** May other players ask for a trade? */
     boolean tradeRequests();
 
-    /** Saves it as well. */
-    void setTradeRequests(boolean allowed);
-
     /** Is the own tick for showing the inventories there from the beginning of every trade? */
     boolean agreesAtOnce();
-
-    /** Saves it as well. */
-    void setAgreesAtOnce(boolean agrees);
 
     /** Show where a stall in the hand would stand? */
     boolean stallPreview();
@@ -51,9 +41,6 @@ public interface IClientHelper {
 
     /** Blocks from which the sign of a merchant with a sale is there, 0 never. */
     int saleSignDistance();
-
-    /** Saves it as well. */
-    void setSaleSignDistance(int blocks);
 
     /** Do the villagers behind the counters turn their heads to whoever comes near? */
     boolean stallVillagersLook();
@@ -76,13 +63,7 @@ public interface IClientHelper {
     /** Which messages about the own stalls somebody wants to read. */
     com.drehverschluss.tradescope.client.screen.StallToasts.Mode stallMessages();
 
-    /** Saves it as well. */
-    void setStallMessages(com.drehverschluss.tradescope.client.screen.StallToasts.Mode mode);
-
     boolean stallMessageSound();
-
-    /** Saves it as well. */
-    void setStallMessageSound(boolean on);
 
     /** Do mystery goods make a sound when they are bought and opened? */
     boolean mysterySound();
@@ -99,12 +80,6 @@ public interface IClientHelper {
     /** For what moves at the stalls in the world: looks like the chunk, and everything in it is drawn at once. @param cutout for pictures with clear pixels */
     RenderType movingLayer(boolean cutout);
 
-    /** The screen of the loader with every client and server setting. */
-    Screen allSettings(Screen parent);
-
     /** Id of the chosen style. */
     String style();
-
-    /** Saves it as well. */
-    void setStyle(String id);
 }

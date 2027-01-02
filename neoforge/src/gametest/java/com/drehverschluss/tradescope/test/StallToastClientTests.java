@@ -220,29 +220,14 @@ final class StallToastClientTests {
         return ItemStack.EMPTY;
     }
 
-    // ---------------------------------------------------------------- the first page of the settings
+    // ---------------------------------------------------------------- names of professions
 
-    /** The messages can be turned off without looking for them, every text fits, and the styles are still there on the smallest screen. */
+    /** The settings themselves: see SettingsClientTests. */
     private static void settings() {
         net.minecraft.locale.Language[] before = new net.minecraft.locale.Language[1];
-        s.act("small", () -> { before[0] = net.minecraft.locale.Language.getInstance(); GLFW.glfwSetWindowSize(MC.getWindow().getWindow(), 640, 480); });
-        s.pause(20);
+        s.act("language", () -> before[0] = net.minecraft.locale.Language.getInstance());
         for (String language : new String[] {"en_us", "de_de"}) {
             s.act("language", () -> net.minecraft.locale.Language.inject(net.minecraft.client.resources.language.ClientLanguage.loadFrom(MC.getResourceManager(), List.of("en_us", language), false)));
-            s.step("settings", () -> MC.setScreen(new com.drehverschluss.tradescope.client.screen.SettingsScreen(null)), () -> MC.screen instanceof com.drehverschluss.tradescope.client.screen.SettingsScreen);
-            for (StallToasts.Mode mode : new StallToasts.Mode[] {StallToasts.Mode.SUMMARY, StallToasts.Mode.OFF, StallToasts.Mode.ALL}) {
-                s.act("next", () -> { var button = buttons().get(4); button.onClick(button.getX() + 3, button.getY() + 3); s.same("chosen", ClientConfig.STALL_MESSAGES.get(), mode); fits(language); });
-                if (mode == StallToasts.Mode.SUMMARY) shot("toast_settings_" + language);
-            }
-            s.act("sound", () -> { var button = buttons().get(5); button.onClick(button.getX() + 3, button.getY() + 3); s.same("off", ClientConfig.STALL_MESSAGE_SOUND.get(), false); fits(language); button.onClick(button.getX() + 3, button.getY() + 3); s.same("on", ClientConfig.STALL_MESSAGE_SOUND.get(), true); });
-            s.act("styles", () -> {
-                var list = (net.minecraft.client.gui.components.ObjectSelectionList<?>) Mods.get(MC.screen, "list");
-                s.check("more than one card is visible: " + list.getHeight(), list.getHeight() >= 72 * 3 / 2);
-                s.check("nothing lies over the buttons", list.getBottom() <= buttons().getFirst().getY());
-                list.setScrollAmount(list.getMaxScroll());
-                s.check("the last one can be reached", list.getMaxScroll() > 0);
-            });
-            shot("toast_settings_end_" + language);
             s.act("names of professions", () -> { // the shop is called like its trader. German puts another ending on the name
                 int seen = 0;
                 var only = net.minecraft.client.resources.language.ClientLanguage.loadFrom(MC.getResourceManager(), List.of(language), false); // some mods have no German
@@ -256,55 +241,8 @@ final class StallToastClientTests {
                 }
                 s.check(language + ": " + seen + " professions", seen >= 13);
             });
-            s.act("names of all settings", () -> {
-                List<String> cut = new java.util.ArrayList<>();
-                int[] seen = {0};
-                for (var type : new net.neoforged.fml.config.ModConfig.Type[] {net.neoforged.fml.config.ModConfig.Type.CLIENT, net.neoforged.fml.config.ModConfig.Type.SERVER}) {
-                    var mod = net.neoforged.fml.ModList.get().getModContainerById(com.drehverschluss.tradescope.Constants.MOD_ID).orElseThrow();
-                    var config = net.neoforged.fml.config.ModConfigs.getConfigSet(type).stream().filter(one -> one.getModId().equals(com.drehverschluss.tradescope.Constants.MOD_ID)).findFirst().orElseThrow();
-                    names(new net.neoforged.neoforge.client.gui.ConfigurationScreen.ConfigurationSectionScreen(new net.neoforged.neoforge.client.gui.ConfigurationScreen(mod, null), type, config, Component.literal("Tradescope")), cut, seen);
-                }
-                s.check("only " + seen[0] + " settings", seen[0] > 80);
-                s.same(language + ": names that are cut", cut, List.of());
-            });
         }
-        s.act("back", () -> { net.minecraft.locale.Language.inject(before[0]); MC.setScreen(null); GLFW.glfwSetWindowSize(MC.getWindow().getWindow(), 940, 480); });
-        s.pause(20);
-    }
-
-    /** A page of the settings as NeoForge shows it, and every page behind it. A name that has no room ends with dots there. */
-    private static void names(net.minecraft.client.gui.screens.Screen page, List<String> cut, int[] seen) {
-        MC.setScreen(page);
-        List<net.minecraft.client.gui.components.AbstractWidget> all = new java.util.ArrayList<>();
-        inside(page, all);
-        for (int i = 0; i < all.size(); i++) {
-            var one = all.get(i);
-            String text = one.getMessage().getString();
-            if (one instanceof net.minecraft.client.gui.components.StringWidget && !text.isEmpty() && !text.equals("Tradescope")) {
-                seen[0]++;
-                if (MC.font.width(one.getMessage()) > one.getWidth()) cut.add(text);
-            }
-            if (!(one instanceof net.minecraft.client.gui.components.Button button) || !text.endsWith("...") || text.equals(Component.translatable("neoforge.configuration.uitext.section", Component.translatable("neoforge.configuration.uitext.sectiontext")).getString())) continue; // a list only has values
-            button.onPress();
-            names(MC.screen, cut, seen);
-            MC.setScreen(page);
-        }
-    }
-
-    private static void inside(net.minecraft.client.gui.components.events.ContainerEventHandler of, List<net.minecraft.client.gui.components.AbstractWidget> all) {
-        for (var child : of.children()) {
-            if (child instanceof net.minecraft.client.gui.components.AbstractWidget widget && !(child instanceof net.minecraft.client.gui.components.AbstractSelectionList<?>)) all.add(widget);
-            if (child instanceof net.minecraft.client.gui.components.events.ContainerEventHandler more) inside(more, all);
-        }
-    }
-
-    private static List<net.minecraft.client.gui.components.AbstractWidget> buttons() {
-        return MC.screen.children().stream().filter(one -> one instanceof net.minecraft.client.gui.components.AbstractButton).map(one -> (net.minecraft.client.gui.components.AbstractWidget) one).toList();
-    }
-
-    private static void fits(String language) {
-        for (var button : buttons()) if (MC.font.width(button.getMessage()) > button.getWidth() - 10 || button.getX() < 0 || button.getX() + button.getWidth() > MC.screen.width || button.getY() + button.getHeight() > MC.screen.height) s.check(language + ": \"" + button.getMessage().getString() + "\" needs " + MC.font.width(button.getMessage()) + " of " + button.getWidth(), false);
-        s.same(language + ": buttons", buttons().size(), 9);
+        s.act("back", () -> net.minecraft.locale.Language.inject(before[0]));
     }
 
     // ---------------------------------------------------------------- with a real stall

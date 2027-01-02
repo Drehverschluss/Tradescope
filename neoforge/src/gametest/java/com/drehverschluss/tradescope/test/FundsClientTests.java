@@ -211,6 +211,7 @@ final class FundsClientTests {
             s.check("the button works", button().active && button().getMessage().getString().equals("Trade"));
             s.same("the question before the click", hint(TRADE), "This trader only has 60 left, but it's worth 61. | Sell it for 60 anyway? | Or add goods, or take something off the table.");
         });
+        ClientTests.still();
         clickAt(TRADE, 0);
         s.act("asked", () -> { s.same("the button asks", button().getMessage().getString(), "Sure?"); s.same("nothing is sold yet", MC.player.getInventory().getItem(DIAMOND).getCount(), 5); });
         // The mouse leaves the button: that was a no.
@@ -218,6 +219,7 @@ final class FundsClientTests {
         s.pause(2);
         s.act("not asked any more", () -> s.same("the button", button().getMessage().getString(), "Trade"));
         // A new day between both clicks: the question was about another amount.
+        ClientTests.still();
         clickAt(TRADE, 0);
         think();
         s.act("asked again", () -> s.same("the button asks", button().getMessage().getString(), "Sure?"));
@@ -226,6 +228,7 @@ final class FundsClientTests {
         s.act("nothing to ask", () -> { s.same("the button", button().getMessage().getString(), "Trade"); s.same("61 of 61", table().plan().balance() + "", "61"); });
         paid(4, 0);
         funds("money from somewhere else", "Funds 60/64");
+        ClientTests.still();
         clickAt(TRADE, 0);
         think();
         trade("sold for 60");
@@ -366,6 +369,7 @@ final class FundsClientTests {
                 s.same("short", table().plan().balance() + " of " + table().plan().worth(), most + " of 70");
                 s.same("the merchant never has that much", hint(TRADE), "This trader only has " + most + " left, but it's worth 70. | Sell it for " + most + " anyway? | This trader never carries that much." + (level == 2 ? " A more experienced trader pays more." : "") + " | Or add goods, or take something off the table.");
             });
+            ClientTests.still();
             clickAt(TRADE, 0);
             think();
             s.act("one question for both reasons", () -> { s.same("the button", button().getMessage().getString(), "Sure?"); s.check("special as well: " + hint(TRADE), hint(TRADE).contains("never carries that much") && hint(TRADE).contains("Click again to really sell it") && hint(TRADE).contains("Old Friend")); });

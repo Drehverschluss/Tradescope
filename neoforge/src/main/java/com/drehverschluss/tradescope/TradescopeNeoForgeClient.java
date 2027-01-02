@@ -15,6 +15,7 @@ import com.drehverschluss.tradescope.client.ClientSwap;
 import com.drehverschluss.tradescope.client.MysteryItemModel;
 import com.drehverschluss.tradescope.client.TagNames;
 import com.drehverschluss.tradescope.client.TradeScreens;
+import com.drehverschluss.tradescope.client.TradescopeSettings;
 import com.drehverschluss.tradescope.client.editor.ClientEyes;
 import com.drehverschluss.tradescope.client.editor.MatchDraft;
 import com.drehverschluss.tradescope.client.gambler.Dice;
@@ -23,7 +24,6 @@ import com.drehverschluss.tradescope.client.items.ItemLists;
 import com.drehverschluss.tradescope.client.screen.EditorScreen;
 import com.drehverschluss.tradescope.client.screen.ItemWindow;
 import com.drehverschluss.tradescope.client.screen.MysteryScreen;
-import com.drehverschluss.tradescope.client.screen.SettingsScreen;
 import com.drehverschluss.tradescope.client.screen.StallScreen;
 import com.drehverschluss.tradescope.client.screen.StallToasts;
 import com.drehverschluss.tradescope.client.screen.SwapScreen;
@@ -113,7 +113,7 @@ import org.lwjgl.glfw.GLFW;
 public class TradescopeNeoForgeClient {
     public TradescopeNeoForgeClient(IEventBus modEventBus, ModContainer modContainer) {
         modContainer.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
-        modContainer.registerExtensionPoint(IConfigScreenFactory.class, (container, parent) -> new SettingsScreen(parent));
+        modContainer.registerExtensionPoint(IConfigScreenFactory.class, (container, parent) -> new TradescopeSettings(parent));
         NeoForgeNetwork.setClientReceiver(ClientPackets::receive);
         Collecting.inOwnWindow = menu -> Minecraft.getInstance().screen instanceof ItemWindow<?> window && window.hasInventory() && window.getMenu() == menu;
         Swaps.onClient = () -> Minecraft.getInstance().screen instanceof SwapScreen;

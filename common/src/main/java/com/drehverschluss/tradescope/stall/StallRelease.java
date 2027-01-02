@@ -197,7 +197,7 @@ public final class StallRelease {
     private void report() {
         say(text(freed == 1 ? "done.one" : "done", freed).withStyle(ChatFormatting.GREEN), "Traders that have left their shops: " + freed);
         list("left", "still at their shops", left, one -> Component.literal(shown(one.place) + ": ").append(text("left." + one.why, one.who)));
-        list("full", "shops that are not empty", full, one -> Component.literal(shown(one.place) + ": ").append(one.who));
+        list("full", full.size() == 1 ? "shop that is not empty" : "shops that are not empty", full, one -> Component.literal(shown(one.place) + ": ").append(one.who));
         int kept = KeptStalls.waiting(source.getServer());
         if (kept > 0) say(text("kept", kept).withStyle(ChatFormatting.YELLOW), "Players who have not collected their cleared shops: " + kept);
         if (left.isEmpty() && full.isEmpty() && kept == 0) say(text("clean"), "Nothing is left in any shop");

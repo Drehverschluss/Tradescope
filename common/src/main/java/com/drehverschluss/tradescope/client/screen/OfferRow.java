@@ -4,7 +4,6 @@ import com.drehverschluss.tradescope.client.TagNames;
 import com.drehverschluss.tradescope.client.TradeTable;
 import com.drehverschluss.tradescope.client.style.Style;
 import com.drehverschluss.tradescope.client.style.StyleColor;
-import com.drehverschluss.tradescope.client.style.StyleSprite;
 import com.drehverschluss.tradescope.network.FoundValues;
 import com.drehverschluss.tradescope.trade.Currency;
 import com.drehverschluss.tradescope.trade.ExactOffer;
@@ -178,16 +177,14 @@ record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting co
     }
 
     /** The row of all found items: a picture instead of an offer, and no price, because every piece has its own. */
-    static void drawFound(MerchantWindow window, GuiGraphics graphics, Style style, ItemStack picture, @Nullable FoundValues.Wanted wanted, int x, int y, boolean marked, boolean hovered) {
-        if (marked) graphics.fill(x, y, x + WIDTH, y + HEIGHT, style.color(StyleColor.ROW_POINTED));
-        TradeScreen.slots(graphics, style, StyleSprite.SLOT_LIST, x, y, 1, 1);
+    static void drawFound(MerchantWindow window, GuiGraphics graphics, Bundle bundle, Style style, ItemStack picture, @Nullable FoundValues.Wanted wanted, int x, int y, boolean hovered) {
         window.item(graphics, picture, 1, null, x + 1, y + 1);
         if (hovered) TradeScreen.highlight(graphics, x + 1, y + 1);
-        window.label(graphics, style, Hints.text("screen.found"), x + TEXT_X, y + 2, WIDTH - TEXT_X);
+        bundle.text(() -> window.label(graphics, style, Hints.text("screen.found"), x + TEXT_X, y + 2, WIDTH - TEXT_X));
         String each = Hints.text(wanted == null ? "screen.found.each" : "screen.found.wanted").getString();
         int badge = wanted == null ? WIDTH : BADGE_END - Badge.width(wanted.percent());
-        if (TinyFont.canWrite(each) && TinyFont.width(each) <= badge - TEXT_X) TinyFont.draw(graphics, each, x + TEXT_X, y + 12, style.color(wanted == null ? StyleColor.STOCK : StyleColor.CONDITION));
-        if (wanted != null) Badge.drawSale(graphics, style, x + badge, y + 10, wanted.percent());
+        if (TinyFont.canWrite(each) && TinyFont.width(each) <= badge - TEXT_X) bundle.area(() -> TinyFont.draw(graphics, each, x + TEXT_X, y + 12, style.color(wanted == null ? StyleColor.STOCK : StyleColor.CONDITION)));
+        if (wanted != null) bundle.area(() -> Badge.drawSale(graphics, style, x + badge, y + 10, wanted.percent()));
     }
 
     /** End of the prices and start of the sign, relative to the row; for checking that they do not touch. */
@@ -199,15 +196,19 @@ record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting co
         return percent == 0 ? WIDTH : BADGE_END - Badge.width(percent);
     }
 
+    /** Behind a row: the mouse is on an item of the inventory this offer takes. */
+    static void mark(GuiGraphics graphics, Style style, int x, int y) {
+        graphics.fill(x, y, x + WIDTH, y + HEIGHT, style.color(StyleColor.ROW_POINTED));
+    }
+
     /**
+     * The place of the item is there already, and everything in the bundle comes after the items of all rows.
+     *
      * @param window  draws the item
-     * @param pointed the mouse is on an item of the inventory this offer takes
      * @param hovered the mouse is on this row
      */
-    void draw(MerchantWindow window, GuiGraphics graphics, Style style, int x, int y, boolean pointed, boolean hovered) {
+    void draw(MerchantWindow window, GuiGraphics graphics, Bundle bundle, Style style, int x, int y, boolean hovered) {
         Font font = Minecraft.getInstance().font;
-        if (pointed) graphics.fill(x, y, x + WIDTH, y + HEIGHT, style.color(StyleColor.ROW_POINTED));
-        TradeScreen.slots(graphics, style, StyleSprite.SLOT_LIST, x, y, 1, 1);
         if (wanted != null) window.icon(graphics, wanted.icon(), item.getCount(), x + 1, y + 1);
         else window.item(graphics, item, item.getCount(), countColor, x + 1, y + 1);
         if (locked || none) TradeScreen.dim(graphics, style, x + 1, y + 1);
@@ -217,37 +218,38 @@ record OfferRow(MerchantOffer offer, ItemStack item, @Nullable ChatFormatting co
         int left = x + TEXT_X, top = low ? y + 1 : y + 2; // one pixel of air above a sign in the lower line
         for (Price price : prices) {
             if (!price.oldCoins().isEmpty()) {
-                int end = Money.left(graphics, font, price.oldCoins(), left, top, style.color(StyleColor.PRICE_OLD), style.textShadow());
-                graphics.fill(left - 1, top + 3, end + 1, top + 4, style.color(StyleColor.PRICE_WORSE));
+                int start = left, end = Money.left(graphics, bundle, font, price.oldCoins(), left, top, style.color(StyleColor.PRICE_OLD), style.textShadow());
+                bundle.area(() -> graphics.fill(start - 1, top + 3, end + 1, top + 4, style.color(StyleColor.PRICE_WORSE)));
                 left = end + GAP;
             }
             if (!price.old().isEmpty()) {
-                graphics.drawString(font, price.old(), left, top, style.color(StyleColor.PRICE_OLD), style.textShadow());
-                graphics.fill(left - 1, top + 3, left + font.width(price.old()), top + 4, style.color(StyleColor.PRICE_WORSE));
+                int start = left;
+                bundle.text(graphics, font, price.old(), left, top, style.color(StyleColor.PRICE_OLD), style.textShadow());
+                bundle.area(() -> graphics.fill(start - 1, top + 3, start + font.width(price.old()), top + 4, style.color(StyleColor.PRICE_WORSE)));
                 left += font.width(price.old()) + GAP - 1;
             }
             if (!price.prefix().isEmpty()) {
-                graphics.drawString(font, price.prefix(), left, top, style.color(over ? StyleColor.PRICE_OLD : StyleColor.PRICE), style.textShadow());
+                bundle.text(graphics, font, price.prefix(), left, top, style.color(over ? StyleColor.PRICE_OLD : StyleColor.PRICE), style.textShadow());
                 left += font.width(price.prefix()) + 1;
             }
             if (price.whole() != null) {
-                left = Money.left(graphics, font, price.whole(), left, top, style.color(price.color()), style.textShadow()) + GAP;
+                left = Money.left(graphics, bundle, font, price.whole(), left, top, style.color(price.color()), style.textShadow()) + GAP;
                 continue;
             }
             if (!price.coins().isEmpty()) {
-                left = Money.left(graphics, font, price.coins(), left, top, style.color(over ? StyleColor.PRICE_OLD : price.color()), style.textShadow()) + GAP;
+                left = Money.left(graphics, bundle, font, price.coins(), left, top, style.color(over ? StyleColor.PRICE_OLD : price.color()), style.textShadow()) + GAP;
                 continue;
             }
             TradeScreen.smallItem(graphics, price.icon(), left, top - 1);
-            graphics.drawString(font, price.amount(), left + 9, top, style.color(over ? StyleColor.PRICE_OLD : price.color()), style.textShadow());
+            bundle.text(graphics, font, price.amount(), left + 9, top, style.color(over ? StyleColor.PRICE_OLD : price.color()), style.textShadow());
             left += 9 + font.width(price.amount()) - 1 + GAP;
         }
         if (wanted != null) {
-            int room = x + WIDTH - left;
-            if (room > 12) window.label(graphics, style, TagNames.of(wanted.group()), left, top, room);
+            int start = left, room = x + WIDTH - left;
+            if (room > 12) bundle.text(() -> window.label(graphics, style, TagNames.of(wanted.group()), start, top, room));
         }
-        TinyFont.draw(graphics, stock, x + TEXT_X, y + 12, style.color(over ? StyleColor.STOCK : locked || none ? StyleColor.PRICE_WORSE : wanted != null ? StyleColor.CONDITION : StyleColor.STOCK));
-        if (percent != 0 && sale) Badge.drawSale(graphics, style, x + badgeStart(), y + (low ? 10 : 5), percent);
-        else if (percent != 0) Badge.draw(graphics, style, x + badgeStart(), y + (low ? 10 : 5), percent, good);
+        bundle.area(() -> TinyFont.draw(graphics, stock, x + TEXT_X, y + 12, style.color(over ? StyleColor.STOCK : locked || none ? StyleColor.PRICE_WORSE : wanted != null ? StyleColor.CONDITION : StyleColor.STOCK)));
+        if (percent != 0 && sale) bundle.area(() -> Badge.drawSale(graphics, style, x + badgeStart(), y + (low ? 10 : 5), percent));
+        else if (percent != 0) bundle.area(() -> Badge.draw(graphics, style, x + badgeStart(), y + (low ? 10 : 5), percent, good));
     }
 }

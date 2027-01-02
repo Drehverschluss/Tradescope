@@ -306,7 +306,15 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
     static void slots(GuiGraphics graphics, Style style, StyleSprite part, int x, int y, int columns, int rows) {
         ResourceLocation sprite = style.sprite(part);
         if (sprite == null) return;
-        for (int i = 0; i < columns * rows; i++) graphics.blitSprite(sprite, x + i % columns * 18, y + i / columns * 18, 18, 18);
+        Bundle.pictures(graphics, together -> {
+            for (int i = 0; i < columns * rows; i++) together.blitSprite(sprite, x + i % columns * 18, y + i / columns * 18, 18, 18);
+        });
+    }
+
+    /** A single empty place, nothing if the background of the style already shows it. */
+    static void place(GuiGraphics graphics, Style style, StyleSprite part, int x, int y) {
+        ResourceLocation sprite = style.sprite(part);
+        if (sprite != null) graphics.blitSprite(sprite, x, y, 18, 18);
     }
 
     /** A place that is only a note, nothing real lies in it: a price, what somebody wants to buy, and everything in the editor. */
@@ -374,7 +382,7 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
     static void frame(GuiGraphics graphics, Style style, int x, int y) {
         graphics.pose().pushPose();
         graphics.pose().translate(0, 0, 350);
-        graphics.renderOutline(x - 1, y - 1, 18, 18, style.color(StyleColor.VALUE_FRAME));
+        Bundle.areas(graphics, () -> graphics.renderOutline(x - 1, y - 1, 18, 18, style.color(StyleColor.VALUE_FRAME)));
         graphics.pose().popPose();
     }
 
@@ -398,11 +406,13 @@ public abstract class ItemWindow<M extends AbstractContainerMenu> extends Abstra
 
     /** Lies on the table: the item is still here, only pale and with a small tick, so nobody takes the place for an empty one or the item for one that nobody wants. */
     static void offered(GuiGraphics graphics, Style style, int x, int y, boolean large) {
-        if (!large) graphics.fill(RenderType.guiOverlay(), x, y, x + 16, y + 16, style.color(StyleColor.DIM) & 0xFFFFFF | PALE);
-        for (int shadow = 1; shadow >= 0; shadow--) for (int i = 0; i < TICK.length; i++) {
-            int left = x + 1 + i + shadow, top = y + 9 + TICK[i] + shadow;
-            graphics.fill(RenderType.guiOverlay(), left, top, left + 1, top + 2, shadow == 1 ? 0xFF202020 : style.color(StyleColor.READY) | 0xFF000000);
-        }
+        Bundle.areas(graphics, () -> {
+            if (!large) graphics.fill(RenderType.guiOverlay(), x, y, x + 16, y + 16, style.color(StyleColor.DIM) & 0xFFFFFF | PALE);
+            for (int shadow = 1; shadow >= 0; shadow--) for (int i = 0; i < TICK.length; i++) {
+                int left = x + 1 + i + shadow, top = y + 9 + TICK[i] + shadow;
+                graphics.fill(RenderType.guiOverlay(), left, top, left + 1, top + 2, shadow == 1 ? 0xFF202020 : style.color(StyleColor.READY) | 0xFF000000);
+            }
+        });
     }
 
     /** Where a line of the window ends, @param end if nothing is in the way. Other mods may have put a button there (Quark). */

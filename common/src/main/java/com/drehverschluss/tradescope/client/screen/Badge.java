@@ -29,8 +29,10 @@ final class Badge {
     }
 
     private static void draw(GuiGraphics graphics, Style style, int x, int y, int percent, StyleColor color, StyleColor text) {
-        ground(graphics, style, x, y, width(percent), color);
-        TinyFont.draw(graphics, text(percent), x + 2, y + 1, style.color(text));
+        Bundle.areas(graphics, () -> {
+            ground(graphics, style, x, y, width(percent), color);
+            TinyFont.draw(graphics, text(percent), x + 2, y + 1, style.color(text));
+        });
     }
 
     private static void ground(GuiGraphics graphics, Style style, int x, int y, int width, StyleColor color) {
@@ -44,8 +46,10 @@ final class Badge {
     }
 
     static void draw(GuiGraphics graphics, Font font, Style style, int x, int y, Component word, StyleColor color, StyleColor text) {
-        if (style.color(color) >>> 24 != 0) ground(graphics, style, x, y, width(font, word), color);
-        if (TinyFont.canWrite(word.getString())) TinyFont.draw(graphics, word.getString(), x + 2, y + 1, style.color(text));
-        else graphics.drawString(font, word, x + 2, y, style.color(text), false);
+        Bundle.areas(graphics, () -> {
+            if (style.color(color) >>> 24 != 0) ground(graphics, style, x, y, width(font, word), color);
+            if (TinyFont.canWrite(word.getString())) TinyFont.draw(graphics, word.getString(), x + 2, y + 1, style.color(text));
+            else graphics.drawString(font, word, x + 2, y, style.color(text), false);
+        });
     }
 }

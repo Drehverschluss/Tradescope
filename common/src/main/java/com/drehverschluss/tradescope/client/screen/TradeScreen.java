@@ -823,16 +823,16 @@ public class TradeScreen extends MerchantWindow {
         graphics.enableScissor(left + OfferList.X, top + OfferList.Y, left + OfferList.X + OfferList.WIDTH, top + OfferList.Y + list.visible());
         graphics.pose().pushPose();
         graphics.pose().translate(0, -list.scroll(), 0);
-        for (OfferList.Row row : list.rows()) {
-            int y = row.y() - list.scroll();
-            if (y > OfferList.Y + list.visible() || y + OfferRow.HEIGHT < OfferList.Y) continue;
-            if (row.offer() == TradeTable.FOUND) {
-                OfferRow.drawFound(this, graphics, style, table.foundPicture(), table.foundWanted(), OfferList.ROW_X, row.y(), showsFound() || pointedOffers.contains(TradeTable.FOUND), hoverTarget instanceof Target.Found);
-                continue;
-            }
-            boolean hovered = hoverTarget instanceof Target.Offer offer && offer.index() == row.offer();
-            OfferRow.of(table, row.offer()).draw(this, graphics, style, OfferList.ROW_X, row.y(), pointedOffers.contains(row.offer()) || row.offer() == shownWanted(), hovered);
+        List<OfferList.Row> rows = list.rows().stream().filter(row -> row.y() - list.scroll() <= OfferList.Y + list.visible() && row.y() - list.scroll() + OfferRow.HEIGHT >= OfferList.Y).toList();
+        for (OfferList.Row row : rows) if (pointedOffers.contains(row.offer()) || (row.offer() == TradeTable.FOUND ? showsFound() : row.offer() == shownWanted())) OfferRow.mark(graphics, style, OfferList.ROW_X, row.y());
+        ResourceLocation place = style.sprite(StyleSprite.SLOT_LIST);
+        if (place != null) Bundle.pictures(graphics, together -> rows.forEach(row -> together.blitSprite(place, OfferList.ROW_X, row.y(), 18, 18)));
+        Bundle bundle = new Bundle();
+        for (OfferList.Row row : rows) {
+            if (row.offer() == TradeTable.FOUND) OfferRow.drawFound(this, graphics, bundle, style, table.foundPicture(), table.foundWanted(), OfferList.ROW_X, row.y(), hoverTarget instanceof Target.Found);
+            else OfferRow.of(table, row.offer()).draw(this, graphics, bundle, style, OfferList.ROW_X, row.y(), hoverTarget instanceof Target.Offer offer && offer.index() == row.offer());
         }
+        bundle.draw(graphics);
         if (list.divider() >= 0) {
             graphics.fill(8, list.divider(), 94, list.divider() + 1, style.color(StyleColor.LINE_DARK));
             graphics.fill(8, list.divider() + 1, 94, list.divider() + 2, style.color(StyleColor.LINE_LIGHT));
@@ -1056,9 +1056,11 @@ public class TradeScreen extends MerchantWindow {
         int width = small ? TinyFont.width(number) + 1 : font.width(number);
         graphics.pose().pushPose();
         graphics.pose().translate(0, 0, 350); // over the number of the game
-        graphics.fill(x + 15 - width, y + (small ? 9 : 7), x + 16, y + 16, style.color(StyleColor.VALUE_BACK));
-        if (small) TinyFont.draw(graphics, number, x + 16 - width, y + 10, color);
-        else graphics.drawString(font, number, x + 16 - width, y + 8, color, false);
+        Bundle.areas(graphics, () -> {
+            graphics.fill(x + 15 - width, y + (small ? 9 : 7), x + 16, y + 16, style.color(StyleColor.VALUE_BACK));
+            if (small) TinyFont.draw(graphics, number, x + 16 - width, y + 10, color);
+            else graphics.drawString(font, number, x + 16 - width, y + 8, color, false);
+        });
         graphics.pose().popPose();
     }
 
@@ -1069,8 +1071,10 @@ public class TradeScreen extends MerchantWindow {
         int width = Money.tinyWidth(parts) + 1;
         graphics.pose().pushPose();
         graphics.pose().translate(0, 0, 350); // over the number of the game
-        graphics.fill(x + 15 - width, y + 9, x + 16, y + 16, style.color(StyleColor.VALUE_BACK));
-        Money.tiny(graphics, parts, x + 16 - width, y + 10, style.color(worth.more() ? StyleColor.BADGE_SALE : StyleColor.VALUE_TEXT));
+        Bundle.areas(graphics, () -> {
+            graphics.fill(x + 15 - width, y + 9, x + 16, y + 16, style.color(StyleColor.VALUE_BACK));
+            Money.tiny(graphics, parts, x + 16 - width, y + 10, style.color(worth.more() ? StyleColor.BADGE_SALE : StyleColor.VALUE_TEXT));
+        });
         graphics.pose().popPose();
     }
 

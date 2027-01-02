@@ -82,7 +82,7 @@ Tradescope needs no other mods.
 
 | File | What is in it |
 |---|---|
-| `config/tradescope-client.toml` | Style, hotbar, messages, sounds and distances. The most important ones are on a screen of their own under Mods, Tradescope, Config |
+| `config/tradescope-client.toml` | Style, hotbar, messages, sounds and distances. All of them are also in the game under Mods, Tradescope, Config |
 | `config/tradescope-server.toml` | Extras, limits, shops, claims and marketplaces. Changes count as soon as the file is saved |
 | `config/tradescope/` | Trader files, values, mystery goods, skins, templates and backups |
 

@@ -40,11 +40,6 @@ public final class Styles {
         return loaded.values().stream().sorted(Comparator.comparingInt(Style::order).thenComparing(Style::id)).toList();
     }
 
-    /** Uses and saves a style. An open trade window takes it over at once. */
-    public static void select(Style style) {
-        ClientServices.CLIENT.setStyle(style.id().toString());
-    }
-
     /** Do the trade window and the editor show the hotbar? Both or none of them, so nothing jumps between the two. */
     public static boolean showsHotbar() {
         return ClientServices.CLIENT.hotbarShown() && active().background().hotbar() != null;

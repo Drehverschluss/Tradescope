@@ -28,6 +28,7 @@ final class MysteryWire {
         ClientWire.join();
         s.step("the empty goods are in the hand", 60_000, () -> {}, () -> Mystery.isMystery(MC.player.getInventory().getItem(0)) && MC.player.isCreative() && MC.screen == null); // with many mods the window that waits for the terrain stays longer
         s.act("this client has no files of its own", () -> s.check("the client knows no content", !MysteryFiles.isKnown() && MysteryFiles.templates().isEmpty()));
+        SettingsClientTests.onServer(s);
         s.act("right click", () -> { MC.player.getInventory().selected = 0; MC.player.setXRot(-80); });
         s.pause(10);
         s.act("right click", () -> MC.gameMode.useItem(MC.player, InteractionHand.MAIN_HAND));

@@ -8,12 +8,8 @@ import java.util.List;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.core.Direction;
-import com.drehverschluss.tradescope.Constants;
 import com.drehverschluss.tradescope.config.ClientConfig;
 import com.drehverschluss.tradescope.platform.services.IClientHelper;
-import net.minecraft.client.gui.screens.Screen;
-import net.neoforged.fml.ModList;
-import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 
 public class NeoForgeClientHelper implements IClientHelper {
     @Override
@@ -33,12 +29,6 @@ public class NeoForgeClientHelper implements IClientHelper {
     }
 
     @Override
-    public void setHotbarShown(boolean shown) {
-        ClientConfig.HOTBAR_SHOWN.set(shown);
-        ClientConfig.SPEC.save();
-    }
-
-    @Override
     public boolean purseButton() {
         return ClientConfig.PURSE_BUTTON.get();
     }
@@ -49,20 +39,8 @@ public class NeoForgeClientHelper implements IClientHelper {
     }
 
     @Override
-    public void setTradeRequests(boolean allowed) {
-        ClientConfig.TRADE_REQUESTS.set(allowed);
-        ClientConfig.SPEC.save();
-    }
-
-    @Override
     public boolean agreesAtOnce() {
         return ClientConfig.AGREE_AT_ONCE.get();
-    }
-
-    @Override
-    public void setAgreesAtOnce(boolean agrees) {
-        ClientConfig.AGREE_AT_ONCE.set(agrees);
-        ClientConfig.SPEC.save();
     }
 
     @Override
@@ -101,25 +79,8 @@ public class NeoForgeClientHelper implements IClientHelper {
     }
 
     @Override
-    public void setSaleSignDistance(int blocks) {
-        ClientConfig.SALE_SIGN_DISTANCE.set(blocks);
-        ClientConfig.SPEC.save();
-    }
-
-    @Override
-    public Screen allSettings(Screen parent) {
-        return new ConfigurationScreen(ModList.get().getModContainerById(Constants.MOD_ID).orElseThrow(), parent);
-    }
-
-    @Override
     public String style() {
         return ClientConfig.STYLE.get();
-    }
-
-    @Override
-    public void setStyle(String id) {
-        ClientConfig.STYLE.set(id);
-        ClientConfig.SPEC.save();
     }
 
     @Override
@@ -148,12 +109,6 @@ public class NeoForgeClientHelper implements IClientHelper {
     }
 
     @Override
-    public void setStallMessages(com.drehverschluss.tradescope.client.screen.StallToasts.Mode mode) {
-        ClientConfig.STALL_MESSAGES.set(mode);
-        ClientConfig.SPEC.save();
-    }
-
-    @Override
     public boolean mysterySound() {
         return ClientConfig.MYSTERY_SOUND.get();
     }
@@ -166,12 +121,6 @@ public class NeoForgeClientHelper implements IClientHelper {
     @Override
     public boolean stallMessageSound() {
         return ClientConfig.STALL_MESSAGE_SOUND.get();
-    }
-
-    @Override
-    public void setStallMessageSound(boolean on) {
-        ClientConfig.STALL_MESSAGE_SOUND.set(on);
-        ClientConfig.SPEC.save();
     }
 
     @Override

@@ -1,6 +1,8 @@
 package com.drehverschluss.tradescope.client.screen;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import net.minecraft.client.gui.GuiGraphics;
@@ -10,6 +12,10 @@ final class TinyFont {
     private static final int SPACE = 2;
     /** Five rows for each character, most are three pixels wide. */
     private static final Map<Character, String[]> GLYPHS = new HashMap<>();
+    /** Each character as few areas that do not overlap. */
+    private static final Map<Character, List<Area>> AREAS = new HashMap<>();
+
+    private record Area(int x, int y, int width, int height) {}
 
     static {
         String[] glyphs = {
@@ -20,7 +26,25 @@ final class TinyFont {
             "K #.# #.# ##. #.# #.#", "L #.. #.. #.. #.. ###", "M #...# ##.## #.#.# #...# #...#", "N #..# ##.# #.## #..# #..#", "O ### #.# #.# #.# ###",
             "P ### #.# ### #.. #..", "Q ### #.# #.# ### ..#", "R ##. #.# ##. #.# #.#", "S ### #.. ### ..# ###", "T ### .#. .#. .#. .#.", "U #.# #.# #.# #.# ###",
             "V #.# #.# #.# #.# .#.", "W #...# #...# #.#.# ##.## #...#", "X #.# #.# .#. #.# #.#", "Y #.# #.# ### .#. .#.", "Z ### ..# .#. #.. ###"};
-        for (String glyph : glyphs) GLYPHS.put(glyph.charAt(0), glyph.substring(2).split(" "));
+        for (String glyph : glyphs) {
+            String[] rows = glyph.substring(2).split(" ");
+            GLYPHS.put(glyph.charAt(0), rows);
+            AREAS.put(glyph.charAt(0), areas(rows));
+        }
+    }
+
+    /** Pixels beside each other are one area, and so are equal ones below each other. */
+    private static List<Area> areas(String[] rows) {
+        List<Area> areas = new ArrayList<>();
+        for (int y = 0; y < rows.length; y++) for (int x = 0, end; x < rows[y].length(); x = end + 1) {
+            for (end = x; end < rows[y].length() && rows[y].charAt(end) == '#'; end++) {}
+            if (end == x) continue;
+            int left = x, width = end - x, top = y;
+            Area above = areas.stream().filter(area -> area.x == left && area.width == width && area.y + area.height == top).findFirst().orElse(null);
+            if (above != null) areas.set(areas.indexOf(above), new Area(left, above.y, width, above.height + 1));
+            else areas.add(new Area(left, top, width, 1));
+        }
+        return areas;
     }
 
     private TinyFont() {}
@@ -35,18 +59,16 @@ final class TinyFont {
     }
 
     static void draw(GuiGraphics graphics, String text, int x, int y, int color) {
-        for (char c : text.toUpperCase(Locale.ROOT).toCharArray()) {
-            if (c == ' ') {
-                x += SPACE;
-                continue;
-            }
-            String[] rows = GLYPHS.get(c);
-            for (int row = 0; row < rows.length; row++) {
-                for (int i = 0; i < rows[row].length(); i++) {
-                    if (rows[row].charAt(i) == '#') graphics.fill(x + i, y + row, x + i + 1, y + row + 1, color);
+        Bundle.areas(graphics, () -> {
+            int left = x;
+            for (char c : text.toUpperCase(Locale.ROOT).toCharArray()) {
+                if (c == ' ') {
+                    left += SPACE;
+                    continue;
                 }
+                for (Area area : AREAS.get(c)) graphics.fill(left + area.x, y + area.y, left + area.x + area.width, y + area.y + area.height, color);
+                left += GLYPHS.get(c)[0].length() + 1;
             }
-            x += rows[0].length() + 1;
-        }
+        });
     }
 }

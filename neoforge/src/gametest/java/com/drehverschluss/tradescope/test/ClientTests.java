@@ -87,6 +87,7 @@ final class ClientTests {
         parts.put("files", () -> { lockedGoods(); otherFilesWithFullTable(); vanillaWindow(); overview(); });
         if (!Boolean.getBoolean("tradescope.short")) for (int delay : new int[] {0, 200, 1000}) parts.put("slow" + delay, () -> slowConnection(delay));
         if (System.getProperty("tradescope.only", "").contains("endurance")) parts.put("endurance", ClientTests::endurance); // takes minutes, only if somebody asks for it
+        parts.put("settings", () -> SettingsClientTests.script(s)); // the last one, it leaves the world
         List<String> only = List.of(System.getProperty("tradescope.only", "").split(","));
         parts.forEach((name, part) -> { if (only.stream().anyMatch(name::startsWith)) part.run(); });
     }
@@ -186,6 +187,22 @@ final class ClientTests {
             Map<String, Integer> counts = new java.util.TreeMap<>();
             for (ItemStack stack : player.getInventory().items) if (!stack.isEmpty()) counts.merge(stack.getItem().toString(), stack.getCount(), Integer::sum);
             return counts.toString();
+        });
+    }
+
+    /**
+     * Nothing more comes from the server. What changes on the table or in the inventory takes back a question at the button, and with many frames per second a click can be faster than the
+     * items that belong to a message which is there already.
+     */
+    static void still() {
+        int[] version = {-1};
+        long[] since = new long[1];
+        waitFor("nothing changes any more", () -> {
+            if (version[0] != table().version() || ghosts() != null) {
+                version[0] = table().version();
+                since[0] = System.currentTimeMillis();
+            }
+            return System.currentTimeMillis() - since[0] > 300;
         });
     }
 

@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -164,9 +165,10 @@ final class Money {
     }
 
     /** In a list, like every other price there. Returns where it ends. */
-    static int left(GuiGraphics graphics, Font font, Written amount, int x, int y, int color, boolean shadow) {
-        if (!amount.tiny) return left(graphics, font, amount.parts, x, y, color, shadow, amount.gap);
-        tiny(graphics, amount.parts, x, y + 2, color);
+    static int left(GuiGraphics graphics, @Nullable Bundle bundle, Font font, Written amount, int x, int y, int color, boolean shadow) {
+        if (!amount.tiny) return left(graphics, bundle, font, amount.parts, x, y, color, shadow, amount.gap);
+        if (bundle == null) tiny(graphics, amount.parts, x, y + 2, color);
+        else bundle.area(() -> tiny(graphics, amount.parts, x, y + 2, color));
         return x + amount.width;
     }
 
@@ -203,15 +205,19 @@ final class Money {
     }
 
     /** First the coin, then the number: for prices in a list. Returns where they end. */
-    static int left(GuiGraphics graphics, Font font, List<Part> parts, int x, int y, int color, boolean shadow) {
-        return left(graphics, font, parts, x, y, color, shadow, GAP);
+    static int left(GuiGraphics graphics, @Nullable Bundle bundle, Font font, List<Part> parts, int x, int y, int color, boolean shadow) {
+        return left(graphics, bundle, font, parts, x, y, color, shadow, GAP);
     }
 
-    private static int left(GuiGraphics graphics, Font font, List<Part> parts, int x, int y, int color, boolean shadow, int gap) {
+    /** @param bundle draws it later together with other rows, null: at once */
+    private static int left(GuiGraphics graphics, @Nullable Bundle bundle, Font font, List<Part> parts, int x, int y, int color, boolean shadow, int gap) {
         for (Part part : parts) {
-            coin(graphics, part.coin, x, y);
+            int start = x;
+            if (bundle == null || picture(part.coin).whole) coin(graphics, part.coin, x, y);
+            else bundle.picture(together -> coin(together, part.coin, start, y));
             x += width(part.coin) + 1;
-            graphics.drawString(font, part.number, x, y, color, shadow);
+            if (bundle == null) graphics.drawString(font, part.number, x, y, color, shadow);
+            else bundle.text(graphics, font, part.number, x, y, color, shadow);
             x += font.width(part.number) - 1 + gap;
         }
         return x - gap;
@@ -229,14 +235,17 @@ final class Money {
 
     /** Numbers of 5 pixels height, and coins of 3 x 5 that only have the color of the real ones. */
     static void tiny(GuiGraphics graphics, List<Part> parts, int x, int y, int color) {
-        for (Part part : parts) {
-            TinyFont.draw(graphics, part.number, x, y, color);
-            x += TinyFont.width(part.number) + 1;
-            Picture picture = picture(part.coin);
-            graphics.fill(x, y, x + 3, y + 5, picture.dark);
-            graphics.fill(x, y + 1, x + 2, y + 4, picture.light);
-            graphics.fill(x + 1, y, x + 2, y + 4, picture.light);
-            x += 3 + GAP;
-        }
+        Bundle.areas(graphics, () -> {
+            int left = x;
+            for (Part part : parts) {
+                TinyFont.draw(graphics, part.number, left, y, color);
+                left += TinyFont.width(part.number) + 1;
+                Picture picture = picture(part.coin);
+                graphics.fill(left, y, left + 3, y + 5, picture.dark);
+                graphics.fill(left, y + 1, left + 2, y + 4, picture.light);
+                graphics.fill(left + 1, y, left + 2, y + 4, picture.light);
+                left += 3 + GAP;
+            }
+        });
     }
 }

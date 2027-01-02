@@ -2,9 +2,23 @@
 
 ## 0.1.1
 
-In development, not released yet.
-
 NeoForge 1.21.1 · client & server
+
+**Faster windows**
+
+- All windows of Tradescope cost much less FPS while they are open. A full trade window or your own shop is drawn in less than half the time, about as fast as the trade window of the game, and looks exactly the same as before.
+
+**Settings**
+
+- A new settings screen under Mods, Tradescope, Config, with every setting in one place: pages on the left, switches, sliders and fields on the right. The first page shows all styles with a preview.
+- Every change counts at once. **Cancel** takes all of them back, **Defaults** resets the page you see.
+- In your own world the settings of the server are there too. On other servers you can read them, and the screen says why you can't change them.
+- Settings on "Automatic" show what that means right now, and settings that have no effect at the moment say why.
+- If you change the preset or the currency, you see what counts until the world is opened again, and you can leave the world right away.
+
+**Small things**
+
+- Messages about a single shop no longer say "1 shops".
 
 **Shops with shaders**
 
