@@ -15,7 +15,9 @@ import java.util.List;
 import java.util.Set;
 import javax.annotation.Nullable;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -83,7 +85,9 @@ final class StallShape {
                 high.max(corner);
             }
             if (quads.isEmpty()) continue;
-            for (BakedQuad quad : quads) found.add(new Found(all.size(), lamp.part(), true, quad));
+            // In the layer of the chunk: for colored light a shader knows only one lamp a block, the one that was drawn last. Candles are solid and come before lanterns
+            boolean clear = ItemBlockRenderTypes.getChunkRenderType(lamp.block()) != RenderType.solid();
+            for (BakedQuad quad : quads) found.add(new Found(all.size(), lamp.part(), clear, quad));
             centers.add(low.add(high).mul(0.5F));
             real.add(look.burns(lamp) ? lamp.shown(true) : null);
             all.add(new Thing(lamp.block().hashCode() * 31L + lamp.at().hashCode(), centers.getLast().y * 16, Kind.THING));

@@ -4,9 +4,9 @@ package com.drehverschluss.tradescope.stall;
 public enum Shine {
     /** The owner has turned it off. */
     OFF,
-    /** Only what always burns, like lanterns. */
+    /** Only what always burns, like most lanterns. */
     DAY,
-    /** Also what is lit in the evening, like candles. */
+    /** Also what is lit in the evening, like candles and soul lanterns. */
     NIGHT;
 
     /** @param candles is it dark or raining? */

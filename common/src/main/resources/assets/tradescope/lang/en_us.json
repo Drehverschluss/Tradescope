@@ -638,7 +638,7 @@
   "tradescope.shop.window.hint.sell_myself": "Sell your own goods behind the counter, even while you're offline.",
   "tradescope.shop.window.hint.shops": "How many shops you sell at. Empty shops don't count.",
   "tradescope.shop.window.hint.light": "Click to change it. Applies right away.",
-  "tradescope.shop.window.hint.light.auto": "Lanterns are always lit, candles at night and when it rains.",
+  "tradescope.shop.window.hint.light.auto": "Lanterns are always lit, candles and soul lanterns at night and when it rains.",
   "tradescope.shop.window.hint.light.on": "Everything is always lit.",
   "tradescope.shop.window.hint.light.off": "Everything is dark.",
   "tradescope.shop.window.hint.use.everybody": "Everyone can use the levers and cranks of this shop.",

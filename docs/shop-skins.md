@@ -68,7 +68,7 @@ On the right you see groups. Some names have a meaning, so put your cubes in the
 | `counter` | The counter. The outline follows it when a player looks at the shop |
 | `posts` | The posts, also part of the outline |
 | `lanterns` | Lanterns. The game shows its real lanterns there, and they give light |
-| `candles` | Candles, the same way |
+| `candles` | Candles, the same way. With the light on automatic, candles and soul lanterns are only lit at night and when it rains, all other lanterns always |
 | `figure` | Where the owner stands. Keep it, and leave free space around it |
 | `smoke` | Smoke rises from the lowest cube in this group, for a chimney. The cube itself is not shown |
 | `fire` | Everything in this group shines and burns. Nobody bumps into it |
@@ -477,7 +477,7 @@ If your model uses pictures of another mod, Tradescope writes this mod into the 
 | `cloth_2` | The white cloth of the roof, from level 2 |
 | `trim` | The small golden parts on level 5 |
 | `emblem` | The picture on the front of the counter, from level 4 |
-| `lantern` | The lanterns, here the name of the block: `minecraft:soul_lantern` |
+| `lantern` | The lanterns, here the name of the block: `minecraft:soul_lantern`. They are always lit, also soul lanterns |
 | `side` | Barrels and crates beside the counter |
 | `levels` | Other blocks for single levels: `"levels": { "1": { "cloth": "minecraft:block/gray_wool" } }` |
 | `pause` | Only for [your own model](#movement): seconds between two times of the animation `sometimes`, `"pause": [8, 20]` if missing |

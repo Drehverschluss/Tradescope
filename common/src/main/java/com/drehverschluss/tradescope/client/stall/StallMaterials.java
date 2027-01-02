@@ -186,6 +186,6 @@ public final class StallMaterials {
     public static List<StallForm.Lamp> lamps(StallData shown, List<StallForm.Lamp> lamps) {
         StallGeometry.all(); // the lanterns come with them
         BlockState lantern = lanterns.get(shown.visible().form().withSuffix("_" + shown.tier()));
-        return lantern == null ? lamps : lamps.stream().map(lamp -> lamp.block().hasProperty(BlockStateProperties.HANGING) ? new StallForm.Lamp(lantern, lamp.at()) : lamp).toList();
+        return lantern == null ? lamps : lamps.stream().map(lamp -> lamp.block().hasProperty(BlockStateProperties.HANGING) ? lamp.as(lantern) : lamp).toList();
     }
 }

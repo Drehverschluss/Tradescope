@@ -9,11 +9,12 @@ NeoForge 1.21.1 · client & server
 **Shops with shaders**
 
 - Pillars, walls and goods beside a lantern no longer glow white. Before, everything bright in the same block looked like a lamp, with a hard edge above and below.
-- Every lantern and every candle at a shop now shines exactly like a real one, also two of them in the same block. With shaders that have colored light, the soul lanterns of the End and Wither skins bathe the shop in turquoise light, like real soul lanterns do.
+- Every lantern and every candle at a shop now shines exactly like a real one, also two of them in the same block. With shaders that have colored light, the soul lanterns of the End and Wither skins bathe the shop in turquoise light at night, like real soul lanterns do.
+- Soul lanterns at a shop now go on and off like its candles: with the light on automatic they are only lit at night and when it rains, and always in the Nether and the End. By day the End and Wither skins keep their own colors. All other lanterns are always lit.
 - The light fades softly from one block to the next instead of changing in steps.
-- A shop no longer gets brighter while it is being rebuilt.
+- A shop no longer gets brighter while it is being rebuilt, and its lanterns keep coloring their surroundings.
 - Tested with Iris 1.8.12 and 1.8.14-beta.1. With a version of Iris that works differently, shops look like in 0.1.0.
-- Without shaders, everything looks the same as before.
+- Without shaders, shops look the same as before.
 
 ## 0.1.0
 

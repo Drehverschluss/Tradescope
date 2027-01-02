@@ -66,7 +66,7 @@ public final class MovingLayers extends RenderType {
     private static void flush(Vector3f place) {
         ShaderInstance[] shaders = {GameRenderer.getRendertypeSolidShader(), GameRenderer.getRendertypeCutoutShader()};
         for (ShaderInstance shader : shaders) if (shader != null && shader.CHUNK_OFFSET != null) shader.CHUNK_OFFSET.set(place.x, place.y, place.z);
-        OWN.endBatch();
+        for (RenderType layer : ALL) OWN.endBatch(layer); // in this order, like the chunk
         for (ShaderInstance shader : shaders) if (shader != null && shader.CHUNK_OFFSET != null) shader.CHUNK_OFFSET.set(0F, 0F, 0F);
     }
 }

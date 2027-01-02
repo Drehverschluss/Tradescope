@@ -42,6 +42,8 @@ import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 
 /** Y: how the own stall looks. Everybody gets skins only in the ways their files allow, and a skin never changes anything but the picture. */
 final class SkinTests {
@@ -592,9 +594,39 @@ final class SkinTests {
                 StallTests.floor(scene.level, scene.origin);
             }
             check(StallForm.tier(scene.level.registryAccess(), StallData.NEW.withTier(5)).lights().isEmpty(), "the market stall glows");
+            soulLanterns(scene, main);
         } finally {
             StallTests.sweep(scene.level, main);
         }
+    }
+
+    /** They go on and off like candles, all other lanterns always burn. */
+    private static void soulLanterns(Scene scene, BlockPos main) {
+        Level nether = scene.level.getServer().getLevel(Level.NETHER);
+        int souls = 0, lanterns = 0;
+        for (ResourceLocation skin : List.of(StallData.MARKET, NETHER, END, WITHER)) for (int tier = 1; tier <= StallData.TIERS; tier++) {
+            StallData data = StallData.NEW.withTier(tier).withSkin(Optional.of(skin));
+            StallForm.Tier size = StallForm.tier(scene.level.registryAccess(), data);
+            StallEntity.Look day = new StallEntity.Look(data, false), night = new StallEntity.Look(data, true);
+            StallEntity.Look on = new StallEntity.Look(data.withLight(StallData.Light.ON), false), off = new StallEntity.Look(data.withLight(StallData.Light.OFF), true);
+            StallEntity stall = Stalls.place(scene.level, main, Direction.NORTH, data);
+            int[] now = lights(scene, main), dark = (int[]) Mods.call(StallEntity.class, "light", nether, data);
+            for (StallForm.Lamp lamp : size.lamps()) {
+                boolean soul = lamp.block().is(Blocks.SOUL_LANTERN), lantern = lamp.block().is(Blocks.LANTERN);
+                String what = skin + " " + tier + ", " + lamp.block();
+                if (soul) souls++;
+                if (lantern) lanterns++;
+                same(day.burns(lamp), lantern, what + " by day");
+                check(night.burns(lamp) && on.burns(lamp), what + " does not burn at night or when it is turned on");
+                check(!off.burns(lamp), what + " burns although the light is off");
+                check(dark[lamp.part()] >= lamp.shown(true).getLightEmission(), what + " is dark in the Nether");
+                if (soul && !stall.look().candles() && size.lights().stream().noneMatch(one -> one.part() == lamp.part()) && size.lamps().stream().noneMatch(one -> one.part() == lamp.part() && !one.switches()))
+                    same(now[lamp.part()], 0, what + ": light by day");
+            }
+            StallTests.sweep(scene.level, main);
+            StallTests.floor(scene.level, scene.origin);
+        }
+        check(souls == 8 && lanterns >= 8, souls + " soul lanterns and " + lanterns + " others");
     }
 
     /** It is only a picture: somebody walks through it, clicks through it, and nothing burns. */

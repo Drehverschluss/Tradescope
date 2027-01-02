@@ -20,6 +20,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.entity.npc.VillagerProfession;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
@@ -305,18 +306,26 @@ public record StallForm(List<String> requires, List<Tier> tiers) {
         static final Codec<Spark> CODEC = RecordCodecBuilder.create(spark -> spark.group(Kind.CODEC.fieldOf("kind").forGetter(Spark::kind), Vec3.CODEC.fieldOf("at").forGetter(Spark::at)).apply(spark, Spark::new));
     }
 
-    /** A real block of the game that hangs or stands in the stall. Only its picture and its light, never the block itself. {@code at}: its corner. */
-    public record Lamp(BlockState block, Vec3 at) {
+    /**
+     * A real block of the game that hangs or stands in the stall. Only its picture and its light, never the block itself. {@code at}: its corner. {@code switches}: candles and soul
+     * lanterns are only lit in the evening and when it rains. Shaders let soul lanterns color everything around them, by day a stall should have its own colors. Other lanterns always burn.
+     */
+    public record Lamp(BlockState block, Vec3 at, boolean switches) {
         static final Codec<Lamp> CODEC = RecordCodecBuilder.create(lamp -> lamp.group(
             BlockState.CODEC.fieldOf("block").forGetter(Lamp::block), Vec3.CODEC.fieldOf("at").forGetter(Lamp::at)).apply(lamp, Lamp::new));
 
-        /** Candles go on and off, a lantern has no such state and always burns. */
-        public boolean switches() {
-            return block.hasProperty(BlockStateProperties.LIT);
+        public Lamp(BlockState block, Vec3 at) {
+            this(block, at, block.hasProperty(BlockStateProperties.LIT) || block.is(Blocks.SOUL_LANTERN));
         }
 
+        /** The same lamp with another picture. Only clients know it, so it goes on and off with the light of the old one. */
+        public Lamp as(BlockState other) {
+            return new Lamp(other, at, switches);
+        }
+
+        /** No lantern looks different without light, only shaders make the difference. */
         public BlockState shown(boolean burning) {
-            return switches() ? block.setValue(BlockStateProperties.LIT, burning) : block;
+            return block.hasProperty(BlockStateProperties.LIT) ? block.setValue(BlockStateProperties.LIT, burning) : block;
         }
 
         /** The part that shines, a quarter of a block above the bottom of the lamp. */

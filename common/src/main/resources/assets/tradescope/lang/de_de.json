@@ -638,7 +638,7 @@
   "tradescope.shop.window.hint.sell_myself": "Du stehst hinter der Theke und verkaufst deine eigene Ware, auch wenn du offline bist.",
   "tradescope.shop.window.hint.shops": "In so vielen Läden verkaufst du selbst. Leere Läden zählen nicht.",
   "tradescope.shop.window.hint.light": "Klick: umschalten. Gilt sofort.",
-  "tradescope.shop.window.hint.light.auto": "Laternen leuchten immer, Kerzen nachts und bei Regen.",
+  "tradescope.shop.window.hint.light.auto": "Laternen leuchten immer, Kerzen und Seelenlaternen nachts und bei Regen.",
   "tradescope.shop.window.hint.light.on": "Alles leuchtet immer.",
   "tradescope.shop.window.hint.light.off": "Alles ist dunkel.",
   "tradescope.shop.window.hint.use.everybody": "Jeder kann die Hebel und Kurbeln an diesem Laden bedienen.",
