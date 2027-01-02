@@ -57,11 +57,11 @@ public final class StallModel extends BakedModelWrapper<BakedModel> {
     /** What one part shows. */
     private record Shown(StallGeometry.Part part, List<Lamp> lamps) {}
 
-    /** A real block in this part. {@code move}: from its turned model to its place in the part. */
-    private record Lamp(BlockState state, BakedModel model, Vector3f move) {}
+    /** A real block in this part. {@code move}: from its turned model to its place in the part, {@code burns}: a lantern looks the same without light. */
+    private record Lamp(BlockState state, BakedModel model, Vector3f move, boolean burns) {}
 
     /**
-     * With Iris the lamps hang on this side: it asks the block for its appearance side by side, and shaders let real lanterns and candles shine. Above a lamp there
+     * With Iris the lamps hang on this side: some versions ask the block for its appearance side by side, and shaders let real lanterns and candles shine. For all others every face is marked. Above a lamp there
      * always is another part of the stall, so this side is never left out. The last side Iris asks for (east) is the stall itself again.
      */
     @Nullable
@@ -134,13 +134,13 @@ public final class StallModel extends BakedModelWrapper<BakedModel> {
     private static Lamp lamp(StallForm.Lamp lamp, boolean burns, Direction facing) {
         BlockState shown = lamp.shown(burns);
         Vec3 middle = StallSpace.toWorld(facing, lamp.at().x + 8, lamp.at().y, lamp.at().z + 8).subtract(Vec3.atLowerCornerOf(StallSpace.offset(facing, lamp.part())));
-        return new Lamp(shown, Minecraft.getInstance().getBlockRenderer().getBlockModel(shown), middle.subtract(0.5, 0, 0.5).toVector3f());
+        return new Lamp(shown, Minecraft.getInstance().getBlockRenderer().getBlockModel(shown), middle.subtract(0.5, 0, 0.5).toVector3f(), burns);
     }
 
     /** One lamp by itself, seen from the corner of its part. */
     public static List<BakedQuad> lampQuads(StallForm.Lamp lamp, boolean burns, Direction facing) {
         List<BakedQuad> quads = new ArrayList<>();
-        addAll(quads, lamp(lamp, burns, facing), facing, RandomSource.create(42), null);
+        addAll(quads, lamp(lamp, burns, facing), facing, RandomSource.create(42), null, false);
         return quads;
     }
 
@@ -162,13 +162,14 @@ public final class StallModel extends BakedModelWrapper<BakedModel> {
         List<BakedQuad> quads = geometry.part(look, facing, part).quads();
         if (moving) quads.addAll(geometry.still(data, facing, part));
         RandomSource random = RandomSource.create(42);
-        for (Lamp lamp : lamps(lamps, look, facing, part)) addAll(quads, lamp, facing, random, null);
+        for (Lamp lamp : lamps(lamps, look, facing, part)) addAll(quads, lamp, facing, random, null, false);
         return quads;
     }
 
-    private static void addAll(List<BakedQuad> quads, Lamp lamp, Direction facing, RandomSource random, @Nullable RenderType layer) {
-        for (Direction direction : Direction.values()) add(quads, lamp, lamp.model.getQuads(lamp.state, direction, random, ModelData.EMPTY, layer), facing);
-        add(quads, lamp, lamp.model.getQuads(lamp.state, null, random, ModelData.EMPTY, layer), facing);
+    /** @param marked every face says which lamp it belongs to, see {@link StallLight} */
+    private static void addAll(List<BakedQuad> quads, Lamp lamp, Direction facing, RandomSource random, @Nullable RenderType layer, boolean marked) {
+        for (Direction direction : Direction.values()) add(quads, lamp, lamp.model.getQuads(lamp.state, direction, random, ModelData.EMPTY, layer), facing, marked);
+        add(quads, lamp, lamp.model.getQuads(lamp.state, null, random, ModelData.EMPTY, layer), facing, marked);
     }
 
     @Override
@@ -186,12 +187,12 @@ public final class StallModel extends BakedModelWrapper<BakedModel> {
     private static void addLamps(List<BakedQuad> quads, Shown shown, BlockState state, RandomSource random, @Nullable RenderType layer) {
         for (Lamp lamp : shown.lamps) {
             if (layer != null && !lamp.model.getRenderTypes(lamp.state, random, ModelData.EMPTY).contains(layer)) continue;
-            addAll(quads, lamp, state.getValue(StallBlock.FACING), random, layer);
+            addAll(quads, lamp, state.getValue(StallBlock.FACING), random, layer, LAMPS != null && lamp.burns);
         }
     }
 
     /** Turns the quads of a real block with the stall and moves them to their place. */
-    private static void add(List<BakedQuad> quads, Lamp lamp, List<BakedQuad> originals, Direction facing) {
+    private static void add(List<BakedQuad> quads, Lamp lamp, List<BakedQuad> originals, Direction facing, boolean marked) {
         var rotation = StallGeometry.rotation(facing).getRotation();
         for (BakedQuad original : originals) {
             int[] vertices = original.getVertices().clone();
@@ -205,7 +206,7 @@ public final class StallModel extends BakedModelWrapper<BakedModel> {
             StallGeometry.move(vertices, lamp.move);
             Direction direction = Direction.rotate(rotation.getMatrix(), original.getDirection());
             ClientHooks.fillNormal(vertices, direction);
-            quads.add(new BakedQuad(vertices, original.getTintIndex(), direction, original.getSprite(), original.isShade(), original.hasAmbientOcclusion()));
+            quads.add(new BakedQuad(vertices, marked ? StallLight.mark(lamp.state) : original.getTintIndex(), direction, original.getSprite(), original.isShade(), original.hasAmbientOcclusion()));
         }
     }
 

@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import javax.annotation.Nullable;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.block.model.BlockElementFace;
@@ -55,6 +56,12 @@ public final class MovingParts {
         public static Shades of(BlockAndTintGetter level, Direction facing) {
             boolean across = facing.getAxis() == Direction.Axis.Z;
             return new Shades(level.getShade(across ? Direction.EAST : Direction.SOUTH, true), level.getShade(Direction.UP, true), level.getShade(Direction.DOWN, true), level.getShade(across ? Direction.SOUTH : Direction.EAST, true), level.getShade(Direction.UP, false));
+        }
+
+        /** Those of the game, also while Iris says there are none. */
+        static Shades ofGame(ClientLevel level) {
+            boolean dim = level.effects().constantAmbientLight();
+            return new Shades(0.6F, dim ? 0.9F : 1, dim ? 0.9F : 0.5F, 0.8F, 1);
         }
 
         /** Like the loader does it for faces that look along no axis. */

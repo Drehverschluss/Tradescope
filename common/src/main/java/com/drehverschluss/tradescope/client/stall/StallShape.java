@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import javax.annotation.Nullable;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -47,7 +48,7 @@ final class StallShape {
     /** For every face: its thing, its part, how it is shaded, the part and edge its light comes from, the light it has by itself. */
     private final int[] thing, part, shade, place, shines;
     private final boolean[] cutout;
-    /** The real blocks among the things, null for cubes. */
+    /** The real blocks among the things that shine, null for everything else. */
     private final BlockState[] blocks;
     /** Corners in blocks from the corner of the main part, pictures on the atlas, where it looks. */
     private final float[] at, uv, normal;
@@ -57,6 +58,9 @@ final class StallShape {
     private final float[] middles;
     private final Set<ResourceLocation> moving;
     private final int[] places, lights = new int[StallSpace.PARTS * EDGES];
+    /** Of every corner, null without shaders. */
+    @Nullable
+    private int[] soft;
 
     private record Found(int thing, int part, boolean cutout, BakedQuad quad) {}
 
@@ -81,7 +85,7 @@ final class StallShape {
             if (quads.isEmpty()) continue;
             for (BakedQuad quad : quads) found.add(new Found(all.size(), lamp.part(), true, quad));
             centers.add(low.add(high).mul(0.5F));
-            real.add(lamp.shown(look.burns(lamp)));
+            real.add(look.burns(lamp) ? lamp.shown(true) : null);
             all.add(new Thing(lamp.block().hashCode() * 31L + lamp.at().hashCode(), centers.getLast().y * 16, Kind.THING));
         }
         firstGroup = all.size();
@@ -150,6 +154,16 @@ final class StallShape {
             BlockState state = level.getBlockState(pos);
             lights[one] = LevelRenderer.getLightColor(level, state, one % EDGES == 0 ? pos : pos.relative(Direction.from3DDataValue(one % EDGES - 1)));
         }
+        StallLight mix = StallLight.ofStall(level, main);
+        if (mix == null) soft = null;
+        else if (soft == null) soft = new int[count * 4];
+        if (mix != null) for (int i = 0; i < count; i++) {
+            BlockPos offset = StallSpace.offset(facing, part[i]), pos = main.offset(offset);
+            for (int vertex = 0; vertex < 4; vertex++) {
+                int from = i * 12 + vertex * 3;
+                soft[i * 4 + vertex] = mix.at(lights[place[i]], pos, at[from] - offset.getX(), at[from + 1] - offset.getY(), at[from + 2] - offset.getZ(), blocks[thing[i]]);
+            }
+        }
     }
 
     /**
@@ -161,17 +175,21 @@ final class StallShape {
         MovingPictures.keepMoving(moving);
         int[] colors = new int[SHADES];
         for (int i = 0; i < SHADES; i++) colors[i] = gray(i == SHADES - 1 ? level.getShade(Direction.UP, false) : level.getShade(Direction.from3DDataValue(i), true));
-        MovingParts.Shades looks = MovingParts.Shades.of(level, Direction.NORTH);
+        boolean shaders = ShaderBlocks.isLightOurs(), apart = ShaderBlocks.isShadeApart();
+        MovingParts.Shades looks = shaders ? MovingParts.Shades.ofGame((ClientLevel) level) : MovingParts.Shades.of(level, Direction.NORTH);
         int right = corner.getX(), up = corner.getY(), back = corner.getZ(), last = -1, lastPart = -1;
+        boolean lastGlows = false;
         float eyeX = eye == null ? 0 : (float) eye.x, eyeY = eye == null ? 0 : (float) eye.y, eyeZ = eye == null ? 0 : (float) eye.z;
         boolean named = ShaderBlocks.areUsed();
         float size = 0, lift = 0, x = 0, y = 0, z = 0;
         for (int i = 0; i < count; i++) {
             int number = thing[i];
-            if (named && (number != last || part[i] != lastPart)) {
+            boolean glows = shines[i] != 0;
+            if (named && (number != last || part[i] != lastPart || glows != lastGlows)) {
                 lastPart = part[i];
+                lastGlows = glows;
                 BlockPos in = StallSpace.offset(facing, lastPart);
-                int block = blocks[number] != null ? ShaderBlocks.of(blocks[number], level) : level.getBlockState(main.offset(in)).getLightEmission() > 0 ? ShaderBlocks.SHINING : ShaderBlocks.PLAIN;
+                int block = blocks[number] != null ? ShaderBlocks.of(blocks[number], level) : glows || soft == null && level.getBlockState(main.offset(in)).getLightEmission() > 0 ? ShaderBlocks.SHINING : ShaderBlocks.PLAIN;
                 for (VertexConsumer buffer : List.of(solid, clear)) ShaderBlocks.begin(buffer, block, right + in.getX(), up + in.getY(), back + in.getZ());
             }
             if (number != last) {
@@ -186,11 +204,14 @@ final class StallShape {
             if (size <= 0) continue;
             if (eye != null && front[i * 3] * (at[i * 12] * size + x - eyeX) + front[i * 3 + 1] * (at[i * 12 + 1] * size + y - eyeY) + front[i * 3 + 2] * (at[i * 12 + 2] * size + z - eyeZ) > 0) continue;
             VertexConsumer consumer = cutout[i] ? clear : solid;
-            int light = brighter(lights[place[i]], shines[i]), color = BY_LOOK && shade[i] < SHADES - 1 ? gray(looks.of(normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2])) : colors[shade[i]];
+            int light = brighter(lights[place[i]], shines[i]), color = colors[shade[i]];
+            // With shaders Iris turns these shades off, but not for faces within their block
+            if (BY_LOOK && shade[i] < SHADES - 1 && !(shaders && place[i] % EDGES != 0)) color = gray(looks.of(normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2]));
+            if (apart) color = color << 24 | 0xFFFFFF;
             for (int vertex = 0; vertex < 4; vertex++) {
                 int from = i * 12 + vertex * 3;
                 consumer.addVertex((at[from] * size + x) * scale, (at[from + 1] * size + y) * scale, (at[from + 2] * size + z) * scale,
-                    color, uv[i * 8 + vertex * 2], uv[i * 8 + vertex * 2 + 1], OverlayTexture.NO_OVERLAY, light, normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2]);
+                    color, uv[i * 8 + vertex * 2], uv[i * 8 + vertex * 2 + 1], OverlayTexture.NO_OVERLAY, soft == null ? light : brighter(soft[i * 4 + vertex], shines[i]), normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2]);
             }
         }
     }

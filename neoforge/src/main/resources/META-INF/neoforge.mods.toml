@@ -36,6 +36,10 @@ requiredMods=["immersiveui"]
 config="${mod_id}.mousetweaks.mixins.json"
 requiredMods=["mousetweaks"]
 
+[[mixins]]
+config="${mod_id}.iris.mixins.json"
+requiredMods=["iris", "sodium"]
+
 [[dependencies.${mod_id}]]
     modId="neoforge"
     type="required"

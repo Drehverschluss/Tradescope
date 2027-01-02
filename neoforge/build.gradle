@@ -26,6 +26,7 @@ def packRun = gradle.startParameter.taskNames.any { it.toLowerCase(Locale.ROOT).
 neoForge {
     version = neo_version
     addModdingDependenciesTo(sourceSets.gametest)
+    addModdingDependenciesTo(sourceSets.stubs)
     // The access transformer of common also applies here
     def at = project(':common').file('src/main/resources/META-INF/accesstransformer.cfg')
     if (at.exists()) {

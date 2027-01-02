@@ -104,7 +104,7 @@ public class StallRenderer implements BlockEntityRenderer<StallEntity> {
 
     /** At the head. */
     private static int lightAt(StallEntity stall, Vec3 place) {
-        return LevelRenderer.getLightColor(stall.getLevel(), BlockPos.containing(Vec3.atLowerCornerOf(stall.getBlockPos()).add(place).add(0, 1.5, 0)));
+        return StallLight.atMost(LevelRenderer.getLightColor(stall.getLevel(), BlockPos.containing(Vec3.atLowerCornerOf(stall.getBlockPos()).add(place).add(0, 1.5, 0))));
     }
 
     /** Not behind walls. The stall itself never is in the way. */

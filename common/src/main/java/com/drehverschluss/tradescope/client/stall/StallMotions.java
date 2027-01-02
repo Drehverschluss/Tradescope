@@ -162,7 +162,7 @@ public final class StallMotions {
     private static int[] lights(State state, Level level, BlockPos main, Direction facing) {
         if (looks == state.litAt) return state.lights;
         state.litAt = looks;
-        for (int i = 0; i < state.lights.length; i++) state.lights[i] = LevelRenderer.getLightColor(level, main.offset(StallSpace.offset(facing, state.parts.places[i])));
+        for (int i = 0; i < state.lights.length; i++) state.lights[i] = StallLight.atMost(LevelRenderer.getLightColor(level, main.offset(StallSpace.offset(facing, state.parts.places[i]))));
         return state.lights;
     }
 }
